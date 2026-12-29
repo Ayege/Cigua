@@ -233,7 +233,7 @@ func mayFlow(b []byte) bool {
 			return true
 		}
 	}
-	return false
+	return hintedNames(b)
 }
 
 func flowLangOf(path string, b []byte) flowLang {
@@ -428,6 +428,9 @@ func flowStatementSets(text []byte, lang flowLang, first int, mode jsxMode) [][]
 func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 	if lang == langPS {
 		text = psFlatten(asciiBlanks(text)) // PowerShell parts two words at any space of Unicode
+	}
+	if lang == langPy {
+		text = styledNames(text)
 	}
 	var out []flowStmt
 	var cur strings.Builder
@@ -715,6 +718,7 @@ func scanLine(l string, lang flowLang) (clean string, delta int, cont bool) {
 			i++ // in PowerShell a backtick escapes the next character, and is no quote
 		case c == '\'' || c == '"' || c == '`':
 			q = c
+		case c == '#' && lang == langRb && i+1 < len(l) && l[i+1] == '{' && i > 0: // %x(sh #{x}): a value in a text of Ruby
 		case c == '#' && lang != langJS && lang != langPHP && (i == 0 || l[i-1] == ' ' || l[i-1] == '\t'):
 			return finishLine(l[:i], delta, lang)
 		case c == '(' || c == '[' || c == '{':
@@ -836,6 +840,8 @@ type flow struct {
 	seq, lastDirty  int
 	instAt          map[string]int
 	stmtLang        flowLang
+	// callbacks are the parameters of the functions that a statement that fetches holds, but of the one that it gives to then.
+	callbacks map[string]bool
 }
 
 // maxNested is how many scripts inside scripts of a command line are read.

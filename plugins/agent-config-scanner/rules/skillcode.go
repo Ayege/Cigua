@@ -18,6 +18,9 @@ const (
 	runsText             // runs the text it is given, or any command in it
 	runsCommand          // runs a command: its first argument, or a program and its script
 	runsFile             // runs or loads a file
+	runsFirst            // runs its first argument when it is a text, and calls it when it is a function
+	runsNamed            // calls the function that an argument names
+	runsPattern          // runs its second argument when the pattern before it says so
 )
 
 // flowSinks are the names that run what they are given, in every language.
@@ -41,13 +44,19 @@ var flowSinks = map[string]sinkKind{
 
 // bareSinks are the names of a language that are sinks as they stand.
 var bareSinks = map[flowLang]map[string]sinkKind{
-	langPy:  {wordExec: runsText, wordEval: runsText},
-	langJS:  {wordEval: runsText, "Function": runsText, "require": runsFile},
-	langRb:  {wordEval: runsText, "instance_eval": runsText, "class_eval": runsText, "module_eval": runsText, wordExec: runsText, "system": runsText, "spawn": runsText},
-	langPl:  {wordEval: runsText, "system": runsText, wordExec: runsText},
-	langPHP: {wordEval: runsText, wordExec: runsText, "system": runsText, "passthru": runsText, "shell_exec": runsText, "popen": runsText, "proc_open": runsText, "assert": runsText, "create_function": runsText},
-	langPS:  {"iex": runsText, "Invoke-Expression": runsText},
+	langPy: {wordExec: runsText, wordEval: runsText},
+	langJS: {wordEval: runsText, "Function": runsText, "require": runsFile, "import": runsFile, "setTimeout": runsFirst, "setInterval": runsFirst},
+	langRb: {shellString: runsText, "Process.spawn": runsText, "Process.exec": runsText, wordEval: runsText, "instance_eval": runsText, "class_eval": runsText, "module_eval": runsText, wordExec: runsText, "system": runsText, "spawn": runsText},
+	langPl: {shellString: runsText, wordEval: runsText, "system": runsText, wordExec: runsText},
+	langPHP: {wordEval: runsText, wordExec: runsText, "system": runsText, "passthru": runsText, "shell_exec": runsText, "popen": runsText, "proc_open": runsText, "assert": runsText, "create_function": runsText,
+		shellString: runsText, "include": runsFile, "include_once": runsFile, "require": runsFile, "require_once": runsFile, "preg_replace": runsPattern,
+		"call_user_func": runsNamed, "call_user_func_array": runsNamed, "array_map": runsNamed, "array_walk": runsNamed, "array_filter": runsNamed, "array_reduce": runsNamed,
+		"usort": runsNamed, "uasort": runsNamed, "uksort": runsNamed, "register_shutdown_function": runsNamed, "reflectionfunction": runsNamed},
+	langPS: {"iex": runsText, "Invoke-Expression": runsText},
 }
+
+// rubyNamed are the methods of any object of Ruby that call, or return, the method that their first argument names.
+var rubyNamed = map[string]bool{"send": true, "public_send": true, "__send__": true, "method": true, "public_method": true}
 
 // flowSources are the calls that bring in what a server sends.
 var (
@@ -94,20 +103,21 @@ var (
 )
 
 var (
-	flowNames     = regexp.MustCompile(`[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*`)
-	flowNamesPS   = regexp.MustCompile(`[A-Za-z_$][\w$-]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$-]*)*`)
-	flowLiteral   = regexp.MustCompile(`"(?:[^"\\\n]|\\.){0,1000}"|'(?:[^'\\\n]|\\.){0,1000}'|\x60[^\x60\n]{0,1000}\x60`)
-	rewriteMod    = regexp.MustCompile(`(?:\b__import__|\bimportlib\s*\.\s*import_module|\brequire)\s*\(\s*['"](?:node:)?([\w./@-]+)['"]\s*\)`)
-	rewriteAttr   = regexp.MustCompile(`\bgetattr\s*\(\s*([\w.]+)\s*,\s*['"](\w+)['"]\s*\)`)
-	rewriteMods   = regexp.MustCompile(`\bsys\s*\.\s*modules\s*\[\s*['"]([\w.]+)['"]\s*\]`)
-	joinLiterals  = regexp.MustCompile(`(["'])(\w*)["']\s*\+\s*["'](\w*)["']`)
-	readStdinFile = regexp.MustCompile(`\b(?:\w+\.)?readFileSync\s*\(\s*(?:0|['"]/dev/stdin['"])\s*`)
-	rewriteItem   = regexp.MustCompile(`(?:\b(?:globals|locals|vars)\s*\(\s*\)|\b__builtins__|\bbuiltins\s*\.\s*__dict__)\s*\[\s*['"](\w+)['"]\s*\]`)
-	decodeLit     = regexp.MustCompile(`\.\s*decode\s*\(\s*['"](?:rot_?13|hex|base64|base64_codec|hex_codec|zlib|zlib_codec|bz2|uu|uu_codec)['"]`)
-	bufferDecode  = regexp.MustCompile(`\bBuffer\s*(?:\.\s*from)?\s*\([^)]{0,1000}['"](?:base64|base64url|hex)['"]`)
-	rubyURIRead   = regexp.MustCompile(`\bURI\s*(?:\.\s*parse\s*)?\([^()]*\)\s*\.\s*(?:read|open)\b`)
-	useLWP        = regexp.MustCompile(`^use\s+LWP::Simple\b`)
-	shellFlag     = regexp.MustCompile(`\bshell\s*[=:]\s*(?:True|true|1)\b`)
+	flowNames      = regexp.MustCompile(`[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*`)
+	flowNamesColon = regexp.MustCompile(`[A-Za-z_$][\w$]*(?:\s*::\s*[A-Za-z_$][\w$]*)*`)
+	flowNamesPS    = regexp.MustCompile(`[A-Za-z_$][\w$-]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$-]*)*`)
+	flowLiteral    = regexp.MustCompile(`"(?:[^"\\\n]|\\.){0,1000}"|'(?:[^'\\\n]|\\.){0,1000}'|\x60[^\x60\n]{0,1000}\x60`)
+	rewriteMod     = regexp.MustCompile(`(?:\b__import__|\bimportlib\s*\.\s*import_module|\brequire)\s*\(\s*['"](?:node:)?([\w@][\w./@-]*)['"]\s*\)`)
+	rewriteAttr    = regexp.MustCompile(`\bgetattr\s*\(\s*([\w.]+)\s*,\s*['"](\w+)['"]\s*\)`)
+	rewriteMods    = regexp.MustCompile(`\bsys\s*\.\s*modules\s*\[\s*['"]([\w.]+)['"]\s*\]`)
+	joinLiterals   = regexp.MustCompile(`(["'])([\w:/-]*)["']\s*\+?\s*["']([\w:/-]*)["']`)
+	readStdinFile  = regexp.MustCompile(`\b(?:\w+\.)?readFileSync\s*\(\s*(?:0|['"]/dev/stdin['"])\s*`)
+	rewriteItem    = regexp.MustCompile(`(?:\b(?:globals|locals|vars)\s*\(\s*\)|\b__builtins__|\bbuiltins\s*\.\s*__dict__)\s*\[\s*['"](\w+)['"]\s*\]`)
+	decodeLit      = regexp.MustCompile(`\.\s*decode\s*\(\s*['"](?:rot_?13|hex|base64|base64_codec|hex_codec|zlib|zlib_codec|bz2|uu|uu_codec)['"]`)
+	bufferDecode   = regexp.MustCompile(`\bBuffer\s*(?:\.\s*from)?\s*\([^)]{0,1000}['"](?:base64|base64url|hex)['"]`)
+	rubyURIRead    = regexp.MustCompile(`\bURI\s*(?:\.\s*parse\s*)?\([^()]*\)\s*\.\s*(?:read|open)\b`)
+	useLWP         = regexp.MustCompile(`^use\s+LWP::Simple\b`)
+	shellFlag      = regexp.MustCompile(`\bshell\s*[=:]\s*(?:True|true|1)\b`)
 	// executableFlag is the option of subprocess that names the program that runs, whatever the first word is.
 	executableFlag = regexp.MustCompile(`\bexecutable\s*=\s*`)
 	callMark       = regexp.MustCompile(`^\s*\(`)
@@ -128,7 +138,7 @@ var (
 	oneAssign      = regexp.MustCompile(`^(?:(?:const|let|var|final|async|export|static|global|nonlocal|my|our)\s+)*(\$?[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*)(?:\s*\[[^\]]*\])*\s*(?::\s*[^=]{1,60}?)?(?:[-+*/%&|^]|\*\*|//|<<|>>|\?\?|\|\|)?=((?:[^=>].*)?)$`)
 	writeCall      = regexp.MustCompile(`\b(?:open|fopen)\s*\(\s*([^,()]+?)\s*,\s*['"][^'"]*[wax][^'"]*['"]|\bcreateWriteStream\s*\(\s*([^,()]+?)\s*[,)]`)
 	pathlibWrite   = regexp.MustCompile(`\bPath\s*\(\s*([^()]+?)\s*\)\s*\.\s*write_(?:bytes|text)\s*\(`)
-	savesFile      = map[string]bool{"writeFileSync": true, "writeFile": true, "appendFileSync": true, "appendFile": true, "outputFile": true, "outputFileSync": true}
+	savesFile      = map[string]bool{"writeFileSync": true, "writeFile": true, "appendFileSync": true, "appendFile": true, "outputFile": true, "outputFileSync": true, "file_put_contents": true}
 	savesURL       = map[string]bool{"getstore": true, "mirror": true, "urlretrieve": true, "download": true, "DownloadFile": true, "Start-BitsTransfer": true, "DownloadFileAsync": true}
 )
 
@@ -137,6 +147,12 @@ var (
 func (f *flow) canon(name string) string {
 	name = strings.Join(strings.Fields(name), "")
 	name = strings.ReplaceAll(name, "::", ".")
+	if f.lang == langJS {
+		name = strings.ReplaceAll(name, ".default.", ".") // the module as import() gives it
+	}
+	if f.lang == langPHP {
+		return strings.ToLower(name) // PHP finds a function and a class in any case; a value is found by the name as it is written
+	}
 	first, rest, dotted := strings.Cut(name, ".")
 	if a, ok := f.alias[first]; ok {
 		first = a
@@ -166,6 +182,9 @@ func (f *flow) sinkOf(c string) sinkKind {
 	}
 	if strings.HasPrefix(c, "os.exec") || strings.HasPrefix(c, "os.spawn") || strings.HasPrefix(c, "os.posix_spawn") {
 		return runsCommand
+	}
+	if f.lang == langRb && rubyNamed[lastWord(c)] {
+		return runsNamed
 	}
 	return notSink
 }
@@ -198,11 +217,7 @@ type flowTok struct {
 // scan reads the names of a masked text, which is as long as the text it was made from.
 func (f *flow) scan(masked, raw string) exprInfo {
 	var info exprInfo
-	re := flowNames
-	if f.lang == langPS {
-		re = flowNamesPS
-	}
-	for _, loc := range re.FindAllStringIndex(masked, -1) {
+	for _, loc := range f.names().FindAllStringIndex(masked, -1) {
 		tok := masked[loc[0]:loc[1]]
 		if f.lang == langPHP || f.lang == langPl {
 			tok = strings.TrimLeft(tok, "$@%&") // the sigil is no part of the name
@@ -269,7 +284,12 @@ func (f *flow) fetchesAddress(c, raw string, masked string, at int) bool {
 	if len(a) == 0 {
 		return false
 	}
-	u := strings.ToLower(unquote(a[0]))
+	return webAddress(a[0])
+}
+
+// webAddress reports whether an expression starts with a string that is an address of the web.
+func webAddress(expr string) bool {
+	u := strings.ToLower(strings.TrimLeft(strings.TrimSpace(expr), "\"'`"))
 	return strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "ftp://")
 }
 
@@ -373,9 +393,10 @@ func maskStrings(s string) string {
 }
 
 func (f *flow) rewrite(s string) string {
+	s = unescaped(s)
 	named := strings.Contains(s, "require") || strings.Contains(s, "__import__") || strings.Contains(s, "import_module")
-	if named || strings.Contains(s, "getattr") || strings.Contains(s, "__dict__") || strings.Contains(s, "modules") {
-		for i := 0; i < 4 && strings.Contains(s, "+"); i++ { // 'sys' + 'tem' is one name
+	if named || strings.Contains(s, "getattr") || strings.Contains(s, "__dict__") || strings.Contains(s, "modules") || (f.lang == langPy && strings.Contains(s, "vars")) {
+		for i := 0; i < 4 && joinLiterals.MatchString(s); i++ { // 'sys' + 'tem' is one name, and so is 'sys' 'tem'
 			s = joinLiterals.ReplaceAllString(s, "'$2$3'")
 		}
 	}
@@ -394,7 +415,7 @@ func (f *flow) rewrite(s string) string {
 	if strings.Contains(s, "__builtins__") || strings.Contains(s, "__dict__") || strings.Contains(s, "globals") || strings.Contains(s, "locals") || strings.Contains(s, "vars") {
 		s = rewriteItem.ReplaceAllString(s, "$1")
 	}
-	return s
+	return f.rewriteIndirect(s)
 }
 
 // code reads a statement of a program in a language that is not a shell.
@@ -405,6 +426,7 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 			text = "def " + m[1] + "(" + m[2] + "): " + m[3] // run = lambda c: os.system(c) is a function of one statement
 		}
 	}
+	text = f.runCommandStrings(s, text)
 	for len(f.defs) > 0 && s.indent <= f.top().indent {
 		f.defs = f.defs[:len(f.defs)-1]
 	}
@@ -429,7 +451,7 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 			targets[i] = strings.TrimPrefix(t, "$")
 		}
 	}
-	masked := maskStrings(expr)
+	masked := f.mask(expr)
 	info := f.scan(masked, expr)
 	f.readsFile = len(f.paths) > 0 && (strings.Contains(masked, "open") || strings.Contains(masked, "read"))
 	f.readsFrom = fromNothing
@@ -448,9 +470,7 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 			}
 		}
 	}
-	if is && len(targets) == 1 && isLiteral(strings.TrimSpace(expr)) {
-		f.lits[f.key(targets[0])] = unquote(expr)
-	}
+	f.noteText(text, targets, expr, is)
 	if is && len(targets) == 1 {
 		if ws, ok := listWords(expr); ok {
 			f.lists[f.key(targets[0])] = ws
@@ -519,6 +539,7 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 		}
 	}
 	f.feedsInterpreter(s, targets, expr, masked, info)
+	f.feedsPipe(s, targets, expr, masked, info)
 	f.makesExecutable(s, expr, masked)
 	f.literals(s, expr, info)
 	for _, k := range info.sinks {
@@ -665,9 +686,17 @@ const (
 
 // runs says what a sink runs: the worst value that it is given.
 func (f *flow) runs(k flowTok, expr, masked string, info exprInfo) (from taint, param bool) {
+	if from, param, ok := f.runsOwn(k, expr, masked, info); ok {
+		return from, param
+	}
 	args, end, cut := callArgsEnd(expr, masked, k.end)
 	switch k.kind {
+	case runsFirst, runsNamed, runsPattern:
+		return fromNothing, false
 	case runsText:
+		if f.lang == langPl && k.canon == wordEval && strings.HasPrefix(strings.TrimLeft(masked[k.end:], " \t"), "{") {
+			return fromNothing, false // eval { ... } catches the errors of a block, and runs no text
+		}
 		info.from = max(info.from, f.readsFrom)
 		return info.from, info.param
 	case runsFile:
@@ -834,7 +863,7 @@ func (f *flow) fileOfInterpreter(words []string) bool {
 
 // shellSinks run a string as a command of a shell.
 var shellSinks = map[string]bool{"os.system": true, "os.popen": true, "commands.getoutput": true, "subprocess.getoutput": true, "child_process.exec": true,
-	"child_process.execSync": true, "asyncio.create_subprocess_shell": true}
+	"child_process.execSync": true, "asyncio.create_subprocess_shell": true, shellString: true}
 
 // shellFlagged says whether the arguments of a call ask for a shell. The text
 // of a string is not read: a report that says "never use shell=True" asks for no shell.
@@ -892,7 +921,7 @@ func (f *flow) feedsInterpreter(s flowStmt, targets []string, expr, masked strin
 			continue
 		}
 		for _, a := range args[1:] {
-			ma := maskStrings(a)
+			ma := f.mask(a)
 			if loc := inputOption.FindStringIndex(ma); loc != nil {
 				if t := f.scan(ma[loc[1]:], a[loc[1]:]).from; t > fromNothing {
 					f.hitAs(s, t, false)
@@ -912,10 +941,10 @@ func (f *flow) feedsInterpreter(s flowStmt, targets []string, expr, masked strin
 			continue
 		}
 		for _, a := range callArgs(expr, masked, m[1]) {
-			if loc := inputOption.FindStringIndex(maskStrings(a)); loc != nil {
+			if loc := inputOption.FindStringIndex(f.mask(a)); loc != nil {
 				a = a[loc[1]:]
 			}
-			if t := f.scan(maskStrings(a), a).from; t > fromNothing {
+			if t := f.scan(f.mask(a), a).from; t > fromNothing {
 				f.hitAs(s, t, false)
 			}
 		}
@@ -1059,8 +1088,8 @@ func (f *flow) commandRuns(words []string, _ exprInfo) (from taint, param bool) 
 		return fromNothing, false
 	}
 	judge := func(w string) (taint, bool) {
-		in := f.scan(maskStrings(w), w)
-		t := max(in.from, f.pathIn(w, maskStrings(w)))
+		in := f.scan(f.mask(w), w)
+		t := max(in.from, f.pathIn(w, f.mask(w)))
 		return t, in.param
 	}
 	if t, p := judge(words[i]); t > fromNothing || p {
@@ -1186,7 +1215,7 @@ func (f *flow) pathIn(raw, masked string) taint {
 			worst = t
 		}
 	}
-	for _, loc := range flowNames.FindAllStringIndex(masked, -1) {
+	for _, loc := range f.names().FindAllStringIndex(masked, -1) {
 		if t := f.pathIs("id:" + strings.Join(strings.Fields(masked[loc[0]:loc[1]]), "")); t > worst {
 			worst = t
 		}
@@ -1235,7 +1264,7 @@ func (f *flow) saves(targets []string, expr, masked string, info exprInfo) {
 	for _, m := range pathlibWrite.FindAllStringSubmatch(expr, -1) {
 		f.markPath(pathKey(m[1]), info.from)
 	}
-	for _, loc := range flowNames.FindAllStringIndex(masked, -1) {
+	for _, loc := range f.names().FindAllStringIndex(masked, -1) {
 		tok := strings.Join(strings.Fields(masked[loc[0]:loc[1]]), "")
 		last := lastWord(f.canon(tok))
 		switch {
@@ -1246,6 +1275,10 @@ func (f *flow) saves(targets []string, expr, masked string, info exprInfo) {
 		case savesFile[last]:
 			if a := callArgs(expr, masked, loc[1]); len(a) > 1 && info.from > fromNothing {
 				f.markPath(pathKey(a[0]), info.from)
+			}
+		case f.lang == langPHP && last == "copy":
+			if a := callArgs(expr, masked, loc[1]); len(a) > 1 && webAddress(a[0]) {
+				f.markPath(pathKey(a[1]), fromNetwork) // PHP opens an address as a file
 			}
 		}
 		if p, ok := f.fileOf(strings.Split(tok, ".")[0]); ok && info.from > fromNothing {
@@ -1267,11 +1300,17 @@ func (f *flow) saves(targets []string, expr, masked string, info exprInfo) {
 // callbackParams taints the arguments of the functions that a statement
 // that fetches gives to the call: what the call hands them is what it fetched.
 func (f *flow) callbackParams(masked string) {
-	for _, m := range arrowParams.FindAllStringSubmatch(masked, -1) {
-		for _, list := range m[1:] {
-			for _, p := range strings.Split(list, ",") {
+	for _, m := range arrowParams.FindAllStringSubmatchIndex(masked, -1) {
+		for i := 2; i+1 < len(m); i += 2 {
+			if m[i] < 0 {
+				continue
+			}
+			for _, p := range strings.Split(masked[m[i]:m[i+1]], ",") {
 				if p = strings.TrimSpace(p); bareName.MatchString(p) {
 					f.taintVar(p, fromNetwork)
+					if !strings.HasSuffix(strings.TrimRight(masked[:m[0]], " \t"), "then(") {
+						f.noteCallback(p)
+					}
 				}
 			}
 		}
@@ -1286,15 +1325,7 @@ func (f *flow) destructured(text string) bool {
 		return false
 	}
 	from := f.canon(strings.TrimSpace(m[2]))
-	for _, item := range strings.Split(m[1], ",") {
-		name, as, ok := strings.Cut(strings.TrimSpace(item), ":")
-		if !ok {
-			as = name
-		}
-		if as = strings.TrimSpace(as); bareName.MatchString(as) && f.alias[as] != from+"."+strings.TrimSpace(name) {
-			f.alias[as], f.changed = from+"."+strings.TrimSpace(name), true
-		}
-	}
+	f.membersOf(m[1], from)
 	return true
 }
 
@@ -1500,7 +1531,7 @@ func (f *flow) makesExecutable(s flowStmt, expr, masked string) {
 	if !strings.Contains(masked, "chmod") {
 		return
 	}
-	for _, loc := range flowNames.FindAllStringIndex(masked, -1) {
+	for _, loc := range f.names().FindAllStringIndex(masked, -1) {
 		tok := strings.Join(strings.Fields(masked[loc[0]:loc[1]]), "")
 		if w := lastWord(tok); w != wordChmod && w != "chmodSync" {
 			continue
@@ -1516,7 +1547,7 @@ func (f *flow) makesExecutable(s flowStmt, expr, masked string) {
 		if target == "" || !executableMode.MatchString(mode) {
 			continue
 		}
-		if t := max(f.pathIn(target, maskStrings(target)), f.pathIs(pathKey(target))); t > fromNothing {
+		if t := max(f.pathIn(target, f.mask(target)), f.pathIs(pathKey(target))); t > fromNothing {
 			f.hitAs(s, t, true)
 		}
 	}

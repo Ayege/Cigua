@@ -167,7 +167,7 @@ func bracketEnd(s string, at int) int {
 
 // holds says whether a piece of an expression holds a fetched value, an argument or the name of a file that a download is saved in.
 func (f *flow) holds(piece string) bool {
-	masked := maskStrings(piece)
+	masked := f.mask(piece)
 	in := f.scan(masked, piece)
 	if in.from > fromNothing || in.param || f.pathIn(piece, masked) > fromNothing { // a name of a file that holds a download
 		return true

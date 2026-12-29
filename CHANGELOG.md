@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a skill script that names its run indirectly is followed, B683, 2026-12-28)
+
+- `plugins/agent-config-scanner/rules/skillindirect.go` (new), `skillcode.go`, `skillflow.go`: a script of PHP, JavaScript, Python, Perl or Ruby that downloads code and runs it through a name made of strings passed the gate. A statement is now written again with the name itself before the flow rules read it: variable functions, `call_user_func`, the backtick operator, `include` of a saved download and `preg_replace` with `e` in PHP; `import()`, members in brackets and timers given a string in JavaScript; styled letters, `getattr`, `vars` and `__dict__` in Python; backquotes, `qx`, `%x`, pipes opened to a shell and `send` in Perl and Ruby. The full list and what still passes are in `docs/known-gaps.md`.
+- PHP finds a function in any case, so `SYSTEM($x)` is read as `system($x)`. A PHP file that `file_put_contents` or `copy` fills with a download, and that is then run or included, is reported.
+- Fewer false alarms: `IO.popen('jq .', 'w')` of Ruby that is given a download, `eval { … }` of Perl around one, and a `require` of a package in a statement that fetches are no runs.
+- On MalSkillBench's development half, which the rules were tuned on, the check catches 728 of 1,594 generated attacks (730 before), 66 of 83 wild ones and fails 116 of 1,962 safe skills (both unchanged). The two it no longer catches were reported for a wrong reason: a script that posts the environment was said to run a download because the date it adds comes from `os.popen('date')`. No other skill of the half changed, so it shows no gain from the new spellings; the tests do.
+
 ### Fixed (padding a skill script hides no behaviour from the behaviour rules, 2026-12-28)
 
 - `plugins/agent-config-scanner/rules/skillreader.go` (new), `skillbehavior.go`: the behaviour rules read the first 768 KiB and the last 256 KiB of a script, so a script with a megabyte of padding around its middle gave no finding for a setuid shell, a miner or an encryption loop there. One pass now finds the words of all the rules in the whole text, and in a text over 1 MiB each expression reads the pieces that hold its words, with the lines around them. A signal may be anywhere in the script, as in a shorter one, and the finding names the line. Up to 1 MiB nothing changes.
