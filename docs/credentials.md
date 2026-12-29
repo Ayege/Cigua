@@ -155,7 +155,7 @@ become U+FFFD (B174).
 ## Deployment
 
 ```sh
-helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f broker-values.yaml
+helm upgrade --install cigua deploy/helm/cigua --reuse-values --set broker.enabled=true -f broker-values.yaml
 ```
 
 - Its own Deployment and service account; no detectors run in its pods.

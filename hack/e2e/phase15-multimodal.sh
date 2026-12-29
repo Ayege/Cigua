@@ -33,7 +33,7 @@ PIDS=()
 # does not stop it, so cleanup also stops whatever listens on that port.
 export CIGUA_TIKA_PORT=${CIGUA_TIKA_PORT:-19998}
 cleanup() {
-  for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
+  stop_pids ${PIDS[@]+"${PIDS[@]}"}
   tika_stop "$CIGUA_TIKA_PORT"
   docker rm -f cigua-envoy-p15 >/dev/null 2>&1 || true
   kind_kept
@@ -136,7 +136,7 @@ if [ -n "${P15_CLUSTER:-}" ]; then
     $K port-forward "svc/cigua-$1" "$2:$2" >"$WORK/pf-$1.log" 2>&1 & local pf=$!
     for _ in $(seq 30); do nc -z 127.0.0.1 "$2" 2>/dev/null && break; sleep 1; done
     local out; out=$("$WORK/cigua" plugin verify --kind extractor --endpoint "127.0.0.1:$2" --fixture "$3" --fixture-type "$4" --expect "$5" 2>&1 | tail -1)
-    kill $pf 2>/dev/null || true
+    stop_pids "$pf"
     check_has "$1 passes conformance in the cluster" "PASS" "$out"
   }
   G=bench/datasets/multimodal/generated/media

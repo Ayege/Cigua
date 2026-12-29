@@ -48,8 +48,8 @@ hardening advice.
 |---|---|---|
 | Repository scan and CI | `cigua scan` and the GitHub Action. No runtime guard, cluster admission, or live-provider claim. | v0.1 profile. Supported only after the first-release checklist passes. |
 | Guard, single replica | One `cigua-guard` replica. In-memory flow state is allowed; session-based controls are local to that replica. Enable ext_proc mTLS, plugin mTLS, signed policy bundles, default-deny network policies, and `failure_mode_allow: false`. | Conditional until production-profile e2e and release CI pass. This is the simplest valid profile for session-aware protections without shared state. |
-| Guard, multiple replicas without shared flow state | Kubernetes-backed shared approvals, grants, and quarantines may be used. Do not enable session or flow controls that rely on per-replica memory; Envoy does not provide reliable ext_proc session affinity. | Conditional for request-scoped controls only. Session-aware enforcement is unsupported in this profile. |
-| Guard, multiple replicas with session controls | Use `guard.state: kubernetes` and `guard.flowStore.backend: jetstream` backed by a three-node NATS JetStream cluster on persistent storage. Keep the flow HMAC key consistent across replicas. | Preview until B301's real cluster test passes, including leader loss, restart, and fail-closed behavior. The existing laptop measurements are capacity baselines, not a cluster guarantee. |
+| Guard, multiple replicas without shared flow state | The chart renders it only with `guard.flowRouting=accept-split` or `session-affine`. Kubernetes-backed shared approvals, grants, and quarantines may be used. Do not enable session or flow controls that rely on per-replica memory; Envoy does not provide reliable ext_proc session affinity. | Conditional for request-scoped controls only. Session-aware enforcement is unsupported in this profile. |
+| Guard, multiple replicas with session controls | Use `guard.state: kubernetes` and the jetstream flow store (`guard.flowStore.url` and `hmacKeySecret`; the chart deploys no NATS) backed by a three-node NATS JetStream cluster on persistent storage. Keep the flow HMAC key consistent across replicas. | Preview until the cluster run is repeated by a scheduled job. `hack/e2e/flow-nats.sh` passed once on three nodes, with leader loss, restart and fail-closed behavior. The measured figures are capacity baselines, not a cluster guarantee. |
 | Admission and workload identity | Kyverno admission and SPIRE-issued identities for plugins or workloads. Signed bundles and verified image digests are required; unsigned policy mode is for explicit development use only. | Conditional. The currently pinned Kyverno/SPIRE artifacts do not meet the repository's cosign floor (B176); do not claim production admission support with those pins. |
 | Optional gateways and integrations | Each gateway, provider, guardrail, SIEM, alert, registry, or broker is qualified independently below. | Preview unless its row has live or real-infrastructure evidence. |
 
@@ -77,7 +77,7 @@ green workflow before release.
 | Standalone Envoy | 1.40.2 was exercised by the gateway-inputs e2e by hand. The manifest's API floor is 1.36.0. | Support 1.40.2 only after that e2e is automated and green. An API floor is not evidence that every newer release is compatible. |
 | Kyverno | Chart 3.10.0 / Kyverno 1.20.0 is pinned. The chart's N-1 is 3.9.2 / Kyverno 1.19.2. | Not production-qualified until the upstream release vendors cosign 3.1.6 or later and both chart versions pass the admission e2e (B176). |
 | SPIRE | Chart 0.31.1 / SPIRE 1.16.0 and spire-crds 0.6.1 are pinned. | Do not enable its Sigstore workload attestor while its cosign dependency is below 3.1.6. Qualify the replacement chart and the containment e2e before claiming this profile (B176). |
-| NATS JetStream | The documented HA minimum is 2.14 with three servers and file storage; local embedded-cluster tests and laptop load measurements exist. | Do not treat “2.14 or later” as blanket compatibility. Pin and test the exact current and N-1 NATS minors. HA remains Preview until B301 passes against three real NATS pods and two guard replicas, including leader failover and restart. Publish the tested patch and capacity profile. |
+| NATS JetStream | The documented HA minimum is 2.14 with three servers and file storage; `hack/e2e/flow-nats.sh` passed on 2026-12-29 with 2.15.4 (three server pods and two guard replicas on EKS 1.37, three nodes), leader failover and cluster restart included; [capacity](operations.md#load-baseline) was measured there too. | Do not treat “2.14 or later” as blanket compatibility. Only 2.15.4 has run on a cluster; test the N-1 minor before claiming it. HA remains Preview until the run is repeated by a scheduled job. |
 | OPA | Embedded OPA 1.23.3; adapter and Rego compatibility checks also ran against 1.22.4. | Supported only through the OPA version embedded in the released Cigua binary; users do not install or upgrade OPA separately. |
 | Argo Workflows | 4.1.7 and 4.0.16 are in the compatibility matrix for rendered CronWorkflow/Workflow CRD checks. | Claim manifest compatibility only. Claim runtime campaign execution only after an end-to-end run on both versions. |
 | Istio ambient | The waypoint-to-guard path passed e2e on 1.31.5 and 1.32.1 (by hand, 2026-12-29), through an `EnvoyFilter` and a plain connection from the waypoint to the guard; the `compat` job has not run it on a runner. | Preview: content inspection at a waypoint only. No identity or route reaches policy, and an Istio upgrade needs the script run again. |
@@ -119,13 +119,12 @@ and capabilities](https://docs.lakera.ai/guard)).
 |---|---|
 | One guard replica with memory flow store | Session-aware controls use that replica's in-memory session state. Restart loses volatile state; the guard must fail closed where required state is unavailable. |
 | Multiple replicas with Kubernetes state and memory flow store | Approvals, grants, grant counters, and quarantines are shared. Per-session flow state and plans are not shared; do not claim cross-replica session protection. |
-| Multiple replicas with JetStream flow store | Intended for session-aware HA. Claim only after three-node NATS cluster tests show cross-replica taint/hold, no state loss for acknowledged writes, and fail-closed behavior through NATS and guard failure. |
+| Multiple replicas with JetStream flow store | Intended for session-aware HA. A three-server NATS cluster showed cross-replica taint and hold, and fail-closed behavior through NATS failure and restart (`hack/e2e/flow-nats.sh`, 2026-12-29). The run does not kill a guard replica. |
 
 Do not document session affinity as a substitute for shared flow state: the
 repository measured that Envoy's ext_proc side call is not pinned by the
 request's ring-hash or Maglev policy. See
-[operations.md](operations.md#session-affinity-behind-envoy-ext_proc) and
-[B301](backlog.md).
+[operations.md](operations.md#session-affinity-behind-envoy-ext_proc).
 
 ## Proposed service and detection objectives
 

@@ -20,7 +20,7 @@ spec: {{- toYaml $spec | nindent 2 }}
 # gateway sets, so only the gateway may reach it. The Scan API needs a
 # key; scanAPIFrom narrows who may try one. Egress (ADR-0046): DNS, the
 # Kubernetes API for shared state, the plugin pods, the store and broker
-# when enabled, NATS with flowStore.backend jetstream, and egressTo; nothing
+# when enabled, NATS with the jetstream flow store, and egressTo; nothing
 # else, so the content the guard holds reaches only the plugins it inspects
 # with.
 apiVersion: networking.k8s.io/v1
@@ -49,7 +49,7 @@ spec:
     - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: cigua-broker}}}]
       ports: [{port: 8443, protocol: TCP}]
     {{- end }}
-    {{- if eq .Values.guard.flowStore.backend "jetstream" }}
+    {{- if eq (include "cigua.flowBackend" .) "jetstream" }}
     # Shared flow state (ADR-0041): NATS client port.
     - ports: [{port: 4222, protocol: TCP}]
       {{- with .Values.guard.flowStore.egressTo }}

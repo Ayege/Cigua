@@ -329,7 +329,7 @@ by flow control.
 
 
 ```sh
-helm upgrade --install cigua deploy/helm/cigua \
+helm upgrade --install cigua deploy/helm/cigua --reuse-values \
   --set console.enabled=true \
   --set console.approverGroups=security-oncall \
   --set console.approverKeySecret=cigua-console-key \

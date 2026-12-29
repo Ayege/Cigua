@@ -520,6 +520,11 @@ helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
 kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml   # Envoy Gateway + ext_proc guard
 ```
 
+That is one guard, with its flow state in memory. More than one needs a NATS
+JetStream cluster they share (`guard.flowStore.url` and
+`guard.flowStore.hmacKeySecret`), or `guard.flowRouting=accept-split` to
+accept per-replica state ([operations](docs/operations.md#high-availability)).
+
 The [guides](docs/guides/) cover each preview step by step.
 
 ## What Cigua is made of

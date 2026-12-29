@@ -46,31 +46,34 @@ operator:
 
 guard:
   enabled: true
-  replicas: 2
+  # One guard keeps its flow state in memory. More need flowStore.url, or
+  # flowRouting.
+  replicas: 1
   # Where approvals, runtime grants and runtime quarantines live (ADR-0027).
   # kubernetes: shared by every replica (cigua.dev resources, namespaced RBAC).
   # memory: process memory; only valid with replicas: 1.
   state: kubernetes
-  # With flowStore.backend: memory, information-flow state (ADR-0016) and
-  # task plans stay in each replica's memory (ADR-0040). With more than one
-  # replica, every request of an agent session must then reach one replica,
-  # or a tool call on another replica does not see the untrusted content its
-  # session read. "": not set (the install notes warn); session-affine: you
-  # route every session to one replica yourself. MEASURED 2026-12-07
+  # With the memory flow store, information-flow state (ADR-0016) and task
+  # plans stay in each replica's memory (ADR-0040): every request of an agent
+  # session must then reach one replica, or a tool call on another replica
+  # does not see the untrusted content its session read. So with more than one
+  # replica, or autoscaling, the chart refuses the memory store unless this
+  # says otherwise. "": refused; session-affine: you route every session to
+  # one replica yourself; accept-split: run without affinity and accept the
+  # gap (not for agents with flow control). MEASURED 2026-12-07
   # (hack/e2e/affinity.sh, Envoy 1.40.2): ring_hash and maglev on the
   # ext_proc cluster give NO affinity (10 of 10 sessions reached both
   # replicas; the side call carries no hash), nor does grpc_initial_metadata.
   # Only one route per session with an ExtProcPerRoute cluster override pins
-  # a session (static; docs/operations.md). This value changes nothing in
-  # the chart, it records your claim. With more than one replica, use
-  # flowStore.backend: jetstream, or one replica. accept-split: run without
-  # affinity and accept the gap (not for agents with flow control). Ignored
-  # with flowStore.backend: jetstream.
+  # a session (static; docs/operations.md). This value changes nothing else in
+  # the chart. Ignored with the jetstream store.
   flowRouting: ""
   # Where flow state, task plans, A2A bindings, encrypted reasoning items and
-  # session features live (ADR-0041, ADR-0036). memory (default): each
+  # session features live (ADR-0041, ADR-0036). backend "": jetstream when
+  # more than one replica can run and url is set, else memory. memory: each
   # replica's own memory; one replica, or see flowRouting. jetstream: NATS
-  # JetStream key-value buckets every replica shares. It needs NATS server
+  # JetStream key-value buckets every replica shares. The chart deploys no
+  # NATS. It needs NATS server
   # 2.14 or later with JetStream on three servers; the guard creates the
   # buckets (file storage, `replicas` copies, allow_direct off), so its NATS
   # user needs JetStream API access to KV_<bucket>, KV_<bucket>-plans,
@@ -83,7 +86,7 @@ guard:
   # A record that NATS lost while it should be live fails closed. Measured
   # added latency: docs/operations.md#load-baseline.
   flowStore:
-    backend: memory
+    backend: ""            # "", memory or jetstream
     url: ""                # nats://nats.nats.svc:4222, or tls://
     bucket: cigua-flow     # plans use <bucket>-plans, A2A bindings <bucket>-a2a, reasoning items <bucket>-reasoning, session features <bucket>-sessions
     replicas: 3            # JetStream replicas of each bucket

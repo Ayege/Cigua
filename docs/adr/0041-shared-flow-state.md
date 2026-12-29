@@ -94,12 +94,13 @@ chart with `guard.flowStore.backend: jetstream`; the default stays memory.
    storage fault, an acknowledged write the store no longer holds, which the
    core already fails closed on through the store-error path. The memory
    store cannot lose a write, so the core has nothing to check.
-6. **Measured (amendment 4).** Laptop numbers are in
-   [operations](../operations.md#load-baseline). With one client, the store
-   adds 0.11 ms at p50 and 0.30 ms at p99 with one NATS replica, and 0.38 ms
-   and 0.79 ms with three. With sixteen clients on one laptop, throughput
-   falls by 62% (one replica) and 81% (three replicas), so memory stays the
-   default (B302).
+6. **Measured (amendment 4).** On one laptop, with one client, the store
+   added 0.11 ms at p50 and 0.30 ms at p99 with one NATS replica, and 0.38 ms
+   and 0.79 ms with three. With sixteen clients, throughput fell by 62% (one
+   replica) and 81% (three replicas), so memory stayed the default. Those
+   runs recorded every request into one key: amendment 9 and
+   [operations](../operations.md#load-baseline) have the measurement on
+   separate nodes.
 
 A2A bindings joined the store on 2026-12-10 in a third bucket,
 `<bucket>-a2a` ([ADR-0048 amendment](0048-a2a-ids-bound-to-identity.md#amendment-2026-12-10-scoped-listtasks-a-shared-store-declared-delegation-b227),
@@ -107,7 +108,8 @@ B227), and session features the same day in a fourth, `<bucket>-sessions`
 (amendment 5 below, B24). Encrypted reasoning items joined on 2026-12-11 in
 a fifth, `<bucket>-reasoning`, with a counted index for their store-wide
 bound ([ADR-0049 amendment 2](0049-reasoning-items-bound-to-session.md#amendment-2-2026-12-11-items-in-the-shared-store-b227),
-B227). A two-replica e2e test against a NATS cluster is B301.
+B227). The two-replica test against a NATS cluster is
+`hack/e2e/flow-nats.sh` (amendment 10); it does not use A2A ids.
 
 ## Amendment 5 (2026-12-10): session features (B24)
 
@@ -282,3 +284,103 @@ the replicas that wrote it restart; the replicas that did not lose their
 write counters read the loss. The same per-replica class remains in
 `MintCredential`'s per-agent mint rate (`ratePerMinute` of the broker), which
 lives in each broker replica's memory.
+
+## Amendment 9 (2026-12-29): a key is written once for the changes that wait on it (B302)
+
+The load generator of amendment 4 named its agents in an attribute the guard
+does not read, so every request of that measurement recorded into one key.
+At 16 clients on three nodes, 7 to 10% of the records into one key lost 32
+compare-and-swaps in a row and failed, and 32 to 44% at 64 clients. That is
+what a real agent without a session id does: all its requests share one key,
+and a failed record of untrusted content blocks the content.
+
+1. **One writer per key in a replica.** An update of a key that is being
+   written waits; all that waited are applied in turn to one read and written
+   once (`bucketKV.commit`). Each caller keeps its own result: the session
+   bound refuses exactly the sessions past it, and a failed read or write
+   fails every change that had no result of its own. The stores with a loop
+   of their own (A2A bindings, plans, reasoning items, session features) hold
+   the key while they run it. A caller whose deadline passes while it waits
+   leaves with nothing written; one already being written waits for that
+   write, so an operation can take up to two store timeouts.
+2. **Replicas back off.** Every compare-and-swap loop pauses a random time
+   after a lost swap, up to 100 µs and doubling to 20 ms, in place of reading
+   again at once.
+3. **Loss is judged on what the store holds.** A combined write checks the
+   write counter (amendment 3) against the value read, never against what
+   another waiting change is about to write.
+4. **Not built: skipping the read** when the replica holds the key's latest
+   revision. ext_proc cannot be pinned to a replica
+   ([operations](../operations.md#session-affinity-behind-envoy-ext_proc)), so
+   with N replicas the last writer of a session is this replica one time in N,
+   and a swap on a stale revision costs a round trip and then a read and a
+   write. That is two round trips on average with two replicas, as now, and
+   more with three. A swap on a remembered value would also overwrite, unread,
+   another replica's record if a stream that lost data gave it the same
+   sequence number, which the read detects today.
+5. **A2A renewals.** An owner's use of a binding wrote the binding and both
+   counted indexes, and the owner's index is 160 KB at 10,000 bindings. The
+   indexes are now written one renewal slack (ttl/40, 36 minutes by default)
+   past the binding and left alone, by a replica that wrote them without
+   being read, until the binding outlives that (B482). An expired binding
+   that was renewed counts for at most one slack more; one never renewed
+   makes room when it expires.
+6. **Measured** on separate nodes: [operations](../operations.md#load-baseline).
+   The store costs a quarter to two fifths of the throughput at 16 clients,
+   on a guard node that is CPU bound either way. Memory stays the default:
+   the chart does not ship a NATS server, so `jetstream` cannot be what a
+   default install runs.
+
+## Amendment 10 (2026-12-29): a silent server is left, and a new cluster is waited for (B301)
+
+`hack/e2e/flow-nats.sh` ran for the first time: two guards behind Envoy
+Gateway with a three-server NATS cluster on three nodes. Taint and hold
+worked across replicas, and every failure was a refusal. Two faults of
+availability showed, both in the adapter.
+
+1. **A killed server left its guards refusing for minutes.** The guard reaches
+   NATS through a Service address. A server pod deleted by force sends
+   nothing, so the connection stays open in the guard, and every operation on
+   it times out. The client library notices after unanswered pings, two
+   minutes apart by default: measured, 4 min 40 s of refused records on a
+   guard whose server was deleted. The guard now pings every 2 s and drops the
+   connection when two pings are unanswered.
+2. **Guards restarted twice at install.** On three new servers, no bucket's
+   first creation answered within the client's 5 s, and each timeout ended the
+   guard. A guard now asks again for up to 60 s while the cluster is not
+   ready (a timeout, no responder, or a 503 from JetStream), and the chart
+   gives it a startup probe of 90 s, past which liveness takes over as before.
+
+In the run that passed, 40 of 40 sessions split over the two guards through
+Envoy were held; during the three kills 175 were held and the content of 22
+was refused while a leader was being elected, and no call was allowed.
+
+## Amendment 11 (2026-12-30): the chart does not run several guards on per-replica state
+
+Decided by the maintainer. A session mark or taint written on one replica is
+not seen by another, and since ADR-0088 that mark is what holds privileged
+calls. The chart's defaults were two replicas on the memory store, with a
+warning at install.
+
+- `guard.replicas` defaults to 1, on the memory store. A default install
+  works, and its notes say what a second guard needs.
+- `guard.flowStore.backend` is empty by default. With more than one replica,
+  or autoscaling, a `guard.flowStore.url` selects jetstream; with no address
+  the render fails and names the two ways on: give the address and the HMAC
+  key Secret, or set `guard.flowRouting`.
+- `guard.flowRouting=accept-split` accepts per-replica state; the install notes
+  say what it costs. `session-affine` keeps its meaning: you route every
+  session to one replica yourself. No new value was added.
+- `backend: memory` set by hand with several replicas is refused too.
+- The chart still deploys no NATS.
+
+Not chosen: keeping two replicas as the default, which made a first install
+fail. One guard is not highly available: while it restarts, Envoy refuses the
+traffic (fail closed). There is no released version, so no upgrader is moved
+from two guards to one without notice; anyone who ran the old default from the
+repository reads [upgrading](../compatibility.md#upgrading). The binary is
+unchanged: `cigua-guard` run by hand still defaults to `-flow-store=memory`.
+
+What jetstream costs is measured in the
+[load baseline](../operations.md#load-baseline): about 2 ms a request between
+zones and, at 16 clients, 26% to 38% of the memory store's throughput.

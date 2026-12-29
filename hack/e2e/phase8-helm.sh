@@ -19,7 +19,7 @@ CLUSTER=${CLUSTER:-cigua-e2e}
 NS=cigua-system
 PF=
 WORK=$(mktemp -d)
-cleanup() { [ -n "$PF" ] && kill "$PF" 2>/dev/null || true; rm -rf "$WORK"; }
+cleanup() { [ -z "$PF" ] || stop_pids "$PF"; rm -rf "$WORK"; }
 trap cleanup EXIT
 kind_use
 

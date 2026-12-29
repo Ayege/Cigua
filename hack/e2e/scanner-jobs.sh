@@ -34,7 +34,7 @@ WORK=$(mktemp -d)
 PF=""
 made_registry=""
 cleanup() {
-  [ -z "$PF" ] || kill "$PF" 2>/dev/null || true
+  [ -z "$PF" ] || stop_pids "$PF"
   [ -n "${KEEP_CLUSTER:-}" ] && { echo "kept $CLUSTER and $REG: KUBECONFIG=$WORK/kubeconfig"; return; }
   kind_delete || true
   [ -z "$made_registry" ] || docker rm -f -v "$REG" >/dev/null 2>&1 || true
