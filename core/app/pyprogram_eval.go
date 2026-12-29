@@ -311,6 +311,9 @@ func (r *pyRun) binary(op string, a, b pyVal) pyVal {
 			return pyUnknown(yBuilt)
 		}
 	}
+	if nowhere(a) && (len(b.texts) > 0 && !b.num || mayBeCode(b)) || nowhere(b) && (len(a.texts) > 0 && !a.num || mayBeCode(a)) {
+		r.nobodys()
+	}
 	switch op {
 	case "+":
 		if len(a.boxes) > 0 && len(b.boxes) > 0 {
@@ -679,6 +682,9 @@ func (r *pyRun) index(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 	}
 	n, isNum := key.number()
 	k, known := key.one()
+	if nowhere(v) && mayBeCode(key) {
+		r.nobodys()
+	}
 	if len(v.classes) > 0 && !isNum {
 		if known {
 			out = out.join(r.fields[k]) // of an enumeration

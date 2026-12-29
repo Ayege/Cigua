@@ -312,3 +312,88 @@ def weigh(kind, row):
 
 
 print(weigh("red", [1, 2, 3]))
+-- a plugin by its path --
+import gc
+import importlib
+import importlib.util
+import sys
+
+
+def load(path):
+    spec = importlib.util.spec_from_file_location("plugin", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+if importlib.util.find_spec("numpy") is None:
+    print("numpy is missing")
+for name in sys.argv[1:]:
+    print(load(name).describe())
+importlib.reload(sys)
+gc.collect()
+-- types named only where they are used --
+from __future__ import annotations
+
+import sys
+from typing import TypeVar
+
+if sys.version_info < (3, 0):
+    text = unicode_type
+IN_NOTEBOOK = "__IPYTHON__" in globals()
+T = TypeVar("T")
+
+
+class Box[Item]:
+    def __init__(self, item: Item) -> None:
+        self.item = item
+
+    def get(self, other: Item | None = None) -> Item | Missing:
+        return self.item if other is None else other
+
+
+print(Box(3).get())
+-- generated messages --
+from google.protobuf import descriptor_pool as _pool
+from google.protobuf.internal import builder as _builder
+
+DESCRIPTOR = _pool.Default().AddSerializedFile(b'\n\x0bnote.proto\x12\x04note"\x14\n\x04Note\x12\x0c\n\x04text\x18\x01 \x01(\tb\x06proto3')
+_globals = globals()
+_builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
+_builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, "note_pb2", _globals)
+_globals["_NOTE"]._serialized_start = 21
+_globals["_NOTE"]._serialized_end = 41
+-- a table --
+def ready(connection, table, key):
+    connection.execute(
+        """CREATE TABLE IF NOT EXISTS notes (
+               id INTEGER PRIMARY KEY,
+               text TEXT)"""
+    )
+    connection.execute("""CREATE INDEX IF NOT EXISTS notes_text
+                          ON notes (text)""")
+    return connection.execute("SELECT * FROM notes WHERE id = ? AND text = ?", (key, table)).fetchone()
+-- status of an answer --
+import logging
+
+import requests
+
+log = logging.getLogger(__name__)
+
+
+def fetch(url, log=log):
+    answer = requests.get(url, timeout=10)
+    log.debug("Status %s", answer.status_code)
+    return answer.json()
+-- folds --
+class Reader:
+
+    #{ Reading
+
+    def read(self, size):
+        return self.stream.read(size)
+
+    #} end reading
+
+    def __init__(self, stream):
+        self.stream = stream

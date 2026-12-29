@@ -355,7 +355,7 @@ func (s pySum) with(o pySum) pySum {
 func (v pyVal) sum(inside bool) pySum {
 	out := pySum{t: v.t, spoken: (!v.num || inside) && slices.ContainsFunc(v.texts, pySays) || v.num && slices.ContainsFunc(v.texts, pySpells) || v.t&(yHidden|yBuilt|yDecoded|yWord) != 0, power: v.lost}
 	for _, s := range v.refs {
-		out.power = out.power || pyPowers[s]
+		out.power = out.power || pyPowers[s] || strings.HasPrefix(s, pyNowhere)
 		if s == pyEnviron {
 			out.t |= yEnv
 		}

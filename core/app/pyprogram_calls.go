@@ -64,14 +64,16 @@ var pyCalls, pyPackages = func() (calls, packages map[string]pyKind) {
 		"asyncio.to_thread contextlib.contextmanager weakref.finalize sys.settrace sys.setprofile sys.addaudithook _thread.start_new_thread "+
 		"thread.start_new_thread sched.scheduler tkinter.Tk().after unittest.mock.patch builtins.map builtins.filter", calls)
 	pyTable(kLeave, "sys.exit os._exit os.abort builtins.exit builtins.quit", calls)
-	pyTable(kClosed, "types.FunctionType types.CodeType types.LambdaType operator.methodcaller importlib.util.spec_from_file_location "+
-		"importlib.util.module_from_spec importlib.util.spec_from_loader importlib.reload sys._getframe sys.setdlopenflags pkgutil.get_loader "+
+	pyTable(kClosed, "types.FunctionType types.CodeType types.LambdaType operator.methodcaller "+
+		"importlib.util.spec_from_loader sys._getframe sys.setdlopenflags pkgutil.get_loader "+
 		"os.memfd_create os.setuid os.seteuid os.setgid os.setreuid os.setresuid os.ptrace signal.set_wakeup_fd "+
 		"pydoc.locate pydoc.pipepager pydoc.tempfilepager pkgutil.resolve_name webbrowser.get webbrowser.register webbrowser.GenericBrowser "+
 		"webbrowser.BackgroundBrowser", calls)
 	pyTable(kNet, "asyncio.open_connection asyncio.start_server asyncio.open_unix_connection logging.handlers.HTTPHandler logging.handlers.SMTPHandler "+
 		"logging.handlers.SocketHandler logging.handlers.DatagramHandler logging.handlers.SysLogHandler multiprocessing.connection.Client "+
 		"multiprocessing.connection.Listener", calls)
+	pyTable(kNone, "gc.collect gc.enable gc.disable gc.isenabled gc.freeze gc.unfreeze gc.get_count gc.get_stats gc.get_threshold gc.set_threshold "+
+		"importlib.machinery.PathFinder.find_spec importlib.machinery.PathFinder().find_spec imp.reload", calls)
 	pyTable(kClosed, "ctypes cffi gc pip ensurepip code codeop runpy imp zipimport bdb pdb importlib.machinery importlib.abc", packages)
 	pyTable(kSpy, "psutil pynput keyboard mouse pyautogui winreg _winreg win32api win32con win32gui win32process win32service win32clipboard win32crypt "+
 		"wmi scapy pcapy pyshark mss pyperclip PIL.ImageGrab sounddevice pyaudio pyscreenshot crontab msvcrt resource spwd iptc usb pytesseract", packages)
@@ -153,6 +155,13 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 			r.lose("a name the program computes")
 		}
 		return r.opaque(pyVal{t: yHidden}, "", a)
+	}
+	if strings.HasPrefix(ref, pySpec+".") && last != "exec_module" && last != "create_module" && last != "load_module" {
+		r.lose(pyInternals) // a loader reads, writes and compiles files
+	}
+	if strings.HasPrefix(ref, pyNowhere) {
+		r.nobodys()
+		return r.opaque(pyVal{t: yOutside}, last, a)
 	}
 	if pyDescribes[last] && (strings.HasPrefix(ref, "argparse.") || strings.HasPrefix(ref, "optparse.")) {
 		r.describes(last, a, sc)
@@ -436,6 +445,21 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 	switch ref {
 	case "importlib.import_module", "importlib.__import__":
 		return r.importByName(a.arg(0, "name"))
+	case "importlib.reload", "imp.reload":
+		return a.arg(0, "module")
+	case "importlib.util.find_spec", "importlib.machinery.PathFinder.find_spec", "importlib.machinery.PathFinder().find_spec":
+		if name := a.arg(0, "name", "fullname"); !name.unk && len(name.texts) > 0 {
+			return r.importByName(name).join(pyRef(pySpec))
+		}
+	case "importlib.util.spec_from_file_location":
+		return r.specOf(a)
+	case "importlib.util.module_from_spec":
+		v := a.arg(0, "spec")
+		if !v.has(pySpec) {
+			r.lose(pyInternals)
+		}
+		v.refs = slices.DeleteFunc(slices.Clone(v.refs), func(s string) bool { return s == pySpec })
+		return v.join(pyUnknown(yOutside))
 	case "sys.stdout.write", "sys.stderr.write", "sys.__stdout__.write", "sys.stdout.buffer.write", "pprint.pprint", "rich.print", "sys.stdout.writelines":
 		r.shown(a.all())
 		return pyVal{}
@@ -724,6 +748,32 @@ func (r *pyRun) importByName(key pyVal) pyVal {
 		out = out.join(pyRef(m))
 	}
 	return out
+}
+
+// pySpec is where a module is found (importlib.util.find_spec).
+const pySpec = "importlib.spec()"
+
+// specOf is spec_from_file_location(name, path): the module in that file, read
+// like an import of it. A program it wrote itself is read, one it fetched is
+// text from the network.
+func (r *pyRun) specOf(a pyCall) pyVal {
+	at := a.arg(1, "location")
+	if !a.arg(2, "loader").empty() || !a.more.empty() {
+		r.lose(pyInternals) // finds the text of the module in its own way
+	}
+	if at.unk && (at.spoken() || at.t&(yHere|yFile|yNet) != 0) {
+		r.lose("a module the program computes")
+	}
+	x := r.content(at)
+	if at.unk {
+		if y := r.files[pySomewhere]; y.spoken() || y.t&(yNet|yDecoded) != 0 {
+			x = x.join(y)
+		}
+	}
+	if x.t&(yNet|yDecoded) != 0 || len(x.texts) > 0 {
+		r.runText(x, nil)
+	}
+	return pyRef(pySpec).join(pyUnknown(yOutside))
 }
 
 // runsCode is exec, eval and what else runs text.

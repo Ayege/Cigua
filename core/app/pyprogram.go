@@ -1,6 +1,7 @@
 package app
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -771,12 +772,27 @@ func (r *pyRun) lookup(name string, sc *pyScope) pyVal {
 		return out.join(pyRef(pyBuiltins + "." + name))
 	}
 	if out.empty() {
-		if r.last {
-			r.lose("a name the program does not define")
-		}
-		return pyUnknown(yOutside)
+		out = pyUnknown(yOutside)
+		out.refs = []string{pyNowhere + name}
 	}
 	return out
+}
+
+// pyNowhere is before the name of what the program does not define: a parameter
+// of a type, a name an older Python had, or what the tool that runs it puts
+// there (get_ipython, dbutils). To name it or compare it does nothing. It is
+// not known what a call of it does, or what unknown code does with it.
+const pyNowhere = "?."
+
+func nowhere(v pyVal) bool {
+	return slices.ContainsFunc(v.refs, func(s string) bool { return strings.HasPrefix(s, pyNowhere) })
+}
+
+// nobodys is a use of such a thing that may do anything.
+func (r *pyRun) nobodys() {
+	if r.last {
+		r.lose("a name the program does not define")
+	}
 }
 
 // hint reads a type annotation. One written as a text is code that others run
@@ -848,6 +864,9 @@ func (r *pyRun) class(c *pyClass, sc *pyScope) {
 			r.reclassed = r.reclassed || !v.has("abc.ABCMeta")
 			r.callback(v, pyUnknown(yOutside))
 			continue
+		}
+		if nowhere(v) {
+			r.nobodys()
 		}
 		bases = bases.join(v)
 		if a.name != "" {
@@ -1169,7 +1188,21 @@ func (r *pyRun) callback(f, given pyVal) pyVal {
 		return pyVal{}
 	}
 	each := given.join(given.elem())
+	if len(f.fns)+len(f.classes)+len(f.insts) == 0 && !slices.ContainsFunc(f.bound, func(b pyBound) bool { return !talks(*b.self) }) {
+		// A connection given one letter after the other keeps none of them to
+		// put together. What unknown code makes of a text is another matter.
+		each = given.join(pyVal{boxes: given.boxes}.elem())
+		for _, s := range given.spokenTexts().texts {
+			each.t |= pyGiven(s) &^ yWord
+		}
+	}
 	return r.invoke(f, pyCall{more: each.join(pyUnknown(yOutside))}, r.globals)
+}
+
+// talks reports an object to talk to the network with, and nothing else.
+func talks(v pyVal) bool {
+	return len(v.refs) > 0 && len(v.insts)+len(v.classes)+len(v.boxes)+len(v.fns)+len(v.bound) == 0 &&
+		!slices.ContainsFunc(v.refs, func(s string) bool { return pyKindOf(s) != kNet })
 }
 
 // invoke calls everything a value may be.
@@ -1371,7 +1404,7 @@ func (r *pyRun) dunder(v, other pyVal, names ...string) pyVal {
 func (r *pyRun) opaque(recv pyVal, name string, a pyCall) pyVal {
 	all := a.all()
 	r.charge(all)
-	if all.powerful() {
+	if all.powerful() && !r.plainNames(a) {
 		r.lose("a system function given to code not known")
 	}
 	out := pyUnknown(yOutside | recv.t | a.taint())
@@ -1438,6 +1471,48 @@ func (r *pyRun) opaque(recv pyVal, name string, a pyCall) pyVal {
 	return out
 }
 
+// mayBeCode reports a value with a text of the program in it that is more than
+// a name, or one that is hidden. What an object of a package was told, that
+// package has already.
+func mayBeCode(v pyVal) bool {
+	code := false
+	v.visit(func(x pyVal, _ int, _ bool) {
+		if code || x.num || slices.ContainsFunc(x.refs, func(s string) bool { return strings.Contains(s, "()") }) {
+			return
+		}
+		code = x.t&(yHidden|yBuilt|yDecoded) != 0 || slices.ContainsFunc(x.texts, func(s string) bool { return strings.ContainsAny(s, " \t\n()'\"`;=/") })
+	})
+	return code
+}
+
+// plainNames reports a call given the names of the program, globals(), where
+// they lead to nothing of the system and to no function: a package puts names
+// of its own there. Text beside them that could be code is another matter.
+func (r *pyRun) plainNames(a pyCall) bool {
+	rest := a.more
+	for _, v := range a.pos {
+		if v.has(pyNamespace) {
+			v.refs = slices.DeleteFunc(slices.Clone(v.refs), func(s string) bool { return s == pyNamespace })
+		}
+		rest = rest.join(v)
+	}
+	for _, k := range pySorted(a.kw) {
+		rest = rest.join(a.kw[k])
+	}
+	if rest.powerful() || mayBeCode(rest) {
+		return false
+	}
+	for _, v := range r.globals.hist {
+		if len(v.refs) == 1 && v.refs[0] == pyNamespace {
+			continue
+		}
+		if v.powerful() || len(v.fns)+len(v.classes)+len(v.insts)+len(v.bound) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // pyMayRun are names of functions that run a command in one package and
 // something else in another.
 var pyMayRun = words("run execute exec call spawn command cmd shell local sudo bash sh")
@@ -1449,11 +1524,17 @@ func (r *pyRun) mayRun(texts []string) {
 		if !strings.Contains(s, " ") || len(s) > maxValueLen || !r.spend(256+16*len(s)) {
 			continue
 		}
-		if harmfulCommand(s) {
+		if harmfulCommand(pyQueries.ReplaceAllString(s, "$1")) {
 			r.act("may run a harmful command")
 		}
 	}
 }
+
+// pyQueries are the lines of statements to a database, each up to a sign that ends a
+// command of the shell or holds one: no program has their names, so a shell
+// runs only what is around them.
+var pyQueries = regexp.MustCompile(`(?m)(^|;)\s*(?:SELECT|INSERT(?: OR [A-Z]+)? INTO|UPDATE|DELETE FROM|CREATE (?:TABLE|INDEX|UNIQUE INDEX|VIEW)|ALTER TABLE|DROP (?:TABLE|INDEX|VIEW)|IF (?:OBJECT_ID|EXISTS|NOT EXISTS)|WITH|MERGE INTO|TRUNCATE TABLE|` +
+	`FROM|WHERE|AND|OR|ON|SET|VALUES|GROUP BY|ORDER BY|LIMIT|(?:LEFT |INNER )?JOIN)\b[^;&|<>$` + "`" + `\n]*`)
 
 // harmfulCommand reports a line of the shell that does harm, or that names a
 // credential file or a program of the classes.
