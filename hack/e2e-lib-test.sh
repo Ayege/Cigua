@@ -155,7 +155,7 @@ t "gateway-inputs.sh: a failure before its cluster exists deletes no cluster" '[
 # kubeconfig of its own and deletes only what it created.
 export CLUSTER=mine BASE_REF=HEAD STUB_OK="go docker make git"
 private='--kubeconfig [^ ]*/kubeconfig'
-for s in phase3-admission.sh upgrade.sh scanner-jobs.sh campaign-argo.sh operator-optional.sh; do
+for s in phase3-admission.sh upgrade.sh scanner-jobs.sh campaign-argo.sh operator-optional.sh calibration.sh; do
   echo "==> hack/e2e/$s"
   run "hack/e2e/$s"
   t "creates its cluster with a kubeconfig of its own" 'grep -qE "^kind create cluster --name mine $private " "$CALLS"'

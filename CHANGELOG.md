@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (backlog row B279 closed: the calibration loop runs end to end on a cluster, 2026-12-29)
+
+- `hack/e2e/calibration.sh` runs the Phase 12 exit criterion on kind: a sentence the guard blocks is reported as a false positive, two people accept it, `cigua bench calibrate` raises the profile's threshold to 0.75 where the labelled suite alone asks for 0.60, the sentence passes and the attacks stay blocked, and the exported case runs as a Job of the chart's Bench CronJob. It runs nightly in a `calibration` job (15 checks passed on an Ubuntu host with 4 CPUs; the workflow itself has not run on a GitHub runner yet). The detector is the test fixture `hack/gradeddetector`, so the run proves the loop, not a shipped detector.
+
+### Fixed (threshold sweeps counted a score equal to the threshold as a miss, 2026-12-29)
+
+- **`cigua bench run --sweep` could recommend a threshold that does not do what it measured.** Seven of its points were a little above the decimal they are reported as (12 x 0.05 is above 0.6), so a detector that answers exactly 0.15, 0.3, 0.35, 0.6, 0.7, 0.85 or 0.95 counted as below the threshold, while the guard at that threshold in a profile counts it as a hit. A benign text at such a score was reported as passing and was still blocked; `cigua bench calibrate` could propose that threshold. The points are now the decimals themselves. Re-run a sweep before relying on a threshold calibrated from one of these seven points.
+- With `defaultProfile.create=false` the guard pods wait for a SecurityProfile named as `guard.defaultProfile`; the chart's values and the [values reference](docs/reference/helm-values.md) now say so.
+
 ### Changed (backlog row B290 narrowed: three more e2e suites run nightly, 2026-12-29)
 
 - `e2e.yml` runs `hack/e2e/streaming.sh` in the `local` job, `hack/e2e/state-shared.sh` at the end of the `cluster` job and `hack/e2e/phase17-containment.sh` in a new `containment` job. All three passed on an Ubuntu host with 4 CPUs (Intel i5-6500TE, 7.6 GB); the changed workflow itself has not run on a GitHub runner yet. Only the media suite (`phase15-multimodal.sh`) still runs by hand.

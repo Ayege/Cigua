@@ -77,6 +77,19 @@ jobs:
         with: {cache-name: e2e-containment}
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - run: hack/e2e/phase17-containment.sh
+  calibration:
+    name: a reported false positive ends in a calibrated profile (kind)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Docker, kind and kubectl are on the runner image; the script makes its
+      # own cluster and kubeconfig.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with: {cache-name: e2e-calibration}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - run: hack/e2e/calibration.sh
   gateway-inputs:
     name: guard edge on standalone Envoy and Envoy Gateway (kind)
     if: github.event_name != 'push'
