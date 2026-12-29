@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (window times on cloud nodes, 2026-12-29)
+
+- `hack/e2e/window-times.sh` also runs on a cluster you made. On three m7i-flex.large nodes (2 vCPU) with the chart's defaults, four 513 KB documents at once were all blocked at the 10 s deadline of a body; one at a time all passed in 3.7 s ([operations](docs/operations.md#large-documents)).
+
 ### Fixed (a killed NATS server left guards refusing for minutes; two guards on a NATS cluster, backlog row B301 closed, 2026-12-29)
 
 - **A NATS server that went away without closing its connections left every guard connected to it refusing for minutes**: untrusted content blocked and sensitive calls held until the client library gave up on its two-minute pings (4 min 40 s measured, after one server pod was deleted by force). The guard now pings every 2 s and connects again, about 6 s after the server goes.

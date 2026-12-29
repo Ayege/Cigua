@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The time of one detector window on a kind node, with the chart's defaults
+# The time of one detector window on a node, with the chart's defaults
 # (docs/operations.md#large-documents): plugin mTLS, the chart's CPU requests
 # and no CPU limit. `cigua bench guard` runs as a Job of the chart's own Bench
 # CronJob (its identity, its NetworkPolicy) against the chart's Coraza, on
@@ -14,6 +14,14 @@
 # the end (KEEP_CLUSTER=1 keeps it). SAMPLES documents of each size (20).
 # E2E_IMAGE_PREFIX (such as "mine/") names the images apart from another
 # run's on the same Docker host.
+#
+# On a cluster you made instead (no docker and no kind), which pulls both
+# images and takes cert-manager:
+#
+#   E2E_KUBECONFIG=file IMAGE=registry/cigua CORAZA_IMAGE=registry/cigua-coraza TAG=dev hack/e2e/window-times.sh
+#
+# The worker, which no document passes through, is left out there. Nothing it
+# installs is removed: tear the cluster down.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
@@ -24,27 +32,38 @@ NS=cigua-system
 SAMPLES=${SAMPLES:-20}
 WORK=$(mktemp -d)
 cleanup() {
-  if [ -n "${KEEP_CLUSTER:-}" ]; then kind_kept; else kind_delete || true; fi
+  if [ -z "${E2E_KUBECONFIG:-}" ]; then
+    if [ -n "${KEEP_CLUSTER:-}" ]; then kind_kept; else kind_delete || true; fi
+  fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
 
-log "kind cluster $CLUSTER"
-kind_cluster
+if [ -n "${E2E_KUBECONFIG:-}" ]; then
+  export KUBECONFIG=$E2E_KUBECONFIG
+  IMAGE=${IMAGE:?IMAGE names the cigua image the cluster can pull}
+  CORAZA_IMAGE=${CORAZA_IMAGE:?CORAZA_IMAGE names the Coraza plugin image the cluster can pull}
+  TAG=${TAG:-dev}
+  images=(--set image.repository="$IMAGE" --set image.tag="$TAG" --set worker.enabled=false
+    --set coraza.image.repository="$CORAZA_IMAGE" --set coraza.image.tag="$TAG")
+else
+  log "kind cluster $CLUSTER"
+  kind_cluster
 
-log "build and load the images"
-docker build -q --target cigua -t "${IMG}cigua:dev" . >/dev/null
-docker build -q --target worker -t "${IMG}cigua-worker:dev" . >/dev/null
-docker build -q -f plugins/coraza-detector/Dockerfile -t "${IMG}cigua-coraza:dev" . >/dev/null
-for i in cigua cigua-worker cigua-coraza; do kind load docker-image "${IMG}$i:dev" --name "$CLUSTER" >/dev/null; done
+  log "build and load the images"
+  docker build -q --target cigua -t "${IMG}cigua:dev" . >/dev/null
+  docker build -q --target worker -t "${IMG}cigua-worker:dev" . >/dev/null
+  docker build -q -f plugins/coraza-detector/Dockerfile -t "${IMG}cigua-coraza:dev" . >/dev/null
+  for i in cigua cigua-worker cigua-coraza; do kind load docker-image "${IMG}$i:dev" --name "$CLUSTER" >/dev/null; done
+  images=(--set image.repository="${IMG_REPO}cigua" --set image.tag=dev --set image.pullPolicy=Never
+    --set worker.image.repository="${IMG_REPO}cigua-worker" --set worker.image.tag=dev
+    --set coraza.image.repository="${IMG_REPO}cigua-coraza" --set coraza.image.tag=dev)
+fi
 
 log "cert-manager, csi-driver-spiffe and the chart with its defaults"
 plugin_tls_install
 helm install cigua deploy/helm/cigua -n "$NS" --create-namespace --wait --timeout 10m \
-  --set image.repository="${IMG_REPO}cigua" --set image.tag=dev --set image.pullPolicy=Never \
-  --set worker.image.repository="${IMG_REPO}cigua-worker" --set worker.image.tag=dev \
-  --set coraza.image.repository="${IMG_REPO}cigua-coraza" --set coraza.image.tag=dev \
-  --set bench.enabled=true >/dev/null
+  "${images[@]}" --set bench.enabled=true >/dev/null
 
 # suite NAME PAD: SAMPLES harmless documents of 57*PAD bytes of text. A body
 # over 64 KiB goes to each detector in 64 KiB windows that overlap by 16 KiB,
@@ -115,7 +134,8 @@ for c in 1 4; do
 done
 
 log "what the run had"
-kubectl get nodes -o jsonpath='{range .items[*]}node: {.status.capacity.cpu} CPUs, {.status.capacity.memory}{"\n"}{end}'
+kubectl get nodes -o jsonpath='{range .items[*]}node {.metadata.name}: {.metadata.labels.node\.kubernetes\.io/instance-type} {.status.capacity.cpu} CPUs, {.status.capacity.memory}{"\n"}{end}'
+kubectl -n "$NS" get pods -o wide --no-headers | awk '{print "  " $1, $3, "restarts", $4, "on", $7}'
 for d in cigua-coraza cigua-guard; do
   kubectl -n "$NS" get deploy "$d" -o jsonpath="$d resources: {.spec.template.spec.containers[0].resources}{'\n'}"
 done

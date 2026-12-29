@@ -333,9 +333,26 @@ up to four of its windows are with a detector at once:
 
 All 100 documents passed. One window takes about half as long again as on the
 laptop above, and with the chart's profile four large documents at once used
-6.8 of the 10 seconds a body of ten windows or more gets. Cloud vCPUs, a node
-that also runs other load, and more than four documents at once were not
-measured.
+6.8 of the 10 seconds a body of ten windows or more gets. A node that also
+runs other load, and more than four documents at once, were not measured.
+
+**On cloud nodes** the same script, the same day, on EKS 1.37 with three
+m7i-flex.large nodes (2 vCPU, 8 GB each), the chart's defaults and the Job,
+the guards and Coraza spread over them:
+
+| Documents | Profile | p50 | p95 | Passed |
+|---|---|---|---|---|
+| One window, one at a time | guard suite | 0.37 s | 0.39 s | 20 of 20 |
+| Eleven windows, one at a time | guard suite | 3.7 s | 3.8 s | 20 of 20 |
+| Eleven windows, four at a time | guard suite | 13.8 s | 14.7 s | 20 of 20 |
+| Eleven windows, one at a time | the chart's default | 3.7 s | 3.7 s | 20 of 20 |
+| Eleven windows, four at a time | the chart's default | 10.3 s | 10.6 s | **0 of 20** |
+
+On nodes of this size, **four 513 KB documents at once are all blocked** with
+the chart's default profile: each runs past the 10 s a body gets (1,000 ms
+a window, up to ten).
+Give Coraza more CPU, or give the route that carries such documents a larger
+`detectorTimeoutMs`, before you send them in parallel.
 
 To size a deployment:
 
