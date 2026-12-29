@@ -258,16 +258,17 @@ holds: tool-call arguments of approvals, probe prompts and canaries,
 credentials. CSV cells that start with `=`, `+`, `-` or `@` are prefixed
 with `'` so a spreadsheet does not run them as formulas.
 
-The images on this page and in the README are rendered from the sample
-data of [guide 7](guides/07-console.md):
-`SCREENSHOTS=1 hack/docs/guides/07-console.sh` runs the guide and writes
-`docs/assets/console-*.png` and `docs/assets/guides/07-*.png` with headless
-Chrome. Findings and alerts come from a store-mode worker that scans
-`examples/vulnerable-agent-repo`. The Threat intel image needs a synced
-cache: set `CIGUA_INTEL_DIR` to one (after `cigua intel sync`) or it is
-skipped. A connected cache also changes the other pages, and the guide's text
-describes them without one: run once without the variable for those images,
-then once with it and keep only `console-intel.png`. The image shows the
+The images on this page are rendered from the sample data of
+[guide 7](guides/07-console.md) with one command, `make console-shots`: it
+builds the binaries, runs `SCREENSHOTS=1 bash hack/docs/guides/07-console.sh` and
+writes `docs/assets/console-*.png` and `docs/assets/guides/07-*.png` with
+headless Chrome (Node 22 or later drives it). Run it again after a change to the console or to the counts
+it shows (the script fails first if the guide's text disagrees with the
+pages). Findings and alerts come from a store-mode worker that scans
+`examples/vulnerable-agent-repo`. The Threat intel image reads the cache in
+`bin/intel-cache` (`CONSOLE_INTEL=DIR` for another), which the command syncs
+from OSV when it is not there, the only step that uses the network; a second
+console reads it, so the other images show none. The image shows the
 directory as it is named.
 
 ![Approvals](assets/console-approvals.png)

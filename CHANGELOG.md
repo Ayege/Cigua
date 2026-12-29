@@ -11,6 +11,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - On the confirm page of a privileged call, Enter in the reason field approved it. Only the button approves now.
 - Narrow screens: a long unbroken agent id, server name or argument widened the whole page, the role tooltip did on every page, and so did a long path on Settings. A short page stretched the folded navigation.
 - New browser check, `make console-check` (`hack/console-check.sh`): the Menu toggle closed and open, watch mode and the confirm page in headless Chrome.
+- The console images of the docs are rendered again from this tree, with one command: `make console-shots`. Guide 7's script now reads a threat-intel cache for `console-intel.png` alone, so one run renders every image and a cache on the machine changes no other. It pictures each page once its icons have arrived and fails when one does not (the earlier way lost icons, some through the script's cookie proxy, which is gone), and it no longer empties `/tmp/cigua-console` while another run may be using it, or starts its guard while the last run's is still draining.
 
 ### Fixed (an order hidden in an MCP tool description could pass the guard, 2026-12-29)
 

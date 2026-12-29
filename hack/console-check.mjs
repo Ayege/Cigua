@@ -1,9 +1,9 @@
-// The browser half of hack/console-check.sh: it drives headless Chrome over
-// the DevTools protocol (Node's own fetch and WebSocket, no package) and
-// asserts what each state of the console shows and does.
-import { spawn } from "node:child_process";
+// The browser half of hack/console-check.sh: it drives headless Chrome
+// (hack/console-browser.mjs) and asserts what each state of the console shows
+// and does.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { launch } from "./console-browser.mjs";
 
 const env = (name) => {
   const v = process.env[name];
@@ -16,8 +16,6 @@ const GUARD = env("GUARD_URL");
 const APP_KEY = env("APP_KEY");
 const APPROVER_KEY = env("APPROVER_KEY");
 const SHOTS = process.env.SHOTS || "";
-const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-if (typeof WebSocket === "undefined") throw new Error("Node 22 or later is needed (global WebSocket)");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let checks = 0;
@@ -31,86 +29,10 @@ function eq(got, want, what) {
   ok(canon(got) === canon(want), `${what}: got ${canon(got)}, want ${canon(want)}`);
 }
 
-// ---- Chrome over the DevTools protocol ----
+// ---- the browser ----
 
-const chrome = spawn(CHROME, [
-  "--headless=new", "--disable-gpu", "--hide-scrollbars", "--remote-debugging-port=0",
-  `--user-data-dir=${env("BROWSER_PROFILE")}`, "--no-first-run", "--no-default-browser-check",
-  "--use-mock-keychain", "--password-store=basic", "--disable-background-networking",
-  "--disable-component-update", "--disable-sync",
-  "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", // loopback only
-  "about:blank",
-], { stdio: ["ignore", "ignore", "pipe"] });
-process.on("exit", () => chrome.kill());
-
-const endpoint = await new Promise((resolve, reject) => {
-  let seen = "";
-  const timer = setTimeout(() => reject(new Error(`Chrome gave no DevTools address:\n${seen}`)), 60000);
-  chrome.on("error", reject);
-  chrome.stderr.on("data", (d) => {
-    seen += d;
-    const m = seen.match(/DevTools listening on (ws:\/\/\S+)/);
-    if (m) { clearTimeout(timer); resolve(m[1]); }
-  });
-});
-const ws = new WebSocket(endpoint);
-await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = () => reject(new Error("DevTools connection failed")); });
-
-let lastID = 0;
-const pending = new Map();
-const waiters = [];
-const browserErrors = [];
-let session;
-ws.onmessage = (e) => {
-  const m = JSON.parse(e.data);
-  if (m.id) {
-    const p = pending.get(m.id);
-    pending.delete(m.id);
-    if (m.error) p.reject(new Error(`${p.method}: ${m.error.message}`));
-    else p.resolve(m.result);
-    return;
-  }
-  // A refused resource (the page's policy) or a broken one is an error.
-  if (m.method === "Log.entryAdded" && m.params.entry.level === "error") {
-    browserErrors.push(`${m.params.entry.text} ${m.params.entry.url || ""}`);
-  }
-  for (let i = waiters.length - 1; i >= 0; i--) {
-    if (waiters[i].method === m.method) waiters.splice(i, 1)[0].resolve(m.params);
-  }
-};
-function send(method, params = {}, sessionId = session) {
-  const id = ++lastID;
-  ws.send(JSON.stringify({ id, method, params, sessionId }));
-  return new Promise((resolve, reject) => pending.set(id, { method, resolve, reject }));
-}
-function next(method, ms = 30000) {
-  return new Promise((resolve, reject) => {
-    const w = { method, resolve: (p) => { clearTimeout(timer); resolve(p); } };
-    const timer = setTimeout(() => reject(new Error(`no ${method} within ${ms} ms`)), ms);
-    waiters.push(w);
-  });
-}
-const { targetId } = await send("Target.createTarget", { url: "about:blank" }, undefined);
-session = (await send("Target.attachToTarget", { targetId, flatten: true }, undefined)).sessionId;
-await send("Page.enable");
-await send("Runtime.enable");
-await send("Log.enable");
-await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
-
-async function js(fn, ...args) {
-  const r = await send("Runtime.evaluate", {
-    expression: `(${fn})(...${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true,
-  });
-  if (r.exceptionDetails) throw new Error(`in the page: ${r.exceptionDetails.exception?.description || r.exceptionDetails.text}`);
-  return r.result.value;
-}
-const size = (width, height = 900) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-// loads runs act and waits for the page it loads.
-async function loads(act) {
-  const loaded = next("Page.loadEventFired");
-  await act();
-  await loaded;
-}
+const browser = await launch(env("BROWSER_PROFILE"));
+const { send, next, js, size, loads, errors: browserErrors } = browser;
 const go = (path) => loads(() => send("Page.navigate", { url: UI + path }));
 const here = () => js(() => location.pathname + location.search);
 
@@ -145,8 +67,7 @@ const type = (text) => send("Input.insertText", { text });
 async function shot(name) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
-  const { data } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
-  writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(data, "base64"));
+  writeFileSync(join(SHOTS, `${name}.png`), await browser.picture());
 }
 
 // visible says whether each matching element is shown.
@@ -396,5 +317,4 @@ for (let i = browserErrors.length - 1; i >= 0; i--) {
 
 eq(browserErrors, [], "errors the browser reported");
 console.log(`${checks} checks held`);
-ws.close();
-chrome.kill();
+browser.close();

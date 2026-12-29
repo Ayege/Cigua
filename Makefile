@@ -266,6 +266,17 @@ console-check: build
 	$(GO) build -o bin/cigua-guard ./cmd/cigua-guard
 	hack/console-check.sh
 
+# Render every console image of the docs again (docs/assets/console-*.png and
+# guides/07-*.png) from this tree and the sample data of guide 7. The Threat
+# intel image reads CONSOLE_INTEL, synced once when it is not there (the only
+# step that uses the network). Needs Chrome.
+CONSOLE_INTEL ?= bin/intel-cache
+console-shots: build
+	$(GO) build -o bin/cigua-guard ./cmd/cigua-guard
+	$(GO) build -o bin/cigua-worker ./cmd/cigua-worker
+	test -f $(CONSOLE_INTEL)/advisories.json || bin/cigua intel sync --dir $(CONSOLE_INTEL)
+	CIGUA_INTEL_DIR=$(CONSOLE_INTEL) SCREENSHOTS=1 bash hack/docs/guides/07-console.sh
+
 docs-test: build
 	$(GO) build -o bin/cigua-guard ./cmd/cigua-guard
 	$(GO) build -o bin/mockllm ./hack/mockllm
