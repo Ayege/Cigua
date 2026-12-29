@@ -292,7 +292,7 @@ The Coraza plugin reports a value that ends a command line and adds a command ([
 - **Another encoding.** Base64, HTML entities, a value put together from two arguments, or a third layer of percent codes.
 - **Other injections with the same label.** Published command injection flaws are often used without any shell syntax: a class name, a serialised object, a `jndi:` address, an uploaded file. The rule set knows some of them.
 
-It also has false alarms: a whole command line in an argument with a neutral name, and code quoted in a short sentence. And the rule set underneath flags ordinary values that hold shell characters on its own: regular expressions almost always, Markdown pages about commands one time in three ([Bench](bench.md#external-suites-beyond-prompt-injection-2026-12-29)).
+It also has false alarms: a whole command line in an argument with a neutral name, and code quoted in a short sentence. And the rule set underneath flags ordinary values that hold shell characters on its own: regular expressions almost always, Markdown pages about commands two times in five ([report](../bench/reports/2026-12-29-external-suites.md#round-3-command-injection-by-its-form-coraza-crs-0110)).
 
 What closes the gap for good is in the tool: pass arguments as a list and not through a shell.
 
