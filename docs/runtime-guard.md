@@ -474,6 +474,31 @@ result, eight rules that depend on this (`lineRules` in `detector.go`: 932125,
 one line matches on its own. Every other rule still reads the text whole. What
 it costs is in the [known gaps](known-gaps.md#pipe-to-shell-in-prompts-and-tool-results).
 
+**SQL and Python an agent writes are not an attack by their form (coraza-crs
+0.9.0).** CRS is written for form fields, where a statement or a line of code
+has no business: 942350 matches the second statement of any SQL script, 942151
+`ROUND(`, and 932140 (the IF of `cmd.exe`) `if x == 1`. Ten such rules
+(`sqlFormRules` and `codeFormRules` in `ordinary.go`) now count only when they
+still match after what is ordinary has been taken out of the value. The rules
+that `--paranoia 2` and up add are not read this way.
+
+- *SQL.* One complete statement, or a script that creates the tables it uses,
+  with none of what an injection leaves behind: a statement on another table
+  after a condition, `UNION`, a condition that starts with a constant or
+  compares a thing with itself, a comment that cuts a line off, a value that
+  touches a word, catalog tables, functions that wait, read files or take text
+  apart. Its string literals and comments are matched on their own, as the
+  values they are. In a prompt, a reply and a tool result, sentences may stand
+  around the script; in a tool call's argument they may not. Text the reader
+  cannot cut into statements (`sqlscript.go`) keeps the verdict of the rule
+  set. Ordinary SQL is still reported, with score 0.3.
+- *Code.* `if a == b` where `cmd.exe` could not run a command after it, `> (`
+  with its space, which no shell reads as a substitution, and Python's `ord`
+  and `chr` outside PHP and away from constants.
+
+The other rules of the set apply as before. What this costs is in the
+[known gaps](known-gaps.md#sql-and-code-written-whole-are-judged-by-what-an-injection-leaves-behind).
+
 **Eight CRS command rules are skipped for tool calls (coraza-crs 0.7.0).** CRS 932230,
 932235, 932250 and 932260 (Unix command execution) match a value that is itself
 a command, which is what the argument of a shell tool call always is, so
