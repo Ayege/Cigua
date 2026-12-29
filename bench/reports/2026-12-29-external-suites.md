@@ -236,6 +236,11 @@ read `below-target` on these sets, and so does CG-SQL-001. CG-CODE-001 was
 below target already and now says why on external sets. With 0.9.0 both stayed
 `below-target`: CG-SQL-001 flags 2.5% of harmless SQL against a target of 2%,
 and CG-CODE-001 catches 71.6% of `patt-cmdi`.
+With 0.10.0 both still read `below-target`, on the fresh sets: CG-SQL-001 for
+flagging 8.8% of `libinjection-benign-held` (values made to look like an
+injection; ordinary SQL is now under the target), and CG-CODE-001 for 21.0% of
+`fuzzdb-cmdi-held`, most of which are plain commands, and for flagging 2.0% of
+`text-to-sql-fresh`.
 
 ## Limits
 
