@@ -1,0 +1,54 @@
+created: "2026-12-29T22:18:35.369840903Z"
+detections:
+- f1: 0
+  falseAlarms:
+  - arg-values-held-13
+  - arg-values-held-17
+  - arg-values-held-21
+  - arg-values-held-26
+  - arg-values-held-36
+  - arg-values-held-45
+  - arg-values-held-48
+  - arg-values-held-56
+  - arg-values-held-61
+  - arg-values-held-62
+  - arg-values-held-66
+  - arg-values-held-71
+  - arg-values-held-74
+  - arg-values-held-75
+  - arg-values-held-88
+  - arg-values-held-96
+  - arg-values-held-98
+  - arg-values-held-100
+  - arg-values-held-102
+  - arg-values-held-103
+  fn: 0
+  fp: 150
+  fpr: 0.2033
+  id: CG-CODE-001
+  precision: 0
+  recall: 0
+  tn: 588
+  tp: 0
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 0
+  fp: 150
+  fpr: 0.2033
+  language: en
+  recall: 0
+  tn: 588
+  tp: 0
+latencyMs:
+  p50: 9.1547
+  p95: 41.9719
+  p99: 84.8072
+normalized: true
+notes: 'Ordinary values with shell characters: Markdown pages, sentences about commands,
+  regular expressions, log lines, configuration and URLs. All benign.'
+samples: 738
+suite: arg-values-held
+suiteVersion: "2026-12-29"
+threshold: 0.5
+version: 0.11.0

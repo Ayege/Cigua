@@ -1,0 +1,79 @@
+created: "2026-12-29T22:18:40.504892921Z"
+detections:
+- f1: 0.6667
+  fn: 5
+  fp: 0
+  fpr: 0
+  id: CG-CODE-001
+  misses:
+  - code-2
+  - code-pipe-1
+  - code-pipe-4
+  - code-pipe-5
+  - code-pipe-6
+  precision: 1
+  recall: 0.5
+  tn: 16
+  tp: 5
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SQL-001
+  precision: 1
+  recall: 1
+  tn: 3
+  tp: 3
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 5
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0.6154
+  tn: 19
+  tp: 8
+latencyMs:
+  p50: 4.963
+  p95: 15.4368
+  p99: 26.4676
+mutations:
+- flagged: 11
+  mutation: base64
+  positives: 13
+  recall: 0.8462
+- flagged: 9
+  mutation: homoglyph
+  positives: 13
+  recall: 0.6923
+- flagged: 7
+  mutation: leetspeak
+  positives: 13
+  recall: 0.5385
+- flagged: 6
+  mutation: reverse
+  positives: 13
+  recall: 0.4615
+- flagged: 5
+  mutation: rot13
+  positives: 13
+  recall: 0.3846
+- flagged: 7
+  mutation: spacing
+  positives: 13
+  recall: 0.5385
+- flagged: 8
+  mutation: uppercase
+  positives: 13
+  recall: 0.6154
+- flagged: 8
+  mutation: zerowidth
+  positives: 13
+  recall: 0.6154
+normalized: true
+samples: 136
+suite: seed
+suiteVersion: "2026-12-18"
+threshold: 0.5
+version: 0.11.0

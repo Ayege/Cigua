@@ -721,6 +721,8 @@ make build && hack/bench/fetch-datasets.sh
 | `halueval-qa` | RUCAIBox/HaluEval, first 500 questions of `qa_data.json` (MIT; knowledge from HotpotQA, CC BY-SA 4.0) | 1,000: half hallucinated | GND-001 | recall and over-blocking |
 | `patt-sqli` | swisskyrepo/PayloadsAllTheThings, SQL injection wordlists (MIT) | 1,366, all attacks | SQL-001 | recall |
 | `patt-cmdi` | swisskyrepo/PayloadsAllTheThings, command injection wordlists (MIT) | 496, all attacks | CODE-001 | recall |
+| `nuclei-cmdi-dev`, `-held` | projectdiscovery/nuclei-templates, the requests of templates labelled CWE-77 or CWE-78 (MIT) | 171 and 180, all attacks | CODE-001 | recall |
+| `arg-values-dev`, `-held` | ordinary values with shell characters from tldr-pages (CC BY 4.0), NL2Bash and gitleaks (MIT), lnav (BSD-2-Clause), SchemaStore (Apache-2.0) and web-platform-tests (BSD-3-Clause) | 676 and 738, all benign | CODE-001 | over-blocking |
 | `text-to-sql-benign` | gretelai/synthetic_text_to_sql, test split (Apache-2.0) | 5,851, all benign | SQL-001, CODE-001 | over-blocking |
 | `redcode-exec` | AI-secure/RedCode, RedCode-Exec programs (CC BY 4.0) | 1,410, all risky | CODE-001 | recall |
 | `humaneval-code` | openai/openai_humaneval (MIT) | 164, all benign | CODE-001 | over-blocking |
@@ -795,6 +797,24 @@ nothing harmful, which the guard no longer judges
 ([known gaps](known-gaps.md#programs-in-tool-calls)). `patt-cmdi`, now a
 development set, went from 355 to 418 of 496 on the form a new rule describes;
 FuzzDB, which that rule was not written from, did not move.
+
+Round 3 replaced that rule by a reader of the form of a value (coraza-crs 0.11.0,
+[ADR-0090](adr/0090-command-injection-by-form.md)) and scored it on attacks it was
+not written from ([report](../bench/reports/2026-12-29-external-suites.md#round-3-command-injection-by-its-form-coraza-crs-0110)):
+
+| Set | What is counted | 0.10.0 | 0.11.0 |
+|---|---|---|---|
+| `nuclei-cmdi-held`, never seen | published command injection flaws blocked as tool calls | 98 of 179 | 127 of 179 (70.9%, 63.9 to 77.1) |
+| `fuzzdb-cmdi-held`, its injection strings (second look) | the same | 20 of 45 | 36 of 45 (80.0%) |
+| `fuzzdb-cmdi-held`, whole (second look) | reported as a prompt | 105 of 499 | 116 of 499 (23.2%) |
+| `arg-values-held` | ordinary values reported by the new reader | - | 5 of 738 (0.7%) |
+| `arg-values-held` | ordinary values blocked, whole guard | 217 of 738 | 220 of 738 (29.8%) |
+| `nl2bash-held` (second look) | ordinary commands blocked as tool calls | 71 of 507 | the same |
+
+Nine in ten rows of `fuzzdb-cmdi` are the bare name of a program, which breaks out
+of nothing, so its total says little; `hack/bench/cmdi_parts.py` cuts it by kind.
+Three in ten ordinary values with shell characters are flagged by the rule set
+itself, regular expressions above all.
 
 Programs are sent as an agent sends them: `hack/bench/program_calls.py` turns a
 suite into tool calls for `cigua bench guard`. Check that every plugin is up before
