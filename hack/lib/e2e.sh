@@ -28,14 +28,19 @@ check() {
   fi
 }
 
-# stop_pids [PID...]: stops background jobs of this shell and returns when they
-# are gone, so the ports they listened on are free for what runs next. A job
-# still there after STOP_TICKS tenths of a second (100) is killed.
+# stop_pids [PID...]: stops background jobs of this shell and their children,
+# and returns when they are gone, so the ports they listened on are free for
+# what runs next. A job that is a function or a subshell runs its command as a
+# child, which outlives a signal to the job alone. A process still there after
+# STOP_TICKS tenths of a second (100) is killed.
 stop_pids() {
-  local p i
-  for p in "$@"; do kill "$p" 2>/dev/null || true; done
+  local p i all
+  all=()
+  # The children are listed first: once their parent is gone they are not.
+  for p in "$@"; do all+=("$p" $(pgrep -P "$p" || true)); done
+  for p in ${all[@]+"${all[@]}"}; do kill "$p" 2>/dev/null || true; done
   # bash reports each job a signal ended; a stopped job is not news.
-  for p in "$@"; do
+  for p in ${all[@]+"${all[@]}"}; do
     for ((i = 0; i < ${STOP_TICKS:-100}; i++)); do
       kill -0 "$p" || break
       sleep 0.1

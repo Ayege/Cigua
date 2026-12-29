@@ -13,7 +13,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (e2e scripts: the next script could find a port in use, 2026-12-29)
 
-- An e2e script killed its background processes and exited without waiting for them, so a script run straight after could not bind (`phase4-guard.sh` after `phase5-agents.sh`, port 50061). Every script now stops them with `stop_pids` (`hack/lib/e2e.sh`), and a port forwarder of `flow-nats.sh` takes its `kubectl` with it.
+- An e2e script killed its background processes and exited without waiting for them, so a script run straight after could not bind (`phase4-guard.sh` after `phase5-agents.sh`, port 50061). Every script now stops them with `stop_pids` (`hack/lib/e2e.sh`), which also stops what a job started: killing a backgrounded shell function left its `kubectl port-forward` holding the port (`state-shared.sh`, `calibration.sh`, `scanner-jobs.sh`).
 
 ### Changed (window times on cloud nodes, 2026-12-29)
 

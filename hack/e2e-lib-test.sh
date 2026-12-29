@@ -208,6 +208,11 @@ out=$(/bin/bash -c 'set -euo pipefail; . hack/lib/e2e.sh; PIDS=()
   stop_pids ${PIDS[@]+"${PIDS[@]}"}; sleep 30 >/dev/null 2>&1 & PIDS+=($!); sleep 30 >/dev/null 2>&1 & PIDS+=($!)
   stop_pids ${PIDS[@]+"${PIDS[@]}"}; for p in "${PIDS[@]}"; do if kill -0 "$p" 2>/dev/null; then exit 1; fi; done; echo ok') || true
 t "stop_pids takes no job or several, on bash 3.2 too" '[[ $out == ok ]]'
+# A job that is a function has its command as a child, which a signal to the
+# job alone leaves running.
+out=$(/bin/bash -c 'set -euo pipefail; . hack/lib/e2e.sh; f() { sleep 7.417; }
+  f >/dev/null 2>&1 & p=$!; sleep 0.3; stop_pids "$p"; if pgrep -f "sleep 7\.417" >/dev/null; then echo left; else echo stopped; fi') || true
+t "stop_pids stops the command a job runs" '[[ $out == stopped ]]'
 unwaited=$(grep -nE '(^ *|[;&|{] *|do |then )kill +(-[A-Z]+ +)?"?\$' hack/e2e/*.sh | grep -v 'wait ' || true)
 t "no script kills a job without waiting for it" '[ -z "$unwaited" ]'
 mkdir "$TMP/fwd"
