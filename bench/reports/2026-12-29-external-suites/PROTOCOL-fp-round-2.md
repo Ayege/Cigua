@@ -191,4 +191,4 @@ halves of round 1 stay closed.
    changes after that in this round. A run that ends with failed calls is no
    score and is run again unchanged.
 
-Frozen commit: not yet.
+Frozen commit: `b80b46dff8bef1310f3b5ba805e4a3cab0770a37`.
