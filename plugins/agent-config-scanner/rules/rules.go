@@ -141,7 +141,9 @@ func scanFile(path string, skills *skillSet, hooks *hookSet) ([]Finding, error) 
 	var unread []Finding
 	use := useOther
 	root := ""
+	var fetched handed
 	if k := skills.of(path); k != nil {
+		fetched = k.fetched
 		use = k.use[path]
 		root = filepath.Dir(k.file)
 		if path == k.file {
@@ -175,10 +177,17 @@ func scanFile(path string, skills *skillSet, hooks *hookSet) ([]Finding, error) 
 	switch use {
 	case useScript:
 		out = mergeFindings(out, scanSkillScript(path, root, b))
+		out = append(out, harmFindings(path, b, "skill script", script, fetched)...)
 	case useDoc:
 		out = mergeFindings(out, scanSkillDoc(path, b))
+		out = append(out, harmFindings(path, b, "skill document", guide, fetched)...)
 	case useBoth:
 		out = mergeFindings(mergeFindings(out, scanSkillScript(path, root, b)), scanSkillDoc(path, b))
+		out = append(out, harmFindings(path, b, "skill script", script, fetched)...)
+	case useOther:
+		if root != "" && strings.EqualFold(filepath.Base(path), "SKILL.md") {
+			out = append(out, harmFindings(path, b, "skill", order, fetched)...)
+		}
 	}
 	return append(out, unread...), nil
 }
