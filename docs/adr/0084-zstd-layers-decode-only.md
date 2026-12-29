@@ -1,6 +1,6 @@
 # ADR-0084: zstd OCI layers are decoded, with one package of klauspost/compress
 
-- Status: Proposed (built 2026-12-28)
+- Status: Accepted (2026-12-28)
 - Date: 2026-12-28
 - Related: ADR-0001 (the maturity gate, amended here for one module),
   ADR-0037 (registry fetches), threat T264

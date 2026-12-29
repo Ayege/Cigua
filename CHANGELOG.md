@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (ADR-0084 accepted, the design rules list `FindingImporter`, and the model repository's training fixes are committed, 2026-12-28)
+
+- **ADR-0084 is accepted** by the maintainer: zstd OCI layers are decoded with one package of `klauspost/compress`.
+- **The design rules (`thureon.skill`, section 3.1) list the `FindingImporter` port**, as `docs/strategy.md` and `core/ports` do (B492 closed).
+- **`cigua-models` (its own repository):** a training or timing run writes to its own run folder and never over a published model, a run that fails leaves its record, and promotion is a separate checked step; the changes are committed there with their 84 tests (B656 and B11 closed). The shipped v2 model files are unchanged, checked by SHA-256 before and after.
+
 ### Changed (the runtime and posture rules have typed inputs, 2026-12-28)
 
 - `cigua.runtime` and `cigua.posture` are type-checked at load against `policies/schemas/runtime_input.json` and `posture_input.json`, generated from `app.RuntimeInput` and `app.PostureInput`, as the other rules already were ([ADR-0040](docs/adr/0040-flow-state-behind-ports.md) amendment 3). The rules get the same input as before and no verdict changes.
