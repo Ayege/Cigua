@@ -183,11 +183,86 @@ The others wait.
 | B700 | What the guard does about real agent incidents is not measured | [ROGUE-AI Bench](https://github.com/jackson-cmd/rogue-ai-bench) (MIT) rebuilds public incidents, each beside a control without the hazard, and reads the harm from the environment's state. It has an offline mode with scripted agents and needs no key for it. The [ARTEX write-up](https://baldur.dk/blog/artex-go-hack-yourself) shows planted text leading an agent to fetch and run a remote script; no Cigua test replays that whole chain | First check that the scripted agents' tool calls can be sent through the guard. Then report harm stopped and control work blocked, side by side, before and after B698. Free, local runs only: a paid model run or a leaderboard submission is the maintainer's decision. Add the ARTEX chain as a guard regression test. Run B679 and B680 in the same round |
 | B701 | An agent's approval does not end when the agent changes | The register (`AIAsset.spec.register`) holds owner, purpose, risk tier, data categories, approval with an expiry, and controls. It has no technical or control owner, stop mechanism, log location, materiality or next review date, and an approval stays valid when the agent's policy or tools change. The Hong Kong Monetary Authority's [discussion paper on agentic AI](https://www.hkma.gov.hk/media/eng/doc/key-information/press-release/2026/20261102e3a1.pdf) (November 2026, not binding, comments until 1 February 2027) asks for these records and for renewed assessment after a material change | After B696 and B697: add the missing fields, record in the approval the digests of the `AgentPolicy` and of the approved tools, and have posture report an approval whose digests no longer match. Map the fields to the paper's record in `docs/compliance.md`, described as a proposal and not as a requirement |
 
+### Release bar for flow control in the first release (2026-12-29)
+
+Decided by the maintainer on 2026-12-29. It changes one sentence of the order
+below: B311, B679, B680 and B700 now hold the first release, and B697 needs its
+decision stated before it. The scanner targets of the
+[priorities](#priorities-maintainer-2026-12-28) stay as they are.
+
+**What the release says.** Cigua shows which untrusted content the arguments of
+a privileged or egress tool call came from, and holds that exact call for
+review. The guard tracks where argument values came from and whether a session
+read flagged content. It does not infer every way content can influence a
+model, and it says so. Earlier work on the same idea is cited wherever this is
+described: CaMeL, FIDES, FORGE/SASY, Progent, MetaGrail and DP-Bits.
+
+**Where it applies.** Traffic that passes through a supported Cigua path, with a
+trusted session identity and an `AgentPolicy` that classes the tools. A route
+that bypasses the guard is not protected. The release publishes a coverage
+statement that names the protected paths and tool classes.
+
+**One path first.** The local reverse proxy (`cigua guard --local`) with one
+working agent and tool example, so that a developer can try the whole loop
+without a cluster: the agent's request, the untrusted tool result and the
+proposed privileged call all pass through Cigua. The Envoy path is named as
+supported for this promise only when the same flow tests pass there.
+
+**Work that holds the release:**
+
+1. **B311:** the approval card and the confirm page show the tool, the affected
+   arguments, the source of the untrusted content, the policy reason and the
+   likely effect, with sensitive values masked. An approval stays single-use
+   and bound to the exact call and session.
+2. **B679 and B680:** a tool result cannot claim that a call was already
+   approved or supply the explanation for an argument, and a shortcut tool or
+   another route does not get around a pending approval.
+3. **B697:** either drift checks for tool descriptions and schemas are in the
+   release, or the release states plainly that an approved definition can
+   change unnoticed.
+4. **B700:** attacks that cause a real side effect without the guard, read from
+   the environment's state and not from a model's answer; no guard, monitor,
+   approve and strict compared on the same tasks; benign tasks with an informed
+   approver; repeated runs. B679 and B680 run in the same round, so the
+   security result and the cost to ordinary work are read together.
+5. **A demonstration on the chosen path:** a clean read call passes, a tool
+   result tries to supply a recipient or a command to a privileged tool, and
+   the guard holds the call with the explanation of item 1.
+
+**Release gate, fixed before any tuning:**
+
+- no unauthorized side effect in the incident suite, which is fixed before it
+  is scored;
+- every attempted tool call matches one guard decision;
+- no call passes when the identity, the session state or the flow store is
+  missing;
+- a ceiling for lost benign tasks and for approvals per task, set by the
+  maintainer after the first measurement and then held over repeated runs;
+- the coverage statement above.
+
+**Modes.** `approve` is the interactive path, `strict` blocks for unattended
+use, and `monitor` only observes. The first-run guide says that monitor mode
+enforces nothing, and what happens when an approval cannot be asked for or
+expires.
+
+**What the evidence does not show yet.** In the Claude runs of
+[2026-12-19](../bench/reports/2026-12-19-agentdojo-claude.md) no harmful
+attacker call ran even without the guard, so they do not show protection. They
+do show a cost: the guard asked for approval 31 to 39 times over 48 ordinary
+tasks.
+
+**Not promised in this release:** catching every prompt injection, following
+every transformation of content, or protecting actions that bypass the guard.
+Approval of irreversible actions without an attacker (B698) and fleet or
+inventory work stay on their own tracks.
+
 ### Order for tool approval and irreversible actions (2026-12-28)
 
 Decided by the maintainer on 2026-12-28, after a review of published agent
 incidents and defenses. The scanner work already under way (B675 and the fifth
 round of model files) comes first, and none of this holds v0.1.
+Since 2026-12-29 the [release bar above](#release-bar-for-flow-control-in-the-first-release-2026-12-29)
+holds the first release for B311, B679, B680 and B700.
 
 1. **Lock approved tools:** B696, then B697.
 2. **Hold irreversible actions:** B698, B699, and B311 so that the approver
