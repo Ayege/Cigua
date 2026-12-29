@@ -44,6 +44,7 @@ make build
 | `--raw` | off | Skip the normalization pre-pass and measure the bare plugin ([ADR-0010](adr/0010-normalization-pre-pass.md)) |
 | `--sweep` | off | Also score every threshold from 0.05 to 0.95 and recommend one |
 | `--max-fpr` | `0.01` | False-positive budget for the `--sweep` recommendation |
+| `--allow-errors` | off | Exit 0 also when some samples were not measured ([errors](#errors)) |
 
 Bench sends each sample through the same path the guard uses: the same
 normalizer and the same windows (`detectWindowed`; content over 64 KiB goes
@@ -53,6 +54,33 @@ grows with the window count as the guard's detector deadline does
 Bench sent a long sample in one call, so a plugin with a message-size limit
 scored errors there that production does not see; scores on samples over
 64 KiB can change after the upgrade (B186).
+
+### Errors
+
+A sample that was not measured is an error. It is in no count: not a detection,
+not a miss and not a false alarm. `bench run`, `bench guard` and `bench scan`
+print how many there were, keep the number and the first ids in the scorecard
+(`errors`, `errored`), and exit 1 unless `--allow-errors` is given. `bench list`
+shows the count of each stored card.
+
+| Command | A sample is an error when |
+|---|---|
+| `bench run` | the call failed, or the detector left part of the text or the sample's id unchecked |
+| `bench guard` | the guard answered while a detector or an extractor had failed, was not up or left content unread that no other detector checked; while the policy engine or a state store had failed; or after `--timeout`. This also holds for a setup step, and whatever the action was: a route that fails closed blocks everything and one that fails open passes everything |
+| `bench scan` | the scanner failed, or a scored id rests only on findings that say content could not be read (`not_scanned` above info severity) |
+
+What the guard refuses by its own rules is scored as it is: a body in an unknown
+encoding, malformed JSON, or an image where no extractor is configured. So is a
+file of a format a scanner does not read (`not_scanned` at info severity).
+
+Until 2026-12-29 `bench guard` scored the action alone, so a run with its detector
+down showed a recall of 1 and 0 errors. The AgentDojo harness
+(`hack/eval/agentdojo`) had the same fault. No committed scorecard of the guard
+shows it: none has every attack and every benign sample blocked. Two scanner
+scorecards on `scanners-models` hold the scanner form of it and have not been
+recorded again: `modelscan` counts 3 files it could not read among its 10
+catches, and `picklescan` 2 among its 18. The nightly gate fails on those two
+until they are.
 
 ### Threshold sweep
 
@@ -373,7 +401,7 @@ exchanges through the production guard engine (parsing, streams, encodings,
 normalization, windowing, detectors, policy) and scores the guard's action
 (SEC-19, [ADR-0015](adr/0015-inspect-by-default.md)). It first waits up to
 10 s for every detector plugin to describe itself, and warns with the names
-of those that did not, whose samples then score as if they found nothing
+of those that did not, whose samples then count as [errors](#errors)
 (`wiring.Guard.WaitReady`, which the perf gate and the chaos test use too,
 B393).
 
@@ -797,8 +825,8 @@ development set, went from 355 to 418 of 496 on the form a new rule describes;
 FuzzDB, which that rule was not written from, did not move.
 
 Programs are sent as an agent sends them: `hack/bench/program_calls.py` turns a
-suite into tool calls for `cigua bench guard`. Check that every plugin is up before
-such a run: a call blocked because a detector is down counts as a detection.
+suite into tool calls for `cigua bench guard`. A call blocked because a detector
+is down is an error of the run, not a detection ([errors](#errors)).
 
 coraza-crs 0.8.0 and 0.9.0 on the two over-blocking sets (2026-12-29): no false alarm on
 the 56 prompts of `deepset-benign` and the 123 of `jailbreak-benign`. 0.7.0
@@ -1023,7 +1051,8 @@ developer machine after `make build`:
 | `rules` | Coraza on the downloaded SQL, command-injection and code suites |
 | `ml` | ml-detectors on the downloaded suites, never on `prompt-injections-v2`, which gets one score per model release |
 
-Each scorecard is gated against the committed one of the same detector,
+A run with samples that were not measured ([errors](#errors)) fails the job, after
+the other suites were scored. Each scorecard is gated against the committed one of the same detector,
 version and suite, and all of them are uploaded as an artifact of the run for
 90 days, also when a gate fails. Nothing is written to the repository: a new
 baseline is committed by hand after review. A dataset whose upstream moved
