@@ -5,10 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (model files, round 5 scored once: the two safe strata, 2026-12-28)
+
+- `bench/reports/2026-12-28-fresh-model-files-round-5.md` and its data: Cigua flags 12 of 1,094 new safe files (1.1%, 0.6 to 1.9; picklescan 6, modelscan 5), no lower than rounds 2 and 3 (p = 0.86) and the same 12 as the scanner of round 4; 9 of 1,091 (0.8%) without 3 test attacks. On 318 files drawn by kind (not a rate) 20 are flagged, 15 of them proofs of concept. B686 holds: no file is flagged for a class of the pinned releases and 17 pass that the scanner of round 4 flags. B685 is not measured (no new TorchScript archive under 10 MB) and B689 was not exercised (no file names one of its functions), so the three rows stay open, with these facts in them. The malicious stratum was not run. The scanner is unchanged.
+- `README.md`, `docs/scanner-results.md`, `docs/known-gaps.md`, `docs/backlog.md`, `hack/README.md`: the new numbers. `seen-repositories.txt` and `seen-templates.sha256` hold this round's files.
+
 ### Added (model files, round 5: the script, before the freeze, 2026-12-28)
 
 - `hack/eval/model-files/round5.py` (with tests): the two safe strata of [ROUND-5.md](hack/eval/model-files/ROUND-5.md), the natural draw first and the quota draw after it, each counted apart; `split`, `tables` (Fisher's test against each earlier round and pooled) and `tags` (the type strings of `restore_type_tag` in a TorchScript archive, read with `pickletools`). `score.py --cigua-r4` adds the scanner of round 4 as a column. The malicious stratum is not in the script.
-- `hack/eval/model-files/fetch.py`: a request that the Hub answers with 429 (too many requests) is waited for and asked again. Over HTTP/2 curl exits 56 for a 429, a 404 and a file over the size limit alike, so the earlier rounds wrote a rate-limited candidate down as left out. In the fourth round that hit 15,867 chat-template and 505 `training_args.bin` candidates, files of a few KB; 12 of 12 of those `training_args.bin` asked again were there and small. Requests are now paced under the Hub's 3,000 in 5 minutes, and a file that is too large is told from an HTTP error.
+- `hack/eval/model-files/fetch.py`: a request that the Hub answers with 429 (too many requests) is waited for and asked again. Over HTTP/2 curl exits 56 for a 429, a 404 and a file over the size limit alike, so the earlier rounds wrote a rate-limited candidate down as left out. The fourth round wrote 15,867 chat-template files and 505 `training_args.bin` down with that code; of 12 of each asked again, all were there and 23 were under 100 KB. Requests are now paced under the Hub's 3,000 in 5 minutes, and a file that is too large is told from an HTTP error.
 
 ### Added (a held-out prompt-injection suite with benign look-alikes, 2026-12-23)
 

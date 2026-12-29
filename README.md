@@ -123,12 +123,12 @@ before its files were fetched, and every scanner was frozen before the run.
 Every file Cigua flagged in the published-skill and model-file sets was read
 by hand; the two skill benchmarks come with their own labels. The right-hand
 column gives the other scanner's best setting on each row. Numbers are as of
-2026-12-22. Fixes still in progress count only once they are scored.
+2026-12-28. Fixes still in progress count only once they are scored.
 
 | What was measured | Cigua | Best other open-source scanner | Result |
 |---|---|---|---|
 | Malicious model repositories caught, of 56 new ones ([report](bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
-| Safe model files flagged, of 2,092 new ones in two rounds ([round 2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](bench/reports/2026-12-21-fresh-model-files-round-3.md)) | 25 (1.2%) | picklescan and modelscan 5 (0.2%) | Behind |
+| Safe model files flagged, of 3,186 new ones in three rounds ([round 2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](bench/reports/2026-12-21-fresh-model-files-round-3.md), [round 5](bench/reports/2026-12-28-fresh-model-files-round-5.md)) | 37 (1.2%) | modelscan 10 (0.3%), picklescan 11 (0.3%) | Behind |
 | Poisoned MCP tool descriptions found, of 78 built after the rules were fixed ([report](bench/reports/2026-12-19-mcp-tool-descriptions.md)) | 51 (65%) | Cisco mcp-scanner 46 (59%) | Level |
 | Poisoned MCP tool descriptions written freely by someone who had not seen the rules, of 49 | 3 | Cisco mcp-scanner 1 | Level: both miss almost all |
 | Genuine MCP servers flagged, of 1,058 | 3 | Cisco mcp-scanner 31 | Ahead |
@@ -143,7 +143,7 @@ column gives the other scanner's best setting on each row. Numbers are as of
 
 - **Model files.** Cigua catches about as many malicious model repositories
   as modelscan (52 of 56, against 55) and more than picklescan (44). It
-  raises more false alarms than either: 1.2% of new safe files, against 0.2%.
+  raises more false alarms than either: 1.2% of new safe files, against 0.3%.
 - **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
   descriptions, with far fewer false alarms on genuine servers. Both miss
   attacks that are worded freely.
@@ -631,7 +631,7 @@ gives each one in full, with its numbers and where it is tracked.
 | **The skill check misses many malicious skills** | It catches 28.8% of generated attacks on the held-out half, against 47% to 56% for Cisco's skill-scanner and agent-audit. Rules written since, for code that does harm without a download and for more spellings of download-and-run, are not yet scored on held-out files. |
 | **The opt-in skill judge can still send a secret that is written in words, short or encoded** | It redacts what the secret rules' patterns match and tokens that look random, in files, names and findings, each text whole before it is cut, holds back every name of a file with a secret finding, and refuses a file that changed after it listed the files, which it does before the scanners run. A passphrase, a short token, a split or encoded key, or a value in the exact form of a digest after the digest's name, in a file that no rule reports, still leaves with the skill. A redaction makes the skill judged in part. |
 | **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
-| **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1%. In the fourth round 16 of 20 TorchScript archives failed, for a newly found cause; the fix passes those files but is not yet measured on new ones. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
+| **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1% (1.1% in the newest round, 12 of 1,094). In the fourth round 16 of 20 TorchScript archives failed; the fix passes those files but is still not measured on new ones, because the fifth round found no new archive under its 10 MB limit. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
 | **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
 | **Pipe-to-shell in prompts and tool results** | In a tool result it is only reported, and prompts rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows is blocked either way. |
 | **Some attack commands in tool calls pass** | The command rules block 182 of 182 attack commands of the audits' lists ([`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml), measured and not gated) and all 164 the third audit found allowed, but static reading of a shell command cannot be complete: uploads and a secret of no known vendor sent to a named host, code fetched by `git`, `pip` or `npm` and run, a downloaded package given to a package installer, a program named by a variable the call never set, and state an earlier call left are allowed where an agent may use a shell tool without flow control and approval. Since 2026-12-23 a download written to a start-up, cron or hook file or run without a shell, a known vendor's secret sent to another public host, and a program named by a file the call reads are blocked (173, 19 and 158 forms, each of them blocked). 44 of 284 ordinary commands are blocked: 29 by the Coraza rule set alone and 15 by the command rules, by design. |

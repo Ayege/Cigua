@@ -153,12 +153,32 @@ the state names is judged by its own name, so a `SelectKBest(f_classif)` pipelin
 `score_func` is `os.system`, or an object the pickle builds, is reported. `FunctionTransformer`,
 `TransformedTargetRegressor` and the scorers stay reported, as does scipy's `BSpline`.
 
+A [fifth round](../bench/reports/2026-12-28-fresh-model-files-round-5.md) scored new files
+once on 2026-12-28, with the scanner frozen first
+([ROUND-5.md](../hack/eval/model-files/ROUND-5.md)). It has two sets of safe files, kept
+apart; its malicious part has not been run.
+
+- **The false alarm rate**, on 1,094 files drawn as in the second and third rounds:
+  Cigua flags **12 (1.1%, 0.6 to 1.9)**, picklescan 6, modelscan 5. That is no lower than
+  the 25 of 2,092 of those rounds (Fisher's exact test, p = 0.86), and the scanner of the
+  fourth round flags the same 12. Three of the 12 are test attacks; without them it is 9 of
+  1,091 (0.8%, 0.4 to 1.6). The aim of 1 in 100 is not met. Of the 9, 7 are chat templates
+  (3 Go text, 2 not valid Jinja, 2 that look up a table by a computed key).
+- **The fixes**, on 318 files drawn by kind, whose 20 flags (6.3%) are not a rate; 15 of the
+  20 are proofs of concept. **B686 holds:** none of 93 joblib and 98 Keras files is flagged
+  for a class of the pinned releases, and 17 files that the scanner of the fourth round flags
+  pass, 15 of them for Keras's `Tokenizer`; no file is newly flagged (exact McNemar test,
+  p = 0.00002). **B685 is not measured:** the round found no new TorchScript archive under its
+  10 MB limit. **B689 was not exercised:** no file names one of the 12 functions. Two files
+  fail for `FunctionTransformer`, which is left out on purpose, and one for a Keras 2 name.
+
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
 compared on (Cigua 36, modelscan 37, picklescan 28), and flags 8 of 799 safe
 files of the second round (Cigua 11, the other two 3), none of them an attack.
 In the third round it flags 5 of 810 (Cigua 11, the other two 1), again none
-an attack.
+an attack. In the fifth it flags 7 of 855 (Cigua 9, the other two 5), 2 of them test
+fixtures.
 
 Second, files that Cigua was improved on, so this table says what it covers
 now and not how it does on new ones. On attacks made to get past a scanner
