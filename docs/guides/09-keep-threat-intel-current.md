@@ -227,7 +227,7 @@ export CIGUA_INTEL_DIR=/tmp/cigua-intel/cache
 You should see:
 
 ```text
-cigua local guard on http://127.0.0.1:18660 -> http://127.0.0.1:18661 (4 detector(s))
+cigua local guard on http://127.0.0.1:18660 -> http://127.0.0.1:18661 (5 detector(s))
 point your assistant at it, e.g. OPENAI_BASE_URL=http://127.0.0.1:18660/v1
 ```
 

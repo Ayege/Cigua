@@ -95,7 +95,7 @@ release revision. To move it:
 | `sentinel-dcr.yaml` | Microsoft Sentinel | OTLP into a Data Collection Rule; table `OTelLogs` |
 | `sentinel-eventhub.yaml` | Microsoft Sentinel | Event Hubs into a Data Collection Rule; custom table `CiguaOcsf_CL` |
 | `sentinel.yaml` | Microsoft Sentinel | Application Insights (`AppTraces`); the older, indirect path |
-| `securitylake-firehose.yaml` | AWS Security Lake | CloudWatch Logs, then Firehose writes Parquet into the custom source |
+| `securitylake-firehose.yaml` | AWS Security Lake | OCSF 1.3 to CloudWatch Logs, then Firehose writes Parquet into the custom source |
 | `securitylake.yaml` | AWS Security Lake | JSON staged in S3 for a conversion job of your own |
 
 Two files that restate `service.extensions` (`sentinel-dcr.yaml`,
@@ -223,7 +223,8 @@ A custom source must be Parquet, one OCSF class per source, under
 objects written no more often than every five minutes. The collector cannot
 produce that: `awss3` has no Parquet marshaler and `awskinesis` only sends
 OTLP, Zipkin or Jaeger encodings. `securitylake-firehose.yaml` therefore sends
-the bare OCSF JSON to a CloudWatch Logs group, and
+the bare OCSF JSON, written down to OCSF 1.3 (below), to a CloudWatch Logs
+group, and
 `aws/securitylake-firehose.cfn.yaml` has Amazon Data Firehose do the rest:
 decompress, extract the message, convert to Parquet with a Glue table as the
 schema, and write the partitioned prefix.
@@ -249,22 +250,39 @@ schema, and write the partitioned prefix.
    `ext/cigua/region=.../accountId=.../eventDay=.../`; anything under
    `cigua-firehose-errors/` is a record Firehose could not convert.
 
-The Glue table (`detection_finding`) lists exactly the fields Cigua emits for
-OCSF class 2004 (`adapters/present/ocsf/ocsf.go`): `class_uid`, `class_name`,
+Security Lake custom sources take OCSF 1.3 and earlier, and Cigua emits 1.8.0
+(`adapters/present/ocsf/ocsf.go`), so `transform/ocsf_1_3` changes each
+finding for this destination only; the other destinations get 1.8.0:
+
+| Field | As Cigua emits it | As Security Lake gets it |
+|---|---|---|
+| `metadata.version` | `1.8.0` | `1.3.0` |
+| `finding_info.product` | the product | removed (not in 1.3; `metadata.product` holds the same) |
+| `action_id` of a redaction | `4` (Modified) | `99` (Other); `action` stays `Modified` |
+
+The Glue table (`detection_finding`) lists exactly the fields that are left:
+`class_uid`, `class_name`,
 `category_uid`, `category_name`, `activity_id`, `activity_name`, `type_uid`,
 `severity_id`, `severity`, `status_id`, `status`, `time`, `message`,
 `metadata`, `finding_info`, `resources`, `action_id`, `action`,
 `disposition_id`, `disposition`, `confidence_score`, `evidences` and
-`unmapped` (kept as JSON text because it is free-form). Change the template
-when the presenter changes.
+`unmapped` (kept as JSON text because it is free-form). When the presenter
+changes, `go test ./adapters/present/ocsf` fails until
+`testdata/finding-events.jsonl` is rewritten (`-update`); then
+`hack/e2e/siem.sh` checks the new records against the OCSF 1.3 attributes in
+`testdata/ocsf-1.3-detection-finding.json` and against the Glue columns
+(`testdata/check_securitylake.py`), and says what the mapping or the template
+misses.
 
 Limits to know:
 
-- **OCSF version.** Cigua emits OCSF 1.8.0 (`metadata.version`). The Security
-  Lake user guide says custom sources support OCSF 1.3 and earlier. The fields
-  listed above all exist in Detection Finding 1.3, but the version string is
-  1.8.0; run AWS's OCSF validation tool on a sample before relying on
-  subscribers that check it.
+- **OCSF version.** The records are checked against the published 1.3 schema,
+  not with AWS's OCSF validation tool; run it on a first Parquet object.
+- **The staging path is not mapped.** `securitylake.yaml` stages the
+  CloudEvent with its 1.8.0 finding; your conversion job writes it down to
+  1.3.
+- **Order.** Security Lake asks for records ordered by time within an object;
+  Firehose writes them as they arrive.
 - **One class per source.** Only Detection Findings are sent. Vulnerability
   (2002) and Compliance (2003) findings need their own source, Firehose stream
   and Glue table.
@@ -298,10 +316,18 @@ Limits to know:
   publisher with the header and the CA was also run once, by hand, against
   the TLS collector.
 - `hack/e2e/siem.sh` also runs a second collector with `mtls.yaml` (v0.166.0, in Docker): a certificate of the client CA with the header is accepted, no certificate and a certificate of another CA fail the handshake, and a valid certificate without the header gets 401. `TestSinkPublisherPresentsAClientCertificate` checks the publisher: the certificate reaches a receiver that requires one, one from another CA does not, a renewed pair in the same files is used, and a half-set pair stops it at start. The `mtls` kustomize component was rendered with `kubectl kustomize`, not applied on a cluster.
+- `hack/e2e/siem.sh` runs the collector's `validate` on `base.yaml` with each
+  destination file, with made-up values.
+- `hack/e2e/siem.sh` runs `securitylake-firehose.yaml` against a fake
+  CloudWatch Logs with made-up AWS keys, posts the presenter's events and
+  checks that each Detection Finding arrives once as an OCSF 1.3 record that
+  fits the Glue table, and that nothing else arrives (run on 2026-12-29 with
+  the v0.166.0 binary; CI runs it with the image).
 - Component names and settings were read from the v0.166.0 component
   documentation and the Microsoft and AWS documentation cited in each file.
-- **Not checked:** the Sentinel and Security Lake pipelines have not been
-  started in a collector, and the ARM and CloudFormation templates have not
-  been deployed. Treat them as reviewed drafts until you have run them once.
+- **Not checked:** nothing has been sent to Azure or AWS, the Sentinel
+  pipelines have not exported a record, and the ARM and CloudFormation
+  templates have not been deployed or linted. Treat them as reviewed drafts
+  until you have run them once ([what to confirm](../../../docs/live-testing-and-training.md#step-10-what-the-live-siem-run-must-confirm)).
   The manifest's NetworkPolicy has been run on kindnet only, and the
   cert-manager Certificate is not part of the e2e run.

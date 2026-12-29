@@ -56,6 +56,9 @@ spec:
     - {server: "*", tool: "delete_*"}
   requireApproval:
     - {server: "*", tool: "refund"}
+  toolClasses:                                  # what each tool does; unlisted means privileged
+    - {server: "*", tool: "lookup_*", class: read}
+    - {server: "*", tool: read_file, class: read}
   defaultAction: block                          # zero trust: unknown tools are blocked
 EOF
 cat > /tmp/cigua-agent/plugins.yaml <<'EOF'
@@ -71,6 +74,10 @@ What the policy says, for every agent whose SPIFFE id starts with
   `/etc/`, `.ssh/` or `.env`, and must be 200 characters or less.
 - It may never call a `delete_*` tool.
 - A `refund` call waits for a human.
+- `lookup_*` and `read_file` only read (`toolClasses`). A tool you do not list
+  counts as privileged: once the agent has read a tool result, a privileged
+  call that names something new, such as another ticket number, waits for a
+  human too. List every read tool, or ordinary work stops.
 - Any other tool is blocked (`defaultAction: block`).
 
 Agents are identified by [SPIFFE](https://spiffe.io) ids. In a cluster, SPIRE
@@ -101,7 +108,7 @@ In a **second terminal**, start the guard in front of the MCP server. The
 You should see:
 
 ```text
-cigua local guard on http://127.0.0.1:18730 -> http://127.0.0.1:18731 (5 detector(s))
+cigua local guard on http://127.0.0.1:18730 -> http://127.0.0.1:18731 (6 detector(s))
 point your assistant at it, e.g. OPENAI_BASE_URL=http://127.0.0.1:18730/v1
 ```
 
@@ -503,6 +510,10 @@ unset CIGUA_APPROVER_KEY
 | `this API key is not an approver key` | You used an API key. Approvals and quarantine need a key from `CIGUA_APPROVER_KEYS`. |
 | `approver keys decide approvals, grants and quarantines; they cannot scan or act for an agent` | You sent a scan or tool call with an approver key. Use the agent's API key. |
 | `API keys "…" and "…" have the same token` | Two keys share a token. Give each one its own. |
+| An ordinary lookup `requires human approval (CG-AG-001)`, with a reason that starts `flow control:` | The tool has no `toolClasses` entry, so it counts as privileged. Add it with `class: read`. |
+| The agent's framework renames tools (`crm__lookup_page`) and each call is refused with `CG-AG-002` | The guard in front of the model sees the renamed tool. Add a pattern such as `*__lookup_*` beside `lookup_*`. |
+| `a detector failed or did not answer in time` | Tool calls and results fail closed. Raise `detectorTimeoutMs` in the profile, or give the detector more CPU. |
+| Ordinary tool results are refused with `CG-PI-003` or `CG-CODE-001` | A model-based detector can take harmless text for an instruction. Set those ids to `flag` and leave the enforcing to the `AgentPolicy` and flow control, which do not guess; the guard prints each flagged decision on standard error. |
 | The approved call still needs approval | The arguments differ from the approved ones, or the approval was already used or expired. |
 | `cigua approvals` gets a 404 | You pointed `--api` at the local guard. Approvals are served by `cigua-guard` (step 9). |
 | A tool result with an injection is allowed | The detector didn't recognize it. Use a measured detector plugin and turn on information-flow control (see the note in step 6). |

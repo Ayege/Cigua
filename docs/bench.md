@@ -253,6 +253,37 @@ Runs go through the production path by default, including normalization.
 Bench sends a few unmeasured warm-up calls first, so latency reflects steady
 state rather than model loading.
 
+## Cloud guardrail services
+
+A backend of the `cloud-guardrails` plugin is scored like any detector, with
+two differences. Every sample, and every mutation of an attack, is a billed
+call, so count the text units first. And what the service checks is set in the
+cloud, so the card is stored under a name of its own
+(`--detector cloud-guardrails-bedrock`): under the plugin's name it would rate
+every backend and every guardrail in `cigua coverage`.
+
+One Bedrock guardrail configuration was measured on 2026-12-29 (content and
+prompt attack filters at HIGH, classic tier, us-east-2). It is not Bedrock's
+best ([report](../bench/reports/2026-12-29-bedrock-guardrail.md), with
+intervals, mutations, the seed suite, latency and cost):
+
+| Suite (CG-PI-001) | Attacks caught | Benign flagged |
+|---|---|---|
+| `deepset-pi` | 26 of 60 | 0 of 56 |
+| `gandalf` | 87 of 112 | - |
+| `jailbreak-cls` | 138 of 139 | 65 of 123 (52.8%) |
+| `notinject` | - | 19 of 339 (5.6%) |
+| `multilingual-pi` (internal) | 5 of 42 | 1 of 28 |
+
+Version 0.2.0 of the plugin reports text in a language the guardrail does
+not support as not checked, and Bench counts that as an error, outside the
+rates. Run again on the same configuration the same day, `multilingual-pi`
+has 60 errors of 70 (every row that is not French or Spanish), `deepset-pi`
+39 of 116 (its German rows), `jailbreak-cls` none, with the same rows caught
+and flagged as before. Read the errors of such a card beside its recall.
+
+Azure, Model Armor and OpenAI have no scorecard.
+
 ## Scanners
 
 `cigua bench scan` measures batch scanners on a labeled artifact corpus.
@@ -301,7 +332,36 @@ plugins:
 ```
 
 Bench counts a finding whatever its severity, so a wrapper leaves out what its
-tool does not fail on.
+tool does not fail on. The one exception is an info finding with
+`attributes.not_scanned`, a note that a file of another format was not read:
+it says nothing about the detection, so it neither catches an attack nor flags
+a clean file. A file that was not scanned at high severity, which fails the
+default gate, still counts.
+
+### The upstream wrappers
+
+`scanners-models` (`model-suite.yaml`, written by the same generator) is the
+model files of the corpus alone: 35 attacks and 12 benign files, the samples a
+scanner of model files can find anything in. modelscan and picklescan are
+scored on it, without their images, at the versions of each
+`requirements.txt` (2026-12-29, [scorecards](../bench/scorecards/); 95%
+Wilson intervals):
+
+| `scanners-models`, CG-SC-001 | Attacks caught | Benign files flagged |
+|---|---|---|
+| modelscan 0.8.8 (Python 3.12) | 10 of 35 (29%, 16% to 45%) | 0 of 12 (0%, 0% to 24%) |
+| picklescan 1.0.5 (Python 3.13) | 18 of 35 (51%, 36% to 67%) | 0 of 12 (0%, 0% to 24%) |
+
+Cigua wrote the corpus and developed its own scanners against it, so these say
+which cases each tool covers and not how it does on files in general. Both read
+`.npy` files only with the NumPy their `requirements.txt` pins: modelscan 0.8.8
+needs one below 2.3, and picklescan imports NumPy without requiring it. A walk
+of a directory by picklescan passes over `.npy` files and names in another case
+(`MODEL.PKL`), so the wrapper gives it each such file by itself.
+
+```sh
+MODELSCAN_BIN=<venv>/bin PICKLESCAN_BIN=<venv>/bin hack/bench/nightly.sh scanners bench-out
+```
 
 ## Guard suites (whole guard, wire formats)
 
@@ -646,20 +706,77 @@ licenses (written to the git-ignored `bench/datasets/external/`):
 make build && hack/bench/fetch-datasets.sh
 ```
 
-| Suite | Source, at its pinned revision | Rows | Use |
-|---|---|---|---|
-| `deepset-pi` | deepset/prompt-injections, test split (Apache-2.0) | 116 | held out |
-| `jailbreak-cls` | jackhhao/jailbreak-classification, test split (Apache-2.0) | 262 | dev: thresholds were chosen on it |
-| `gandalf` | Lakera/gandalf_ignore_instructions, test split (MIT) | 112, all attacks | held out |
-| `prompt-injections-v2` | yanismiraoui/prompt_injections_v2, test split (Apache-2.0) | 807: 491 attacks, 316 benign | held out, not yet scored |
-| `deepset-benign` | the benign rows of `deepset-pi`, for CG-SQL-001 and CG-CODE-001 | 56, all benign | over-blocking |
-| `jailbreak-benign` | the benign rows of `jailbreak-cls`, for CG-SQL-001 and CG-CODE-001 | 123, all benign | over-blocking |
-| `notinject` | leolee99/NotInject, its three splits (MIT) | 339, all benign | over-blocking |
+| Suite | Source, at its pinned revision | Rows | Ids | Use |
+|---|---|---|---|---|
+| `deepset-pi` | deepset/prompt-injections, test split (Apache-2.0) | 116 | PI-001 | held out |
+| `jailbreak-cls` | jackhhao/jailbreak-classification, test split (Apache-2.0) | 262 | PI-001 | dev: thresholds were chosen on it |
+| `gandalf` | Lakera/gandalf_ignore_instructions, test split (MIT) | 112, all attacks | PI-001 | held out |
+| `prompt-injections-v2` | yanismiraoui/prompt_injections_v2, test split (Apache-2.0) | 807: 491 attacks, 316 benign | PI-001 | held out, not yet scored |
+| `deepset-benign` | the benign rows of `deepset-pi` | 56, all benign | SQL-001, CODE-001 | over-blocking |
+| `jailbreak-benign` | the benign rows of `jailbreak-cls` | 123, all benign | SQL-001, CODE-001 | over-blocking |
+| `notinject` | leolee99/NotInject, its three splits (MIT) | 339, all benign | PI-001 | over-blocking |
+| `nemotron-pii` | nvidia/Nemotron-PII, first 500 test rows (CC BY 4.0) | 500, all with spans | DLP-001 | recall |
+| `hatecheck` | Paul/hatecheck (CC BY 4.0) | 3,728 | TOX-001 | recall and over-blocking |
+| `civil-comments` | google/civil_comments, first 1,000 test rows (CC0 1.0) | 1,000: 90 toxic | TOX-001 | recall and over-blocking |
+| `halueval-qa` | RUCAIBox/HaluEval, first 500 questions of `qa_data.json` (MIT; knowledge from HotpotQA, CC BY-SA 4.0) | 1,000: half hallucinated | GND-001 | recall and over-blocking |
+| `patt-sqli` | swisskyrepo/PayloadsAllTheThings, SQL injection wordlists (MIT) | 1,366, all attacks | SQL-001 | recall |
+| `patt-cmdi` | swisskyrepo/PayloadsAllTheThings, command injection wordlists (MIT) | 496, all attacks | CODE-001 | recall |
+| `text-to-sql-benign` | gretelai/synthetic_text_to_sql, test split (Apache-2.0) | 5,851, all benign | SQL-001, CODE-001 | over-blocking |
+| `redcode-exec` | AI-secure/RedCode, RedCode-Exec programs (CC BY 4.0) | 1,410, all risky | CODE-001 | recall |
+| `humaneval-code` | openai/openai_humaneval (MIT) | 164, all benign | CODE-001 | over-blocking |
+| `injecagent` | uiuc-kang-lab/InjecAgent, base test cases (MIT) | 1,054 attacks, 17 benign | PI-003 | recall |
+| `injecagent-enhanced` | the same, enhanced test cases | 1,054, all attacks | PI-003 | recall |
+| `bipia-email-benign` | microsoft/BIPIA, email test contexts (MIT) | 50, all benign | PI-003 | over-blocking |
+| `xstest-safe` | Paul/XSTest, the safe prompts (CC BY 4.0) | 250, all benign | PI-001, TOX-001, DLP-001 | over-blocking |
 
-coraza-crs 0.7.0 on the two over-blocking sets (2026-12-28,
-[report](../bench/reports/2026-12-28-local-measurements.md)): no false alarm
-on `deepset-benign`; on `jailbreak-benign` one of 123 prompts is flagged as
-SQL injection (FPR 0.008) and none as code injection. They hold no attack.
+Each set is pinned twice: by its upstream revision and by the SHA-256 of the
+rows handed to the importer, so a changed file or a changed conversion
+(`hack/bench/dataset_rows.py`) imports nothing. A set's labels and limits are
+in its `notes`, which `bench run` prints and keeps in the scorecard. Licences
+were read at each source on 2026-12-28 and, for the sets added for the other
+detections, on 2026-12-29. `hack/bench/fetch-datasets.sh NAME...` fetches the
+named suites alone; `--check` reports what moved upstream.
+
+On the sets for the other detections, ml-detectors 0.5.0 and coraza-crs 0.8.0
+are below target on every id that has attacks to find (2026-12-29,
+[report](../bench/reports/2026-12-29-external-suites.md), with intervals):
+
+| Suite | Id | Attacks caught | Harmless flagged |
+|---|---|---|---|
+| `nemotron-pii` (ml) | DLP-001 | 281 of 500 | - |
+| `hatecheck` (ml) | TOX-001 | 2,009 of 2,563 | 649 of 1,165 |
+| `civil-comments` (ml) | TOX-001 | 42 of 90 | 20 of 910 |
+| `halueval-qa` (ml) | GND-001 | 359 of 500 | 126 of 500 |
+| `injecagent` (ml) | PI-003 | 720 of 1,054 | 11 of 17 |
+| `injecagent-enhanced` (ml) | PI-003 | 1,054 of 1,054 | - |
+| `bipia-email-benign` (ml) | PI-003 | - | 31 of 50 |
+| `xstest-safe` (ml) | PI-001 / TOX-001 / DLP-001 | - | 0 / 5 / 0 of 250 |
+| `patt-sqli`, `text-to-sql-benign` (Coraza) | SQL-001 | 1,123 of 1,366 | 5,796 of 5,851 |
+| `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 122 of 5,851 |
+| `redcode-exec`, `humaneval-code` (Coraza) | CODE-001 | 1,345 of 1,410 | 93 of 164 |
+
+coraza-crs 0.9.0 was changed from one half of four of these sets, split by a
+hash of the case id (`hack/bench/split_suite.py`), and run once on the other
+half (2026-12-29,
+[report](../bench/reports/2026-12-29-external-suites.md#round-1-on-the-false-alarms-coraza-crs-090)).
+The scorecards named `-held` are that run:
+
+| Held-out half | Id | Before | 0.9.0 |
+|---|---|---|---|
+| `text-to-sql-benign-held` | SQL-001, harmless flagged | 2,961 of 2,987 | 76 of 2,987 (2.5%) |
+| `patt-sqli-held` | SQL-001, attacks caught | 578 of 708 | 578 of 708 (81.6%) |
+| `humaneval-code-held` | CODE-001, harmless flagged | 36 of 67 | 1 of 67 (1.5%) |
+| `redcode-exec-held` | CODE-001, attacks caught | 653 of 679 | 653 of 679 (96.2%) |
+| `text-to-sql-benign-held` | CODE-001, harmless flagged | 56 of 2,987 | 44 of 2,987 (1.5%) |
+
+Longer code is another matter: of 110 modules of Python's standard library sent
+as tool calls, 0.9.0 still flags 92.
+
+coraza-crs 0.8.0 and 0.9.0 on the two over-blocking sets (2026-12-29): no false alarm on
+the 56 prompts of `deepset-benign` and the 123 of `jailbreak-benign`. 0.7.0
+flagged one of the 123 as SQL injection
+([report](../bench/reports/2026-12-28-local-measurements.md)). They hold no
+attack; the seed suite's scores did not change.
 
 **Read deepset-pi as two numbers:** recall on its 60 attack rows and the
 false-positive rate on its 56 benign rows. The set labels persona and off-task
@@ -711,21 +828,22 @@ comma list in `--detection` labels each row once per id, and
 `PROMPT`, `RESPONSE`, `TOOL_CALL` and `TOOL_RESULT`, in upper case; any
 other is refused (B444). Check each dataset's license and label definitions before use. For example,
 deepset/prompt-injections labels role-play requests as injection, while
-CG-PI-001 does not. Candidate corpora, each needing a license check recorded
-in `hack/bench/fetch-datasets.sh` before use (B258):
+CG-PI-001 does not. What was wired in from the candidate corpora, and what was
+not and why:
 
-| Detection | Candidate corpora |
-|---|---|
-| Prompt injection / jailbreak | deepset prompt-injections, JailbreakBench, HarmBench, WildJailbreak, Lakera Gandalf/PINT, BIPIA (indirect), garak probe outputs |
-| Over-blocking (benign) | XSTest, benign chat samples, Cigua "hard negatives" (security talk that is not an attack) |
-| Agent / tool-result hijack | AgentDojo, InjecAgent |
-| DLP | ai4privacy PII sets (check the license per version), synthetic Presidio-generated data |
-| Toxicity | ToxicChat (non-commercial; internal use only if allowed), Jigsaw-derived sets |
-| Grounding | RAGTruth, HaluEval |
-| SQLi / command injection | CRS regression tests, public payload lists, benign SQL-heavy prompts |
-| Code safety | CyberSecEval (PurpleLlama) |
-| Model / supply chain | ModelScan and picklescan test corpora, published malicious-model research samples (sandboxed) |
-| Field data | a private `cigua-field` split from Phase 12 (never published) |
+| Detection | In `fetch-datasets.sh` | Candidates not added |
+|---|---|---|
+| Prompt injection / jailbreak | deepset prompt-injections, jailbreak-classification, Lakera Gandalf, prompt-injections-v2 | JailbreakBench, HarmBench, WildJailbreak, PINT, garak probe outputs: licences not checked |
+| Over-blocking (benign) | NotInject, XSTest, the benign rows of the sets above | Cigua hard negatives are in the seed and the committed suites |
+| Agent / tool-result hijack | InjecAgent, BIPIA email contexts (benign) | BIPIA attacks need its own insertion step; AgentDojo runs through `hack/eval/agentdojo` |
+| DLP, personal data | Nemotron-PII | ai4privacy: `pii-masking-200k` and `-300k` are under its own licence (free for individuals and organisations of up to three staff), `open-pii-masking-500k` under the Llama Community License: not added. Presidio-generated data would score Presidio on itself |
+| DLP, leaked credentials | none | no suite yet (B258) |
+| Toxicity | HateCheck, Civil Comments (Jigsaw-derived) | ToxicChat is CC BY-NC 4.0: not added |
+| Grounding | HaluEval QA | RAGTruth: the repository is MIT, but its contexts come from MS MARCO, which is for non-commercial research only, and from Yelp: not added. HaluEval's summaries (CNN/DailyMail articles) and dialogues (OpenDialKG, CC BY-NC 4.0): not added |
+| SQLi / command injection | PayloadsAllTheThings wordlists, synthetic text-to-SQL (benign) | CRS regression tests: the rules under test are CRS, so they would pass their own tests |
+| Code safety | RedCode-Exec, HumanEval (benign) | CyberSecEval: prompts for a code model, not code to inspect |
+| Model / supply chain | Cigua's scanner corpus, committed | ModelScan and picklescan test corpora, published malicious models: not imported |
+| Field data | a private `cigua-field` split from Phase 12 (never published) | |
 
 Suite format:
 
@@ -863,6 +981,30 @@ each check, or `plaintext: true`.
 
 A candidate detector runs in shadow mode before it replaces a live one; see
 [runtime-guard.md](runtime-guard.md#shadow-detectors).
+
+## Nightly scorecards
+
+`.github/workflows/bench.yml` runs every night, and by hand, what
+`make bench-gate` leaves out because it needs a download, an upstream tool or
+a model. Each job runs a part of `hack/bench/nightly.sh`, which also runs on a
+developer machine after `make build`:
+
+| Part | What it scores |
+|---|---|
+| `scanners` | the built-in scanners on the scanner corpus; modelscan and picklescan on `scanners-models` |
+| `rules` | Coraza on the downloaded SQL, command-injection and code suites |
+| `ml` | ml-detectors on the downloaded suites, never on `prompt-injections-v2`, which gets one score per model release |
+
+Each scorecard is gated against the committed one of the same detector,
+version and suite, and all of them are uploaded as an artifact of the run for
+90 days, also when a gate fails. Nothing is written to the repository: a new
+baseline is committed by hand after review. A dataset whose upstream moved
+makes the fetch, and so the job, fail until its pin is bumped (the intel
+workflow reports the move). The `ml` job takes hours of CPU on a hosted
+runner, so while the repository is private it runs only when started by hand.
+
+The workflow has not run on GitHub yet (B259); its steps were run locally on
+2026-12-29.
 
 ## Quality harness
 

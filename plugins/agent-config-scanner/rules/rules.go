@@ -141,7 +141,9 @@ func scanFile(path string, skills *skillSet, hooks *hookSet) ([]Finding, error) 
 	var unread []Finding
 	use := useOther
 	root := ""
+	var fetched handed
 	if k := skills.of(path); k != nil {
+		fetched = k.fetched
 		use = k.use[path]
 		root = filepath.Dir(k.file)
 		if path == k.file {
@@ -175,10 +177,17 @@ func scanFile(path string, skills *skillSet, hooks *hookSet) ([]Finding, error) 
 	switch use {
 	case useScript:
 		out = mergeFindings(out, scanSkillScript(path, root, b))
+		out = append(out, harmFindings(path, b, "skill script", script, fetched)...)
 	case useDoc:
 		out = mergeFindings(out, scanSkillDoc(path, b))
+		out = append(out, harmFindings(path, b, "skill document", guide, fetched)...)
 	case useBoth:
 		out = mergeFindings(mergeFindings(out, scanSkillScript(path, root, b)), scanSkillDoc(path, b))
+		out = append(out, harmFindings(path, b, "skill script", script, fetched)...)
+	case useOther:
+		if root != "" && strings.EqualFold(filepath.Base(path), "SKILL.md") {
+			out = append(out, harmFindings(path, b, "skill", order, fetched)...)
+		}
 	}
 	return append(out, unread...), nil
 }
@@ -253,8 +262,9 @@ func findSecrets(path string, b []byte, id string, sample func(name, val string,
 	seen := map[int]bool{}
 	for _, p := range secretPatterns {
 		lines := lineCounter{b: b}
+		var run pictureRun
 		eachMatch(p.re, b, func(loc []int) bool {
-			if sample("", string(b[loc[0]:loc[1]]), b[loc[1]:]) {
+			if run.holds(b, loc) || sample("", string(b[loc[0]:loc[1]]), b[loc[1]:]) {
 				return true
 			}
 			l := lines.at(loc[0])
@@ -537,6 +547,23 @@ type lineSpans struct {
 // that carries more text than the matched phrase is an instruction a model
 // reads like any other.
 func (q *lineSpans) quoted(b []byte, lineStart, start, end int) bool {
+	s := q.at(b, lineStart, start, end)
+	if s == nil || s.fence > 2 {
+		return false
+	}
+	if s.alnum < 0 {
+		s.alnum = alnumCount(b[s.from:s.to])
+	}
+	return s.alnum == alnumCount(b[start:end])
+}
+
+// inside reports whether b[start:end] is in a code span of the line, whatever else that holds.
+func (q *lineSpans) inside(b []byte, lineStart, start, end int) bool {
+	return q.at(b, lineStart, start, end) != nil
+}
+
+// at is the code span of the line that starts at lineStart that holds b[start:end], or nil.
+func (q *lineSpans) at(b []byte, lineStart, start, end int) *codeSpan {
 	if !q.ok || q.start != lineStart {
 		lineEnd := bytes.IndexByte(b[lineStart:], '\n')
 		if lineEnd < 0 {
@@ -547,17 +574,10 @@ func (q *lineSpans) quoted(b []byte, lineStart, start, end int) bool {
 		q.start, q.ok, q.spans = lineStart, true, codeSpans(b, lineStart, lineEnd)
 	}
 	i := sort.Search(len(q.spans), func(i int) bool { return q.spans[i].to >= end })
-	if i == len(q.spans) {
-		return false
+	if i == len(q.spans) || start < q.spans[i].from {
+		return nil
 	}
-	s := &q.spans[i]
-	if s.fence > 2 || start < s.from || end > s.to {
-		return false
-	}
-	if s.alnum < 0 {
-		s.alnum = alnumCount(b[s.from:s.to])
-	}
-	return s.alnum == alnumCount(b[start:end])
+	return &q.spans[i]
 }
 
 // codeSpan is the content [from, to) of an inline code span, the length of

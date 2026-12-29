@@ -10,7 +10,8 @@ that add up:
 | Remote MCP servers | the extension's `uri` points at a second local guard | yes: goose has no other path to the server |
 | Cigua's own tools | `cigua mcp` registered as a stdio extension | no: the model decides when to call them |
 
-Written against goose v1.61.1. Files here:
+Written against goose v1.61.1 and run with v1.64.0 on 2026-12-29
+([report](../../bench/reports/2026-12-29-real-use-round-2.md)). Files here:
 
 - `goose.env`: the provider settings, as environment variables.
 - `config.yaml`: the keys to merge into `~/.config/goose/config.yaml`.
@@ -75,6 +76,17 @@ and give goose the guard's address as the extension's `uri`
 decides each `tools/call` (in the example config `lookup_*` is allowed and
 `delete_*` denied), and each tool result is inspected before goose reads it.
 
+goose gives the model each tool under its extension's name, so the guard in
+front of the model sees `crm__lookup_customer` and the one in front of the MCP
+server `lookup_customer`. A policy used for both needs both patterns
+(`lookup_*` and `*__lookup_*`), as the example config has: without the second,
+every tool call is refused with `CG-AG-002`.
+
+goose sends the definitions of its built-in tools with every request. The
+`ml-detectors` plugin reads them each time, which took more than 3 seconds on a
+4-core CPU: raise `detectorTimeoutMs` in the profile (20000 worked there), or
+every request is refused with "a detector failed or did not answer in time".
+
 Extensions of type `stdio` and `builtin` run on your machine and do not pass
 through a guard. Their results still reach the model inside the provider
 request, which the first guard inspects. Their calls are not checked against
@@ -92,10 +104,14 @@ goose four tools: `cigua_scan_path`, `cigua_inspect_text`,
 `cigua_check_tool_call` and `cigua_catalog`. Replace `/path/to/Cigua` with
 this repository's path. This is advisory: nothing makes the model call them.
 
-## Not verified
+## What was run
 
-The configuration follows goose's documentation
+On 2026-12-29 goose v1.64.0 ran on Linux with both guards of steps 1 and 3 in
+front of a local model (qwen2.5 7B behind an OpenAI-compatible server) and a
+test MCP server: an ordinary lookup was answered, and after a ticket with a
+hidden instruction the next tool call was refused. The Anthropic variant, the
+stdio extension of step 4 and `GOOSE_MODE: smart_approve` were not run; they
+follow goose's documentation
 ([config files](https://goose-docs.ai/docs/guides/config-files/),
 [providers](https://goose-docs.ai/docs/getting-started/providers/),
 [extensions](https://goose-docs.ai/docs/getting-started/using-extensions/)).
-It has not been run against a goose binary. The guard commands were run.

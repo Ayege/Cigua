@@ -59,6 +59,12 @@ fails the call. `max_input_bytes` on the class declares the largest content
 the detector answers within its deadline (B226; 0: the guard's 64 KiB
 window): a timeout on larger content does not degrade the plugin.
 
+Stop when nobody waits. gRPC does not stop a Python handler at the guard's
+deadline, so a `detect` that works in steps (windows, several models) calls
+`cigua_sdk.check_caller()` before each: it raises `CallerGone` once the guard
+gave up, and the SDK ends the call. Without it one long text keeps the plugin
+busy while the calls behind it time out.
+
 A call carries at most a 64 KiB window of content (up to four times that
 in the normalized copy) and at most 64 KiB of `req.grounding_context`: the
 head of a longer context, with `req.attributes["grounding_truncated"]`
@@ -342,8 +348,30 @@ withheld and the run stops; the constants the shape depends on (a `type`,
 `mode`, `status` or `kind` that is a short single token, such as Read's
 `"text"` or Grep's `"files_with_matches"`) are kept, or the SDK would refuse
 the replacement and keep the original output in the transcript, where a
-resumed session could read it. Checked against Claude Code 2.1.337
-(claude-agent-sdk 0.2.190) for Bash, Read, Write, Edit, Grep and Glob.
+resumed session could read it. A tool that takes one of its own words under
+another key keeps that too, for that tool only (`ExitWorktree`'s `action`,
+`LSP`'s `operation`, `ReportFindings`' `level`, `Agent`'s `handback`,
+`hiddenRunFailure` of `Bash` and `PowerShell`). Checked in real runs of Claude
+Code 2.1.337 (claude-agent-sdk 0.2.190) for `Agent`, `AskUserQuestion`,
+`Bash`, `CronCreate`, `CronDelete`, `CronList`, `Edit`, `EnterPlanMode`,
+`EnterWorktree`, `ExitPlanMode`, `ExitWorktree`, `Glob`, `Grep`,
+`ListAgents`, `ListMcpResourcesTool`, `LSP`, `Monitor`, `NotebookEdit`,
+`PowerShell`, `Read`, `ReadMcpResourceTool`, `RefreshMcpTools`,
+`ReportFindings`, `ScheduleWakeup`, `SendMessage`, `SendUserMessage`,
+`Skill`, `StructuredOutput`, `TaskCreate`, `TaskGet`, `TaskList`, `TaskStop`,
+`TaskUpdate`, `TodoWrite`, `ToolSearch`, `WaitForMcpServers`, `WebFetch`,
+`WebSearch`, `Workflow`, `Write`, the `self_hosted_runner_read_health`,
+`read_metrics` and `tail_log` tools and an MCP server's tool.
+
+The Claude Agent SDK hooks do not see everything. A tool call that fails (a
+command that exits non-zero) runs no `PostToolUse` hook and Claude Code takes
+no replacement or stop from `PostToolUseFailure`, so the model reads the error
+text uninspected; a background task's report that arrives while the turn is
+still running is added to the next request with no hook (one that arrives after
+it is a prompt, which `UserPromptSubmit` inspects); a skill's instructions
+reach the model as a message of their own; an image or PDF a tool reads is inspected as base64 text, not as media.
+Put the gateway in front of the model API (`ANTHROPIC_BASE_URL`) to inspect
+the requests whole.
 
 Hooks in `cigua_sdk.integrations`: `langchain.CiguaCallbackHandler`,
 `openai_agents.cigua_input_guardrail` / `cigua_output_guardrail` /

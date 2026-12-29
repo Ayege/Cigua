@@ -5,31 +5,35 @@
 #   2. the approved call is allowed exactly once across both pods;
 #   3. a quarantine created through pod A blocks the agent at pod B in < 5 s;
 #   4. a runtime grant with maxCalls 2 allows exactly 2 calls across both pods.
-# Needs: docker, kind, helm, kubectl. Creates the kind cluster if missing.
+# Needs: docker, kind, helm, kubectl. Creates the kind cluster if missing and
+# leaves it; it is reached through a kubeconfig in a temp dir, and the current
+# kubectl context is not touched.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd); cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
+. "$ROOT/hack/lib/chart.sh"
 CLUSTER=${CLUSTER:-cigua-e2e}
 CTX=kind-$CLUSTER
 NS=cigua-state-e2e
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 PFS=()
-cleanup() { for p in "${PFS[@]}"; do kill "$p" 2>/dev/null || true; done; }
+WORK=$(mktemp -d)
+cleanup() { for p in ${PFS[@]+"${PFS[@]}"}; do kill "$p" 2>/dev/null || true; done; kind_kept; rm -rf "$WORK"; }
 trap cleanup EXIT
 k() { kubectl --context "$CTX" "$@"; }
 
 log "kind cluster $CLUSTER"
-kind get clusters 2>/dev/null | grep -qx "$CLUSTER" || kind create cluster --name "$CLUSTER" --wait 120s >/dev/null
+kind_reuse
 
 log "build and load the cigua image"
-docker build -q --target cigua -t cigua:dev . >/dev/null
-kind load docker-image cigua:dev --name "$CLUSTER" >/dev/null
+docker build -q --target cigua -t "${IMG}cigua:dev" . >/dev/null
+kind load docker-image "${IMG}cigua:dev" --name "$CLUSTER" >/dev/null
 
 log "install: operator + 2 guards with shared state (no detectors needed)"
 k create namespace "$NS" --dry-run=client -o yaml | k apply -f - >/dev/null
 k -n "$NS" create secret generic guard-keys --from-literal=keys="app=app-token@spiffe://acme.dev/*" --dry-run=client -o yaml | k apply -f - >/dev/null
 k -n "$NS" create secret generic guard-approvers --from-literal=keys="oncall=approver-token" --dry-run=client -o yaml | k apply -f - >/dev/null
 helm --kube-context "$CTX" upgrade --install cigua deploy/helm/cigua -n "$NS" --wait --timeout 5m \
-  --set image.repository=docker.io/library/cigua --set image.tag=dev --set image.pullPolicy=Never \
+  --set image.repository="${IMG_REPO}cigua" --set image.tag=dev --set image.pullPolicy=Never \
   --set worker.enabled=false --set coraza.enabled=false --set guard.detectors=null --set plugins.tls=false \
   --set guard.replicas=2 --set guard.state=kubernetes \
   --set guard.apiKeysSecret=guard-keys --set guard.approverKeysSecret=guard-approvers >/dev/null
@@ -76,9 +80,6 @@ for _ in $(seq 60); do
   a=$(mcp $A refund '{"order":"warmup"}' | action); b=$(mcp $B refund '{"order":"warmup"}' | action)
   [ "$a" = require_approval ] && [ "$b" = require_approval ] && break; sleep 2
 done
-
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 
 log "1-2. approval: requested on A, decided on B, used once across A and B"
 ARGS='{"order":"A-10377","amount_usd":1250}'

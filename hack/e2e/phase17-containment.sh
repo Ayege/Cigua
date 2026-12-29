@@ -14,11 +14,16 @@
 #     never the agent's, and the agent pod mounts no secret (17.1-17.3, G7).
 #
 # Needs: go, curl, python3, openssl; for the cluster part also docker, kind,
-# helm, kubectl (set SKIP_CLUSTER=1 to skip it).
+# helm, kubectl (set SKIP_CLUSTER=1 to skip it). The cluster (CLUSTER) is
+# reached through a kubeconfig in a temp dir; the current kubectl context is
+# not touched. It is deleted at the end unless KEEP_CLUSTER=1 is set or it was
+# there before the run.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 . "$ROOT/hack/lib/pki.sh"
+. "$ROOT/hack/lib/e2e.sh"
+CHECK_WIDTH=58
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 CLUSTER=${CLUSTER:-cigua-p17}
@@ -42,17 +47,12 @@ if [ -z "${SPIRE_PIN_VERIFIED:-}" ] && ! version_lt 0.31.1 "$SPIRE_CHART_VERSION
 fi
 PIDS=()
 cleanup() {
-  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
   docker rm -f cigua-envoy-p17 >/dev/null 2>&1 || true
-  if [ -z "${KEEP_CLUSTER:-}" ] && [ -z "${SKIP_CLUSTER:-}" ]; then kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true; fi
+  if [ -n "${KEEP_CLUSTER:-}" ]; then kind_kept; else kind_delete || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-fail=0
-check() { # name expected actual
-  if [ "$2" = "$3" ]; then printf '  PASS %-58s %s\n' "$1" "$3"; else printf '  FAIL %-58s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi
-}
 
 log "build"
 go build -o "$WORK/cigua-guard" ./cmd/cigua-guard
@@ -148,7 +148,7 @@ check "quarantine, release and grant are in the audit log" yes "$(grep -c 'agent
 
 if [ -z "${SKIP_CLUSTER:-}" ]; then
   log "containment (17.7): Tetragon $TETRAGON_VERSION on kind accepts the rendered policies"
-  kind get clusters | grep -qx "$CLUSTER" || kind create cluster --name "$CLUSTER" --wait 120s >/dev/null
+  kind_reuse
   helm repo add cilium https://helm.cilium.io >/dev/null 2>&1 || true
   helm repo update cilium >/dev/null
   helm upgrade --install tetragon cilium/tetragon --version "$TETRAGON_VERSION" -n kube-system --wait --timeout 5m >/dev/null

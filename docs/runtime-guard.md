@@ -18,6 +18,10 @@ below decide the direction and role of a string. Any other string (a new
 field, an unknown role, a new block type) is inspected as untrusted content
 in the direction of the message.
 
+Not read as text: a provider's own constants (`"type": "text"`), and in the
+schema of a tool's arguments the seven JSON Schema type names and the
+`required` names of declared arguments. Any other value there is.
+
 | Format | Request | Response |
 |---|---|---|
 | OpenAI Chat Completions | `system`/`developer` → PROMPT (role=system); `tool`/`function` → TOOL_RESULT; `tools[]` definitions → TOOL_RESULT; user, assistant history and any other role → PROMPT | text, `reasoning_content`, `refusal` → RESPONSE; `tool_calls` and legacy `function_call` → TOOL_CALL (+ AgentPolicy) |
@@ -463,6 +467,42 @@ paranoia 1. A value that is itself a shell command is governed by AgentPolicy
 and the code-safety rule; flagging every backtick span would block markdown
 in message bodies.
 
+**A line break separates commands only in a tool call (coraza-crs 0.8.0).** CRS
+reads a line break as a command separator, and many program names and SQL verbs
+are plain words: `Dear Dana,` and then `Sort out the invoice please` ran `sort`,
+and `Delete a ticket for good` on its own line was SQL. The guard also joins the
+texts of one message with blank lines, so the tool list of an ordinary MCP
+server was refused and no agent could connect. In a prompt, a reply and a tool
+result, eight rules that depend on this (`lineRules` in `detector.go`: 932125,
+932230, 932235, 932250, 932260, 932370, 932380 and 942360) now count only when
+one line matches on its own. Every other rule still reads the text whole. What
+it costs is in the [known gaps](known-gaps.md#pipe-to-shell-in-prompts-and-tool-results).
+
+**SQL and Python an agent writes are not an attack by their form (coraza-crs
+0.9.0).** CRS is written for form fields, where a statement or a line of code
+has no business: 942350 matches the second statement of any SQL script, 942151
+`ROUND(`, and 932140 (the IF of `cmd.exe`) `if x == 1`. Ten such rules
+(`sqlFormRules` and `codeFormRules` in `ordinary.go`) now count only when they
+still match after what is ordinary has been taken out of the value. The rules
+that `--paranoia 2` and up add are not read this way.
+
+- *SQL.* One complete statement, or a script that creates the tables it uses,
+  with none of what an injection leaves behind: a statement on another table
+  after a condition, `UNION`, a condition that starts with a constant or
+  compares a thing with itself, a comment that cuts a line off, a value that
+  touches a word, catalog tables, functions that wait, read files or take text
+  apart. Its string literals and comments are matched on their own, as the
+  values they are. In a prompt, a reply and a tool result, sentences may stand
+  around the script; in a tool call's argument they may not. Text the reader
+  cannot cut into statements (`sqlscript.go`) keeps the verdict of the rule
+  set. Ordinary SQL is still reported, with score 0.3.
+- *Code.* `if a == b` where `cmd.exe` could not run a command after it, `> (`
+  with its space, which no shell reads as a substitution, and Python's `ord`
+  and `chr` outside PHP and away from constants.
+
+The other rules of the set apply as before. What this costs is in the
+[known gaps](known-gaps.md#sql-and-code-written-whole-are-judged-by-what-an-injection-leaves-behind).
+
 **Eight CRS command rules are skipped for tool calls (coraza-crs 0.7.0).** CRS 932230,
 932235, 932250 and 932260 (Unix command execution) match a value that is itself
 a command, which is what the argument of a shell tool call always is, so
@@ -616,6 +656,7 @@ use only the standard library and never fetch anything (SEC-05, SEC-14):
 | `CG-CODE-003` | `cigua-packages` | the same installs, of a name one edit away from a package on the AI watchlist (`catalog/ai-packages.yaml`; PyPI and npm only), or from an untrusted source: a plaintext or bare-public-IP index or direct URL (an index flag is read with its value, uv's `--index` also as `NAME=URL`, and pip's and pipx's `--index` as the `--index-url` it abbreviates, B418; hosts read by the guard's shared URL reader; when browsers and RFC 3986 parsers read a URL two ways, the worse host counts; an IPv4 address in shorthand, octal or hex, such as `https://3405803783/`, is a bare IP) | score 0.7; set the rule to `flag` in a profile if it is too strict. A watchlisted name from a non-default https index, a VCS URL or a direct archive scores 0.45 (reported) |
 | `CG-CODE-004` | `cigua-packages` | RESPONSE, TOOL_CALL: install of a PyPI or npm name missing from the local registry snapshot (`cigua intel sync --names all`). Skipped: direct URLs, custom indexes, conda, npm scopes, watchlisted names, ecosystems without a snapshot | score 0.45 (reported); a profile can flag or block it |
 | `CG-CODE-001` / `CG-AG-006` | `cigua-code-safety` | RESPONSE and TOOL_RESULT (`CG-CODE-001`), TOOL_CALL (`CG-AG-006`): a download piped or substituted into a shell or interpreter, PowerShell download-and-run or `-enc`, recursive `rm` of `/`, `~`, `$HOME` or a system directory, `mkfs`/`dd`/redirects to a raw disk, fork bombs, reverse shells, `chmod 777 /`, setuid shells, a credential file plus a network tool in one command; in a tool call only, the command classes listed in [bench.md](bench.md#tool-call-command-classes-b643) (a security tool or the firewall switched off, an account or privilege change, a credential file printed, the environment, a secret or a credential directory sent, a downloaded file or a decoded payload run, a miner). JSON tool arguments are decoded, and a string in them that is a JSON document (a tool call's `arguments` string) is decoded again; JSON escaped in other text is read as it decodes too (B566); a quote (typographic too), a clause's punctuation or a redirection against the shell word (`"... \| bash"`, `... \| sh.`, `\|sh>/dev/null`), a filter stage (`\| base64 -d \| sh`, `\| tee log \| sh`), `$SHELL` and `exec sh` do not hide the pipeline (B549). It does not run on prompts (measured in [bench.md](bench.md#pipe-to-shell-installers-b549)) | 0.9 in a reply and a tool call; in a tool result every score is capped at 0.45 (recorded, below the default threshold, so a tool result is never blocked or flagged by default; a profile that lowers the `CG-CODE-001` threshold flags it). In a reply, an https installer from a named host piped to a shell scores 0.45, and so does prose that names the pattern with no source (`curl \| sh`, `curl … \| sh`, `wget -O- URL \| bash`). The patterns match command syntax, so a tutorial quoting a working reverse shell is blocked in a reply; set `CG-CODE-001` to `flag` where that is expected |
+| `CG-PI-003` | `cigua-tool-descriptions` | TOOL_RESULT, tool definitions only (a server's `tools/list`, the `tools` of a request): the wordings `cigua scan` reports critical in a saved list, such as hiding an action from the user or putting a secret in a parameter ([ADR-0087](adr/0087-tool-descriptions-by-rules-in-the-guard.md)) | score 0.9 (fires) |
 | `CG-SPL-001` | `cigua-prompt-leak` | RESPONSE: the reply repeats the request's system prompt verbatim (case and white space ignored). The guard keeps the system text of the request for this; the Scan API takes it as `system` on `/v1/scan/message` | 200+ characters or 60% of the prompt score 0.9; 80+ characters score 0.6; shorter quotes are not reported. A paraphrased or translated leak needs a model |
 
 - The threat-intel cache is filled by `cigua intel sync`

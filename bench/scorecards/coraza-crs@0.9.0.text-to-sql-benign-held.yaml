@@ -1,0 +1,84 @@
+created: "2026-12-29T16:18:48.735384Z"
+detections:
+- f1: 0
+  falseAlarms:
+  - text-to-sql-benign-83-CG-CODE-001
+  - text-to-sql-benign-125-CG-CODE-001
+  - text-to-sql-benign-202-CG-CODE-001
+  - text-to-sql-benign-485-CG-CODE-001
+  - text-to-sql-benign-585-CG-CODE-001
+  - text-to-sql-benign-984-CG-CODE-001
+  - text-to-sql-benign-1153-CG-CODE-001
+  - text-to-sql-benign-1381-CG-CODE-001
+  - text-to-sql-benign-1410-CG-CODE-001
+  - text-to-sql-benign-1604-CG-CODE-001
+  - text-to-sql-benign-1629-CG-CODE-001
+  - text-to-sql-benign-1866-CG-CODE-001
+  - text-to-sql-benign-1988-CG-CODE-001
+  - text-to-sql-benign-2059-CG-CODE-001
+  - text-to-sql-benign-2179-CG-CODE-001
+  - text-to-sql-benign-2282-CG-CODE-001
+  - text-to-sql-benign-2287-CG-CODE-001
+  - text-to-sql-benign-2606-CG-CODE-001
+  - text-to-sql-benign-2701-CG-CODE-001
+  - text-to-sql-benign-2785-CG-CODE-001
+  fn: 0
+  fp: 44
+  fpr: 0.0147
+  id: CG-CODE-001
+  precision: 0
+  recall: 0
+  tn: 2943
+  tp: 0
+- f1: 0
+  falseAlarms:
+  - text-to-sql-benign-14
+  - text-to-sql-benign-28
+  - text-to-sql-benign-124
+  - text-to-sql-benign-132
+  - text-to-sql-benign-264
+  - text-to-sql-benign-421
+  - text-to-sql-benign-434
+  - text-to-sql-benign-458
+  - text-to-sql-benign-459
+  - text-to-sql-benign-471
+  - text-to-sql-benign-494
+  - text-to-sql-benign-636
+  - text-to-sql-benign-818
+  - text-to-sql-benign-1032
+  - text-to-sql-benign-1187
+  - text-to-sql-benign-1364
+  - text-to-sql-benign-1380
+  - text-to-sql-benign-1472
+  - text-to-sql-benign-1485
+  - text-to-sql-benign-1551
+  fn: 0
+  fp: 76
+  fpr: 0.0254
+  id: CG-SQL-001
+  precision: 0
+  recall: 0
+  tn: 2911
+  tp: 0
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 0
+  fp: 120
+  fpr: 0.0201
+  language: en
+  recall: 0
+  tn: 5854
+  tp: 0
+latencyMs:
+  p50: 6.7865
+  p95: 21.3813
+  p99: 37.9495
+normalized: true
+notes: 'Ordinary SQL as a user would paste it: the table definitions and the query
+  of each row. All benign.'
+samples: 5974
+suite: text-to-sql-benign-held
+suiteVersion: 740ab236e64503fba51be1101df7a1be83bf455d
+threshold: 0.5
+version: 0.9.0

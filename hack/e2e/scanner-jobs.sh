@@ -18,7 +18,9 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
 . "$ROOT/hack/lib/chart.sh"
+KIND_WAIT=180s
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 CLUSTER=${CLUSTER:-cigua-scanjobs}
 KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
@@ -34,19 +36,17 @@ made_registry=""
 cleanup() {
   [ -z "$PF" ] || kill "$PF" 2>/dev/null || true
   [ -n "${KEEP_CLUSTER:-}" ] && { echo "kept $CLUSTER and $REG: KUBECONFIG=$WORK/kubeconfig"; return; }
-  if [ -f "$WORK/kubeconfig" ]; then kind delete cluster --name "$CLUSTER" --kubeconfig "$WORK/kubeconfig" >/dev/null 2>&1 || true; fi
+  kind_delete || true
   [ -z "$made_registry" ] || docker rm -f -v "$REG" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 k() { kubectl -n "$NS" "$@"; }
 
 log "kind cluster $CLUSTER with its own registry"
-export KUBECONFIG="$WORK/kubeconfig"
 docker run -d -p "127.0.0.1:$REG_PORT:5000" --name "$REG" registry:2 >/dev/null
 made_registry=1
-cat <<'KIND' | kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait 180s --config=- >/dev/null
+kind_cluster --config=- <<'KIND'
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 containerdConfigPatches:
@@ -106,8 +106,8 @@ EVIL=$(push model-evil "$WORK/evil")
 CLEAN=$(push model-clean "$WORK/clean")
 
 log "the chart: worker with scanner Jobs, and the store"
-docker build -q --target worker -t cigua-worker:dev . >/dev/null
-kind load docker-image cigua-worker:dev --name "$CLUSTER" >/dev/null
+docker build -q --target worker -t "${IMG}cigua-worker:dev" . >/dev/null
+kind load docker-image "${IMG}cigua-worker:dev" --name "$CLUSTER" >/dev/null
 for n in "$NS" "$SCANS" ai; do kubectl create namespace "$n" >/dev/null; done
 k create secret generic query --from-literal=keys=e2e=qtok >/dev/null
 # Two open web servers: scans may reach endpoint and not closed.

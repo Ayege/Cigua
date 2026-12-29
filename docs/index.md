@@ -71,11 +71,13 @@ on, and the losses are published too. As of 2026-12-28:
 - **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
   descriptions, with far fewer false alarms on genuine servers. Both miss
   attacks that are worded freely.
-- **Agent Skills.** Cigua catches 47% of generated malicious skills, about as
-  many as Cisco's skill-scanner with rules only and fewer than agent-audit
-  (55.5%). On skills from the wild (51%) and on a second benchmark (5%) it
-  catches fewer than Cisco. Its false alarms are lower on two sets and higher
-  on a third. Do not rely on the skill check alone yet.
+- **Agent Skills.** On a third look at one benchmark's held-out half, Cigua
+  catches 60% of generated malicious skills, more than Cisco's skill-scanner
+  (50%) and agent-audit (55.5%), and half of the attacks written only as
+  instructions. It flags the fewest safe skills. It is still behind where
+  the harm is in code, behind Cisco on skills from the wild (55.5% against
+  63%), and far behind on a second benchmark measured with earlier rules
+  (5%). Do not rely on the skill check alone yet.
 
 Every run, with versions, settings and intervals, is in
 [scanner results](scanner-results.md). What Cigua does not do yet is in

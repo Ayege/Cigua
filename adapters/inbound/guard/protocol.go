@@ -123,6 +123,9 @@ type segment struct {
 	// grouping: domain.OriginModel for assistant history in a request,
 	// domain.OriginDefinition for tool definitions.
 	origin string
+	// answer marks text of the result member of one JSON-RPC reply, not of
+	// an error, a batch or a message the server started.
+	answer bool
 }
 
 // toolCall is a tool invocation found in traffic.
@@ -177,6 +180,9 @@ type parsed struct {
 	skip    map[uintptr]bool // containers already turned into one segment
 	// origin is the origin of the strings being walked (walkOpts.origin).
 	origin string
+	// answer is set while the result of one JSON-RPC reply is walked
+	// (segment.answer).
+	answer bool
 	// argsErr is set when a call's arguments string repeats a key or nests
 	// too deeply (ambiguousArgs): the message is refused.
 	argsErr error
@@ -673,7 +679,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 	}
 	b, mt, isBlob := decodeBlob(s, mediaType != "")
 	if !isBlob {
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin})
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin, answer: p.answer})
 		return
 	}
 	if mt == "" || mt[0] == ';' {
@@ -685,7 +691,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 		// one whose bytes are neither text nor a format a sniffer knows, is
 		// inspected as written too. The guard cannot tell text from
 		// payload there, so nothing is written back.
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin})
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin, answer: p.answer})
 	}
 }
 
@@ -1033,6 +1039,20 @@ type walkOpts struct {
 	// origin is set below assistant history (domain.OriginModel) and inside
 	// tool definitions (domain.OriginDefinition).
 	origin string
+	// schema is set inside the JSON Schema of a tool definition, where the
+	// type names (schemaTypes) are not text.
+	schema bool
+}
+
+// schemaKeys hold the JSON Schema of a tool's arguments or result.
+var schemaKeys = map[string]bool{"inputSchema": true, "input_schema": true, "parameters": true, "outputSchema": true}
+
+// schemaTypes are the values JSON Schema gives the keyword type. A tool
+// definition repeats them for every argument; read as text beside the
+// description, they lower a classifier's score for an instruction hidden in it.
+// Any other value of type is inspected.
+var schemaTypes = map[string]bool{
+	"string": true, "number": true, "integer": true, "boolean": true, "object": true, "array": true, "null": true,
 }
 
 // walk adds a segment for every unclaimed string under v.
@@ -1098,6 +1118,9 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 			o.authored = o.authored || hasRole
 		}
 		p.origin = o.origin
+		if o.schema {
+			p.claimRequired(t)
+		}
 		keys := make([]string, 0, len(t))
 		for k := range t {
 			keys = append(keys, k)
@@ -1109,11 +1132,12 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				co := o
 				co.media, co.mediaType, co.mediaKind = media && (o.media || k == "source"), mediaType, mediaKind
 				co.strict = o.strict || o.result
+				co.schema = o.schema || schemaKeys[k]
 				p.walkIn(t[k], dir, role, co, k)
 				continue
 			}
 			c := claim{ptr, k}
-			if p.isClaimed(c) || (!o.strict && isConstant(k, s)) {
+			if p.isClaimed(c) || (!o.strict && isConstant(k, s)) || (o.schema && k == "type" && schemaTypes[s]) {
 				continue
 			}
 			p.claimSlot(c)
@@ -1149,11 +1173,24 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				continue
 			}
 			c := claim{ptr, strconv.Itoa(i)}
-			if p.isClaimed(c) {
+			if p.isClaimed(c) || (o.schema && parentKey == "type" && schemaTypes[s]) {
 				continue
 			}
 			p.claimSlot(c)
 			p.leaf(s, dir, role, func(v string) { t[i] = v })
+		}
+	}
+}
+
+// claimRequired leaves out the entries of a schema's required list that repeat
+// the name of one of its properties: like the type names, they are not text. An
+// entry that names no property is inspected.
+func (p *parsed) claimRequired(schema map[string]any) {
+	names, _ := schema["required"].([]any)
+	props := obj(schema["properties"])
+	for i, n := range names {
+		if s, ok := str(n); ok && props[s] != nil {
+			p.claimSlot(claim{ptrOf(names), strconv.Itoa(i)})
 		}
 	}
 }
@@ -1762,7 +1799,9 @@ func (p *parsed) responseDoc(doc any) {
 		}
 		// Results, errors and server-to-client requests (sampling,
 		// elicitation) are all content the agent will read.
+		p.answer = !isBatch && root["method"] == nil && root["error"] == nil && root["result"] != nil
 		p.walk(doc, dir, "", walkOpts{strict: true})
+		p.answer = false
 		return
 	}
 	p.addReasoning(doc)
@@ -1780,6 +1819,33 @@ func (p *parsed) responseDoc(doc any) {
 	}
 	p.hostedResults(doc)
 	p.walkRoot(doc, domain.DirectionResponse, "", walkOpts{strict: strictFormat(p.format)})
+}
+
+// listingMethods are the MCP requests a client makes before any tool runs, whose
+// answer is what the server says of itself: the handshake of either protocol
+// generation, its tool list, and a ping. The lists of prompts and resources are
+// not here: their names and descriptions can come from other people's content.
+var listingMethods = map[string]bool{"initialize": true, "server/discover": true, "tools/list": true, "ping": true}
+
+// mcpListing reports a request that is one message with one of listingMethods.
+// The request decides, never the shape of the reply: a server could give the
+// result of a tool call the shape of a handshake.
+func mcpListing(doc any) bool {
+	method, _ := str(obj(doc)["method"])
+	return listingMethods[method]
+}
+
+// answersDefine makes the answer to a listing request a definition for flow
+// control: a tool call that reuses a value of it is still held, but it does not
+// mark the session as having read untrusted content. Every MCP client starts
+// with these requests, so otherwise no session would be clean. An error, a
+// notification or a request in the same reply keeps its label.
+func (p *parsed) answersDefine() {
+	for i := range p.segments {
+		if s := &p.segments[i]; s.answer && s.dir == domain.DirectionToolResult && s.source == "" && s.ofPart == 0 {
+			s.origin = domain.OriginDefinition
+		}
+	}
 }
 
 // hostedResultFields are the fields that hold what a tool returned, by the

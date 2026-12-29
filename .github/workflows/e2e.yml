@@ -53,6 +53,8 @@ jobs:
         with: {cache-name: e2e-cluster}
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - run: hack/e2e/phase3-admission.sh --keep
+      # The scripts keep their own kubeconfig; helm below needs one too.
+      - run: kind export kubeconfig --name cigua-e2e
       - run: helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.1 -n envoy-gateway-system --create-namespace --wait
       - run: hack/e2e/phase7-posture.sh
       - run: hack/e2e/phase8-helm.sh

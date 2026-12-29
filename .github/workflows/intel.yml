@@ -59,6 +59,10 @@ jobs:
       - name: Check Bench dataset pins
         id: bench
         continue-on-error: true
+        # The token is for the GitHub API's rate limit: the script sends it
+        # nowhere else.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set +e
           drift=$(hack/bench/fetch-datasets.sh --check)

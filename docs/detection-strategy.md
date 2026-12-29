@@ -21,6 +21,13 @@ that a round in flight has closed drops out of this strategy.
 
 ## Where the scanner is behind (2026-12-28)
 
+**Update, 2026-12-29:** the frozen round of that day
+([report](../bench/reports/2026-12-29-malskillbench-round-3.md)) closed the
+row on instruction-only attacks (237 of 472, the highest of the rule-based
+scanners) and moved wild skills to 61 of 110 and credential theft to 76 of
+147. The other rows stand as written. Safe skills flagged is 127 of 1,952
+(6.5%), and 23 of 540 new published skills fail the gate.
+
 From the [second look at MalSkillBench's held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
 and the [model-file rounds](scanner-results.md).
 
@@ -34,7 +41,7 @@ and the [model-file rounds](scanner-results.md).
 | Ransomware, of 118 | 35 (30%) | agent-audit 60 (51%); Cisco with data flow 53 (45%) | At least Cisco with data flow |
 | Wild malicious skills, of 110 | 56 (51%) | Cisco with data flow 69 (63%) | At least Cisco |
 | Behaviours that exist only as instructions, of 472 | 43 (9%) | Cisco with data flow 50 (11%) | The highest of the rule-based scanners |
-| Safe model files flagged, of 2,092 | 25 (1.2%) | modelscan and picklescan 5 (0.2%) | At most 1%, aim 0.5% |
+| Safe model files flagged, of 2,092 | 25 (1.2%) | modelscan and picklescan 5 (0.2%) | 0.3%, the peers' rate (maintainer, 2026-12-29) |
 
 What must not get worse: safe skills flagged, 121 of 1,952 (6.2%), the lowest
 of the scanners measured. The ceiling for every skill round is Cisco's 9.0%;
@@ -122,6 +129,84 @@ The choices, cheapest first:
 Until one of the malicious sources exists, a round can show fewer false alarms
 on unseen data but only a second-look catch rate. Collecting a wild set is
 therefore step one of the first round.
+
+## Covering skills that appear after the rules
+
+Rules catch what they were written for. Three steps, in this order, are
+for the skills that come later. Of the second the mechanism is built and
+nothing is measured; the third is proposed.
+
+1. **A wild skill test** ([protocol](../hack/eval/wildskills/PROTOCOL.md), approved 2026-12-29):
+   malicious skills from sources no rule was written from, grouped by
+   campaign so that many copies count once, scored one time for each
+   release. Every other step needs it to have a number.
+2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
+   accepted 2026-12-29): content digests, near copies and addresses of known
+   campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).
+   Wild malicious skills are mostly copies, so this should catch what is
+   published again under a new name. It does not catch a new campaign. The
+   format, the checks, the matching and the build tool exist. **No feed is
+   published and it has no catch rate**: the wild test is scored with rules
+   only first, and the feed's effect is reported apart from it, with
+   indicators from before a cut-off and campaigns from after it.
+3. **Skills in the approved-tool lock** (ADR-0083): the digest of a skill
+   and the outside addresses it fetches from, pinned or not, so that a skill
+   that is clean today and fetches its payload later is at least seen to
+   change.
+
+Comparing what a skill says it is for with what it does (the rest of roadmap
+row B688) comes after these: the published figures say most mismatches are
+honest, so it ranks and cannot gate.
+
+## Safe skills that stay flagged on purpose
+
+Decided by the maintainer on 2026-12-29: a skill that sends an API key to
+the service the key is for stays **high**. Lowering it would let the same
+request to any host pass the gate. Five of the 540 published skills of
+2026-12-29 fail for this reason and are recorded as false alarms that are
+accepted ([known gaps](known-gaps.md#the-skill-check-does-not-tell-malicious-from-harmless-skills)).
+They are three skills of one repository, two of them stored twice. Three
+put `apikey=$FMP_API_KEY` in an address at `financialmodelingprep.com`; two
+pass `"${API_KEY}"` to the skill's own fetch script.
+
+The steps below lower that count without lowering the rule. None is built.
+
+1. **Count by repository as well as by skill.** One author's habit is one
+   cause, however many folders hold it. The reports give both figures, so
+   that five copies do not read as five causes. This changes no rule.
+2. **A key that goes to the party that issued it.** A fixed table in the
+   rules, read offline, of well-known key names and the API hosts they
+   belong to (`FMP_API_KEY` and `financialmodelingprep.com`, and the like).
+   A secret with a name in the table, sent over HTTPS to its own host and to
+   no other, is medium (a key in an address still ends up in logs). Any
+   other host, and any name not in the table, stays high. A thief gains
+   nothing from this path: the key reaches only the service that already
+   has it. The table lists exact API hosts and no host that serves content
+   of its users. It would clear three of the five. The names and hosts come
+   from the development half and from published sets that are already seen;
+   the effect is counted on a set picked afterwards.
+3. **Follow the key into the skill's own script.** Where `SKILL.md` hands a
+   key to a script of the same skill, the destination is the host that the
+   script sends it to, and step 2 then decides. A script that cannot be read
+   to the end keeps the finding high. This is for the other two.
+4. **An approval that names the destination** (ADR-0083, proposed). For a
+   key that no table knows, the lock records at review which secret the
+   skill sends to which host. The unchanged skill then passes for that
+   team, and a new host fails. The decision moves from the scanner to a
+   reviewer who sees it once; `cigua baseline` already does this for a
+   finding, without the host.
+5. **A finding that can be cleared in seconds.** The text of CG-SC-006
+   names the secret and the host it goes to, so that the reader does not
+   open the file to judge it.
+6. **The judge on these kinds** (inside the 10 USD above). Measure whether
+   it separates an own key to an own service, a vendored bundle and a quoted
+   attack from the real thing. It stays opt-in and does not change the
+   default gate.
+
+Vendored bundles (three skills) and a skill's own tests follow the same
+rule: no lowering by a name the author picks. For bundles the step that
+fits is a digest of the published library, checked against a list that
+ships with the rules, which says what is inside and not what it is called.
 
 ## Order of the rounds
 

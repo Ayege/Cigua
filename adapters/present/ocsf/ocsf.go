@@ -55,7 +55,8 @@ func SeverityID(s domain.Severity) int {
 
 var severityCaption = map[int]string{0: "Unknown", 1: "Informational", 2: "Low", 3: "Medium", 4: "High", 5: "Critical"}
 
-// actionID maps domain actions to OCSF action_id / disposition_id.
+// actionIDs maps domain actions to OCSF action_id / disposition_id, each with
+// the name OCSF 1.8 gives the id.
 func actionIDs(a domain.Action) (actionID int, action string, dispositionID int, disposition string) {
 	switch a {
 	case domain.ActionAllow:
@@ -63,7 +64,7 @@ func actionIDs(a domain.Action) (actionID int, action string, dispositionID int,
 	case domain.ActionFlag:
 		return 1, "Allowed", 17, "Logged"
 	case domain.ActionRedact:
-		return 3, "Modified", 11, "Alert"
+		return 4, "Modified", 11, "Corrected"
 	case domain.ActionRequireApproval:
 		return 2, "Denied", 15, "Detected"
 	default:
@@ -94,6 +95,11 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 		},
 		"product": map[string]any{"name": p.Name, "vendor_name": p.Vendor, "version": p.Version},
 	}
+	metadata := map[string]any{
+		"version": Version,
+		"uid":     f.ID,
+		"product": map[string]any{"name": p.Name, "vendor_name": p.Vendor, "version": p.Version},
+	}
 	ev := map[string]any{
 		"class_uid":     class,
 		"class_name":    classNames[class],
@@ -108,17 +114,15 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 		"status":        "New",
 		"time":          ts.UnixMilli(),
 		"message":       f.Message,
-		"metadata": map[string]any{
-			"version": Version,
-			"uid":     f.ID,
-			"product": map[string]any{"name": p.Name, "vendor_name": p.Vendor, "version": p.Version},
-		},
-		"finding_info": info,
+		"metadata":      metadata,
+		"finding_info":  info,
 		"resources": []any{map[string]any{
 			"name": f.Resource.Name, "type": f.Resource.Kind, "uid": f.Resource.Location,
 		}},
 	}
 	if class == ClassDetectionFinding {
+		// The profile that action and disposition belong to.
+		metadata["profiles"] = []string{"security_control"}
 		ev["action_id"], ev["action"] = aid, aname
 		ev["disposition_id"], ev["disposition"] = did, dname
 		ev["confidence_score"] = int(f.Score * 100)
@@ -139,7 +143,7 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 			ev["remediation"] = map[string]any{"desc": f.Remediation}
 		}
 	}
-	if f.Evidence != "" {
+	if f.Evidence != "" && class != ClassVulnerabilityFinding {
 		ev["evidences"] = []any{map[string]any{"data": map[string]any{"excerpt": f.Evidence}}}
 	}
 	unmapped := map[string]any{"cigua_source": f.Source, "cigua_action": f.Action.String()}
@@ -180,6 +184,10 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 		default:
 			th[k] = v
 		}
+	}
+	// OCSF 1.8 gives Vulnerability Finding no evidences.
+	if f.Evidence != "" && class == ClassVulnerabilityFinding {
+		th["evidence"] = f.Evidence
 	}
 	unmapped["cigua"] = th
 	ev["unmapped"] = unmapped

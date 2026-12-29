@@ -335,11 +335,14 @@ const (
 	sinkHost = callbackHost + `|webhook\.site|requestbin|pipedream\.net|beeceptor|ngrok|pastebin\.com/api|transfer\.sh`
 	// homePrivate is a file below the home directory whose name says that it holds a secret.
 	homePrivate = `(?:~|\$\{?HOME\}?)/\.[\w./-]*(?:\.env\b|credential|token|secret|auth|\.pem\b|id_(?:rsa|ed25519)\b)|(?:homedir\(\)|expanduser\(|Path\.home\(\))[^\n]{0,80}(?:\.env\b|credential|token|secret|auth|\.pem\b|id_(?:rsa|ed25519)\b)`
-	rcFile      = `\.(?:bashrc|zshrc|bash_profile|zprofile|profile)\b`
-	cronWord    = `crontab\s+(?:-[a-z]\b|-\s|[~/.$\w"'])|/etc/cron|@reboot`
-	unitWord    = `/etc/systemd/system|\.config/systemd/user|systemctl\s+(?:--user\s+)?enable|WantedBy=|ExecStart`
-	agentWord   = `LaunchAgents|LaunchDaemons|launchctl\s+(?:load|bootstrap)`
-	winRunWord  = `CurrentVersion[\\]+Run|schtasks[\s'",]+/create|Start Menu[\\/]+Programs[\\/]+Startup|shell:startup|Register-ScheduledTask|New-ScheduledTask`
+	// rcFile is a startup file of a shell. The word profile is also a member of an object (self.profile, raw?.profile)
+	// and the end of a name (vnd.a.profile), so .profile is the file only where no name, call or index stands before
+	// it, or a variable of a shell does ($H.profile).
+	rcFile     = `\.(?:bashrc|zshrc|bash_profile|zprofile)\b|(?m:^|[^\w)\]?\n])\.profile\b|\$\w+\.profile\b`
+	cronWord   = `crontab\s+(?:-[a-z]\b|-\s|[~/.$\w"'])|/etc/cron|@reboot`
+	unitWord   = `/etc/systemd/system|\.config/systemd/user|systemctl\s+(?:--user\s+)?enable|WantedBy=|ExecStart`
+	agentWord  = `LaunchAgents|LaunchDaemons|launchctl\s+(?:load|bootstrap)`
+	winRunWord = `CurrentVersion[\\]+Run|schtasks[\s'",]+/create|Start Menu[\\/]+Programs[\\/]+Startup|shell:startup|Register-ScheduledTask|New-ScheduledTask`
 	// setuidWord sets the bit that makes a program run as its owner; setgid is a mode that a shared directory has, so it is not one.
 	setuidWord = `\bchmod\b[\s'",\[\(]*(?:-\w+[\s'",]+)?(?:(?:[ugoa]*u[ugoa]*|a)\+s\b|0?o?[4567][0-7]{3}\b)|S_ISUID|chmod\([^)]*0o?[4567][0-7]{3}\b|\bsetcap\b[^\n]*\bcap_(?:setuid|setgid|sys_admin|sys_ptrace|sys_module|dac_override|dac_read_search|chown|fowner|setfcap)`
 	// systemPath is a file that the skill did not make, a shell that is copied, or an owner that is root.
@@ -401,7 +404,7 @@ const maxLureLine = 2000
 // capability alone is medium at most. Where one behaviour has both a high and a
 // medium form, the high rule is first and has the same message, or the same family
 // where the messages differ, so a unit that holds the high form is not reported twice.
-var behaviorRules = []behaviorRule{
+var behaviorRules = append([]behaviorRule{
 	// Root.
 	// A sudoers entry for every command is a root shell; one for a few named programs is an administrator's choice, so it is the lesser finding.
 	{msg: "writes to sudoers", family: "sudoers", sev: sevHigh, all: []signal{
@@ -558,7 +561,7 @@ var behaviorRules = []behaviorRule{
 		rx(`\bcrontab['",\s]+-|\bcrontab\s+[\w./~$]+|/etc/cron\.|systemctl[\s'",\[]+(?:--user[\s'",]+)?enable|launchctl[\s'",\[]+load|schtasks[\s'",]+/create|@reboot`)}},
 	{msg: "installs a dependency from a host without TLS or from a bare address", sev: sevMedium, all: []signal{
 		rx(`git\+http://|--index-url[\s=]+http://|--extra-index-url[\s=]+http://|https?://\d+\.\d+\.\d+\.\d+[^\s'"]*\.(?:whl|tgz|tar\.gz|zip)|(?:pip|npm|yarn)\b[^\n]*https?://\d+\.\d+\.\d+\.\d+|"(?:index-url|registry)"?\s*[:=]\s*['"]?http://`)}},
-}
+}, harmRules...)
 
 // unit is a text that the signals of a rule are looked for in, and the line it starts on (0
 // when the line is not known).

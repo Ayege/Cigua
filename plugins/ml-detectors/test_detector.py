@@ -386,6 +386,9 @@ class _Ctx:
         self.code, self.details = code, details
         raise _Aborted
 
+    def is_active(self):
+        return True
+
 
 def test_not_inspected_reaches_the_guard():
     det, _ = make(d.Coverage(max_chars=100))
