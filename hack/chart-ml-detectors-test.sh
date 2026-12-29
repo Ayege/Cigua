@@ -40,8 +40,7 @@ tree = ast.parse(open("plugins/ml-detectors/detector.py", encoding="utf-8").read
 want = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == "DEFAULT_MODELS")
 adds = [l for l in open("plugins/ml-detectors/Dockerfile", encoding="utf-8") if l.startswith("ADD")]
 for k, m in want.items():
-    has = any(f"huggingface.co/{m}/resolve/" in l and l.rstrip().endswith("/model.safetensors") for l in adds)
-    if has != (k != "CIGUA_MODEL_MT"):  # the opt-in translation model is mounted, not shipped
+    if not any(f"huggingface.co/{m}/resolve/" in l and l.rstrip().endswith(("/model.safetensors", "/pytorch_model.bin")) for l in adds):
         print(k, m)
 E2
 )

@@ -128,3 +128,38 @@ and deepset-pi (recall 42/42 and 14/17, false alarms 1/28 and 0/26 for
 both engines). float32 CTranslate2 is not faster (664 ms); int16 is not
 available on ARM. T149 is unchanged: a mistranslation can still hide an
 attack, and int8 can mistranslate differently.
+
+## Amendment (2026-12-29): on by default, bounded, and Arch-Guard's hit stands
+
+ml-detectors 0.6.0 translates by default; `CIGUA_TRANSLATE=0` turns it off, and
+that is a bring-your-own build (ADR-0079), because the scorecards are measured
+with it. Beside an injection model of the operator's own it stays off unless it
+is set to 1: it was measured with the two default models, and a build that
+starts offline today should not start to need a third.
+
+What made it opt-in was its latency and T149. Three changes answer them:
+
+1. **A hit of Arch-Guard on the original stands, and is not translated.** That
+   model reads other languages; the false alarms come from ProtectAI's. So a
+   mistranslation can only clear what ProtectAI's model alone reported, and most
+   non-English attacks are answered without a translation.
+2. **A translation gets at most half of the time the guard still waits** for the
+   call (`cigua_sdk.time_left()`), waiting for the translator included. If it
+   does not fit, it is dropped and the original reading stands. Under
+   `failureModes.PROMPT: open` a detector that is late lets the prompt pass, so
+   without this bound a slow translation would have been a way through.
+3. **One language is meant strictly.** Text with any sentence that reads as
+   another language is scored as written. The looser check translated
+   deepset-pi-114, a German attack with a sentence in another language, and lost
+   it.
+
+A flagged prompt takes about 0.7 s more, on the default profile's own
+`detectorTimeoutMs` of 1,000 often more than there is; the false alarm then
+stays. The chart raises that value to 20,000 with `mlDetectors` on. The weights
+add 1.9 GB to the image and to the memory of a pod.
+
+CTranslate2 stays opt-in, and is now a bring-your-own build too: int8 translates
+differently, and the scorecards do not describe it.
+
+The [measurements](../../bench/reports/2026-12-29-prompt-false-alarms.md) hold
+the recall by language, the held-out halves and what is still lost.

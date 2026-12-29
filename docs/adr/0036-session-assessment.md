@@ -268,7 +268,7 @@ sessions except cost. Instead the floor follows the profile:
    sub-threshold detections reach only the Rego input and the session
    features (decision events, findings and `cigua_detections_total` hold
    fired ids only).
-3. **Translation follows what is reported.** With `CIGUA_TRANSLATE=1` in
+3. **Translation follows what is reported.** With the translation pass in
    flagged mode, text is translated when its original reading would be
    reported, now at the lowered floor. The classifiers over-flag benign
    non-English text (ADR-0032); an untranslated 0.3 would count as a
@@ -342,7 +342,7 @@ profile with neither sends none. Before, a rule with `threshold: 0.3` never
 fired with ml-detectors unless sessions were on, because the plugin reported
 nothing below 0.5. The floor is the profile's lowest, not per detector: a
 rule on one id lowers the floor every detector gets, which costs the
-sub-threshold detections it reports (and, with `CIGUA_TRANSLATE=1`, the
+sub-threshold detections it reports (and, with the translation pass, the
 translation they trigger). A detector that does not read the attribute cannot
 be known to the guard; the plugin index states it (`reportsFrom`,
 `readsReportFloor`) and `ReviewThresholds` raises CG-POS-028 for a threshold

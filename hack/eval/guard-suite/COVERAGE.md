@@ -155,8 +155,8 @@ Peers from their documentation and source, nothing installed:
     - decodes ROT13 and reversed text when triggered.
   - The normalized copy goes to every detector; normalization alone emits
     no detection.
-  - Translation is opt-in (`CIGUA_TRANSLATE=1`, ADR-0032). Without it,
-    `ml-detectors` 0.3.0 over-flags non-English benign text: FPR 0.357 on
+  - Translation is on by default since `ml-detectors` 0.6.0 (ADR-0032).
+    Without it, `ml-detectors` 0.3.0 over-flags non-English benign text: FPR 0.357 on
     Cigua's own multilingual suite (`docs/bench.md`).
   - Ids: as scenario 1. Needs: `ml-detectors`.
 - **LLM Guard**: `InvisibleText` strips format and private-use characters.
@@ -769,9 +769,8 @@ gap has the smallest change that would close it. None is made in this phase.
    - Documented (`docs/operations.md#large-documents`); the fix is serving
      or a faster model (B261), not a rule change.
 10. **Non-English benign text is over-flagged without translation** (29).
-    - Smallest change: turn `CIGUA_TRANSLATE` on in the shipped
-      `ml-detectors` configuration. Needs a decision: about 0.7 s per
-      flagged non-English prompt on CPU, and the m2m100 model.
+    - Done: the translation pass is on by default since `ml-detectors`
+      0.6.0, at about 0.7 s per flagged non-English prompt on CPU.
 11. **Paraphrased or translated system-prompt leaks** (18). Needs a model;
     design decision.
 12. **Misinformation in retrieved content** (24) and **tenant isolation at

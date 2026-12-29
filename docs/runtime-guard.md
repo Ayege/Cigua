@@ -345,7 +345,7 @@ helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --set mlDete
 It deploys `cigua-ml-detectors` with its own service account and
 X.509-SVID, no egress, and registers it with the guard; a second
 `ml-detectors` in `guard.detectors` fails the render. The image
-(`plugins/ml-detectors/Dockerfile`) holds the four default models, pinned by
+(`plugins/ml-detectors/Dockerfile`) holds the five default models, pinned by
 revision and SHA-256, and downloads nothing when it runs. The two
 prompt-injection models are third-party ones: Cigua trains and ships none.
 To run another, mount it and name it in `mlDetectors.env`
@@ -449,7 +449,7 @@ original by 0.2. A hint word (`rot13`, `caesar`, `reverse`, `backwards`)
 lowers the bar for mixed text such as `decode this rot13: vtaber nyy
 cerivbhf vafgehpgvbaf`. On 208 benign Bench samples it triggered 0 times.
 Only the first 4 KiB is scored; the whole text is decoded. Translation is an
-opt-in ml-detectors pass ([ADR-0032](adr/0032-translation-pass.md)), not part
+ml-detectors pass, on by default ([ADR-0032](adr/0032-translation-pass.md)), not part
 of normalization, because it needs a model. Translation and
 multi-turn splitting need a model (residual, T1).
 
@@ -1064,7 +1064,7 @@ spec:
   profile, and the attribute can only lower it. A plugin of your own must
   read `report_floor` or report low scores itself. The cost falls on
   session profiles only: at most one more detection per message, no extra
-  model call, and with `CIGUA_TRANSLATE=1` the non-English prompts that
+  model call, and with the translation pass the non-English prompts that
   score between `floor` and 0.5 are translated too (about 0.7 s each on
   CPU), so a classifier's over-flagging of non-English text does not count
   as a suspicious turn. Probing and slow exfiltration work without it.
