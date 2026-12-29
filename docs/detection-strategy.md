@@ -133,17 +133,22 @@ therefore step one of the first round.
 ## Covering skills that appear after the rules
 
 Rules catch what they were written for. Three steps, in this order, are
-proposed for the skills that come later; none is built.
+for the skills that come later. Of the second the mechanism is built and
+nothing is measured; the third is proposed.
 
 1. **A wild skill test** ([protocol](../hack/eval/wildskills/PROTOCOL.md), approved 2026-12-29):
    malicious skills from sources no rule was written from, grouped by
    campaign so that many copies count once, scored one time for each
    release. Every other step needs it to have a number.
 2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
-   proposed): content digests, near copies and addresses of known campaigns,
-   fetched ahead of the scan and matched offline. Wild malicious skills are
-   mostly copies, so this catches what is published again under a new name.
-   It does not catch a new campaign.
+   accepted 2026-12-29): content digests, near copies and addresses of known
+   campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).
+   Wild malicious skills are mostly copies, so this should catch what is
+   published again under a new name. It does not catch a new campaign. The
+   format, the checks, the matching and the build tool exist. **No feed is
+   published and it has no catch rate**: the wild test is scored with rules
+   only first, and the feed's effect is reported apart from it, with
+   indicators from before a cut-off and campaigns from after it.
 3. **Skills in the approved-tool lock** (ADR-0083): the digest of a skill
    and the outside addresses it fetches from, pinned or not, so that a skill
    that is clean today and fetches its payload later is at least seen to

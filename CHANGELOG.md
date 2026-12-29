@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (matching with a signed feed of known malicious skills; no feed is published yet, 2026-12-29)
+
+- **Scans of skills print a new section, "Known malicious skills".** Without a feed it says that the skills were checked by the rules alone. It never fails a gate. `--no-indicators` on `cigua scan` and `cigua ci` turns the comparison off.
+- `CG-SC-016`, a new id ([ADR-0086](docs/adr/0086-skill-indicator-feed.md), accepted): a skill or a file that is an exact copy of a known malicious one is critical; a near copy, or code that contacts an address of a known campaign, is high. The finding names the campaign and the source.
+- `cigua intel sync --indicators` fetches the feed and checks who signed it: keyless with `cosign` 3.1.6 or later, for one exact workflow, or with `--indicators-key`. A feed that is unsigned, signed by another, expired, older than the last or suddenly smaller is refused, the last good one stays, and the command exits 2. `cigua intel list` shows the feed in the cache.
+- `hack/skill-feed` builds a feed from source records and refuses data whose licence is not Apache-2.0, MIT or CC0. `.github/workflows/skill-feed.yml` signs and publishes it.
+- Near copies are measured on 950 harmless published skills: no two texts of different repositories match, except licence texts, which the build refuses.
+- **Not done:** no feed is published, there is no real indicator, the workflow has never run, and no catch rate is measured. The wild-skill test is scored with rules only first (`hack/eval/wildskills/PROTOCOL.md`, added section).
+
 ### Fixed (coraza-crs 0.9.0: ordinary SQL and Python are no longer attacks by their form, 2026-12-29)
 
 - **CG-SQL-001 flagged any SQL script and CG-CODE-001 any Python with `if a == b`.** CRS 942350 matches every second statement, 942151 every function name, and 932140 takes a Python `if` for the one of `cmd.exe`. Ten such rules now count only when they still match after ordinary SQL (one complete statement, or a script on the tables it creates, without the marks of an injection) and ordinary program text are taken out of the value; string literals and comments are matched on their own ([runtime guard](docs/runtime-guard.md)). On the development halves of the public sets: `text-to-sql-benign` 2,835 to 61 of 2,864 flagged and `humaneval-code` 57 to 2 of 97, with the same attacks caught (`patt-sqli` 545 of 658, `redcode-exec` 692 of 731). On the held-out halves, run once after the freeze: 76 of 2,987 (2.5%) and 1 of 67 (1.5%) flagged, 578 of 708 and 653 of 679 attacks caught, as many as before ([report](bench/reports/2026-12-29-external-suites.md)). Whole Python files are still mostly flagged. The seed, guard-bypass, guard-residuals and tool-call suites give the same verdicts. The round's [protocol](bench/reports/2026-12-29-external-suites/PROTOCOL-fp-round-1.md) was written before a row was read.
