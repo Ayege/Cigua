@@ -73,7 +73,7 @@ func TestBuildNestedModule(t *testing.T) {
 	}
 	var inModule bool
 	for _, s := range p.steps("", nil) {
-		inModule = inModule || s.dir == "plugins/coraza" && strings.Join(s.argv, " ") == "go test -race ./..."
+		inModule = inModule || s.dir == "plugins/coraza" && strings.Join(s.argv, " ") == "go test -race -timeout 20m ./..."
 	}
 	if !inModule {
 		t.Error("the nested module's tests are not run in its directory")
@@ -140,7 +140,7 @@ func TestStepsOrderAndLint(t *testing.T) {
 	want := []string{
 		"go run ./hack/arch-lint",
 		"go vet m/adapters/http m/core/app",
-		"go test -race m/adapters/http m/core/app",
+		"go test -race -timeout 20m m/adapters/http m/core/app",
 		"/r/bin/tools/golangci-lint run ./core/app",
 	}
 	if !reflect.DeepEqual(got, want) {

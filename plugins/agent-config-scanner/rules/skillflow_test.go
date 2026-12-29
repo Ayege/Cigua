@@ -166,6 +166,7 @@ func TestFlowRulesFinish(t *testing.T) {
 		"continuations": strings.Repeat("a \\\n", size(25000)),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			dir := writeSkill(t, map[string]string{"SKILL.md": plainSkill + text, "scripts/a.py": text, "scripts/a.sh": text})
 			scanDir(t, dir)
 		})

@@ -150,18 +150,21 @@ func TestASkillOfMegabytesIsReported(t *testing.T) {
 		size int
 		want bool
 	}{"a long one": {400 << 10, false}, "padded": {maxSkillText + 1, true}, "padded past what is read": {maxFileSize + 1, true}} {
-		dir := t.TempDir()
-		text := "---\nname: a\ndescription: b\n---\n" + strings.Repeat("a line of text\n", c.size/15+1)
-		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		got := false
-		for _, f := range scanned(t, dir) {
-			got = got || (f.Severity == sevHigh && strings.Contains(f.Message, "MiB long"))
-		}
-		if got != c.want {
-			t.Errorf("%s: reported is %v", name, got)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			text := "---\nname: a\ndescription: b\n---\n" + strings.Repeat("a line of text\n", c.size/15+1)
+			if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			for _, f := range scanned(t, dir) {
+				got = got || (f.Severity == sevHigh && strings.Contains(f.Message, "MiB long"))
+			}
+			if got != c.want {
+				t.Errorf("reported is %v", got)
+			}
+		})
 	}
 }
 

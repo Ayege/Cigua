@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the tests of the skill rules ran out of time in CI, 2026-12-29)
+
+- `make test` and `make test-changed` give a package 20 minutes instead of Go's default of 10. Under the race detector on four cores the tests of the skill rules took longer than 10 minutes after the new rules, so `make ci` failed with every test passing. Three of those tests that measure no time run their cases side by side. No test was removed or made smaller.
+
 ### Changed (backlog rows after the third round of skill rules, 2026-12-29)
 
 - Backlog: B687 is closed (a script over 1 MiB is read in the pieces that hold the rules' words, and one too dense to read is reported). B683 and B667 are restated with what the round read and cleared; what is left for both is a count on skills picked after the change.

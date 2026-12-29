@@ -214,7 +214,7 @@ func (p plan) steps(lintBin string, chartScripts []string) []step {
 		out = append(out,
 			step{argv: []string{"go", "run", "./hack/arch-lint"}},
 			step{argv: append([]string{"go", "vet"}, p.packages...)},
-			step{argv: append([]string{"go", "test", "-race"}, p.packages...)})
+			step{argv: append([]string{"go", "test", "-race", "-timeout", "20m"}, p.packages...)})
 	}
 	if lintBin != "" && len(p.lint) > 0 {
 		argv := []string{lintBin, "run"}
@@ -224,7 +224,7 @@ func (p plan) steps(lintBin string, chartScripts []string) []step {
 		out = append(out, step{argv: argv})
 	}
 	for _, m := range p.modules {
-		out = append(out, step{dir: m, argv: []string{"go", "test", "-race", "./..."}})
+		out = append(out, step{dir: m, argv: []string{"go", "test", "-race", "-timeout", "20m", "./..."}})
 	}
 	for _, r := range p.rules {
 		out = append(out, step{dir: r.dir, argv: r.cmd})
