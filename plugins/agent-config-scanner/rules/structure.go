@@ -126,6 +126,13 @@ func scanEnv(path string, b []byte) []Finding {
 		out = append(out, Finding{DetectionID: "CG-SC-005", Message: "plaintext " + string(b[m[2]:m[3]]) + " value in env file", Location: path, Line: l, Evidence: mask(val)})
 		return true
 	})
+	if len(out) > 0 && keptOutOfGit(path) {
+		// Where a secret of a developer's machine belongs, and still one that any program there can read.
+		for i := range out {
+			out[i].Severity = sevMedium
+			out[i].Message += " (git ignores the file)"
+		}
+	}
 	return out
 }
 

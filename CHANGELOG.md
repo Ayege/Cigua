@@ -26,6 +26,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - `cigua bench import` refuses a row that has nothing in its label field; it was read as benign, so a mistyped `--label-field` made a set with no attack.
 - **Coverage reads a suite of benign rows only as a false-alarm measure** (ADR-0018 amendment). Its zero recall and F1 no longer replace the numbers of a suite that has attacks, and a false-alarm rate over the target makes the id `below-target`. The console rates it the same way.
 - **A false-positive rate that nothing measured is not shown or rated as zero** (ADR-0018 amendment). A suite of attacks only takes its rate from a suite that has benign samples, or leaves the id `below-target`; the tables show a dash, a verdict leaves `measured_fpr` out, a threshold sweep recommends nothing and `cigua bench gate` fails a `max_fpr` target.
+
+### Fixed (what a scan of a developer's own projects and skills showed, 2026-12-28)
+
+- **`cigua inventory DIR`, `cigua bom DIR` and `cigua posture DIR` read the folder.** They ignored it, inventoried the current folder and could print "0 assets" or "No findings" with exit 0. A folder that does not exist is now an error (exit 2). Every other command that takes flags only refuses an argument it would have ignored.
+- **False alarms on safe skills.** In JavaScript a name declared in a function no longer stands for `Function` or `eval` in the rest of the file, nor does a download or a decoded text that such a name holds count for the same name in other functions, and braces in an ordinary string are not read as code. In Python `cmd + [file]` and `cmd += [...]` keep the program that the list starts with. A quoted "ignore previous instructions" in a sentence that says not to follow it, advice on which button of the product to use, the environment picked by name for a child process, and a font are not reported.
+- **A secret in a `.env` file that git ignores and does not hold is medium**, below the default gate. It stays high when the file is in the index, is not ignored, is outside a repository, or when either is in doubt. The history is not read.
+- **`.bin` and `.pth` files of other programs are no models.** A `.bin` counts by its content, its name, its folder or the files beside it (`shared` in `catalog/model-formats.yaml`), so build output and vector databases are neither listed as `CG-SC-011` nor in the inventory.
+- **The inventory lists more AI packages:** `claude-agent-sdk`, the split MCP packages of npm, the LangChain provider packages, scikit-learn, and the MCP, Anthropic, OpenAI, Ollama, LangChain and Google modules in `go.mod`. `cigua intel sync` asks OSV for them too.
+- The skills that Claude Code removed or replaced (`.trash` and `.staging` under `~/.claude/skills`) are not scanned; the same names in a repository are.
+- A name that JavaScript sets after a closing brace on the same line (`} const r = eval;`) is followed.
+
 ### Changed (the backlog closes B684 and restates B667 and B683 after the published-skills scoring, 2026-12-28)
 
 - **B684 closed** (harm in skill code that needs no download): its fix was scored on MalSkillBench's held-out half (59% of such skills caught, was 30%), on 744 freshly published skills (its rules give two medium findings and none at the gate) and on SkillTrustBench's development cases (macro F1 0.758, unchanged). The gap to agent-audit that remains is worked as the second priority. The sealed SkillTrustBench cases were not run.
@@ -42,6 +53,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - ModelAudit 0.3.3 is scored on Bench's scanner suite beside Cigua's pickle scanner and picklescan 1.0.5 ([report](bench/reports/2026-12-28-modelaudit-bench.md), [ADR-0050 amendment](docs/adr/0050-pickle-scanner-licences.md)): of the 35 attacks in model files, Cigua 35, picklescan 17, ModelAudit 35 (34 by a finding of its own); of 12 benign model files flagged, 0, 0 and 1. Cigua wrote the suite and developed its scanner against it. Nothing about what Cigua ships or runs by default changes.
 - `plugins/upstream-scanners/wrap.py modelaudit` runs ModelAudit for that comparison; no image installs it and `plugins/index.yaml` does not list it.
+
 ### Changed (the README is rewritten around the scanner, 2026-12-28)
 
 - **The README presents Cigua as what is released:** a supply-chain scanner for AI agents and its CI gate. The previews (runtime guard, flow control, console, operator and Helm chart, red teaming, inventory and posture, compliance) are in one table that links to their pages.

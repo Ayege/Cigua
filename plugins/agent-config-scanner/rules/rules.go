@@ -107,7 +107,7 @@ func ScanPath(root string) ([]Finding, error) {
 			return err
 		}
 		if d.IsDir() {
-			if skipDirs[d.Name()] && p != root && !skills.entersDir(p) {
+			if p != root && (claudeKeeps(p) || skipDirs[d.Name()] && !skills.entersDir(p)) {
 				return filepath.SkipDir
 			}
 			return nil

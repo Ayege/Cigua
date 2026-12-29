@@ -22,8 +22,11 @@ you are ready.
 ## 1. Inventory a repository
 
 ```sh
-./bin/cigua inventory --path examples/vulnerable-agent-repo
+./bin/cigua inventory examples/vulnerable-agent-repo
 ```
+
+The folder can also be given as `--path DIR`, once for each folder. One that
+does not exist is an error, not an empty list.
 
 You should see:
 

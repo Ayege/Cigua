@@ -114,7 +114,7 @@ func runCoverage(ctx context.Context, env *cli.Env, args []string) int {
 	fs.StringVar(&o.require, "require", "", "exit 1 when an id at or above this `SEVERITY` is not covered (critical|high|medium)")
 	fs.BoolVar(&o.probe, "probe", false, "ask each Detector plugin of --plugins to describe itself: one that does not answer is rated as configured only")
 	fs.StringVar(&o.scanAPI, "scan-api", "", "cigua-guard Scan API `URL`: read the default profile the guard runs and whether it binds reasoning items from its GET /v1/status (key: CIGUA_QUERY_KEY, else CIGUA_APPROVER_KEY); without it the profile named default and -reasoning-bind on are assumed")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	var err error

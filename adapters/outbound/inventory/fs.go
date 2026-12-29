@@ -67,6 +67,10 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 		watch[p.Key()] = true
 	}
 	files, err := f.walk()
+	beside := besideBins(files)
+	for i := range files {
+		files[i].beside = beside[filepath.Dir(files[i].path)]
+	}
 	found := make([]fileFound, len(files))
 	app.ForEach(len(files), readParallel, func(i int) { found[i] = readFile(files[i], watch, limit) })
 	var out []domain.Asset
@@ -104,6 +108,54 @@ func (f *Filesystem) DiscoverPartial(ctx context.Context) ([]domain.Asset, []dom
 // large tree is waiting for the disk.
 const readParallel = 8
 
+// isModel tells a model from the file of another program with the same
+// extension: a .bin that neither its name, the files beside it nor its content
+// says is a model, and a .pth that lists paths for Python.
+func isModel(p, name, ext string, beside domain.Neighbours) bool {
+	if ext != ".bin" && ext != ".pth" {
+		return true
+	}
+	head := headOf(p)
+	if ext == ".pth" {
+		return !domain.PythonPathFile(name, head)
+	}
+	if domain.ModelContent(head) {
+		return true
+	}
+	return domain.ModelNamed(name, filepath.Dir(p), beside)
+}
+
+// besideBins reads, once each, the names in the directories that hold a .bin.
+func besideBins(files []treeFile) map[string]domain.Neighbours {
+	bins, names := map[string]bool{}, map[string][]string{}
+	for _, f := range files {
+		if strings.EqualFold(filepath.Ext(f.path), ".bin") {
+			bins[filepath.Dir(f.path)] = true
+		}
+	}
+	for _, f := range files {
+		if dir := filepath.Dir(f.path); bins[dir] {
+			names[dir] = append(names[dir], filepath.Base(f.path))
+		}
+	}
+	out := map[string]domain.Neighbours{}
+	for dir, ns := range names {
+		out[dir] = domain.NeighboursOf(ns)
+	}
+	return out
+}
+
+func headOf(p string) []byte {
+	f, err := os.Open(p) // #nosec G304 -- inventory of the user's tree
+	if err != nil {
+		return nil
+	}
+	defer f.Close() // #nosec G307 -- read only
+	b := make([]byte, domain.HeadBytes)
+	n, _ := io.ReadFull(f, b)
+	return b[:n]
+}
+
 // treeFile is a file of the walked tree.
 type treeFile struct {
 	path, rel string
@@ -111,6 +163,8 @@ type treeFile struct {
 	// moduleCache marks a file of the Go module cache, where an MCP config is
 	// found by its file name alone.
 	moduleCache bool
+	// beside is what the names in the directory of a .bin say of it.
+	beside domain.Neighbours
 }
 
 // walk lists the files under Root in the order of the walk. It does not enter
@@ -187,7 +241,7 @@ func readFile(t treeFile, watch map[string]bool, limit int64) (r fileFound) {
 		}
 	}
 	switch {
-	case modelExt[ext] && !strings.HasSuffix(base, ".sig.json"):
+	case modelExt[ext] && isModel(p, d.Name(), ext, t.beside):
 		a := domain.Asset{Kind: domain.AssetModel, Name: d.Name(), Location: rel, Properties: map[string]string{"format": strings.TrimPrefix(ext, ".")}}
 		a.Properties["signed"] = "false"
 		for _, sig := range []string{p + ".sig.json", filepath.Dir(p) + ".sig.json"} {
@@ -341,7 +395,7 @@ func inDataDir(rel string) bool {
 
 func isManifest(base string) bool {
 	switch base {
-	case "pyproject.toml", "uv.lock", "poetry.lock", "package.json", "package-lock.json":
+	case "go.mod", "pyproject.toml", "uv.lock", "poetry.lock", "package.json", "package-lock.json":
 		return true
 	}
 	return strings.HasPrefix(base, "requirements") && strings.HasSuffix(base, ".txt")

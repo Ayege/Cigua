@@ -20,6 +20,9 @@ type ModelFormat struct {
 	// lower case. Dirs are the same for a format that is a folder (a Core ML
 	// package), which is one unit.
 	Extensions, Dirs []string
+	// Shared says that other programs use its extension too, so a file is of
+	// the format only when ModelNamed or its content says so.
+	Shared bool
 }
 
 // ReadClaim is a kind of file that a scanner reads: the files with one of

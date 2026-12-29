@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -227,5 +228,37 @@ func TestFilesystemListsBothKindsOfAFile(t *testing.T) {
 	as, unread, err := (&Filesystem{Root: root}).DiscoverPartial(context.Background())
 	if err != nil || len(as) != 2 || as[0].Name != "o4-mini" || as[1].Name != "fs" || len(unread) != 0 {
 		t.Errorf("assets %v, unread %v (%v), want the model and the MCP server", as, unread, err)
+	}
+}
+
+func TestFilesystemTellsModelsFromOtherFiles(t *testing.T) {
+	root := t.TempDir()
+	for p, body := range map[string]string{
+		"chroma/a9/length.bin": "\x00\x01", "target/x/query-cache.bin": "RSIC\x00", "env/site-packages/a.pth": "import os\n",
+		"m/pytorch_model.bin": "\x00\x01", "hf/0.bin": "\x00", "hf/tokenizer.json": "{}", "x/renamed.bin": "PK\x03\x04", "x/net.pth": "PK\x03\x04",
+		"go.mod": "module a\n\nrequire github.com/openai/openai-go/v3 v3.41.0\n\nrequire (\n\tgithub.com/modelcontextprotocol/go-sdk v1.7.0\n\tgithub.com/spf13/cobra v1.9.0 // indirect\n)\n",
+	} {
+		q := filepath.Join(root, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(q), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(q, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	as, err := (&Filesystem{Root: root, Watch: []domain.PackageRef{
+		{Ecosystem: domain.EcosystemGo, Name: "github.com/openai/openai-go"}, {Ecosystem: domain.EcosystemGo, Name: "github.com/modelcontextprotocol/go-sdk"}}}).Discover(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, a := range as {
+		got = append(got, string(a.Kind)+" "+a.Location+" "+a.Properties[app.PropVersion])
+	}
+	slices.Sort(got)
+	want := []string{"model hf/0.bin ", "model m/pytorch_model.bin ", "model x/net.pth ", "model x/renamed.bin ",
+		"package go.mod#github.com/modelcontextprotocol/go-sdk 1.7.0", "package go.mod#github.com/openai/openai-go/v3 3.41.0"}
+	if !slices.Equal(got, want) {
+		t.Errorf("found\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }

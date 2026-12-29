@@ -861,7 +861,7 @@ func (h *codeHook) statement(text string, depth int) {
 		return
 	}
 	for _, t := range targets {
-		h.aliasOf(t, strings.TrimSpace(expr))
+		h.aliasOf(t, strings.TrimSpace(expr), false)
 	}
 	l := h.level(expr)
 	for _, t := range targets {

@@ -12,6 +12,7 @@ const (
 	EcosystemPyPI     = "PyPI"
 	EcosystemNPM      = "npm"
 	EcosystemCratesIO = "crates.io"
+	EcosystemGo       = "Go"
 )
 
 // PackageRef names one package version in an ecosystem ("PyPI", "npm").

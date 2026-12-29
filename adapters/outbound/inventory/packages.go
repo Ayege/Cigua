@@ -108,6 +108,10 @@ func manifestPackages(base string, b []byte, watch map[string]bool) []domain.Pac
 		}
 	case base == "uv.lock" || base == "poetry.lock":
 		all = tomlLockPackages(b)
+	case base == "go.mod":
+		for _, m := range goRequire.FindAllSubmatch(b, -1) {
+			all = append(all, domain.PackageRef{Ecosystem: domain.EcosystemGo, Name: string(m[1]), Version: string(m[2])})
+		}
 	case base == "package.json":
 		var doc struct {
 			Dependencies    map[string]string `json:"dependencies"`
@@ -143,12 +147,20 @@ func manifestPackages(base string, b []byte, watch map[string]bool) []domain.Pac
 	}
 	var out []domain.PackageRef
 	for _, p := range all {
-		if watch[p.Key()] {
+		// a Go module of a later major version is on the list by its first name
+		if watch[p.Key()] || p.Ecosystem == domain.EcosystemGo && watch[goMajor.ReplaceAllString(p.Key(), "")] {
 			out = append(out, p)
 		}
 	}
 	return out
 }
+
+var (
+	// goRequire is a line of go.mod that names a module and its version, alone
+	// or in a require block.
+	goRequire = regexp.MustCompile(`(?m)^[ \t]*(?:require[ \t]+)?([a-z0-9][\w.-]*\.[a-z]+/[\w./~-]+)[ \t]+v([0-9][\w.+-]*)[ \t]*(?://.*)?\r?$`)
+	goMajor   = regexp.MustCompile(`/v[0-9]+$`)
+)
 
 var quoted = regexp.MustCompile(`"([A-Za-z0-9][A-Za-z0-9._\[\], -]*(?:[=<>~!]=?[^"]*)?)"`)
 

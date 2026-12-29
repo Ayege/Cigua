@@ -70,7 +70,7 @@ func runAgentQuarantine(ctx context.Context, env *cli.Env, args []string) int {
 	agent := fs.String("agent", "", "SPIFFE `ID` to quarantine (exact)")
 	reason := fs.String("reason", "", "`REASON`: why (audited)")
 	until := fs.String("until", "", "`TIME` it ends, RFC 3339; empty: until released")
-	if _, err := cli.Parse(fs, args); err != nil || *agent == "" || *reason == "" {
+	if err := cli.ParseFlags(fs, args); err != nil || *agent == "" || *reason == "" {
 		fmt.Fprintln(env.Err, "usage: cigua agent quarantine --agent spiffe://... --reason TEXT [--until RFC3339] --api URL [--api URL ...]")
 		return 2
 	}
@@ -82,7 +82,7 @@ func runAgentRelease(ctx context.Context, env *cli.Env, args []string) int {
 	var apis cli.StringList
 	fs.Var(&apis, "api", "cigua-guard Scan API `URL` (repeatable)")
 	agent := fs.String("agent", "", "SPIFFE `ID`")
-	if _, err := cli.Parse(fs, args); err != nil || *agent == "" {
+	if err := cli.ParseFlags(fs, args); err != nil || *agent == "" {
 		fmt.Fprintln(env.Err, "usage: cigua agent release --agent spiffe://... --api URL")
 		return 2
 	}
@@ -98,7 +98,7 @@ func runAgentGrant(ctx context.Context, env *cli.Env, args []string) int {
 	ttl := fs.String("ttl", "15m", "`DURATION` the grant lasts")
 	maxCalls := fs.Int("max-calls", 0, "calls the agent may make under the grant, counted across all its sessions (in the one session with --session); 0: unlimited")
 	session := fs.String("session", "", "bind to one session or task `ID`")
-	if _, err := cli.Parse(fs, args); err != nil || *agent == "" || len(tools) == 0 {
+	if err := cli.ParseFlags(fs, args); err != nil || *agent == "" || len(tools) == 0 {
 		fmt.Fprintln(env.Err, "usage: cigua agent grant --agent spiffe://... --tool server/tool [--tool ...] [--ttl 15m] [--max-calls N] [--session ID] --api URL")
 		return 2
 	}
