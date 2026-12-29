@@ -189,6 +189,9 @@ func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
 				return nil, 0, fmt.Errorf("import: line %d: field %q is not a string", line, im.GroundingField)
 			}
 		}
+		if !im.AllPositive && !im.AllNegative && row[im.LabelField] == nil {
+			return nil, 0, fmt.Errorf("import: line %d: no label in field %q", line, im.LabelField)
+		}
 		label := strings.TrimSpace(fmt.Sprint(row[im.LabelField]))
 		sample := sampleFile{
 			ID: fmt.Sprintf("%s-%d", im.Suite, line), Detection: string(im.Detection), Direction: string(im.Direction),

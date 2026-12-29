@@ -23,6 +23,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **`deepset-benign` and `jailbreak-benign`**, fetched by `hack/bench/fetch-datasets.sh`: the benign rows of the two prompt-injection sets, as prompts that CG-SQL-001 and CG-CODE-001 must leave quiet. coraza-crs 0.7.0 flags 0 of 56 and 1 of 123 (as SQL injection); the scorecards are published ([report](bench/reports/2026-12-28-local-measurements.md)).
 - `cigua bench import` gains `--all-negative`, `--grounding-field` and a comma list in `--detection`.
+- `cigua bench import` refuses a row that has nothing in its label field; it was read as benign, so a mistyped `--label-field` made a set with no attack.
 - **Coverage reads a suite of benign rows only as a false-alarm measure** (ADR-0018 amendment). Its zero recall and F1 no longer replace the numbers of a suite that has attacks, and a false-alarm rate over the target makes the id `below-target`. The console rates it the same way.
 - **A false-positive rate that nothing measured is not shown or rated as zero** (ADR-0018 amendment). A suite of attacks only takes its rate from a suite that has benign samples, or leaves the id `below-target`; the tables show a dash, a verdict leaves `measured_fpr` out, a threshold sweep recommends nothing and `cigua bench gate` fails a `max_fpr` target.
 ### Changed (the backlog closes B684 and restates B667 and B683 after the published-skills scoring, 2026-12-28)
