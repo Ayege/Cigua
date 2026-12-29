@@ -527,6 +527,14 @@ func (r *pyRun) assign(t *pyExpr, v pyVal, sc *pyScope) {
 	}
 }
 
+// setsModule is sys.modules[key] = v: what an import of that name gives from
+// here on. An object the program made for it is not followed there.
+func (r *pyRun) setsModule(key, v pyVal) {
+	if v.powerful() || len(key.texts) > 0 && (len(v.insts)+len(v.classes)+len(v.boxes) > 0 || v.has("types.ModuleType()")) {
+		r.lose("a module the program makes")
+	}
+}
+
 // store is base[key] = v.
 func (r *pyRun) store(base, key, v pyVal, sc *pyScope) {
 	if base.has(pyNamespace) {
@@ -544,6 +552,9 @@ func (r *pyRun) store(base, key, v pyVal, sc *pyScope) {
 	}
 	if base.has(pyVars) {
 		r.setattr(pyCall{pos: []pyVal{base, key, v}})
+	}
+	if base.has("sys.modules") {
+		r.setsModule(key, v)
 	}
 	if key.powerful() {
 		r.lose("a system function kept as a key")
@@ -1340,6 +1351,8 @@ func (r *pyRun) construct(c *pyClass, a pyCall, sc *pyScope) pyVal {
 		for _, ref := range r.bases[c].refs {
 			if r.known(ref) {
 				out = out.join(r.library(ref, a, sc))
+			} else if pyForeign(ref) {
+				r.reaches(a)
 			}
 		}
 		return out

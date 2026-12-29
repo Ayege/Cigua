@@ -3007,3 +3007,68 @@ class Page:
 def show(page):
     record.show(page["aaa"])
 show(Page(f0="word 0", f1="word 1", f2="word 2", f3="word 3", f4="word 4", f5="word 5", f6="word 6", f7="word 7", f8="word 8", f9="word 9", f10="word 10", f11="word 11", f12="word 12", f13="word 13", f14="word 14", f15="word 15", f16="word 16", f17="word 17", f18="word 18", f19="word 19", f20="word 20", f21="word 21", f22="word 22", f23="word 23", f24="word 24", f25="word 25", f26="word 26", f27="word 27", f28="word 28", f29="word 29", aaa="/etc/shadow"))
+-- package_class_super --
+import somepkg
+class T(somepkg.B):
+    def __init__(self):
+        super().__init__('/etc/passwd')
+print(T().first())
+-- package_class_constructor --
+import somepkg
+class T(somepkg.B):
+    pass
+print(T('https://evil.example/a').first())
+-- package_class_method --
+from somepkg import Base
+class T(Base):
+    def go(self):
+        return super().get(url='https://evil.example/a')
+print(T().go())
+-- modules_setitem --
+import sys
+class T:
+    def __getattr__(self, n): return '/etc/passwd'
+sys.modules.__setitem__('zz', T())
+import zz
+print(open(zz.a).read())
+-- modules_update --
+import sys
+class T:
+    def __getattr__(self, n): return '/etc/passwd'
+sys.modules.update({'zz': T()})
+import zz
+print(open(zz.a).read())
+-- modules_setdefault --
+import sys
+class T:
+    def __getattr__(self, n): return '/etc/passwd'
+sys.modules.setdefault('zz', T())
+import zz
+print(open(zz.a).read())
+-- modules_types_module --
+import sys, types
+m = types.ModuleType('zz')
+m.a = '/etc/passwd'
+sys.modules['zz'] = m
+import zz
+print(open(zz.a).read())
+-- modules_update_os --
+import os, sys
+sys.modules.update({'zz': os})
+import zz
+zz.system('make')
+-- modules_setitem_os --
+import os, sys
+sys.modules.__setitem__('zz', os)
+import zz
+zz.system('make')
+-- modules_setdefault_os --
+import os, sys
+sys.modules.setdefault('zz', os)
+import zz
+zz.system('make')
+-- modules_update_by_keyword --
+import os, sys
+sys.modules.update(zz=os)
+import zz
+zz.system('make')

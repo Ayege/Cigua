@@ -913,6 +913,9 @@ func (r *pyRun) call(e *pyExpr, sc *pyScope) pyVal {
 	}
 	if name != "" {
 		if x := e.a.a; x.op == xCall && x.a.op == xName && x.a.s == pyNameSuper && r.within != nil && !r.reclassed {
+			if c := r.within[len(r.within)-1].class; c != nil && slices.ContainsFunc(r.bases[c].refs, pyForeign) {
+				r.reaches(a) // the class of a package
+			}
 			if self, own, ok := r.above(name); ok {
 				recv.insts = self
 				return r.send(recv, name, a, sc, own, true)
@@ -1235,6 +1238,9 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			}
 			out = r.environ(key)
 		case v.has("sys.modules"):
+			if name == pyNameSetDefault {
+				r.setsModule(key, a.arg(1))
+			}
 			out = r.importByName(key)
 		case !known:
 			out = r.anyName(v, key)
@@ -1252,6 +1258,14 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		}
 		return out.join(pyUnknown(yOutside))
 	case "update", "__setitem__":
+		if v.has("sys.modules") {
+			if name != "update" {
+				r.setsModule(a.arg(0), a.arg(1))
+			} else {
+				r.setsModule(pyText("*"), a.arg(0).elem().join(pyCall{kw: a.kw, more: a.more}.all()))
+			}
+			return pyVal{}
+		}
 		if v.has(pyVars) {
 			if name != "update" {
 				r.setattr(pyCall{pos: []pyVal{v, a.arg(0), a.arg(1)}})

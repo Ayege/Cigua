@@ -470,3 +470,19 @@ async def main(names):
     print("-" * width, sum(results))
 
 asyncio.run(main(sys.argv[1:]))
+-- an error with a link --
+class Missing(ValueError):
+    def __init__(self, name):
+        super().__init__(f"{name}: see https://example.org/help", "https://example.org/help")
+
+class Plain(KeyError):
+    pass
+
+def find(table, name):
+    if name not in table:
+        raise Missing(name)
+    if table[name] is None:
+        raise Plain("https://example.org/none")
+    return table[name]
+
+print(find({"a": 1}, "a"))

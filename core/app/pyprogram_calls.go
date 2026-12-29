@@ -784,6 +784,12 @@ var pyStandard = words("abc argparse array ast asyncio atexit bisect builtins ca
 	"traceback types typing typing_extensions unicodedata unittest urllib uuid warnings weakref xml zlib zoneinfo binascii base64 codecs bz2 gzip lzma " +
 	"__future__ winsound tkinter turtle curses readline")
 
+// pyForeign reports a thing of a package the reader does not know.
+func pyForeign(ref string) bool {
+	root, _, _ := strings.Cut(ref, ".")
+	return !pyStandard[root]
+}
+
 // pyOthersPlace reports a place of the system, of its accounts or of keys.
 func pyOthersPlace(s string) bool {
 	at, q := pyPlaceOf(s)
