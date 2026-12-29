@@ -117,6 +117,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `worker.sinkHeaders` | `{}` | headers for worker.sink, from Secrets (as guard.sinkHeaders) |
 | `worker.sinkCA` | `{}` | CA for an https worker.sink (as guard.sinkCA) |
 | `worker.sinkClientCert` | `{}` | client certificate for worker.sink (as guard.sinkClientCert) |
+| `worker.resources` | `{"requests":{"cpu":"100m","memory":"128Mi"}}` | CPU and memory the pod asks for. |
 | `worker.allowFrom` | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"knative-eventing"}}}]` | NetworkPolicy (with networkPolicies.enabled): pods in the release namespace may deliver events; add the namespace that delivers them (the Knative broker) and where K\_SINK points if it is outside the namespace. |
 | `worker.egressTo` | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"knative-eventing"}}}]` |  |
 | `worker.keda.enabled` | `false` | KEDA (CNCF Graduated) ScaledObject on the worker |
@@ -236,6 +237,7 @@ Scheduled Bench checks (ADR-0035): nightly `cigua bench check` against the runni
 | `coraza.image.tag` | `""` |  |
 | `coraza.image.digest` | `""` |  |
 | `coraza.paranoia` | `1` |  |
+| `coraza.resources` | `{"requests":{"cpu":"100m","memory":"128Mi"}}` | CPU and memory the pod asks for. No CPU limit: a large document is many windows, each inside detectorTimeoutMs (docs/operations.md#large-documents). |
 
 ## mlDetectors
 

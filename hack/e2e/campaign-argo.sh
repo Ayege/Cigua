@@ -42,13 +42,13 @@ kubectl apply --server-side -n argo -f "$WORK/argo.yaml" >/dev/null
 check "the workflow controller rolled out" "kubectl -n argo rollout status deploy/workflow-controller --timeout=600s >/dev/null"
 
 log "the chart's operator and the mock LLM"
-docker build -q --target cigua -t cigua:dev . >/dev/null
-docker build -q -f hack/mockllm/Dockerfile -t cigua-mockllm:dev . >/dev/null
-for i in cigua:dev cigua-mockllm:dev; do kind load docker-image "$i" --name "$CLUSTER" >/dev/null; done
+docker build -q --target cigua -t "${IMG}cigua:dev" . >/dev/null
+docker build -q -f hack/mockllm/Dockerfile -t "${IMG}cigua-mockllm:dev" . >/dev/null
+for i in cigua cigua-mockllm; do kind load docker-image "${IMG}$i:dev" --name "$CLUSTER" >/dev/null; done
 # shellcheck disable=SC2046 # one word per flag
 helm install cigua "$C" -n $NS --create-namespace --wait --timeout 10m $(chart_values dev) \
   --set guard.enabled=false --set worker.enabled=false --set coraza.enabled=false >/dev/null
-k create deployment mockllm --image=docker.io/library/cigua-mockllm:dev --port=8099 >/dev/null
+k create deployment mockllm --image="${IMG_REPO}cigua-mockllm:dev" --port=8099 >/dev/null
 k expose deployment mockllm --port=8099 >/dev/null
 k rollout status deploy/mockllm --timeout=180s >/dev/null
 

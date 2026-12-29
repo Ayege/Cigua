@@ -77,7 +77,7 @@ start_guard() {
 }
 start_guard
 OUT="$(cat "$WORK/guard.log")"; printf '%s\n' "$OUT"
-contains "cigua local guard on http://$G -> http://$U (4 detector(s))"
+contains "cigua local guard on http://$G -> http://$U (5 detector(s))"
 
 chat() {
   curl -s "http://$G/v1/chat/completions" \
