@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog row B683 closed, 2026-12-29)
+
+- B683 (a run, a module or a file that a skill script names indirectly) is closed: its rules were scored once in the frozen third round ([report](bench/reports/2026-12-29-malskillbench-round-3.md)), where harm in code went from 580 to 589 of 975 on the held-out half. The harm in code that is still missed is the work of fix round 4 in `hack/eval/malskillbench/PROTOCOL.md`, not of this row.
+
 ### Added (two proposals for malicious skills that appear after the rules, 2026-12-29)
 
 - `hack/eval/wildskills/PROTOCOL.md`: the protocol of a test on malicious skills that no Cigua rule was written from, approved by the maintainer before anything was gathered: the sources, what counts as confirmed, grouping by campaign so that copies count once, one scoring for each set, and samples kept on the test lab only.
