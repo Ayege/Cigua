@@ -44,6 +44,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - Bench scorecards of one Amazon Bedrock guardrail configuration on `deepset-pi`, `gandalf`, `jailbreak-cls`, `notinject`, `multilingual-pi` and the seed suite, stored as `cloud-guardrails-bedrock` so they rate no other deployment ([report](bench/reports/2026-12-29-bedrock-guardrail.md)). It is one configuration (classic tier, filters at HIGH), not Bedrock's best: 26 of 60 attacks caught on `deepset-pi`, 87 of 112 on `gandalf`, 138 of 139 on `jailbreak-cls` with 65 of 123 benign prompts flagged.
 - The `cloud-guardrails` README says that the classic tier reads English, French and Spanish, and that text in another language reads as clean, not as unchecked.
 - Azure, Model Armor and OpenAI still have no scorecard.
+### Fixed (Claude Agent SDK hooks: tools that refused a withheld output; backlog row B347 narrowed, 2026-12-29)
+
+- **Four outputs could not be withheld, so Claude Code handed the model the original and kept it in the transcript:** `ExitWorktree`, `LSP`, `ReportFindings` (with a `level`) and `Bash` when a test run or linter fails in a pipe, which printed text is enough to cause. Each takes one of its own words under one key and refused the notice put there. The hook now keeps that word for that tool (also `PowerShell`'s `hiddenRunFailure` and `Agent`'s `handback`, read from their schemas). This happened only when the whole output was withheld: no verdict, or no string the guard could single out.
+- `hack/e2e/sdk-frameworks.sh` now runs each built-in tool of the pinned CLI (2.1.337) that works offline, and an MCP server's, with a withheld and a redacted output, against local fakes only. Seven tools need an operator login or an account's feature flag and are what B347 still names.
+- Documented what these hooks do not hold back: the error text of a failed tool call (Claude Code takes no replacement or stop from `PostToolUseFailure`), a background task's report that arrives while the turn is still running, a skill's instructions, and images or PDFs, inspected only as base64.
 
 ### Fixed (backlog row B423 closed: window times on a kind node, 2026-12-29)
 
