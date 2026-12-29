@@ -157,3 +157,28 @@ nothing. So:
    addresses only.
 
 None of this has been run.
+
+## Added 2026-12-29: the measure for campaigns, before set 1 was fetched
+
+"One content, one campaign" asks for a measure and a threshold fixed here
+before the set is gathered, and the approved text names none. This section
+fixes it, before any sample of set 1 was fetched. It reuses the near-copy
+signature of [ADR-0086](../../../docs/adr/0086-skill-indicator-feed.md)
+(`core/domain/indicator.go`).
+
+- **Texts compared:** `SKILL.md` and script files (by extension, or a `#!`
+  first line). Licence texts and other files are not compared.
+- **A link** is two such files, of two skills, that are equal in the feed's
+  normal form and have at least 32 bytes, or that are near copies: at least 58
+  of 64 positions of the signature agree, which needs 40 different five-word
+  runs in each.
+- **Addresses, wallets and payload hashes** that link two skills are the ones
+  the hand check records in `labels.tsv` as the campaign's own or as its
+  payload, not every address in a file. On a shared platform only the full
+  address counts.
+- **Publisher** is the account the source names for the skill.
+- **MalSkillBench's malicious skills** of both halves are matched for leaving
+  copies out. Only those of its development half are members that make a
+  campaign seen.
+- **Network denied:** the lab gives no user namespaces, so every scanner runs
+  in a container with no network and the samples mounted read-only.
