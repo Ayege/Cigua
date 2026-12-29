@@ -65,6 +65,10 @@ class ContentSplit(unittest.TestCase):
         self.assertTrue(dev and held)
         self.assertTrue(all(cs.half("s", x["id"]) == "dev" for x in dev))
 
+    def test_what_is_written_reads_back_the_same(self):
+        for text in ("a \U0001f600\U0001f1e9\U0001f1ea b", "\u0085\u2028\x7f\r\n\t é", r"\ud83d\ude00", "\\" + "\U0001f600", "\\\\\U00010000"):
+            self.assertEqual(cs.yaml.safe_load(cs.written({"samples": [{"content": text}]})), {"samples": [{"content": text}]})
+
     def test_rows_that_do_not_fit_are_refused(self):
         self.assertEqual(cs.between("ab-X-cd", "ab--cd"), "X")
         self.assertEqual(cs.between("abcbc", "abc"), "bc")

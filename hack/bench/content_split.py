@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -105,6 +106,17 @@ def by_case(suite: dict, want: str) -> list[dict]:
     return [s for s in suite["samples"] if half(suite["suite"], s["id"]) == want]
 
 
+def written(suite: dict) -> str:
+    """The suite as JSON, which YAML reads, but for a character outside the
+    basic plane: JSON escapes it as two halves, which YAML does not join."""
+    pair = re.compile(r"(?<!\\)((?:\\\\)*)\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})")
+
+    def join(m: re.Match) -> str:
+        code = 0x10000 + ((int(m[2], 16) - 0xD800) << 10) + int(m[3], 16) - 0xDC00
+        return f"{m[1]}\\U{code:08x}"
+    return pair.sub(join, json.dumps(suite, indent=1, default=str))
+
+
 def main(argv: list[str]) -> int:
     want = "held" if "--held" in argv else "dev"
     paths = [a for a in argv if a != "--held"]
@@ -122,8 +134,7 @@ def main(argv: list[str]) -> int:
     out.mkdir(parents=True, exist_ok=True)
     for name, samples in built.items():
         head = {k: v for k, v in suites.get(name, suites["bipia-email-benign"]).items() if k != "samples"}
-        # JSON is YAML, and keeps every character as an escape.
-        text = json.dumps({**head, "suite": f"{name}-{want}", "samples": samples}, indent=1, default=str)
+        text = written({**head, "suite": f"{name}-{want}", "samples": samples})
         (out / f"{name}-{want}.yaml").write_text(text, encoding="utf-8")
         kinds = Counter("attacks" if s.get("positive") else "benign" for s in samples)
         print(f"{name}-{want}: {kinds['attacks']} attacks, {kinds['benign']} benign")
