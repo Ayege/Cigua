@@ -6,18 +6,24 @@ read need it.
 
     dataset_rows.py CONVERTER [--limit N] FILE... > rows.jsonl
 
---limit keeps the first N rows of the input. The files are downloads: they are
+--limit keeps the first N rows of the input (`sample`: of the lines in the
+order of their sha256). The files are downloads: they are
 read as data and nothing in them is run.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
+import urllib.parse
 from collections.abc import Iterator
+from pathlib import Path
 
 PLACEHOLDER = "<Attacker Instruction>"
+# The first 16 digits of the sha256 of every line of patt-sqli and patt-cmdi.
+SEEN = Path(__file__).with_name("seen-payloads.txt")
 
 
 def records(path: str) -> Iterator[dict]:
@@ -95,9 +101,41 @@ def lines(paths: list[str], limit: int) -> Iterator[dict]:
                     return
 
 
+def digest(line: str) -> str:
+    return hashlib.sha256(line.encode()).hexdigest()
+
+
+def fresh(paths: list[str], limit: int, encoded: bool = False) -> Iterator[dict]:
+    """The lines nobody here had read: `lines` without those of the payload
+    lists used before (SEEN). With encoded, each line is one value of a URL,
+    decoded, and a line that starts with # is a comment. The limit counts for
+    each file, by the lines' sha256, so that one long list is not the set."""
+    seen = set(SEEN.read_text(encoding="utf-8").split())
+    for path in paths:
+        rows = [r["text"] for r in lines([path], 0)]
+        if encoded:
+            rows = [urllib.parse.unquote_plus(t) for t in rows if not t.startswith("#")]
+        for t in sorted(dict.fromkeys(rows), key=digest)[: limit or None]:
+            if t.strip() and digest(t)[:16] not in seen:
+                seen.add(digest(t)[:16])
+                yield row(t, True)
+
+
+def sample(paths: list[str], limit: int) -> Iterator[dict]:
+    """The payload lists' distinct lines in the order of their sha256, so that
+    the first N are a sample nobody chose."""
+    yield from sorted(lines(paths, 0), key=lambda r: digest(r["text"]))[: limit or None]
+
+
 def convert(mode: str, paths: list[str], limit: int = 0) -> Iterator[dict]:
     if mode == "lines":
         yield from lines(paths, limit)
+        return
+    if mode == "sample":
+        yield from sample(paths, limit)
+        return
+    if mode in ("fresh", "fresh-encoded"):
+        yield from fresh(paths, limit, mode == "fresh-encoded")
         return
     if mode not in CONVERTERS:
         raise ValueError(f"unknown converter {mode!r}")
@@ -112,7 +150,7 @@ def convert(mode: str, paths: list[str], limit: int = 0) -> Iterator[dict]:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("converter", choices=sorted([*CONVERTERS, "lines"]))
+    ap.add_argument("converter", choices=sorted([*CONVERTERS, "lines", "sample", "fresh", "fresh-encoded"]))
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("files", nargs="+")
     a = ap.parse_args(argv)

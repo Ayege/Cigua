@@ -81,6 +81,16 @@ Reduce them without weakening the rule:
   work as before. An entry with a scheme, a port, a `%` escape or a dot
   segment is refused at load. The scope does not see a key sent in a
   header or body; credential routes cover that ([credentials](credentials.md));
+- name the arguments that hold a program a tool runs (`programArguments`,
+  [ADR-0089](adr/0089-programs-in-tool-calls-are-read.md)), when it is not one of
+  the usual names (`code`, `source`, `cell_source`, `snippet`): the guard then
+  reads what a Python program in it does, instead of matching its form:
+
+  ```yaml
+  toolClasses:
+    - {tool: run_cell, class: privileged, programArguments: [cell_body]}
+  ```
+
 - name the arguments where a tool writes a file (`writesTo`, B207, ADR-0016
   amendment 5):
 

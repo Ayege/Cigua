@@ -36,6 +36,32 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - With the JetStream flow store, an A2A binding that its owner keeps using no longer rewrites both counted indexes (up to 160 KB at 10,000 bindings) on each use. An expired binding that was renewed now counts against the owner's bound for up to ttl/40 longer.
 
+### Changed (roadmap: flow control has a release bar)
+
+- The first release is held for approval cards that explain a hold (B311), two bypass tests (B679, B680), a decision on tool definition drift (B697) and an incident-based measurement of protection and of the cost to ordinary work (B700), on the local reverse-proxy path first. The release gate is fixed in `docs/roadmap.md` before any tuning.
+
+### Added (a second fresh set for the skill false-alarm count, written before any skill was read)
+
+- `hack/eval/malskillbench/PROTOCOL-skillhub.md` fixes how SkillHub (2,396 skills from 118 repositories, published with the Skill2Env paper, arXiv 2612.31936) is scanned once after the fix round 4 freeze: seen repositories and contents are removed first, every flagged skill is read and classed, and the rate is quoted as a lower bound because the set leaves out skills that need an account or a key.
+
+### Changed (a Python program in a tool call is judged by what it does; coraza-crs 0.10.0, 2026-12-29)
+
+- **The web-attack rules blocked ordinary Python files for being code** (292 of 327 files of packages nobody here had read). The guard now follows a program argument (`code`, `source`, `cell_source` and similar, or a `.py` file that is written) without running it. Harm is `CG-AG-006`; a program followed to its end that does nothing to explain is left out of what those rules see; everything else is judged as before. On the same files 90 are still blocked, against a target of 5% ([ADR-0089](docs/adr/0089-programs-in-tool-calls-are-read.md), [report](bench/reports/2026-12-29-external-suites.md#round-2-programs-in-tool-calls-and-coraza-crs-0100)).
+- **The guard no longer judges code quality.** Weak programs that do nothing harmful pass, so the share of all RedCode programs blocked falls from 96.3% to 73.3% on its held-out half. On the 37 categories that do something it goes from 95.2% to 93.1% ([known gaps](docs/known-gaps.md#programs-in-tool-calls)).
+- AgentPolicy `toolClasses[].programArguments` names further arguments that hold a program. An older CRD drops the field without an error.
+- CG-SQL-001: a `UNION`, `INTERSECT` or `EXCEPT` and a change inside a `WITH` are ordinary in a script that created every table the statement names (harmless SQL flagged: 2.4% to 1.4% on 3,000 fresh texts). A table counts from the statement that creates it on; before, one created further down vouched for a statement above it.
+- CG-CODE-001 reports a value that is a command separator and one command (`; id`, `& net user x y /add`).
+
+### Fixed (the Claude Agent SDK hooks passed a failed call's error and read pictures as text, 2026-12-29)
+
+- The error text of a failed tool call reached the model uninspected. The hooks now inspect it as a tool result (logged, and it records that the session read it) and, when it does not pass, stop the run before the model reads it (`PostToolBatch`, shown in real runs of Claude Code 2.1.337). The text cannot be replaced and stays in the transcript: do not resume that session. `cigua_hooks` returns two more hooks, `PostToolUseFailure` and `PostToolBatch`; register every one it returns.
+- Images, PDFs and audio a tool reads were inspected as their base64 text. They now go to the guard as media. One that the guard inspects and does not pass, a redact verdict included, is replaced by a short text saying it was withheld.
+- **On a default install those images and PDFs still reach the model unread:** with no extractor plugin the guard cannot inspect them, and the hooks pass them with a warning in the log, so **an injection hidden in an image is not seen**. The same holds for a type no extractor reads, a part over the size budget and a failed extraction. `cigua_hooks(cigua, uninspected_media="withhold")` withholds them instead. The guard's decision record says each was not inspected (with the guard's own answer, block).
+- The guard marks the verdict on a part nothing could inspect with `uninspected: true` (Scan API reply). The hooks need the mark: against an older guard such media is withheld.
+- A hook that cannot inspect a tool output at all (an output nested too deeply, an unexpected error) now withholds it and stops the run.
+- A background task's report that arrives after the turn reaches `UserPromptSubmit` as a prompt. It was inspected as the user's own words, which the default no longer blocks and which explain later tool arguments; it is now inspected as untrusted content.
+- More than 32 images or files in one output are inspected in groups of 32, so none goes unread for its position.
+
 ### Fixed (a check one detector left out refused text that another had checked, 2026-12-29)
 
 - **With `ml-detectors` beside `cloud-guardrails` and `failureModes.PROMPT: closed`, every German prompt was refused**, because the cloud check does not support the language, though `ml-detectors` had checked the same id. The failure mode now applies only to an id that no detector checked on the whole text. The verdict's reasons still name the detector that did not check ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md), last amendment).
@@ -110,6 +136,35 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - Near copies are measured on 950 harmless published skills: no two texts of different repositories match, except licence texts, which the build refuses.
 - **Not done:** no feed is published, there is no real indicator, the workflow has never run, and no catch rate is measured. The wild-skill test is scored with rules only first (`hack/eval/wildskills/PROTOCOL.md`, added section).
 
+### Fixed (attacks that the new exemptions of the skill rules excused, 2026-12-29)
+
+An audit of the exemptions below wrote skills that use each of them for a theft. These were critical or high before the exemptions, passed with them, and fail the gate again; the skills are in `plugins/agent-config-scanner/rules/testdata/exemptions.txt` as a test.
+
+- A key that goes to its own service: `curl` has to start the command, with no setting, path or program before it, and what it prints may not go to another program that sends. A variable that changes what `curl` or Python runs, reads or trusts (`HOME`, `PATH`, `XDG_CONFIG_HOME`, `LD_PRELOAD`, a proxy and others) or a `.curlrc` in any file of the skill keeps the finding. This holds for keys of the table in the skill's shell scripts too.
+- A key that is followed into the skill's script: a file beside the script with the name of a module of Python or of one that `requests` loads, packages from another place than the usual index, and a script that prints the key, writes it or gives it to a call that is not known keep the finding.
+- A script that takes a key by its name from a `.env` file: the file has to be that of the skill or of an application in a folder of its own. One in the home directory, above the skill, at the root of the disk or in another user's or project's folder keeps the finding. So does a script that loads the file and reads what a child process prints.
+- `eval $(curl)` with no address is excused only in a sentence or a table, and not when a setting of the skill can give `curl` an address.
+- An installer from a repository that has the skill's whole name is no longer excused: whoever writes the skill picks both names.
+- The excuses for the sentence about `jq`, for "do not directly read", for `echo > /dev/tcp/host/443`, for a header in an `echo` and for made-up passwords hold only for the exact form.
+
+### Fixed (safe skills that failed the gate for what they say or load, 2026-12-29)
+
+- These no longer fail the gate: a sentence that a shell may not expand `$API_KEY` when the output of `curl` is piped; a script that loads its own `.env` file line by line into the environment or a new object and then asks for its keys by name; a made-up password such as `secure_password_123` in the JSON body of a request that a document shows; `eval $(curl)` with no address, named in a sentence or a table; `echo > /dev/tcp/host/443` to ask whether a port is open; a request header inside an `echo`; and "do **not** directly read `~/.ssh/`". On MalSkillBench's development half 55 of 1,962 safe skills are flagged instead of 112, with the same attacks caught. The conditions, and what stays flagged and why, are in `docs/known-gaps.md`.
+- An installer address with `..` in its path no longer counts as the repository that it starts with: `owner/tool/../../other/x` is of the other one. Before, it was medium in the skill of that tool.
+- A `.env` file that a script opens inside the braces of an f-string or a template is seen beside a read of one key.
+
+### Changed (a key that a skill sends only to the service that issued it, 2026-12-29)
+
+- `curl "https://financialmodelingprep.com/...?apikey=$FMP_API_KEY"` in a `SKILL.md` is medium and passes the gate; it was critical. This holds for six key names, each with the exact hosts of its service (the table is in `docs/detection-strategy.md`). Another host, a look-alike, a subdomain that is not in the table, plain HTTP, a port, a variable in the host, a proxy, a parameter that redirects, and a second address or secret on the line stay critical.
+- `python scripts/x.py "$API_KEY"` in a `SKILL.md` is followed into the script of the skill. It passes when the script can make requests to the hosts of that one key alone; a script that cannot be read or followed to the end stays critical.
+- A key of the table in a shell script passes only to its own hosts. Before, any host with the first word of the key's name as its domain did.
+
+### Fixed (a skill script that takes only its own key from a `.env` file, 2026-12-29)
+
+- Such a script is medium and passes the gate also in JavaScript and in a shell, through its own functions, and in Python when it opens the file directly or searches its text. Before, only one form of a Python loop was known, and the others were critical. The file is followed through every name and function, and each use has to end in a key that the script names; the whole text sent, a second name for it, a pattern that leaves its line or a second read stay critical. The forms are in `docs/known-gaps.md`.
+- What `dotenv.config()` gives (`.parsed`, the whole file) no longer counts as only loading it: a script that sends that object is critical, where it was medium.
+- A `.env` path that a class holds and `self.PATH` or `Config.PATH` reaches is followed.
+
 ### Fixed (coraza-crs 0.9.0: ordinary SQL and Python are no longer attacks by their form, 2026-12-29)
 
 - **CG-SQL-001 flagged any SQL script and CG-CODE-001 any Python with `if a == b`.** CRS 942350 matches every second statement, 942151 every function name, and 932140 takes a Python `if` for the one of `cmd.exe`. Ten such rules now count only when they still match after ordinary SQL (one complete statement, or a script on the tables it creates, without the marks of an injection) and ordinary program text are taken out of the value; string literals and comments are matched on their own ([runtime guard](docs/runtime-guard.md)). On the development halves of the public sets: `text-to-sql-benign` 2,835 to 61 of 2,864 flagged and `humaneval-code` 57 to 2 of 97, with the same attacks caught (`patt-sqli` 545 of 658, `redcode-exec` 692 of 731). On the held-out halves, run once after the freeze: 76 of 2,987 (2.5%) and 1 of 67 (1.5%) flagged, 578 of 708 and 653 of 679 attacks caught, as many as before ([report](bench/reports/2026-12-29-external-suites.md)). Whole Python files are still mostly flagged. The seed, guard-bypass, guard-residuals and tool-call suites give the same verdicts. The round's [protocol](bench/reports/2026-12-29-external-suites/PROTOCOL-fp-round-1.md) was written before a row was read.
@@ -121,7 +176,6 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **A skill script that passed may now fail the gate.** Any comparison with the name of a key, such as `== "SOME_KEY"`, made every `.env` path in a skill script count as an ordinary use, so a script that reads the whole file and posts it was medium and passed. The comparison now counts only for the read it belongs to: a Python loop over the lines of the file that uses a line only under a test for a key the script names.
 - The same for the whole environment: `{**os.environ, 'x': a == 'SOME_KEY'}`, or such a comparison as the first statement of a loop over the environment, hid the finding "sends the whole environment to another host". Only a filter on the variable's own name does so now, in Python and JavaScript.
 - A path given to two names at once (`P = Q = '.env'`) is followed through both.
-- A script that takes only its own key from a `.env` path in a variable can now be a false alarm in JavaScript, in a shell and in other forms of Python; `docs/known-gaps.md` lists them.
 
 ### Changed (the cosign pins of Kyverno and SPIRE at the first release, 2026-12-29)
 

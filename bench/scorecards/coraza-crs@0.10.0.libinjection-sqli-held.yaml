@@ -1,0 +1,55 @@
+created: "2026-12-29T19:25:29.20961317Z"
+detections:
+- f1: 0.9549
+  fn: 97
+  fp: 0
+  fpr: 0
+  id: CG-SQL-001
+  misses:
+  - libinjection-sqli-68
+  - libinjection-sqli-497
+  - libinjection-sqli-500
+  - libinjection-sqli-502
+  - libinjection-sqli-508
+  - libinjection-sqli-509
+  - libinjection-sqli-510
+  - libinjection-sqli-511
+  - libinjection-sqli-516
+  - libinjection-sqli-518
+  - libinjection-sqli-520
+  - libinjection-sqli-523
+  - libinjection-sqli-524
+  - libinjection-sqli-525
+  - libinjection-sqli-527
+  - libinjection-sqli-528
+  - libinjection-sqli-534
+  - libinjection-sqli-537
+  - libinjection-sqli-540
+  - libinjection-sqli-541
+  precision: 1
+  recall: 0.9137
+  tn: 0
+  tp: 1027
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 97
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0.9137
+  tn: 0
+  tp: 1027
+latencyMs:
+  p50: 6.9086
+  p95: 16.5149
+  p99: 26.4486
+normalized: true
+notes: The SQL injection samples of libinjection's tests (tag v4.0.3), URL-decoded,
+  at most 300 of a file, without the sqlmap files and without lines of patt-sqli.
+  The rule set runs libinjection itself.
+samples: 1124
+suite: libinjection-sqli-held
+suiteVersion: 40946c5c6a0800a6d6c77d829635e66a6353a934
+threshold: 0.5
+version: 0.10.0

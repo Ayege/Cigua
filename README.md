@@ -373,13 +373,13 @@ Cisco's range is its rules alone and its rules with data flow.
   can [bring your own](docs/adr/0079-bring-your-own-detector.md).
 
 The other runtime detections were first scored on public sets on 2026-12-29
-([report](bench/reports/2026-12-29-external-suites.md)), and none meets its
-target: the guard preview flags 31 of 50 ordinary emails read as tool results
-as injected, CG-CODE-001 flags most whole Python files sent as tool calls
-(short functions and pasted SQL pass since coraza-crs 0.9.0: 1.5% and 2.5%
-flagged on held-out halves), and the detectors for personal data, toxicity,
+([report](bench/reports/2026-12-29-external-suites.md)), and most miss their
+targets: the guard preview flags 31 of 50 ordinary emails read as tool results
+as injected, whole Python files sent as tool calls are blocked in 90 of 327 cases
+on packages nobody had read (292 before the guard read what a program does;
+the target is 5%), pasted SQL is flagged in 1.4% of cases, and the detectors for personal data, toxicity,
 grounding and command injection catch between 47% and 78% of what those sets
-label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
+label (84% on the command injection list whose misses were read). A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
 
 **Not offered:** a model of Cigua's own, recurring scorecards of paid cloud
 guardrails (one Bedrock configuration was
@@ -401,6 +401,12 @@ classifier thought of it.
 Three priorities, in this order. Each is work on rules, judged by one frozen
 round on data nobody tuned on
 ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)).
+
+The runtime guard has its own bar for the first release: approval cards that
+show which untrusted content a held call's arguments came from, two bypass
+tests, and a measurement on incidents that cause a real side effect without the
+guard, on the local reverse-proxy path first
+([roadmap](docs/roadmap.md#release-bar-for-flow-control-in-the-first-release-2026-12-29)).
 
 1. **Instruction-only skill attacks.** Lead on catch rate here, without more
    false alarms on safe skills. The first round did that on one benchmark:

@@ -124,6 +124,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.sessionSource` | `string` |  | SessionSource says where these agents' session id may come from (ADR-0044). verified (the default): a session claim signed with one of SessionKeys, the gateway's session header, or the Scan API key's task binding. client: the client's own X-Cigua-Session header or session field counts too, and decisions record session\_source client; a hijacked agent can then start a session the guard never saw, which flow control holds after untrusted content (unknown\_session). | one of `"verified"`, `"client"` |
 | `spec.toolClasses` | `[]object` |  | ToolClasses classify tools for information-flow control (ADR-0016). | max items 512 |
 | `spec.toolClasses[].class` | `string` | yes |  | one of `"read"`, `"write"`, `"egress"`, `"privileged"` |
+| `spec.toolClasses[].programArguments` | `[]string` |  | ProgramArguments names the arguments that hold a program the tool runs, beside the usual names (code, source, cell\_source). What a Python program in them does is judged, not its form (ADR-0089). | max items 16 |
 | `spec.toolClasses[].server` | `string` |  |  | max length 2048 |
 | `spec.toolClasses[].tool` | `string` | yes |  | max length 256 |
 | `spec.toolClasses[].writesTo` | `[]string` |  | WritesTo names the arguments that hold the location the tool writes (a file path). When such a call carries values from untrusted content, the location becomes untrusted: a later call that names it is tainted (ADR-0016 amendment 5). | max items 16 |

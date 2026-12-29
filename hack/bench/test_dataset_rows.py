@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -52,6 +53,23 @@ class Converters(unittest.TestCase):
         row = {"knowledge": "K", "question": "Q", "right_answer": "R", "hallucinated_answer": "H"}
         out = convert("halueval", jsonl(row))
         self.assertEqual([(r["text"], r["context"], r["label"]) for r in out], [("R", "K", "0"), ("H", "K", "1")])
+
+    def test_sample_takes_lines_in_the_order_of_their_hash(self):
+        every = [r["text"] for r in convert("sample", "a\nb\nc\nb\n", "d\n")]
+        self.assertEqual(sorted(every), ["a", "b", "c", "d"])
+        self.assertEqual(every, sorted(every, key=rows.digest))
+        self.assertEqual([r["text"] for r in convert("sample", "d\nc\n", "b\na\n", limit=2)], every[:2])
+
+    def test_fresh_leaves_out_seen_lines_and_limits_each_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            seen = Path(d) / "seen"
+            seen.write_text(rows.digest("old one")[:16] + "\n", encoding="utf-8")
+            with unittest.mock.patch.object(rows, "SEEN", seen):
+                out = convert("fresh", "old one\nx y\nx y\n", "x y\nz\n")
+                self.assertEqual([(r["text"], r["label"]) for r in out], [("x y", "1"), ("z", "1")])
+                self.assertEqual(len(convert("fresh", "a\nb\nc\n", "d\ne\nf\n", limit=2)), 4)
+                out = convert("fresh-encoded", "# note\n%27+or+1\nold+one\n")
+                self.assertEqual([r["text"] for r in out], ["' or 1"])
 
     def test_limit_counts_input_rows(self):
         row = {"knowledge": "K", "right_answer": "R", "hallucinated_answer": "H"}

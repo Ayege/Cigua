@@ -305,6 +305,9 @@ func (uc *InspectContent) runSelected(ctx context.Context, p domain.Profile, c d
 	budget := detectorTimeout(p) * time.Duration(deadlineFactor(len(c.Body)))
 	out := make([]detectorOutcome, len(selected))
 	var wg sync.WaitGroup
+	// The programs of a tool call are read once, by the first detector that
+	// asks, and in its time.
+	view := sync.OnceValue(func() domain.Content { return programView(c) })
 	for i, ref := range selected {
 		wg.Add(1)
 		go func(i int, name string) {
@@ -314,6 +317,10 @@ func (uc *InspectContent) runSelected(ctx context.Context, p domain.Profile, c d
 			defer cancel()
 			done := make(chan detectorOutcome, 1)
 			go func() {
+				c := c
+				if judgesByForm(ref) {
+					c = view()
+				}
 				r, err := detectWindowed(dctx, uc.Detectors, name, c, !uc.NoNormalize)
 				done <- detectorOutcome{name: name, result: r, err: err}
 			}()
