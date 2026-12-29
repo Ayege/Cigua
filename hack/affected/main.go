@@ -58,6 +58,7 @@ var rules = []rule{
 	{prefixes: []string{"plugins/pickle-scanner/"}, cmd: []string{"python3", "-m", "unittest", "plugins/pickle-scanner/test_scanner.py"}},
 	{prefixes: []string{"hack/bench/fetch-datasets.sh", "hack/bench/dataset_rows.py", "hack/bench/test_dataset_rows.py", "hack/bench/nightly.sh"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_dataset_rows.py"}},
 	{prefixes: []string{"hack/bench/split_suite.py", "hack/bench/test_split_suite.py"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_split_suite.py"}},
+	{prefixes: []string{"hack/bench/split_suite.py", "hack/bench/content_split.py", "hack/bench/test_content_split.py"}, cmd: []string{"uv", "run", "--no-project", "--with", "pyyaml==6.0.3", "python", "-m", "unittest", "hack/bench/test_content_split.py"}},
 	{prefixes: []string{"bench/reports/", "docs/assets/charts/"}, cmd: []string{"go", "run", "./hack/benchcharts", "-check"}},
 	{prefixes: docsTestPaths, cmd: []string{"make", "docs-test"}},
 }

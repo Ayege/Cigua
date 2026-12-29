@@ -107,6 +107,7 @@ func TestBuildRules(t *testing.T) {
 		{"hack/bench/fetch-datasets.sh", "python3 -m unittest hack/bench/test_dataset_rows.py"},
 		{"hack/bench/dataset_rows.py", "python3 -m unittest hack/bench/test_dataset_rows.py"},
 		{"hack/bench/split_suite.py", "python3 -m unittest hack/bench/test_split_suite.py"},
+		{"hack/bench/content_split.py", "uv run --no-project --with pyyaml==6.0.3 python -m unittest hack/bench/test_content_split.py"},
 		{"bench/reports/2026-12-22-malskillbench-b669.md", "go run ./hack/benchcharts -check"},
 		{"docs/assets/charts/malskillbench-b669.svg", "go run ./hack/benchcharts -check"},
 		{"catalog/detections.yaml", "make docs-test"},
