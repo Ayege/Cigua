@@ -55,7 +55,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain, IntelDir: *intelDir,
-		RequireAgentPolicy: true, NoBuiltinDetectors: *noBuiltins, SessionKeysDir: *sessionKeys, MaxRequestBytes: *maxRequest,
+		RequireAgentPolicy: true, NoBuiltinDetectors: *noBuiltins, SessionKeysDir: *sessionKeys, MaxRequestBytes: *maxRequest, NoResponseInspection: *noResp,
 		DecisionLines: env.Err}) // a flagged request passes, so this is where its detections are seen
 	if err != nil {
 		fmt.Fprintln(env.Err, err)

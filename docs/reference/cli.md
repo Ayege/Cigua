@@ -51,7 +51,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua import sarif`](#cigua-import-sarif) | read another tool's SARIF 2.1.0 log into Cigua findings (CG-EXT-001; --trust-ids keeps a Cigua id the log names) |
 | [`cigua init`](#cigua-init) | write a starter profile and a GitHub Actions workflow into this repository; never overwrites without --force |
 | [`cigua intel list`](#cigua-intel-list) | list cached advisories |
-| [`cigua intel sync`](#cigua-intel-sync) | refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists) |
+| [`cigua intel sync`](#cigua-intel-sync) | refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists; --indicators: known malicious skills) |
 | [`cigua inventory`](#cigua-inventory) | discover AI assets (paths, cluster, traffic, cloud) as a table, JSON or AI-BOM |
 | [`cigua keygen`](#cigua-keygen) | generate an ECDSA P-256 signing key pair (cosign/Kyverno compatible) |
 | [`cigua mcp`](#cigua-mcp) | serve Cigua as an MCP server (stdio) for AI coding assistants |
@@ -464,6 +464,7 @@ scan for CI: table + SARIF + GitHub step summary, exit 1 on gate failure
 | `-judge-workers N` | `4` | skills rated at once N |
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF |
+| `-no-indicators` |  | do not compare skills with the cached feed of known malicious skills (to measure the rules alone) |
 | `-ocsf FILE` |  | also write OCSF JSON lines to FILE |
 | `-plugin-index FILE` | `plugins/index.yaml in the working directory, else the image's /usr/share/cigua/plugins/index.yaml` | plugin index FILE with the ids each plugin covers |
 | `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
@@ -722,11 +723,17 @@ list cached advisories
 
 ## cigua intel sync
 
-refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists)
+refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists; --indicators: known malicious skills)
 
 | Flag | Default | Description |
 |---|---|---|
 | `-dir DIR` | `"<user cache dir>/cigua/intel"` | cache DIR |
+| `-indicators` |  | also sync the signed feed of known malicious skills (CG-SC-016); a feed that is unsigned, signed by another, expired or older than the last is refused and the last good one stays |
+| `-indicators-allow-shrink` |  | take a feed that lost more than a fifth of its indicators |
+| `-indicators-identity IDENTITY` | `"https://github.com/Ayege/Cigua/.github/workflows/skill-feed.yml@refs/heads/main"` | IDENTITY that must have signed the feed keyless: the exact workflow and branch, for example of a fork (needs cosign 3.1.6 or later on PATH) |
+| `-indicators-issuer ISSUER` | `"https://token.actions.githubusercontent.com"` | OIDC ISSUER that vouches for the identity |
+| `-indicators-key FILE` |  | public key PEM FILE that must have signed the feed instead, for an organisation's own feed (repeatable) |
+| `-indicators-url URL` | `"https://github.com/Ayege/Cigua/releases/download/skill-indicators/skill-indicators.json"` | URL or file of the feed; its signature lies beside it (.sigstore.json, or .dsse with --indicators-key) |
 | `-names ECOSYSTEMS` |  | also sync the registry name lists of ECOSYSTEMS for the hallucinated-package check (CG-CODE-004): all, or a list of pypi,npm (large downloads: ~40 MB and ~25 MB) |
 | `-names-list ECOSYSTEM=PATH_OR_URL` |  | ECOSYSTEM=PATH\_OR\_URL: a newline-separated name list for any ecosystem (mirror or air-gapped copy; repeatable) |
 | `-names-min int` |  | smallest name list accepted (default: 300000 for PyPI, 1000000 for npm, 1000 for --names-list) |
@@ -959,6 +966,7 @@ scan paths: MCP configs, Agent Skills, AGENTS.md, prompts, model files
 | `-kind KIND` | `"path"` | target KIND: path (files) or endpoint (URL for red-team scanners such as garak) |
 | `-new-since REF` |  | git REF: fail only on findings that the tree at REF did not have; the baseline, exceptions, profile, plugins file and policy inside the repository are read as of REF |
 | `-no-fail` |  | always exit 0 (report only) |
+| `-no-indicators` |  | do not compare skills with the cached feed of known malicious skills (to measure the rules alone) |
 | `-o FILE` |  | write findings to FILE instead of stdout |
 | `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
 | `-policy-dir DIR` |  | extra Rego directory DIR, e.g. custom rules, signed with cigua policy sign (repeatable) |

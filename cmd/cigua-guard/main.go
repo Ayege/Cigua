@@ -186,7 +186,7 @@ func main() {
 		SessionKeysDir:     *sessionKeys,
 		NoReasoningBinding: !*reasoningBind, ReasoningMaxItems: *reasoningMaxItems, ReasoningMaxPerAgent: *reasoningMaxPerAgent, ReasoningTTL: *reasoningTTL,
 		PlanTTL: *planTTL, PlanMax: *planMax, PlanMaxPerAgent: *planMaxPerAgent, SessionMaxPerAgent: fso.SessionMaxPerAgent,
-		FlowStores: flows, Audit: auditor, Tickets: tickets, MaxRequestBytes: *maxRequest,
+		FlowStores: flows, Audit: auditor, Tickets: tickets, MaxRequestBytes: *maxRequest, NoResponseInspection: *noResp,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)

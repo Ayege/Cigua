@@ -117,7 +117,8 @@ func (t *ProvenanceTracker) hashAll(vs []nsv) []domain.ValueHash {
 // other agents and content a caller marks untrusted are
 // untrusted, whatever role they carry; system instructions are trusted;
 // model output, tool-call arguments and assistant history are the model's,
-// which never explains a value; everything else is user input.
+// which never explains a value; a prompt with text whose author nobody named is
+// unknown; everything else is user input.
 func ProvenanceOf(c domain.Content) domain.Provenance {
 	switch {
 	case c.Attributes[AttrProvenance] == string(domain.ProvUntrusted),
@@ -129,6 +130,9 @@ func ProvenanceOf(c domain.Content) domain.Provenance {
 		return domain.ProvTrusted
 	case c.Direction == domain.DirectionResponse, c.Direction == domain.DirectionToolCall, domain.IsModelRole(c.Attributes[AttrRole]):
 		return domain.ProvModel
+	case c.Attributes[AttrProvenance] == string(domain.ProvUnknown),
+		slices.ContainsFunc(c.Origins, func(o domain.Origin) bool { return o.Kind == domain.OriginUnknown }):
+		return domain.ProvUnknown
 	}
 	return domain.ProvUser
 }
@@ -188,7 +192,7 @@ func (t *ProvenanceTracker) observe(ctx context.Context, c domain.Content) error
 			// untrusted content (the egress allowlist rule needs no values).
 			recs = append(recs, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: t.hashAll(taintValues(rest))})
 		}
-	case domain.ProvUser, domain.ProvTrusted:
+	case domain.ProvUser, domain.ProvUnknown, domain.ProvTrusted:
 		// Model text and tool definitions inside user input never explain.
 		_, text := splitOrigin(c, domain.OriginModel, domain.OriginDefinition)
 		if strings.TrimSpace(text) != "" {
@@ -205,13 +209,30 @@ func (t *ProvenanceTracker) observe(ctx context.Context, c domain.Content) error
 	return nil
 }
 
+// flag marks c's session as having read content a detector reported as a prompt
+// injection (ADR-0088). The untrusted label goes first: it is what an unknown
+// session of the same agent is held by.
+func (t *ProvenanceTracker) flag(ctx context.Context, c domain.Content) error {
+	key := domain.ProvenanceKey{Agent: c.Attributes[AttrAgent], Session: c.Attributes[AttrSession]}
+	for _, l := range []domain.ProvenanceLabel{domain.LabelUntrusted, domain.LabelFlagged} {
+		if err := t.Store.Record(ctx, key, domain.ProvenanceRecord{Label: l}, t.Clock.Now(), t.ttl()); err != nil {
+			t.failed("record")
+			return err
+		}
+	}
+	return nil
+}
+
 // FlowFacts are what the flow rule decides on.
 type FlowFacts struct {
 	Class domain.ToolClassName
 	Match string // taint or explained (the policy's)
 	// Untrusted: the session (or its parent) read untrusted content within
 	// the TTL, or its state could not be read.
-	Untrusted   bool
+	Untrusted bool
+	// Flagged: the session (or its parent) read content a detector reported as a
+	// prompt injection within the TTL (ADR-0088).
+	Flagged     bool
 	TaintedName bool     // the tool's name appears in untrusted content
 	TaintedArgs []string // argument names whose values appear in untrusted content
 	// UnexplainedArgs are argument names with a value no user input, trusted
@@ -341,6 +362,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	// Tool definitions taint arguments but not the tool name (the called
 	// tool is always among them) and do not make the session untrusted.
 	f.Untrusted = view.Live&domain.LabelUntrusted != 0
+	f.Flagged = view.Live&domain.LabelFlagged != 0
 	tainted := func(h domain.ValueHash) bool { return view.Labels[h]&taintLabels != 0 }
 	untrusted := func(h domain.ValueHash) bool { return view.Labels[h]&domain.LabelUntrusted != 0 }
 	f.TaintedName = probes.name.tainted(untrusted)
@@ -451,6 +473,7 @@ func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPo
 			f.ParentSource = domain.ParentSeen
 		}
 		f.Untrusted = f.Untrusted || v.Live&domain.LabelUntrusted != 0
+		f.Flagged = f.Flagged || v.Live&domain.LabelFlagged != 0
 	}
 	return f
 }

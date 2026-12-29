@@ -88,6 +88,132 @@ is made once, at start: a guardrail or template changed afterwards is caught
 only by Model Armor's per-reply check or a finding outside the list. The
 plugin follows no redirect, here or when it inspects.
 
+## Languages
+
+The services check only some languages, and AWS says that guardrails are
+"ineffective" with the others. None of them but Model Armor says in its reply
+that it did not read a text: it answers with nothing found. So the plugin
+looks at the language itself. Text in a language that a check does not
+support is **not reported as checked for that id**, and the guard applies the
+route's failure mode to it: `closed` blocks, `open` lets it pass, flagged.
+What the service finds in such text anyway still counts.
+
+### Which languages count as supported
+
+A language counts only when the vendor names it as supported, or as one the
+check was trained or tested on. "May work in other languages" does not
+count. Read on 2026-12-29:
+
+| Backend | Check (ids) | Languages | Source |
+|---|---|---|---|
+| `bedrock`, classic tier (default) | Content filters and prompt attack (CG-TOX-001, CG-PI-001, CG-PI-003), denied topics and word filters (CG-TOP-001), grounding (CG-GND-001) | English, French, Spanish | [Languages supported](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-supported-languages.html) |
+| `bedrock`, standard tier (`CIGUA_BEDROCK_TIER=standard`) | The same ids | About 75 for content filters, prompt attack and grounding; those and 16 more for denied topics | The same page, and [safeguard tiers](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-tiers.html) |
+| `bedrock`, any tier | Sensitive information (CG-DLP-001) | Arabic, Chinese, Dutch, English, Finnish, French, German, Hindi, Italian, Japanese, Korean, Norwegian, Polish, Portuguese, Spanish, Swedish, Vietnamese | The same page |
+| `azure` | Prompt Shields (CG-PI-001, CG-PI-003) | English ("primarily trained and evaluated on English content") | [Language considerations](https://learn.microsoft.com/en-us/azure/ai-services/content-safety/region-availability) |
+| `azure` | Harm categories (CG-TOX-001) | Chinese, English, French, German, Italian, Japanese, Portuguese, Spanish | The same page |
+| `modelarmor` | Prompt injection and jailbreak, responsible AI (CG-PI-001, CG-PI-003, CG-TOX-001) | Chinese, English, French, German, Italian, Japanese, Korean, Portuguese, Spanish | [Overview](https://docs.cloud.google.com/model-armor/overview) |
+| `modelarmor` | Sensitive Data Protection (CG-DLP-001), malicious URL (CG-URL-001) | No list: the first depends on the template's info types, the second reads URLs | The same page |
+| `openai` | Moderation (CG-TOX-001) | No list: OpenAI names no supported languages. It reports a test on 40 languages, without the list | [Moderation](https://developers.openai.com/api/docs/guides/moderation), [the model's announcement](https://openai.com/index/upgrading-the-moderation-api-with-our-new-multimodal-moderation-model/) |
+
+A check with no list is taken to read every language. Word filters read
+English, French and Spanish on every tier; the plugin reports them under the
+ids of topics and toxicity, so on the standard tier the list of the main
+filter counts for them too.
+
+The lists are in `guardrails/languages.go`. When a vendor changes a page,
+change the list, this table and its date together.
+
+### How the language is told
+
+By the package `lang`: offline, with no model and no dependency, in about 5
+ms for 64 KiB, while the services are being asked. It looks for a **passage**
+in an unsupported language, not for the main language of the text, so an
+English introduction does not hide a German order after it.
+
+- Another script than Latin is told by its letters: 12 letters, or 4 of a
+  dense script such as Chinese or Korean, or half of a shorter text.
+  Look-alike letters inside a Latin word are read with the word.
+- 29 languages in Latin script are told by their common words, letters and
+  endings, in windows of 12 words.
+- Text that shows no language is *unidentified*: a few words, a name, a code,
+  or a language the package has no words for.
+
+It is approximate. Measured offline on texts from outside the project:
+
+| Text | Result |
+|---|---|
+| Paragraphs of the Universal Declaration of Human Rights in English, French, Spanish (61 each), against those three languages | None reported |
+| The same in German, Italian, Portuguese, Dutch, Swedish, Danish, Norwegian, Finnish, Polish, Czech, Slovak, Croatian, Slovenian, Romanian, Hungarian, Turkish, Vietnamese, Indonesian, and in every other script tried | About 95 to 100% found |
+| Catalan | About 90% found |
+| Galician, Icelandic, Irish | About half found, or fewer |
+| Welsh, Basque, Hausa, Zulu | Mostly missed unless long |
+| Clauses of 4 to 8 words | About 50 to 90% found, by language (German 80%, Portuguese 60%, Italian 40%) |
+| The 620 English prompts of the `jailbreak-cls`, `jailbreak-benign` and `gandalf` suites | 1 reported, which is in Russian |
+| Source code and documents of this repository, in 4 KB pieces | About 18 of 5,300 reported, nearly all holding text in another language |
+
+What it does not see:
+
+- **Very short text** (one to three words) in an unsupported Latin-script
+  language.
+- **A writer who works against it**: words of two languages mixed one by one,
+  or English words put between the words of the other language.
+- **Transliteration**: Russian or Arabic in Latin letters, except Hindi.
+- **Close relatives**: a language without words of its own here can pass as
+  its neighbour (Galician as Spanish or Portuguese), and one that shares its
+  script with a supported language passes as that one (Persian as Arabic).
+- **Prose broken up like code** in a language it has no words for.
+
+It errs the other way on English text that quotes a dozen foreign letters, a
+name in Arabic script for example: that passage counts, and the checks that
+do not support it are reported.
+
+### Settings
+
+| Variable | Values |
+|---|---|
+| `CIGUA_CLOUD_GUARDRAILS_LANGUAGE_GAPS` | `report` (default): the ids are not checked and the route's failure mode applies. `warn`: a log line only; the text is **reported as checked**. `off`: nothing; the text is reported as checked |
+| `CIGUA_CLOUD_GUARDRAILS_UNIDENTIFIED` | What unidentified text counts as. `long` (default): not checked when it is a run of 20 words of prose or more, which would have shown a supported language; shorter text counts as checked. This works only when every supported language has a word list here, so not with the standard tier. `always`: any text without one word of a supported language counts as not checked too, so a product name can be blocked. `never`: always counts as checked |
+| `CIGUA_BEDROCK_TIER` | `classic` (default) or `standard`. Set `standard` only when content filters, denied topics and grounding all run on it; one variable covers the three |
+| `CIGUA_BEDROCK_LANGUAGES`, `CIGUA_AZURE_CONTENT_SAFETY_LANGUAGES`, `CIGUA_MODEL_ARMOR_LANGUAGES`, `CIGUA_OPENAI_MODERATION_LANGUAGES` | Your own list for that backend, in place of the documented one for **all** its checks: codes, comma separated (`en,fr,de`), or `any`. Use it when you measured a language yourself, or to be stricter. An unknown code refuses the start |
+
+**This can block users.** With `failureModes.PROMPT: closed` and a classic
+Bedrock guardrail, every German prompt is refused. That is what `closed` asks
+for: the text was not checked. If your users write in other languages, use
+the standard tier, or `open` for prompts, or a detector that reads them.
+
+At start the plugin logs the languages of each backend's checks. With
+`CIGUA_CLOUD_GUARDRAILS_VERIFY` it also reads the guardrail's tier, with the
+same GetGuardrail call and permission: it notes a classic tier, says so when
+the guardrail is on the standard tier and the variable is not set, and treats
+`CIGUA_BEDROCK_TIER=standard` on a classic policy as a mismatch (`warn` logs,
+`refuse` does not start). Without the variable `CIGUA_CLOUD_GUARDRAILS_VERIFY`
+a wrong tier is not noticed. For Model Armor it notes a template with
+multi-language detection off: Google does not say how its filters read other
+languages then.
+
+### Two detectors for the same id
+
+Two backends of **this** plugin cover each other: when Model Armor and a
+classic Bedrock guardrail both check CG-PI-001, a German prompt is checked by
+Model Armor and there is no gap for that id. The guard does the same between
+plugins: when `ml-detectors` lists the same id as checked for the same text, the
+failure mode does not apply, and the verdict's reasons say who did not check.
+An id that only this plugin checks still gets the failure mode
+([coverage](../../docs/runtime-guard.md#plugin-transport-and-coverage)).
+
+### Translation: an option, not built
+
+Translating the text to English before the service sees it would close the
+gap instead of reporting it. The plugin does not do it. It would need the
+weights of a translation model in this small Go image, or one more service
+that receives the content; it adds time to each request, and a
+mistranslation can hide an attack (T149). The part that exists is the
+translation pass of `ml-detectors` (`CIGUA_TRANSLATE=1`,
+[ADR-0032](../../docs/adr/0032-translation-pass.md)): run that plugin beside
+this one for the injection checks. Keep `report` here with `open` for
+prompts, so the text is flagged and `ml-detectors` decides; with `warn`
+instead, the other ids go unchecked with only a log line.
+
 ## When a backend fails
 
 A backend fails when its API is unreachable, answers with an error (401, 429,
@@ -104,6 +230,14 @@ ids a failed backend left uncovered as a gap:
 | No backend answered | An error naming the backends: the route's failure mode applies |
 | Each id the failed backend checks for this content is also checked by a backend that answered | The detections found; the failure is logged |
 
+The same holds for an id whose check does not support the text's
+[language](#languages). `checked_ids` cannot say everything: an empty list
+means all ids, and the guard counts an id with a detection as checked even
+when the score is under the profile's threshold. In those two cases the reply
+marks the content as `uninspected`, with a reason that names the ids and
+never quotes the text. A language gap is the sender's doing, so it does not
+count against the plugin's health.
+
 An older guard reads no `checked_ids`, so it gets the previous answers:
 
 | Situation | Answer |
@@ -113,7 +247,8 @@ An older guard reads no `checked_ids`, so it gets the previous answers:
 | No detection, and each id the failed backend checks for this content is also checked by a backend that answered | No detections; the failure is logged |
 
 The log line (`backend NAME degraded`) is written at most once per backend
-every 30 seconds. A gRPC reply carries a reply or an error, never both, which
+every 30 seconds; text in an unsupported language has its own line (`did not
+read a text`) and its own 30 seconds. A gRPC reply carries a reply or an error, never both, which
 is why, for an older guard, a found detection wins over reporting the
 failure.
 
@@ -160,6 +295,13 @@ coverage`. To score yours, run the same command against your own guardrail;
 each sample is at least one ApplyGuardrail call, billed once for each policy of
 the guardrail. Azure, Model Armor and OpenAI have no scorecard.
 
+The cards of 0.2.0 cover five of the six suites, without mutations. Bench
+counts a text that was not checked as an error and leaves it out of the
+rates, so compare the rates of the two versions only on suites in English
+(`gandalf`, `jailbreak-cls`), where they agree but for one Russian prompt. A higher recall on
+`deepset-pi` comes from the German rows that are no longer counted, not from
+better detection.
+
 ## How each service's answer is read
 
 A reply the plugin cannot read as a full inspection is a backend failure
@@ -172,7 +314,7 @@ never the data). Prompt injection and jailbreak are one filter, reported as
 `CG-PI-001` (`CG-PI-003` for tool results and responses), so Model Armor does not claim
 `CG-PI-002` and coverage does not count it for that id. A filter that reports
 anything but `EXECUTION_SUCCESS` (for example "Detection skipped as token limit
-exceeded", or a language a region does not support), or that a template lacks
+exceeded", or a language the region does not support), or that a template lacks
 while its id is listed (above), leaves only its own id unchecked: the guard's
 failure mode applies to that id, the ids of the filters that ran stand, and
 a log line names the filter. The whole backend fails when `invocationResult`
@@ -188,14 +330,12 @@ reported too. The message says what the guardrail did (`(blocked)`,
 `(detect only)`); the score does not depend on it. The backend fails when
 `guardrailCoverage.textCharacters` reports fewer guarded than total
 characters, or when the guardrail intervened without an assessment the plugin
-can map (for example automated reasoning or image policies). A language the
-guardrail's tier does not support is not reported this way: on the classic
-tier AWS lists
-[English, French and Spanish](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-supported-languages.html)
-for content and prompt attack filters, and in the [Bench run](../../bench/reports/2026-12-29-bedrock-guardrail.md)
-most attacks in other languages passed with no shortfall in the reply, so they
-read as clean. AWS lists more languages for the standard tier, which was not
-measured.
+can map (for example automated reasoning or image policies). The reply does
+not say that a text was in a language the guardrail's tier does not support:
+in the [Bench run](../../bench/reports/2026-12-29-bedrock-guardrail.md) of
+0.1.0 most attacks in such languages passed with no shortfall in the reply
+and read as clean. Since 0.2.0 the plugin reports them as not checked
+([languages](#languages)). The standard tier was not measured.
 
 **Azure AI Content Safety.** Prompt Shields receives a user prompt as
 `userPrompt`, and third-party content (a tool result, text extracted from an

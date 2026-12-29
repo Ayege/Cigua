@@ -15,6 +15,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/outbound/credentials"
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
+	"github.com/ayege/cigua/plugins/cloud-guardrails/lang"
 )
 
 // ----------------------------------------------------- AWS Bedrock Guardrails
@@ -29,8 +30,13 @@ type Bedrock struct {
 	// Detections are the ids the guardrail's policies check
 	// (CIGUA_BEDROCK_DETECTIONS); empty means every id Bedrock maps.
 	Detections []string
-	Now        func() time.Time
-	limit      circuit
+	// Tier is the safeguard tier of the guardrail (CIGUA_BEDROCK_TIER);
+	// empty is classic. Languages, when set, replaces the languages it
+	// documents (CIGUA_BEDROCK_LANGUAGES).
+	Tier      string
+	Languages *lang.Set
+	Now       func() time.Time
+	limit     circuit
 }
 
 // bedrockMapping is what Bedrock's policies map onto. Prompt attack filters
@@ -58,6 +64,12 @@ func bedrockFromEnv(getenv func(string) string) (Backend, error) {
 	b.Creds = creds
 	var err error
 	if b.Detections, err = configuredDetections(getenv, "CIGUA_BEDROCK_DETECTIONS", bedrockMapping); err != nil {
+		return nil, fmt.Errorf("bedrock: %w", err)
+	}
+	if b.Tier, err = tierFromEnv(getenv); err != nil {
+		return nil, fmt.Errorf("bedrock: %w", err)
+	}
+	if b.Languages, err = languagesFromEnv(getenv, "CIGUA_BEDROCK_LANGUAGES"); err != nil {
 		return nil, fmt.Errorf("bedrock: %w", err)
 	}
 	if b.Endpoint == "" {
@@ -217,7 +229,10 @@ func (b *Bedrock) apply(ctx context.Context, dir pluginv1.Direction, source, tex
 // rate limits, so each operation has its own circuit.
 type Azure struct {
 	Endpoint, Key, APIVersion string
-	limits                    circuits
+	// Languages, when set, replaces the documented languages
+	// (CIGUA_AZURE_CONTENT_SAFETY_LANGUAGES).
+	Languages *lang.Set
+	limits    circuits
 }
 
 func azureFromEnv(getenv func(string) string) (Backend, error) {
@@ -228,6 +243,9 @@ func azureFromEnv(getenv func(string) string) (Backend, error) {
 	a := &Azure{Endpoint: getenv("CIGUA_AZURE_CONTENT_SAFETY_ENDPOINT"), Key: key, APIVersion: "2024-09-01"}
 	if a.Endpoint == "" || a.Key == "" {
 		return nil, errors.New("azure: set CIGUA_AZURE_CONTENT_SAFETY_ENDPOINT and CIGUA_AZURE_CONTENT_SAFETY_KEY")
+	}
+	if a.Languages, err = languagesFromEnv(getenv, "CIGUA_AZURE_CONTENT_SAFETY_LANGUAGES"); err != nil {
+		return nil, fmt.Errorf("azure: %w", err)
 	}
 	return a, nil
 }
@@ -374,7 +392,10 @@ type ModelArmor struct {
 	// Detections are the ids the template's filters check
 	// (CIGUA_MODEL_ARMOR_DETECTIONS); empty means every id Model Armor maps.
 	Detections []string
-	limit      circuit
+	// Languages, when set, replaces the documented languages
+	// (CIGUA_MODEL_ARMOR_LANGUAGES).
+	Languages *lang.Set
+	limit     circuit
 }
 
 // modelArmorMapping is what Model Armor's filters map onto; every filter
@@ -395,6 +416,9 @@ func modelArmorFromEnv(getenv func(string) string) (Backend, error) {
 	}
 	var err error
 	if m.Detections, err = configuredDetections(getenv, "CIGUA_MODEL_ARMOR_DETECTIONS", modelArmorMapping); err != nil {
+		return nil, fmt.Errorf("modelarmor: %w", err)
+	}
+	if m.Languages, err = languagesFromEnv(getenv, "CIGUA_MODEL_ARMOR_LANGUAGES"); err != nil {
 		return nil, fmt.Errorf("modelarmor: %w", err)
 	}
 	if m.Endpoint == "" {
@@ -692,7 +716,10 @@ func armorVerdict(invocation, matchState string, found int, skipped []armorSkip)
 // OpenAIModeration calls the moderations endpoint.
 type OpenAIModeration struct {
 	BaseURL, Key, Model string
-	limit               circuit
+	// Languages, when set, is the operator's list
+	// (CIGUA_OPENAI_MODERATION_LANGUAGES): OpenAI documents none.
+	Languages *lang.Set
+	limit     circuit
 }
 
 func openAIFromEnv(getenv func(string) string) (Backend, error) {
@@ -703,6 +730,9 @@ func openAIFromEnv(getenv func(string) string) (Backend, error) {
 	o := &OpenAIModeration{BaseURL: getenv("CIGUA_OPENAI_MODERATION_URL"), Key: key, Model: "omni-moderation-latest"}
 	if o.Key == "" {
 		return nil, errors.New("openai: set CIGUA_OPENAI_MODERATION_KEY")
+	}
+	if o.Languages, err = languagesFromEnv(getenv, "CIGUA_OPENAI_MODERATION_LANGUAGES"); err != nil {
+		return nil, fmt.Errorf("openai: %w", err)
 	}
 	if o.BaseURL == "" {
 		o.BaseURL = "https://api.openai.com/v1"

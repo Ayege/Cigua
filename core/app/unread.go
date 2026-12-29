@@ -98,7 +98,7 @@ func unreadFinding(loc, format, msg string) domain.Finding {
 	if format != "" {
 		msg = format + " file not read: " + msg
 	}
-	return domain.Finding{DetectionID: DetectionUnreadFile, Message: msg, Resource: domain.Resource{Kind: "file", Name: filepath.Base(loc), Location: loc},
+	return domain.Finding{DetectionID: DetectionUnreadFile, Message: msg, Resource: domain.Resource{Kind: resourceFile, Name: filepath.Base(loc), Location: loc},
 		Attributes: map[string]string{"not_read": "true", "format": format}}
 }
 

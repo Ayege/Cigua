@@ -121,7 +121,8 @@ type segment struct {
 	ofPart int
 	// origin is a fact for information-flow control, not part of the
 	// grouping: domain.OriginModel for assistant history in a request,
-	// domain.OriginDefinition for tool definitions.
+	// domain.OriginDefinition for tool definitions, domain.OriginUnknown for
+	// a prompt's text whose author the request does not name.
 	origin string
 	// answer marks text of the result member of one JSON-RPC reply, not of
 	// an error, a batch or a message the server started.
@@ -1036,8 +1037,9 @@ type walkOpts struct {
 	media     bool
 	mediaType string
 	mediaKind domain.PartKind
-	// origin is set below assistant history (domain.OriginModel) and inside
-	// tool definitions (domain.OriginDefinition).
+	// origin is set below assistant history (domain.OriginModel), inside
+	// tool definitions (domain.OriginDefinition) and where no message with a
+	// known role names the author (domain.OriginUnknown).
 	origin string
 	// schema is set inside the JSON Schema of a tool definition, where the
 	// type names (schemaTypes) are not text.
@@ -1104,15 +1106,16 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				// explains a value.
 				dir, role, o.origin = domain.DirectionPrompt, "", domain.OriginModel
 			case hasRole && (r == "system" || r == "developer") && !o.authored:
-				dir, role = domain.DirectionPrompt, roleSystem
+				dir, role, o.origin = domain.DirectionPrompt, roleSystem, ""
 			case hasRole:
 				// user, assistant history, any role the guard does not
 				// know and a system role below another author: untrusted
 				// prompt content. Assistant history is the model's own
-				// text: an origin fact, so it never explains a value.
+				// text: an origin fact, so it never explains a value. A
+				// role inside another author's message is that author's text.
 				dir, role = domain.DirectionPrompt, ""
-				if domain.IsModelRole(r) {
-					o.origin = domain.OriginModel
+				if origin := roleOrigin(r); !o.authored || origin == domain.OriginModel {
+					o.origin = origin
 				}
 			}
 			o.authored = o.authored || hasRole
@@ -1156,7 +1159,11 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				p.leafTyped(s, dir, role, mediaType, func(v string) { t[k] = v })
 				continue
 			}
+			if o.origin == domain.OriginUnknown && isSetting(k, s) {
+				p.origin = ""
+			}
 			p.leaf(s, dir, role, func(v string) { t[k] = v })
+			p.origin = o.origin
 		}
 	case []any:
 		if len(t) == 0 {
@@ -1491,7 +1498,7 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 // claims JSON-RPC is refused: its tool call would be read as generic JSON.
 // Nothing is written back, so a redaction blocks.
 func jsonLines(body []byte, lines [][]byte) (*parsed, error) {
-	p := &parsed{format: FormatJSON, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}
+	p := &parsed{format: FormatJSON, segments: []segment{{dir: domain.DirectionPrompt, text: string(body), origin: domain.OriginUnknown}}}
 	for _, line := range lines {
 		doc, err := decodeJSON(line)
 		if err != nil {
@@ -1522,6 +1529,9 @@ func (p *parsed) requestDoc(doc any) {
 		p.providerState(root)
 	}
 	req := walkOpts{request: true, strict: strictFormat(f)}
+	if authorless(f, root) {
+		req.origin = domain.OriginUnknown
+	}
 	switch f {
 	case FormatMCP, FormatA2A:
 		dir := domain.DirectionToolCall

@@ -193,7 +193,8 @@ How the pages behave:
   AgentPolicy classes the tool as `privileged` (`toolClasses`, ADR-0016),
   the card says "Privileged tool", and "Review and approve" first shows the
   call alone on a page ("Nothing has been approved yet") with "Approve this
-  call once" and "Back, approve nothing". Denying always takes one step. A tool no
+  call once" and "Back, approve nothing". Enter in that page's reason field
+  approves nothing: only the button does. Denying always takes one step. A tool no
   class names takes one step too, although the guard treats it as
   privileged: confirming every call would teach approvers to click
   through. Classify the tools that move money, change identity, delete or
@@ -204,8 +205,7 @@ How the pages behave:
   shows the refusal. Deny is the form's first
   button, so Enter in the reason field denies and never approves. An expired or
   already-decided approval says what happened to the call. The page can
-  reload itself every 30 seconds ("Reload it every 30 seconds while nothing
-  is waiting", `?watch=1`); the reload stops while a call is waiting, so a
+  reload itself every 30 seconds ("Reload every 30 seconds", `?watch=1`); the reload stops while a call is waiting, so a
   half-typed reason is never lost.
 - **Alerts:** a firing rule says when its cooldown ends ("can fire again
   in 50m"). **Plugins:** a shadow detector carries a "shadow" mark and the
@@ -215,9 +215,12 @@ How the pages behave:
   inside their card.
 - **Threat intel warns when its cache is over 7 days old**, since an old
   cache reads as "no advisories".
-- **Small screens** (under 1000 px): the navigation folds behind a "Menu"
-  toggle, which is a checkbox and needs no script. Under 1280 px the
-  overview's side column becomes a row; under 900 px, one column.
+- **Small screens** (900 px wide or less): the navigation folds behind a
+  "Menu" toggle, which is a checkbox and needs no script, the page is one
+  column, and long names and arguments wrap or scroll inside their card.
+  Under 1280 px the overview's side column becomes a row.
+  `hack/console-check.sh` checks this, watch mode and the confirm page in
+  headless Chrome.
 - **No script.** Keyboard shortcuts (j/k, ⌘K), column reordering and bulk
   selection are not built (B335, B336).
 - Alert links (`-alert-link-base` set to the console's URL) open the
@@ -255,17 +258,18 @@ holds: tool-call arguments of approvals, probe prompts and canaries,
 credentials. CSV cells that start with `=`, `+`, `-` or `@` are prefixed
 with `'` so a spreadsheet does not run them as formulas.
 
-The images on this page and in the README are rendered from the sample
-data of [guide 7](guides/07-console.md):
-`SCREENSHOTS=1 hack/docs/guides/07-console.sh` runs the guide and writes
-`docs/assets/console-*.png` and `docs/assets/guides/07-*.png` with headless
-Chrome. Findings and alerts come from a store-mode worker that scans
-`examples/vulnerable-agent-repo`. The Threat intel image needs a synced
-cache: set `CIGUA_INTEL_DIR` to one (after `cigua intel sync`) or it is
-skipped. A connected cache also changes the other pages, and the guide's text
-describes them without one: run once without the variable for those images,
-then once with it and keep only `console-intel.png`. The image shows the
-directory as it is named.
+The images on this page are rendered from the sample data of
+[guide 7](guides/07-console.md) with one command, `hack/console-shots.sh`: it
+builds the binaries, runs `SCREENSHOTS=1 bash hack/docs/guides/07-console.sh`
+and writes `docs/assets/console-*.png` and `docs/assets/guides/07-*.png` with
+headless Chrome (Node 22 or later drives it). Run it again after a change to
+the console or to the counts it shows (the script fails first if the guide's
+text disagrees with the pages). Findings and alerts come from a store-mode
+worker that scans `examples/vulnerable-agent-repo`. The Threat intel image
+reads the cache in `bin/intel-cache` (`CONSOLE_INTEL=DIR` for another), which
+the command syncs from OSV when it is not there, the only step that uses the
+network; a second console reads it, so the other images show none. The image
+shows the directory as it is named.
 
 ![Approvals](assets/console-approvals.png)
 
@@ -363,7 +367,7 @@ sign-in.
 | Spoofed messages | The message after a decision is a signed, per-user, one-time cookie; nothing is read from the URL. Download links keep only known filter parameters |
 | Copied commands | Values put into a command (agent id, detection id, record or suppression id) are limited to printable ASCII, never start with `-`, and are single-quoted unless they are in a small safe set; otherwise the placeholder stays (T174) |
 | Downloads | Same sign-in as the pages (API tokens cannot download). Approval arguments, probe prompts and credentials are never exported; CSV cells are neutralized against formula injection; at most 10,000 rows |
-| Framing, caching | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer` |
+| Framing, caching | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Cache-Control: no-store`, `Referrer-Policy: same-origin` (no referrer goes to another site; with `no-referrer` a browser names the origin of the console's own forms `null`, and the Origin check refuses them) |
 | Keys | The approver and query keys stay on the server. The query key is read-only. The console follows no redirect with either, so a key goes to the configured URL only |
 | Deployment status | Every signed-in user sees on Settings what the guard's `GET /v1/status` says, weak settings included (T277): restrict who the gateway admits |
 | Audit | Every decision is logged with the console user. The Scan API records the console's approver key as the approver and the user beside it, as `decided_by` on the approval, its audit record and its decision event. A guard whose `GET /v1/status` does not say `approval_decided_by` (an older one, or one the console cannot read) would ignore that field, so it gets the user in the reason instead (`[console:<user>]`). The console asks the status every 15 seconds at most: during a rolling upgrade a decision that an older replica answers after a newer one gave the status is recorded under the key only at the guard; the console's log still names the user |

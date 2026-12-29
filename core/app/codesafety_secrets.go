@@ -73,7 +73,7 @@ var secretFamilies = []secretFamily{
 	{name: "replicate", prefixes: []string{"replicate_"}, hosts: []string{"replicate.com"}},
 	{name: "openrouter", prefixes: []string{"openrouter_"}, hosts: []string{"openrouter.ai"}},
 	{name: "fly", prefixes: []string{"fly_"}, hosts: []string{"fly.io"}},
-	{name: "crates", prefixes: []string{"cargo_registry_"}, hosts: []string{"crates.io"}},
+	{name: "crates", prefixes: []string{"cargo_registry_"}, hosts: []string{cratesHost}},
 	{name: "rubygems", prefixes: []string{"rubygems_"}, names: []string{"gem_host_api_key"}, hosts: []string{"rubygems.org"}},
 	{name: "nuget", prefixes: []string{"nuget_"}, hosts: []string{"nuget.org"}},
 }

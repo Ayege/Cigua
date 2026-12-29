@@ -31,6 +31,7 @@ metadata:
 spec:
   defaultAction: block            # any detection without its own rule blocks
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  injection: {userPrompts: untrusted}  # strangers use this chat: an attack by the user blocks
   detections:
     - {id: CG-DLP-001, action: redact}   # personal data: mask it, keep the request
 EOF
@@ -108,8 +109,8 @@ else
   echo "skip: uv not installed"
 fi
 
-step "10. tune: put prompt injection in flag mode"
-echo '    - {id: CG-PI-001, action: flag}' >> "$D/profile.yaml"
+step "10. tune: trust the people who write the prompts"
+sed -i.bak 's/userPrompts: untrusted/userPrompts: trusted/' "$D/profile.yaml" && rm "$D/profile.yaml.bak"
 kill "$GUARD_PID"; wait "$GUARD_PID" 2>/dev/null || true
 start_guard
 run_expect 0 sh -c "curl -s -i http://127.0.0.1:18700/v1/chat/completions \

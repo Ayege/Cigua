@@ -160,6 +160,10 @@ type GuardOptions struct {
 	// with the deployment's key, so the core hashes without a key of its
 	// own.
 	FlowStores *FlowStores
+	// NoResponseInspection says that the adapter in front of the guard passes
+	// replies unread, tool calls in them included: a finding in untrusted
+	// content then blocks, since no held call could stop it (ADR-0088).
+	NoResponseInspection bool
 	// MaxRequestBytes is the largest request the guard inspects, as
 	// received or decoded (default guard.DefaultMaxRequestBytes).
 	MaxRequestBytes int64
@@ -380,6 +384,7 @@ func (g *Guard) Reload() (bool, error) {
 	g.selection(sn) // resolve `detector: auto` now, and say what it chose
 	g.Engine.Budget.SetLimits(sn.budget)
 	g.Engine.Requests.SetLimits(sn.requests)
+	g.injectionNotes(sn)
 	return true, nil
 }
 
@@ -771,6 +776,10 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		// The owner's AgentPolicy may list delegates (ADR-0048 amendment 3).
 		a2a.Policy = g.agentPolicy
 	}
+	if !o.NoResponseInspection {
+		inspect.AgentPolicy = g.agentPolicy
+	}
+	g.injectionNotes(sn)
 	// Policy bundles: a refused reload counts, and every load reports its
 	// unsigned directories as coverage gaps (ADR-0045, ADR-0018).
 	pol.onLoad = func(bs []opa.Bundle) {

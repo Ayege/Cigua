@@ -308,15 +308,18 @@ class CiguaScan:
         A PROMPT the user or the system prompt wrote explains values in
         flow.match: explained; send the model's own messages with
         attributes={"role": "assistant"} so they explain nothing. A caller can
-        only lower trust: "untrusted" is the one provenance it may set.
+        only lower trust: "untrusted" and "unknown" are the provenances it may
+        set. Send a prompt that may hold text the user did not write, such as
+        a formatted template, with provenance="unknown": a prompt injection in
+        it then counts as one in untrusted content (ADR-0088).
 
         parts are the strings of one structured value (a tool output) when
         content is them joined by two newlines: when the value does not pass,
         the verdict's raw["parts"] holds a text to forward in place of each,
         checked together, or [] when none can be singled out (ADR-0072).
         """
-        if provenance not in ("", "untrusted"):
-            raise ValueError('provenance must be "" or "untrusted"')
+        if provenance not in ("", "untrusted", "unknown"):
+            raise ValueError('provenance must be "", "untrusted" or "unknown"')
         attrs = dict(attributes or {})
         if provenance:
             attrs["provenance"] = provenance
@@ -334,7 +337,7 @@ class CiguaScan:
         return self._post("/v1/scan", body)
 
     def scan_message(self, body: Any, direction: str = "request", path: str = "", content_type: str = "",
-                     system: str = "", model: str = "") -> Verdict:
+                     system: str = "", model: str = "", prompt_origin: str = "") -> Verdict:
         """Inspect a whole protocol message (an LLM, MCP or A2A request or response body) as the gateway does.
 
         body is the message as JSON values, or its raw body as a str (a
@@ -352,10 +355,14 @@ class CiguaScan:
         request's system prompt (the prompt-leak rule) and model the model
         the request named (its encrypted reasoning items are bound to it,
         CG-AG-009; default: the model the response names).
+
+        prompt_origin says that the prompt of a request holds text the user
+        did not write: "untrusted", or "unknown" when it may (ADR-0088).
         """
         req: dict[str, Any] = {"body": body, "direction": direction}
         for k, v in (("path", path), ("content_type", content_type), ("agent", self.agent),
-                     ("session", self.session), ("route", self.route), ("system", system), ("model", model)):
+                     ("session", self.session), ("route", self.route), ("system", system), ("model", model),
+                     ("prompt_origin", prompt_origin)):
             if v:
                 req[k] = v
         return self._post("/v1/scan/message", req, Verdict.from_outcome)

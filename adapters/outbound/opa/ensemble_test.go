@@ -26,7 +26,7 @@ func TestEnsembleThroughInspect(t *testing.T) {
 		}
 	}
 	p := domain.DefaultProfile()
-	p.Detections["CG-PI-001"] = domain.DetectionRule{Enabled: true, Action: domain.ActionBlock, Threshold: 0.3, MinDetectors: 2}
+	p.Detections["CG-PI-001"] = domain.DetectionRule{Enabled: true, Action: domain.ActionBlock, ActionSet: true, Threshold: 0.3, MinDetectors: 2}
 	for _, c := range []struct {
 		name   string
 		a, b   float64

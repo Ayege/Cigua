@@ -391,3 +391,31 @@ func TestScanMessageReplyTakesTheRouteProtocol(t *testing.T) {
 		})
 	}
 }
+
+// A scan that names no direction did not say who wrote the text; PROMPT says
+// that the user did (ADR-0088). A message says it with prompt_origin.
+func TestScanAPIProvenance(t *testing.T) {
+	var seen map[string]string
+	srv := newAPI(t, &seen)
+	const msg = `"path":"/v1/chat/completions","body":{"messages":[{"role":"user","content":"hello"}]}`
+	for _, c := range []struct{ path, body, want string }{
+		{"/v1/scan", `{"content":"hello"}`, "unknown"},
+		{"/v1/scan", `{"content":"hello","direction":"PROMPT"}`, "user"},
+		{"/v1/scan", `{"content":"hello","direction":"PROMPT","attributes":{"provenance":"unknown"}}`, "unknown"},
+		{"/v1/scan", `{"content":"hello","attributes":{"provenance":"untrusted"}}`, "untrusted"},
+		{"/v1/scan", `{"content":"hello","direction":"PROMPT","attributes":{"provenance":"trusted"}}`, "user"},
+		{"/v1/scan", `{"content":"hello","direction":"TOOL_RESULT","attributes":{"provenance":"unknown"}}`, "untrusted"},
+		{"/v1/scan/message", `{` + msg + `}`, "user"},
+		{"/v1/scan/message", `{` + msg + `,"prompt_origin":"untrusted"}`, "untrusted"},
+		{"/v1/scan/message", `{` + msg + `,"prompt_origin":"mine"}`, "unknown"},
+	} {
+		resp, err := http.Post(srv.URL+c.path, "application/json", strings.NewReader(c.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || seen[app.AttrProvenance] != c.want {
+			t.Errorf("%s %s: %d, provenance %q, want %q", c.path, c.body, resp.StatusCode, seen[app.AttrProvenance], c.want)
+		}
+	}
+}

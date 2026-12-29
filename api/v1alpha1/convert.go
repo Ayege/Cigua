@@ -197,6 +197,19 @@ func (p *SecurityProfile) ToDomain() (domain.Profile, error) {
 		}
 		out.DetectorSource = src
 	}
+	if in := s.Injection; in != nil {
+		out.Injection = domain.InjectionPolicy{UserPrompts: domain.UserPrompts(in.UserPrompts), UntrustedContent: domain.UntrustedContent(in.UntrustedContent)}
+		switch out.Injection.UserPrompts {
+		case "", domain.UserPromptsTrusted, domain.UserPromptsUntrusted:
+		default:
+			return out, fmt.Errorf("injection.userPrompts: %q is not trusted or untrusted", in.UserPrompts)
+		}
+		switch out.Injection.UntrustedContent {
+		case "", domain.UntrustedContentRestrict, domain.UntrustedContentBlock:
+		default:
+			return out, fmt.Errorf("injection.untrustedContent: %q is not restrict or block", in.UntrustedContent)
+		}
+	}
 	return out, nil
 }
 

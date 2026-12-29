@@ -629,6 +629,48 @@ def tarball(members, cleanup):
     return path, hashlib.sha256(buf.getvalue()).hexdigest()
 
 
+class CythonValueTest(unittest.TestCase):
+    """A value of a Cython class (`valid_metrics = ...`) is read as one of a Python class is, also through a base."""
+
+    def screen(self, value):
+        root = tree({
+            "sklearn/__init__.py": "",
+            "sklearn/_tree.pyx": f"""
+                import os
+                NAMES = make(["euclidean"])
+
+                cdef class Base:
+                    names = {value}
+
+                    def __init__(self, n):
+                        self.n = n
+
+                cdef class Tree(Base):
+                    pass
+                """,
+            "sklearn/kde.py": """
+                from ._tree import Tree
+
+                class Density:
+                    def __init__(self, metric):
+                        if metric not in Tree.names:
+                            raise ValueError(metric)
+
+                class Other:
+                    def __init__(self, metric):
+                        Tree.nothing
+                """}, self.addCleanup)
+        source = generate.Source("sklearn", root)
+        return source.screen("sklearn.kde", "Density"), source.screen("sklearn.kde", "Other")
+
+    def test_a_value_is_read_and_what_it_names_is_screened(self):
+        (acts, why), (_, other) = self.screen("NAMES")
+        self.assertEqual((acts.get("__init__", []), why), ([], ""))
+        self.assertIn("sklearn._tree.Tree.nothing", other)  # a name the source does not hold still fails closed
+        (acts, why), _ = self.screen("os.listdir('/')")
+        self.assertTrue(why or any("os." in n for n in acts["__init__"]), (acts, why))
+
+
 class SdistTest(unittest.TestCase):
     """A wheel that ships a module compiled, with no .pyx, is read with the Cython source of its release's pinned sdist."""
 

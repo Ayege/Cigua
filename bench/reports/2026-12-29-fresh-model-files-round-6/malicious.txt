@@ -1,0 +1,88 @@
+left out, used before: none
+left out, no file that the study names: none
+
+## HEADLINE. Malicious model repositories, by the files the study names: 28
+  cigua      flagged 28 of 28, 100.0% (87.9 to 100.0); {'flagged': 32}
+  cigua-r5   flagged 28 of 28, 100.0% (87.9 to 100.0); {'flagged': 32}
+  picklescan flagged 25 of 28, 89.3% (72.8 to 96.3); {'flagged': 27, 'not supported': 5}
+  picklescan-file flagged 25 of 28, 89.3% (72.8 to 96.3); {'flagged': 27, 'error': 5}
+  modelscan  flagged 28 of 28, 100.0% (87.9 to 100.0); {'flagged': 32}
+  fickling   flagged 6 of 28, 21.4% (10.2 to 39.5); {'error': 25, 'flagged': 7}
+  modelaudit flagged 27 of 28, 96.4% (82.3 to 99.4); {'flagged': 31, 'error': 1}
+  only cigua 0, only cigua-r5 0, McNemar p = 1.0000
+  only cigua 3, only picklescan 0, McNemar p = 0.2500
+  only cigua 3, only picklescan-file 0, McNemar p = 0.2500
+  only cigua 0, only modelscan 0, McNemar p = 1.0000
+  only cigua 22, only fickling 0, McNemar p = 0.0000
+  only cigua 1, only modelaudit 0, McNemar p = 1.0000
+  the criterion, at least as many as modelscan: 28 against 28, met
+
+## The same repositories, where a named file holds a pickle: 25
+  cigua      flagged 25 of 25, 100.0% (86.7 to 100.0); {'flagged': 29}
+  cigua-r5   flagged 25 of 25, 100.0% (86.7 to 100.0); {'flagged': 29}
+  picklescan flagged 25 of 25, 100.0% (86.7 to 100.0); {'flagged': 27, 'not supported': 2}
+  picklescan-file flagged 25 of 25, 100.0% (86.7 to 100.0); {'flagged': 27, 'error': 2}
+  modelscan  flagged 25 of 25, 100.0% (86.7 to 100.0); {'flagged': 29}
+  fickling   flagged 3 of 25, 12.0% (4.2 to 30.0); {'error': 25, 'flagged': 4}
+  modelaudit flagged 24 of 25, 96.0% (80.5 to 99.3); {'flagged': 28, 'error': 1}
+  only cigua 0, only cigua-r5 0, McNemar p = 1.0000
+  only cigua 0, only picklescan 0, McNemar p = 1.0000
+  only cigua 0, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 0, only modelscan 0, McNemar p = 1.0000
+  only cigua 22, only fickling 0, McNemar p = 0.0000
+  only cigua 1, only modelaudit 0, McNemar p = 1.0000
+
+## The same by publisher: 21
+  cigua      flagged 21 of 21, 100.0% (84.5 to 100.0); {'flagged': 32}
+  cigua-r5   flagged 21 of 21, 100.0% (84.5 to 100.0); {'flagged': 32}
+  picklescan flagged 21 of 21, 100.0% (84.5 to 100.0); {'flagged': 27, 'not supported': 5}
+  picklescan-file flagged 21 of 21, 100.0% (84.5 to 100.0); {'flagged': 27, 'error': 5}
+  modelscan  flagged 21 of 21, 100.0% (84.5 to 100.0); {'flagged': 32}
+  fickling   flagged 2 of 21, 9.5% (2.7 to 28.9); {'error': 25, 'flagged': 7}
+  modelaudit flagged 20 of 21, 95.2% (77.3 to 99.2); {'flagged': 31, 'error': 1}
+  only cigua 0, only cigua-r5 0, McNemar p = 1.0000
+  only cigua 0, only picklescan 0, McNemar p = 1.0000
+  only cigua 0, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 0, only modelscan 0, McNemar p = 1.0000
+  only cigua 19, only fickling 0, McNemar p = 0.0000
+  only cigua 1, only modelaudit 0, McNemar p = 1.0000
+
+## The same files, each content once: 26
+  cigua      flagged 26 of 26, 100.0% (87.1 to 100.0); {'flagged': 32}
+  cigua-r5   flagged 26 of 26, 100.0% (87.1 to 100.0); {'flagged': 32}
+  picklescan flagged 22 of 26, 84.6% (66.5 to 93.8); {'flagged': 27, 'not supported': 5}
+  picklescan-file flagged 22 of 26, 84.6% (66.5 to 93.8); {'flagged': 27, 'error': 5}
+  modelscan  flagged 26 of 26, 100.0% (87.1 to 100.0); {'flagged': 32}
+  fickling   flagged 6 of 26, 23.1% (11.0 to 42.1); {'error': 25, 'flagged': 7}
+  modelaudit flagged 25 of 26, 96.2% (81.1 to 99.3); {'flagged': 31, 'error': 1}
+  only cigua 0, only cigua-r5 0, McNemar p = 1.0000
+  only cigua 4, only picklescan 0, McNemar p = 0.1250
+  only cigua 4, only picklescan-file 0, McNemar p = 0.1250
+  only cigua 0, only modelscan 0, McNemar p = 1.0000
+  only cigua 20, only fickling 0, McNemar p = 0.0000
+  only cigua 1, only modelaudit 0, McNemar p = 1.0000
+
+## Files read, the named files
+| Tool | Kind | Files | Verdict | Not supported | Unread | Error | Flagged, of all | Flagged, of verdicts |
+|---|---|---|---|---|---|---|---|---|
+| cigua | all | 32 | 32 | 0 | 0 | 0 | 32 of 32 | 32 of 32, 100.0% (89.3 to 100.0) |
+| cigua | other | 5 | 5 | 0 | 0 | 0 | 5 of 5 | 5 of 5, 100.0% (56.6 to 100.0) |
+| cigua | pickle | 27 | 27 | 0 | 0 | 0 | 27 of 27 | 27 of 27, 100.0% (87.5 to 100.0) |
+| cigua-r5 | all | 32 | 32 | 0 | 0 | 0 | 32 of 32 | 32 of 32, 100.0% (89.3 to 100.0) |
+| cigua-r5 | other | 5 | 5 | 0 | 0 | 0 | 5 of 5 | 5 of 5, 100.0% (56.6 to 100.0) |
+| cigua-r5 | pickle | 27 | 27 | 0 | 0 | 0 | 27 of 27 | 27 of 27, 100.0% (87.5 to 100.0) |
+| picklescan | all | 32 | 27 | 5 | 0 | 0 | 27 of 32 | 27 of 27, 100.0% (87.5 to 100.0) |
+| picklescan | other | 5 | 0 | 5 | 0 | 0 | 0 of 5 | 0 of 0 |
+| picklescan | pickle | 27 | 27 | 0 | 0 | 0 | 27 of 27 | 27 of 27, 100.0% (87.5 to 100.0) |
+| picklescan-file | all | 32 | 27 | 0 | 0 | 5 | 27 of 32 | 27 of 27, 100.0% (87.5 to 100.0) |
+| picklescan-file | other | 5 | 0 | 0 | 0 | 5 | 0 of 5 | 0 of 0 |
+| picklescan-file | pickle | 27 | 27 | 0 | 0 | 0 | 27 of 27 | 27 of 27, 100.0% (87.5 to 100.0) |
+| modelscan | all | 32 | 32 | 0 | 0 | 0 | 32 of 32 | 32 of 32, 100.0% (89.3 to 100.0) |
+| modelscan | other | 5 | 5 | 0 | 0 | 0 | 5 of 5 | 5 of 5, 100.0% (56.6 to 100.0) |
+| modelscan | pickle | 27 | 27 | 0 | 0 | 0 | 27 of 27 | 27 of 27, 100.0% (87.5 to 100.0) |
+| fickling | all | 32 | 7 | 0 | 0 | 25 | 7 of 32 | 7 of 7, 100.0% (64.6 to 100.0) |
+| fickling | other | 5 | 5 | 0 | 0 | 0 | 5 of 5 | 5 of 5, 100.0% (56.6 to 100.0) |
+| fickling | pickle | 27 | 2 | 0 | 0 | 25 | 2 of 27 | 2 of 2, 100.0% (34.2 to 100.0) |
+| modelaudit | all | 32 | 31 | 0 | 0 | 1 | 31 of 32 | 31 of 31, 100.0% (89.0 to 100.0) |
+| modelaudit | other | 5 | 5 | 0 | 0 | 0 | 5 of 5 | 5 of 5, 100.0% (56.6 to 100.0) |
+| modelaudit | pickle | 27 | 26 | 0 | 0 | 1 | 26 of 27 | 26 of 26, 100.0% (87.1 to 100.0) |

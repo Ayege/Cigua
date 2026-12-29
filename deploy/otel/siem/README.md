@@ -309,9 +309,11 @@ Limits to know:
   `hack/e2e/siem-k8s.sh` applies the Kubernetes manifest on kind and checks
   that a pod labeled as a Cigua publisher gets its event accepted over TLS,
   that a client without the CA does not trust the collector, that any other
-  pod cannot connect (kindnet enforces the NetworkPolicy), and that the
-  collector does not start without `CIGUA_SIEM_DESTINATION` or its TLS
-  Secret. `TestSinkPublisherTrustsOnlyTheSinkCA` checks the publisher's
+  pod cannot connect, that a pod under the collector's policy reaches DNS and
+  port 443 and no other port, and that the collector does not start without
+  `CIGUA_SIEM_DESTINATION` or its TLS Secret. It runs with kind's own network
+  plugin and, with `CNI=calico`, with Calico (both passed on 2026-12-29,
+  Kubernetes 1.37.0, Calico v3.33.1). `TestSinkPublisherTrustsOnlyTheSinkCA` checks the publisher's
   `CIGUA_SINK_CA_FILE`: chain, host name and a rotated bundle; the sink
   publisher with the header and the CA was also run once, by hand, against
   the TLS collector.
@@ -329,5 +331,5 @@ Limits to know:
   pipelines have not exported a record, and the ARM and CloudFormation
   templates have not been deployed or linted. Treat them as reviewed drafts
   until you have run them once ([what to confirm](../../../docs/live-testing-and-training.md#step-10-what-the-live-siem-run-must-confirm)).
-  The manifest's NetworkPolicy has been run on kindnet only, and the
-  cert-manager Certificate is not part of the e2e run.
+  The manifest's NetworkPolicy has been run on kindnet and Calico, not on
+  Cilium, and the cert-manager Certificate is not part of the e2e run.
