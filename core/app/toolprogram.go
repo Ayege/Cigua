@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -97,8 +98,13 @@ func readPrograms(body string, extra []string) programRead {
 
 // otherTongue reports a program that does something else when the tool runs
 // another language: a shell, Perl and Ruby run what stands in a text, between
-// $( and ), in backquotes, in #{ }.
+// $( and ), in backquotes, in #{ }, ${ } or @{ }; PHP starts inside any text;
+// and any line of a text can be a command where the quotes of a shell pair up
+// in another way.
 func otherTongue(src string) bool {
+	if strings.Contains(src, "<?") && phpOpen.MatchString(src) {
+		return true
+	}
 	for i := 0; i < len(src); i++ {
 		var end string
 		switch {
@@ -106,7 +112,7 @@ func otherTongue(src string) bool {
 			end = "`"
 		case src[i] == '$' && strings.HasPrefix(src[i:], "$("):
 			end = ")"
-		case src[i] == '#' && strings.HasPrefix(src[i:], "#{"):
+		case i+1 < len(src) && src[i+1] == '{' && strings.IndexByte("#$@", src[i]) >= 0:
 			end = "}"
 		default:
 			continue
@@ -120,8 +126,27 @@ func otherTongue(src string) bool {
 		}
 		i += len(inside)
 	}
+	for line := range strings.Lines(src) {
+		if shellMarks.MatchString(line) && shellHarm(line) {
+			return true
+		}
+	}
 	return false
 }
+
+// shellHarm reports a command that does harm. What the reader finds in markup
+// (`text <address>`_ reads a file) and what it cannot read are none.
+func shellHarm(line string) bool {
+	cs := newCodeScan(domain.DirectionToolCall, len(line))
+	cs.noSpans = true
+	return cs.harms(line, unreadKind, unsureKind, hiddenKind, readNameKind)
+}
+
+// shellMarks stands in every command that does harm: a word after a word or a
+// separator.
+var shellMarks = regexp.MustCompile(`[|;&>/$]|\s-`)
+
+var phpOpen = regexp.MustCompile(`(?i)<\?(?:php\b|=)`)
 
 // maxAside is the longest command in a text that is looked at.
 const maxAside = 512

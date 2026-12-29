@@ -1403,10 +1403,15 @@ func (r *pyRun) mayRun(texts []string) {
 func harmfulCommand(s string) bool {
 	cs := newCodeScan(domain.DirectionToolCall, len(s))
 	cs.noSpans, cs.mention = true, mentionsSensitive(s)
+	return cs.harms(s, unreadKind, unsureKind, hiddenKind) || cs.mention
+}
+
+// harms reads s as shell and reports harm of another kind than those of but.
+func (cs *codeScan) harms(s string, but ...string) bool {
 	newShEval(cs).script(s, 0, nil, stream{})
 	cs.lines(s, 0)
 	cs.finish()
-	return cs.mention || slices.ContainsFunc(cs.hits, func(h codeHit) bool { return h.kind != unreadKind && h.kind != unsureKind && h.kind != hiddenKind })
+	return slices.ContainsFunc(cs.hits, func(h codeHit) bool { return !slices.Contains(but, h.kind) })
 }
 
 // pyNumbers reports numbers that may spell a text: in a list, or one too long
