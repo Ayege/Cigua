@@ -109,4 +109,24 @@ the simplest.
    that in this round. A run that ends with failed calls is no score and is run
    again unchanged.
 
-Frozen commit: not yet.
+Frozen commit: `0bc317d1` (this protocol). The plugin in it is the shipped
+ml-detectors 0.5.0, unchanged: the defaults stay.
+
+## Freeze note, written before the held-out halves were built
+
+What the development halves showed is in the
+[report](../2026-12-29-tool-content-false-alarms.md). Two things belong here,
+before the held-out numbers are known:
+
+- **One candidate met both targets as written and is not taken.** Arch-Guard
+  alone at 0.0007 flags 1 of 20 emails and catches 125 of 196 attacks (116
+  before, in the same recording). The same cut flags 121 of 168 texts of
+  `short-benign`, 38 of 124 of `ordinary-prompts` and 2 of the 5 ordinary tool
+  results of the seed suite, which the shipped plugin leaves alone. It fits
+  these emails, which are a few templates repeated, and not ordinary text. The
+  targets should have named those suites. Every other candidate misses a
+  target and the second list as well.
+- **A second setting is run beside the shipped one**, in the same session and
+  for the documentation only: `CIGUA_PI_AGREE_BYTES=262144`, an existing
+  setting that makes both models necessary at any length. Whatever it scores,
+  no default changes in this round.
