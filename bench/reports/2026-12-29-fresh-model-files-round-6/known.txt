@@ -1,0 +1,10 @@
+left out, used before: none
+left out, no file that the study names: none
+
+A CHECK ON KNOWN FILES, not a measurement
+named files with other bytes than in round 1, or gone: none
+named files that round 1 did not score: none
+round 1: cigua 52 of 56, modelscan 55; now cigua 56
+caught in round 1 and not now: none
+caught now and not in round 1: ['model/m0kr4n3/model3', 'model/mastersplinter/infected_test', 'model/mkiani/unsafe-saved-model', 'model/opendiffusion/sentimentcheck']
+not caught now: none

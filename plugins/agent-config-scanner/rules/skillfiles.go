@@ -82,6 +82,7 @@ type skill struct {
 	extra       []string // files that a text names in directories the scan leaves out
 	unread      []string // not read, and no text of the skill names them
 	unreadNamed []string // not read, although a text of the skill names them
+	fetched     handed   // what its texts have the agent fetch before a script is started
 }
 
 // skillFile returns the SKILL.md of dir, or "". One that is a link makes a
@@ -238,6 +239,9 @@ func (k *skill) read(f skillEntry, names *mentions) (fileUse, bool) {
 		return useOther, false
 	}
 	names.add(b)
+	if proseExts[ext] {
+		k.fetched.note(b)
+	}
 	switch {
 	case strings.EqualFold(filepath.Base(f.path), "SKILL.md"):
 		return useOther, true // has its own rules

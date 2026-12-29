@@ -6,9 +6,14 @@
 #     name in its certificate, and accepts an event that carries the shared
 #     Authorization header from a pod labeled as a Cigua publisher;
 #   - a pod without a publisher label cannot reach it (NetworkPolicy);
+#   - a pod under the collector's own policy reaches DNS and port 443 and no
+#     other port (the egress rules);
 #   - it does not start without CIGUA_SIEM_DESTINATION or without its TLS
 #     Secret, so there is no plaintext fallback.
 # Delivery to the SIEMs themselves is hack/e2e/siem.sh.
+# CNI=kindnet (the default) keeps kind's own network plugin; CNI=calico turns
+# it off and installs Calico CALICO_VERSION, so the policy is checked on a
+# second implementation of NetworkPolicy.
 # Needs: docker, kind, kubectl, openssl. The cluster gets its own kubeconfig
 # in a temp dir and is deleted at the end (KEEP_CLUSTER=1 keeps it); the
 # current kubectl context is not touched.
@@ -22,6 +27,10 @@ WORK=$(mktemp -d)
 CLUSTER=${CLUSTER:-cigua-siem}
 KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
 CURL_IMAGE=${CURL_IMAGE:-curlimages/curl:8.11.1}
+BUSYBOX_IMAGE=${BUSYBOX_IMAGE:-busybox:1.37}
+CNI=${CNI:-kindnet}
+CALICO_VERSION=${CALICO_VERSION:-v3.33.1}
+case $CNI in kindnet | calico) ;; *) echo "CNI must be kindnet or calico" >&2; exit 2 ;; esac
 NS=cigua-system
 URL=https://cigua-siem.$NS.svc:8088/events
 cleanup() {
@@ -31,8 +40,22 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "==> kind cluster $CLUSTER"
-kind_cluster
+echo "==> kind cluster $CLUSTER, CNI $CNI"
+if [ "$CNI" = calico ]; then
+  # No node is Ready until a CNI is there, so kind does not wait.
+  KIND_WAIT=0s
+  kind_cluster --config=- <<'YAML'
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking: {disableDefaultCNI: true, podSubnet: 192.168.0.0/16}
+YAML
+  kubectl apply -f "https://raw.githubusercontent.com/projectcalico/calico/$CALICO_VERSION/manifests/calico.yaml" >/dev/null
+  kubectl -n kube-system rollout status ds/calico-node --timeout=300s >/dev/null
+  kubectl wait --for=condition=Ready node --all --timeout=180s >/dev/null
+  kubectl -n kube-system rollout status deploy/coredns --timeout=180s >/dev/null
+else
+  kind_cluster
+fi
 pki_ca "$WORK" && pki_cert "$WORK" tls "DNS:cigua-siem.$NS.svc,DNS:cigua-siem"
 kubectl create namespace $NS >/dev/null
 kubectl -n $NS create secret tls cigua-siem-tls --cert="$WORK/tls.crt" --key="$WORK/tls.key" >/dev/null
@@ -72,6 +95,30 @@ r=$(post noca cigua-guard -H 'Authorization: Bearer e2e-token' -d @/e2e/event.js
 check "a client without the CA does not trust the collector" yes "$([[ $r == *"SSL certificate problem"* ]] && echo yes || echo "no: $r")"
 r=$(post other other --cacert /e2e/ca.crt -H 'Authorization: Bearer e2e-token' -d @/e2e/event.json $URL)
 check "a pod that is not a publisher cannot connect" yes "$([[ $r == *"timed out"* ]] && echo yes || echo "no: $r")"
+
+# The policy's egress rules, from a pod they select. A server listens on 443
+# and on 8443; the pods wait, since a CNI may apply a policy just after a pod
+# has started.
+kubectl -n $NS run web --restart=Never --image="$BUSYBOX_IMAGE" --labels=app=web -- \
+  sh -c 'echo ok >/tmp/index.html; httpd -p 443 -h /tmp; exec httpd -f -p 8443 -h /tmp' >/dev/null
+kubectl -n $NS expose pod web --port=443 >/dev/null
+kubectl -n $NS wait --for=condition=Ready pod/web --timeout=120s >/dev/null
+web=$(kubectl -n $NS get pod web -o jsonpath='{.status.podIP}')
+# reach NAME LABEL URL: "open" or "closed", as a pod labeled
+# app.kubernetes.io/name=LABEL finds URL.
+reach() {
+  kubectl -n $NS run "$1" --restart=Never --image="$BUSYBOX_IMAGE" --labels="app.kubernetes.io/name=$2" -- \
+    sh -c "sleep 5; wget -q -T 8 -O /dev/null '$3' && echo open || echo closed" >/dev/null
+  for _ in $(seq 90); do
+    case $(kubectl -n $NS get pod "$1" -o jsonpath='{.status.phase}') in Succeeded | Failed) break ;; esac
+    sleep 1
+  done
+  kubectl -n $NS logs "$1" | tail -1
+}
+echo "==> egress"
+check "under the policy: a name resolves and port 443 is reached" open "$(reach egress-443 cigua-siem "http://web.$NS.svc:443/")"
+check "under the policy: another port is not" closed "$(reach egress-8443 cigua-siem "http://$web:8443/")"
+check "without it: that port is open" open "$(reach egress-control other "http://$web:8443/")"
 
 # restart: delete the collector pod, wait until the new one shows WANT in its
 # state or events, and print it.

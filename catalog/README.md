@@ -40,6 +40,11 @@ any id, but the rules never report them: only `--judge claude` does.
 read (installed, outside the folder, or with a name made at run time). Like
 `CG-SC-011` it is coverage and not an attack.
 
+`CG-SC-016` is a skill that matches the signed feed of known malicious ones
+([ADR-0086](../docs/adr/0086-skill-indicator-feed.md)). The core reports it
+(`core/app/indicators.go`), never a scanner plugin: critical for an exact copy,
+high for a near copy or an address that code uses.
+
 Id prefixes: `CG-PI` prompt injection, `CG-DLP` sensitive data, `CG-URL`, `CG-TOX`, `CG-CODE`, `CG-SQL`, `CG-GND` grounding, `CG-TOP` topics, `CG-SPL` system-prompt leakage, `CG-AG` agent security, `CG-SC` supply chain, `CG-POS` posture, `CG-EXF` data exfiltration, `CG-EXT` findings imported from another tool (`CG-EXT-001`, `app.DetectionImported`: `cigua import sarif` gives it to every result unless `--trust-ids` is passed, which keeps a catalog id the file names, OCSF 2002; B282, B617; `CG-EXT-002`, `app.DetectionImportedPosture`: a hardening finding, the importer sets the posture category as the Kubescape reader does, OCSF 2003; B530).
 
 `targets.yaml` holds the quality bar per detection category (ADR-0017,

@@ -40,12 +40,16 @@ type scanFlags struct {
 	policy                                 policyFlags
 	accept                                 acceptFlags
 	judge                                  judgeFlags
-	noFail                                 bool
+	noFail, noIndicators                   bool
 }
 
 func (s *scanFlags) register(fs *flag.FlagSet) {
 	s.registerGate(fs)
 	fs.StringVar(&s.kind, "kind", "path", "target `KIND`: path (files) or endpoint (URL for red-team scanners such as garak)")
+}
+
+func (s *scanFlags) registerIndicators(fs *flag.FlagSet) {
+	fs.BoolVar(&s.noIndicators, "no-indicators", false, "do not compare skills with the cached feed of known malicious skills (to measure the rules alone)")
 }
 
 // registerGate registers what every scan takes: the profile, the plugins and
@@ -105,7 +109,7 @@ func scanEngineFor(env *cli.Env, cfg pluginrt.Config, policy policyFlags) (*app.
 		return nil, err
 	}
 	return &app.ScanArtifact{Scanners: scanners, Policy: pol, Catalog: env.Catalog, Clock: sys.Clock{}, IDs: sys.IDGen{},
-		Unread: unreadfiles.Finder{}, Formats: catalog.ModelFormats()}, nil
+		Unread: unreadfiles.Finder{}, Formats: catalog.ModelFormats(), Indicators: indicatorsFor(env)}, nil
 }
 
 // scanned is the result of scanning one or more paths.
@@ -125,6 +129,8 @@ type scanned struct {
 	expired, unused []string
 	// scannerFailed is set when a scanner failed on any path.
 	scannerFailed bool
+	// feed is what the scan says of the feed of known malicious skills.
+	feed []string
 	// judged is what the LLM pass did on each skill, when it is on.
 	judged []judgedSkill
 }
@@ -150,6 +156,7 @@ type listing struct {
 func (s scanned) parts() []listing {
 	var out []listing
 	for _, l := range []listing{
+		{"Known malicious skills", s.feed},
 		{"Not failing the gate (a rule of the profile, the baseline, an exception or --new-since)", s.waived},
 		{"Exceptions past their date, which do not apply", s.expired},
 		{"Exceptions that match no finding, which can be removed", s.unused},
@@ -208,6 +215,7 @@ func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, pa
 		res.findings = append(res.findings, rep.Findings...)
 		res.marks = append(res.marks, rep.Marks...)
 		res.annotate(uc, rep)
+		res.feed = append(res.feed, rep.Notes...)
 		res.expired = append(res.expired, rep.Expired...)
 		for _, j := range rep.Judged {
 			res.judged = append(res.judged, judgedSkill{path: path, SkillJudgment: j})
@@ -233,7 +241,7 @@ func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, pa
 			}
 		}
 	}
-	res.reasons, res.waived, res.expired = dedupe(res.reasons), dedupe(res.waived), dedupe(res.expired)
+	res.reasons, res.waived, res.expired, res.feed = dedupe(res.reasons), dedupe(res.waived), dedupe(res.expired), dedupe(res.feed)
 	// An exception is unused only when no path used it.
 	for _, u := range slices.Sorted(maps.Keys(unused)) {
 		if unused[u] == len(paths) {
@@ -267,6 +275,7 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 	var sf scanFlags
 	sf.register(fs)
 	sf.accept.register(fs)
+	sf.registerIndicators(fs)
 	fs.StringVar(&sf.format, "format", "table", "output `FORMAT`: "+strings.Join(cli.FindingFormats, "|"))
 	fs.StringVar(&sf.output, "o", "", "write findings to `FILE` instead of stdout")
 	fs.BoolVar(&sf.noFail, "no-fail", false, "always exit 0 (report only)")
@@ -329,6 +338,7 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 	var sf scanFlags
 	sf.register(fs)
 	sf.accept.register(fs)
+	sf.registerIndicators(fs)
 	sarifPath := fs.String("sarif", "cigua.sarif", "SARIF output `FILE` for code scanning (empty to skip)")
 	ocsfPath := fs.String("ocsf", "", "also write OCSF JSON lines to `FILE`")
 	var cov coverageOpts

@@ -137,6 +137,10 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker
+    directory: /hack/gradeddetector
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
     directory: /hack/mockllm
     schedule:
       interval: weekly
