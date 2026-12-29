@@ -22,7 +22,7 @@ func TestDecodeRoundTrip(t *testing.T) {
 			Resource:   domain.Resource{Kind: "content", Name: "PROMPT", Location: "chat"},
 			Attributes: map[string]string{"spiffe_id": "spiffe://a/b", "tool": "x", "control": "detector"}},
 		{ID: "b", DetectionID: "CG-SC-001", Title: "Pickle", Category: domain.CategorySupplyChain, Severity: domain.SeverityCritical,
-			Source: "pickle", Message: "os.system", Remediation: "remove it", Action: domain.ActionBlock, Time: at,
+			Source: "pickle", Message: "os.system", Remediation: "remove it", Evidence: "os.system", Action: domain.ActionBlock, Time: at,
 			Resource: domain.Resource{Kind: "file", Name: "m.pkl", Location: "models/m.pkl", Line: 3, Digest: "sha256:ab"}, Attributes: map[string]string{}},
 		{ID: "c", DetectionID: "CG-POS-001", Title: "Posture", Category: domain.CategoryPosture, Severity: domain.SeverityHigh,
 			Source: "posture", Message: "exposed", Remediation: "add auth", Action: domain.ActionFlag, Time: at, Attributes: map[string]string{}},
