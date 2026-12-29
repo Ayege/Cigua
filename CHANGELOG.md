@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (fix round 5 of the skill check: false alarms on published skills, 2026-12-29)
+
+- The round is written down first in [PROTOCOL.md](hack/eval/malskillbench/PROTOCOL.md): rules from seen data only, no look at the held-out half, and one count on 60 new repositories after the freeze (`skills.py published --take`).
+- **Six excuses of fix round 4 are removed**, because each held for one wording of the benchmark's own safe skills and cleared no skill of the two fresh sets: the sentence about piped `curl` output, made-up passwords in a JSON body, `eval $(curl)` in a table, a port asked with `echo > /dev/tcp/…`, a header inside an `echo`, and a denial with emphasis or a list. 47 safe skills of the development half are flagged again (102 of 1,962, 55 before); no attack changes.
+
 ### Added (fix round 4 of the skill check is scored, 2026-12-29)
 
 - [bench/reports/2026-12-29-malskillbench-round-4.md](bench/reports/2026-12-29-malskillbench-round-4.md): the skill check frozen at `b5c44b88` (rules SHA-256 `31465823...2cde85`) and scored one time on MalSkillBench's held-out half. **Harm in code: 689 of 975 attacks caught (589 before; Cisco's skill-scanner with data flow 630, agent-audit 773)**; generated attacks 1,071 of 1,620 (66.1%, 971 before); wild attacks 61 of 110, unchanged; safe skills flagged 87 of 1,952 (4.5%, 127 before). It is the fourth look at that half, and weaker evidence than each before it.
