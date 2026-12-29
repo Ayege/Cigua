@@ -78,21 +78,10 @@ func Hold(a domain.Approval) HoldView {
 // overrides included) spelled out, and cut.
 func holdLine(a domain.Approval, s string) string {
 	s = a.ShownText(s)
-	var b strings.Builder
-	n := 0
-	for _, r := range s {
-		if n++; n > maxHoldLine {
-			b.WriteString(" (cut)")
-			break
-		}
-		if unicode.IsPrint(r) {
-			b.WriteRune(r)
-		} else {
-			q := fmt.Sprintf("%+q", string(r))
-			b.WriteString(q[1 : len(q)-1])
-		}
+	if utf8.RuneCountInString(s) > maxHoldLine {
+		s = string([]rune(s)[:maxHoldLine]) + " (cut)"
 	}
-	return b.String()
+	return printable(s)
 }
 
 // holdRule says which control held the call.

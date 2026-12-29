@@ -243,7 +243,8 @@ func (r record) failClosed() []string {
 	return out
 }
 
-var argHit = regexp.MustCompile(`^argument (\S+) of (\S+) (.*)$`)
+// A name may hold spaces; the tool is named as server/tool.
+var argHit = regexp.MustCompile(`(?s)^argument (.+?) of (\S*/\S+) (.*)$`)
 
 // hitSentences rewrites the flow rule's hits as sentences.
 func (r record) hitSentences(hits []string) []string {
@@ -423,9 +424,24 @@ func (r record) detectionContext() []string {
 	return out
 }
 
+// printable spells out the control characters of s, bidirectional overrides
+// included: a reason may quote a name from the traffic.
+func printable(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		} else {
+			q := fmt.Sprintf("%+q", string(r))
+			b.WriteString(q[1 : len(q)-1])
+		}
+	}
+	return b.String()
+}
+
 // sentence starts s with a capital letter and ends it with a full stop.
 func sentence(s string) string {
-	s = strings.TrimSpace(s)
+	s = printable(strings.TrimSpace(s))
 	if s == "" {
 		return s
 	}

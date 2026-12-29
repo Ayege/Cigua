@@ -51,6 +51,17 @@ func TestMaskedValueIsNotQuotedInTheReason(t *testing.T) {
 	}
 }
 
+// The record page and the CLI read the same sentences: a name with a space or
+// a control character is quoted there too.
+func TestExplainSpellsOutNamesFromTheTraffic(t *testing.T) {
+	got := Explain(map[string]any{"flow_hits": []string{"argument to\u202e whom of mail/send comes from untrusted content"},
+		"reasons": []string{"denied \x1b[2J"}}).Why
+	want := []string{`Argument "to\u202e whom" of mail/send comes from untrusted content.`, `Denied \x1b[2J.`}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestHoldWithoutDetail(t *testing.T) {
 	v := Hold(domain.Approval{Reason: "a; b"})
 	if v.Recorded || len(v.Why) != 2 || len(v.Args) != 0 || v.Effect != "" {
