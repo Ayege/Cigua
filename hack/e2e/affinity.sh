@@ -25,6 +25,7 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 ENVOY_BIN=${ENVOY_BIN:-$(command -v envoy || echo /opt/homebrew/bin/envoy)}
 WORK=$(mktemp -d)
@@ -39,7 +40,6 @@ PER_SESSION=20
 PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 log "envoy: $("$ENVOY_BIN" --version | grep -o '[0-9.]*/Distribution' | head -1)"
 go build -o "$WORK/cigua-guard" ./cmd/cigua-guard

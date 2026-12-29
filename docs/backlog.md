@@ -677,7 +677,7 @@ Outside the focus, taken only for a high row (none is open there):
 5. Guard and detection quality: none open.
 6. Findings, release and CI: none open.
 7. Kubernetes and operations: none open.
-8. Docs and tests: B433.
+8. Docs and tests: none open.
 9. Console: none open.
 
 ## Prompt-injection model (removed 2026-12-28)
@@ -817,7 +817,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B433 | low | Most e2e scripts still define their own log and check helpers | `components.sh`, `gateway-inputs.sh` and `siem-k8s.sh` share `hack/lib/e2e.sh` since 2026-12-28; the other 21 scripts under `hack/e2e` keep their own `log` and/or `check`, and `phase3-admission`, `phase15-multimodal`, `phase17-containment`, `state-shared` and `upgrade` run their own `kind create` without a temporary kubeconfig | Source `hack/lib/e2e.sh` in them |
 
 ### Docs and tests
 

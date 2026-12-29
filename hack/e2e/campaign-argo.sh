@@ -13,7 +13,9 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
 . "$ROOT/hack/lib/chart.sh"
+KIND_WAIT=180s
 CLUSTER=${CLUSTER:-cigua-campaign}
 KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
 ARGO_VERSION=${ARGO_VERSION:-v4.1.7}
@@ -23,16 +25,14 @@ NS=cigua-system
 WORK=$(mktemp -d)
 cleanup() {
   [ -n "${KEEP_CLUSTER:-}" ] && { echo "kept $CLUSTER: KUBECONFIG=$WORK/kubeconfig"; return; }
-  if [ -f "$WORK/kubeconfig" ]; then kind delete cluster --name "$CLUSTER" --kubeconfig "$WORK/kubeconfig" >/dev/null 2>&1 || true; fi
+  kind_delete || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 k() { kubectl -n "$NS" "$@"; }
 
 log "kind cluster $CLUSTER"
-export KUBECONFIG="$WORK/kubeconfig"
-kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait 180s >/dev/null
+kind_cluster
 kubectl version -o json | python3 -c 'import json,sys; print("  Kubernetes", json.load(sys.stdin)["serverVersion"]["gitVersion"])'
 
 log "Argo Workflows $ARGO_VERSION (release install.yaml)"

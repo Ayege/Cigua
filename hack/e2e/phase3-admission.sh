@@ -4,6 +4,10 @@
 #
 # Needs: docker, kind, kubectl, helm, go, python3. Builds cigua and cosign into bin/.
 # Usage: hack/e2e/phase3-admission.sh [--keep]
+# The cluster (CLUSTER) is reached through a kubeconfig in a temp dir; the
+# current kubectl context is not touched. It is deleted at the end unless
+# --keep is given or it was there before the run; phase7-posture.sh,
+# phase8-helm.sh and state-shared.sh then fetch its kubeconfig themselves.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -17,6 +21,7 @@ WORK=$(mktemp -d)
 BIN="$ROOT/bin"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 export COSIGN_PASSWORD=""
+. "$ROOT/hack/lib/e2e.sh"
 # Pinned like the Makefile tool versions; v3.1.6 is the version this test last passed with.
 COSIGN_VERSION=${COSIGN_VERSION:-v3.1.6}
 # Kyverno chart, pinned. Kyverno verifies the attestations with the
@@ -36,13 +41,10 @@ KYVERNO_COSIGN=${KYVERNO_COSIGN:-v3.1.3}
 if version_lt "$KYVERNO_COSIGN" v3.1.6; then
   pin_deadline_fail 20270131 "Kyverno chart $KYVERNO_CHART_VERSION vendors cosign $KYVERNO_COSIGN, below v3.1.6; raise KYVERNO_CHART_VERSION and KYVERNO_COSIGN (B176)"
 fi
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 cleanup() {
   [ -n "${OP_PID:-}" ] && kill "$OP_PID" 2>/dev/null || true
-  if [ "$KEEP" != "--keep" ]; then
-    kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
-  fi
+  if [ "$KEEP" = "--keep" ]; then kind_kept; else kind_delete || true; fi
   [ -f "$WORK/operator.log" ] && cp "$WORK/operator.log" /tmp/cigua-operator.log
   rm -rf "$WORK"
 }
@@ -61,8 +63,7 @@ log "local registry + kind cluster"
 if [ "$(docker inspect -f '{{.State.Running}}' "$REG_NAME" 2>/dev/null || true)" != "true" ]; then
   docker run -d --restart=always -p "127.0.0.1:${REG_PORT}:5000" --network bridge --name "$REG_NAME" registry:2 >/dev/null
 fi
-if ! kind get clusters | grep -qx "$CLUSTER"; then
-  cat <<KIND | kind create cluster --name "$CLUSTER" --wait 120s --config=-
+kind_reuse --config=- <<KIND
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 containerdConfigPatches:
@@ -70,13 +71,11 @@ containerdConfigPatches:
   [plugins."io.containerd.grpc.v1.cri".registry]
     config_path = "/etc/containerd/certs.d"
 KIND
-fi
 for node in $(kind get nodes --name "$CLUSTER"); do
   docker exec "$node" mkdir -p "/etc/containerd/certs.d/${REG_NAME}:5000"
   printf '[host."http://%s:5000"]\n' "$REG_NAME" | docker exec -i "$node" cp /dev/stdin "/etc/containerd/certs.d/${REG_NAME}:5000/hosts.toml"
 done
 docker network connect kind "$REG_NAME" 2>/dev/null || true
-kubectl config use-context "kind-$CLUSTER" >/dev/null
 
 log "install Kyverno (chart $KYVERNO_CHART_VERSION)"
 if version_lt "$KYVERNO_COSIGN" v3.1.6; then
@@ -176,8 +175,7 @@ sleep 5
 
 log "admission checks"
 in_cluster() { echo "${1/localhost:${REG_PORT}/${REG_NAME}:5000}"; }
-fail=0
-check() { # name ref expect(allow|deny)
+expect_admission() { # name ref expect(allow|deny)
   local out rc
   set +e
   out=$(kubectl -n models run "$1" --image="$(in_cluster "$2")" --restart=Never --command -- sleep 3600 2>&1)
@@ -195,14 +193,14 @@ check() { # name ref expect(allow|deny)
 # attestations do not: pkg/image/verifiers/ivpol/cosign/verifier.go@v1.20.0).
 # With TLOG=1 (keyless/Rekor signing configured) the positive path must allow.
 if [ "${TLOG:-0}" = 1 ]; then
-  check signed-scanned "$GOOD" allow
+  expect_admission signed-scanned "$GOOD" allow
 else
   echo "  NOTE signed-scanned: positive path needs Rekor entries (Kyverno 1.20); run with TLOG=1 and a Rekor-backed signer"
   echo "  NOTE failed-scan: denied because its attestation has no Rekor entry, not for the failed result in it"
 fi
-check unsigned         "$UNSIGNED"  deny
-check signed-unscanned "$UNSCANNED" deny
-check failed-scan      "$EVIL"      deny
+expect_admission unsigned         "$UNSIGNED"  deny
+expect_admission signed-unscanned "$UNSCANNED" deny
+expect_admission failed-scan      "$EVIL"      deny
 
 if [ $fail -ne 0 ]; then
   echo; echo "operator log:"; tail -20 "$WORK/operator.log"

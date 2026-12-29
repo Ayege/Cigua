@@ -6,12 +6,12 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; tail -20 "$1"; exit 1; }
 
 log "build"
@@ -40,7 +40,6 @@ bin/cigua-guard -extproc 127.0.0.1:9022 -http 127.0.0.1:8090 -metrics 127.0.0.1:
 wait_for "$WORK/api.log" "cigua-guard ready"
 
 rpc() { curl -s -H 'content-type: application/json' -d "$2" "http://127.0.0.1:8787/mcp$1"; }
-fail=0
 expect() {
   if [[ "$3" == *"$2"* ]]; then printf '  PASS %-44s %s\n' "$1" "$(echo "$3" | head -c 110)"
   else printf '  FAIL %-44s expected %s, got %s\n' "$1" "$2" "$(echo "$3" | head -c 300)"; fail=1; fi

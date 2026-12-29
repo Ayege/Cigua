@@ -18,7 +18,9 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
 . "$ROOT/hack/lib/chart.sh"
+KIND_WAIT=180s
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 CLUSTER=${CLUSTER:-cigua-scanjobs}
 KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
@@ -34,19 +36,17 @@ made_registry=""
 cleanup() {
   [ -z "$PF" ] || kill "$PF" 2>/dev/null || true
   [ -n "${KEEP_CLUSTER:-}" ] && { echo "kept $CLUSTER and $REG: KUBECONFIG=$WORK/kubeconfig"; return; }
-  if [ -f "$WORK/kubeconfig" ]; then kind delete cluster --name "$CLUSTER" --kubeconfig "$WORK/kubeconfig" >/dev/null 2>&1 || true; fi
+  kind_delete || true
   [ -z "$made_registry" ] || docker rm -f -v "$REG" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 k() { kubectl -n "$NS" "$@"; }
 
 log "kind cluster $CLUSTER with its own registry"
-export KUBECONFIG="$WORK/kubeconfig"
 docker run -d -p "127.0.0.1:$REG_PORT:5000" --name "$REG" registry:2 >/dev/null
 made_registry=1
-cat <<'KIND' | kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait 180s --config=- >/dev/null
+kind_cluster --config=- <<'KIND'
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 containerdConfigPatches:

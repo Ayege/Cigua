@@ -2,6 +2,8 @@
 # Phase 8: build images, install the Helm chart on kind, and drive traffic
 # through Envoy Gateway -> ext_proc cigua-guard -> Coraza detector -> mock LLM.
 # Needs a kind cluster with Envoy Gateway v1.10 (see docs/runtime-guard.md).
+# The kubeconfig of the kind cluster CLUSTER is fetched into a temp dir; the
+# current kubectl context is not touched.
 # PLUGIN_TLS=true runs the chart's default plugin mTLS: it installs
 # cert-manager and csi-driver-spiffe (docs/install.md) and the PolicyReport
 # CRDs, and checks what the guards publish about their plugins. It also needs curl.
@@ -11,12 +13,15 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
+. "$ROOT/hack/lib/chart.sh"
 CLUSTER=${CLUSTER:-cigua-e2e}
 NS=cigua-system
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 PF=
-cleanup() { [ -n "$PF" ] && kill "$PF" 2>/dev/null || true; }
+WORK=$(mktemp -d)
+cleanup() { [ -n "$PF" ] && kill "$PF" 2>/dev/null || true; rm -rf "$WORK"; }
 trap cleanup EXIT
+kind_use
 
 log "build images"
 docker build -q --target cigua -t cigua:dev . >/dev/null
@@ -52,8 +57,6 @@ helm upgrade --install cigua deploy/helm/cigua -n "$NS" --create-namespace --wai
 # (the chart default, ADR-0042). hack/e2e/gateway-inputs.sh covers mTLS,
 # identity and the gateway's route on Envoy Gateway.
 kubectl -n "$NS" rollout restart deploy >/dev/null
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 for d in cigua-operator cigua-guard cigua-worker cigua-coraza; do
   check "$d rolled out and Ready" "kubectl -n $NS rollout status deploy/$d --timeout=180s >/dev/null"
 done

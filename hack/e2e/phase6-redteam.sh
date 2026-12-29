@@ -6,12 +6,12 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; exit 1; }
 
 go build -o bin/cigua ./cmd/cigua
@@ -27,7 +27,6 @@ bin/mockllm -listen 127.0.0.1:8199 >"$WORK/llm.log" 2>&1 & PIDS+=($!)
 bin/cigua guard --local --listen 127.0.0.1:8788 --upstream http://127.0.0.1:8199 --config examples/guard/config \
   --plugins examples/guard/plugins.yaml --retain-blocked-prompts "$WORK/regression.yaml" >"$WORK/guard.log" 2>&1 & PIDS+=($!)
 wait_for "$WORK/guard.log" "local guard on"
-fail=0
 
 log "main branch: guarded target -> baseline"
 set +e
