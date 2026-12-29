@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (one long tool argument kept a guard busy after the gateway had answered, 2026-12-28)
+
+- **Flow control reads a tool call's destinations once, in linear time.** The host and URL patterns ran on every word of an argument, up to three times each, and the whole reading ran twice in one decision; a table was also rebuilt for every word that was compared as a number. Assessing a call with 32 MiB of repeated prose took 44 seconds of CPU and takes 2 to 3; reading its destinations took 16 and takes 0.1. No decision changes: the first implementation stays in the tests as the reference (`TestDestinationsReadAsBefore`, `FuzzDestinationsReadAsBefore`).
+- **Flow control stops when the request ends.** When the client or the gateway gives up, the call's arguments are not read further and the call is blocked, in `monitor` mode too, before the policy, an approval or a grant sees it. A call read in part is never taken for one without destinations.
+
 ### Changed (a short input needs both prompt-injection models, 2026-12-28)
 
 - **ml-detectors 0.5.0: up to 24 bytes of UTF-8, about four words, an injection is reported only when both models fire** (Arch-Guard at 0.9). One model alone scores 0.49, which sessions count and the default threshold does not. `CIGUA_PI_AGREE_BYTES` (0 turns the rule off) and `CIGUA_PI_AGREE_THRESHOLD` set it; other values make a `+byo` build. Longer inputs are read as before ([ADR-0017 amendment](docs/adr/0017-detector-strategy.md#amendment-2026-12-28-a-short-input-needs-both-injection-models)).

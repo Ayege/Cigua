@@ -134,9 +134,16 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 		in.Plan = &PlanInput{Tools: list(plan.Tools)}
 	}
 	facts := uc.Flow.Assess(ctx, ap, call)
+	cf.flow, cf.mode = facts, cmp.Or(ap.FlowMode, domain.FlowApprove)
+	if facts.Unread {
+		// Whoever asked has gone: nothing more is read, spent or requested
+		// for the call, and facts that lack a destination allow nothing.
+		v.Action = domain.ActionBlock
+		v.Reasons = []string{"flow control: the request ended before this call's arguments were read; blocked (fail closed)"}
+		return v, nil
+	}
 	// A write of untrusted values makes its location untrusted.
 	markErr := uc.Flow.MarkWritten(ctx, ap, call, facts)
-	cf.flow, cf.mode = facts, cmp.Or(ap.FlowMode, domain.FlowApprove)
 	in.Flow = newFlowInput(cf.mode, facts)
 	grant, covered := uc.Grants.Find(ap, call)
 	if covered {
