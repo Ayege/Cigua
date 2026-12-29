@@ -134,6 +134,18 @@ What it holds back or hides beyond a secret: a hash or a sample token is redacte
 
 Tracking: [threat T297](threat-model.md)
 
+## Known malicious skills are matched as copies, and no feed is published
+
+`cigua scan` can compare skills with a signed feed of known malicious ones (`CG-SC-016`, [ADR-0086](adr/0086-skill-indicator-feed.md)). **There is no published feed yet**, so today the comparison does nothing unless you build a feed yourself, and each scan of a skill says so. How much it catches is not measured.
+
+When there is a feed it finds copies and reuse: the same skill or file, a text with almost the same wording, or code that contacts an address a campaign has to itself. It does not find a new campaign. A text rewritten beyond about a tenth of its word runs, a script of under 40 word runs with one byte changed, a binary with one byte changed, and an address that is put together at run time are not matched. An address is matched only in a file, or a code block of a page, that also has something that opens a connection.
+
+False matches: on 950 harmless published skills no two texts of different repositories were near copies except licence texts, which the build tool refuses. A campaign that copies a genuine skill is the case to expect, and the check against it is a person's (`record -own`, `build -benign`).
+
+A feed is not used after its last day. If nobody issues a new one, or the syncs are blocked, the comparison stops and the scan says so. A keyless feed needs `cosign` 3.1.6 or later on the machine that syncs. The workflow that signs the feed has never run, and the cluster worker's scan jobs do not use the feed.
+
+Tracking: [threat T318](threat-model.md), [threat intel](threat-intel.md#known-malicious-skills)
+
 ## Tool-description checks know wordings, not intent
 
 On 49 poisoned MCP tool descriptions worded freely by an author who had not seen the rules, Cigua reports 3 and Cisco's rule-based scanner 1. A clean result means no known wording, not a safe tool. A scanner with a model as judge does better; wrapping one with a local model is B266 in the [roadmap](roadmap.md)

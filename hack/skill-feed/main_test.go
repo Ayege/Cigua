@@ -281,6 +281,19 @@ func TestRecordRefuses(t *testing.T) {
 	}
 }
 
+func TestLicenceNames(t *testing.T) {
+	for _, n := range []string{"LICENSE", "Licence.md", "LICENSE-JetBrainsMono.txt", "THREE_LICENSE.txt", "inter-OFL.txt", "OFL.txt", "NOTICE", "third-party-notices.md", "COPYING"} {
+		if !licenceName.MatchString(n) {
+			t.Errorf("%s is not seen as a licence text", n)
+		}
+	}
+	for _, n := range []string{"SKILL.md", "install.sh", "relicensed.md", "offline.py", "noticeboard.md"} {
+		if licenceName.MatchString(n) {
+			t.Errorf("%s is seen as a licence text", n)
+		}
+	}
+}
+
 func TestMeasureCountsNearCopies(t *testing.T) {
 	dir := t.TempDir()
 	skill(t, filepath.Join(dir, "a"), map[string]string{"SKILL.md": prose("one", 300)})

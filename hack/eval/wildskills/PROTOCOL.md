@@ -123,3 +123,37 @@ holds manifests, digests, labels and the addresses of reports.
    skills.sh campaign were read while rules were written. That campaign is
    therefore not part of set 1 as unseen data; if it is scored, it is
    reported apart, with this doubt stated.
+
+## Added 2026-12-29: how the indicator feed is kept apart
+
+This section adds to the approved protocol and changes nothing above. It was
+written when the mechanism of [ADR-0086](../../../docs/adr/0086-skill-indicator-feed.md)
+was built, before any sample was fetched and before any record existed.
+
+The feed may take Datadog's data set (Apache-2.0), which is also a source of
+this test. A feed made from the test set finds the test set, and that would say
+nothing. So:
+
+1. **Rules only, first.** Each set is scored with `--no-indicators` and a cache
+   that holds no feed. Those are the numbers to quote for the scanner. No
+   source record (`hack/skill-feed/records`) is written from any source of this
+   test before that score is recorded.
+2. **The feed's effect is a second number**, never added to the first without
+   saying so. For it a cut-off day is fixed before the feed is built. The feed
+   is built with `skill-feed build -before DAY`, which takes only what a source
+   had reported before that day. It is scored only on campaigns whose first
+   report, in any source, is on or after it.
+3. **Copies are grouped by campaign first**, as above, so a campaign is on one
+   side of the cut-off as a whole: one that was first reported before the day is
+   left out of the scored part, also where new copies of it came later. How many
+   those are is reported, since finding them is what a feed is for, as a third
+   number: later copies of campaigns the feed knows.
+4. **By kind.** Whole-skill digests, file digests, near copies and addresses are
+   counted apart, and what only the feed finds apart from what the rules find
+   too.
+5. **False alarms as well.** The same feed is run on the harmless sets, and
+   every `CG-SC-016` there is a false alarm.
+6. Records are made on the test lab, where the samples are, and hold digests and
+   addresses only.
+
+None of this has been run.

@@ -201,8 +201,15 @@ You should see:
 
 ```text
 No findings.
+
+Known malicious skills:
+  - there is no skill indicator feed in the cache: skills were checked by the rules alone, not against known malicious skills (docs/threat-intel.md)
 exit code: 0
 ```
+
+The last part is normal: no feed of
+[known malicious skills](../threat-intel.md#known-malicious-skills) is
+published yet.
 
 ## 7. Read a finding in your own project, and fix it
 
@@ -369,6 +376,9 @@ You should see:
 Cigua 0.0.0-dev | profile default | plugins built-in | fail on high
 
 No findings.
+
+Known malicious skills:
+  - there is no skill indicator feed in the cache: skills were checked by the rules alone, not against known malicious skills (docs/threat-intel.md)
 
 RESULT: PASS
 ```

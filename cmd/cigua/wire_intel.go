@@ -201,8 +201,11 @@ func runIntelList(ctx context.Context, env *cli.Env, args []string) int {
 	if u := cache.Updated(); !u.IsZero() {
 		updated = u.Format(time.RFC3339)
 	}
-	fmt.Fprintf(env.Out, "\n%d of %d cached advisories (last sync %s)\n", len(out), len(all), updated)
-	fmt.Fprintln(env.Out, indicatorLine(ctx, *dir, sys.Clock{}.Now()))
+	fmt.Fprintln(env.Out)
+	if l := indicatorLine(ctx, *dir, sys.Clock{}.Now()); l != "" {
+		fmt.Fprintln(env.Out, l)
+	}
+	fmt.Fprintf(env.Out, "%d of %d cached advisories (last sync %s)\n", len(out), len(all), updated)
 	return 0
 }
 

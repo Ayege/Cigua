@@ -81,6 +81,9 @@ func runSkillEvaluate(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	_ = cli.WriteFindings(env, "table", "", visible(rep.Findings))
 	scanned{waived: rep.Waived}.writeWaived(env.Out)
+	for _, n := range rep.Notes {
+		fmt.Fprintln(env.Err, "note:", n)
+	}
 	var judged []judgedSkill
 	for _, j := range rep.Judged {
 		judged = append(judged, judgedSkill{path: paths[0], SkillJudgment: j})

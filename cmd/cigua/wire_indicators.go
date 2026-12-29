@@ -81,14 +81,14 @@ func syncIndicators(ctx context.Context, env *cli.Env, uc *app.SyncIndicators) b
 	return true
 }
 
-// indicatorLine says which feed the cache holds.
+// indicatorLine says which feed the cache holds, and nothing without one.
 func indicatorLine(ctx context.Context, dir string, now time.Time) string {
 	c, err := indicators.Cache{Dir: dir}.Load(ctx)
 	switch {
 	case err != nil:
 		return "skill indicator feed: cannot be read: " + err.Error()
 	case c.Feed == nil:
-		return "skill indicator feed: none"
+		return ""
 	}
 	state := "good until"
 	if c.Feed.Expired(now) {

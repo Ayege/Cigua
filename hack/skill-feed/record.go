@@ -62,9 +62,9 @@ var licences = []string{"Apache-2.0", "MIT", "CC0-1.0"}
 var closedSources = []string{"malskillbench", "abuse.ch"}
 
 // licenceName is a file that near copies are found of everywhere: they were
-// all but a few of the matches between harmless skills of different
-// repositories when the scheme was measured.
-var licenceName = regexp.MustCompile(`(?i)^(?:licen[cs]e|notice|copying|ofl|patents)\b`)
+// every match between harmless skills of different repositories when the
+// scheme was measured.
+var licenceName = regexp.MustCompile(`(?i)(?:^|[-_. ])(?:licen[cs]es?|notices?|copying|ofl|patents)(?:$|[-_. ])`)
 
 func readRecords(dir string) ([]record, error) {
 	names, err := filepath.Glob(filepath.Join(dir, "*.json"))
