@@ -31,6 +31,22 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - A background task's report that arrives after the turn reaches `UserPromptSubmit` as a prompt. It was inspected as the user's own words, which the default no longer blocks and which explain later tool arguments; it is now inspected as untrusted content.
 - More than 32 images or files in one output are inspected in groups of 32, so none goes unread for its position.
 
+### Fixed (guide tests failed on Linux on output that was right, 2026-12-29)
+
+- `make docs-test` said that guide 1's coverage table lacked a line it has: the helper piped the output into `grep -q`, which stops at the first match, and `pipefail` counted the closed pipe as a failure. Guide 7 had the same pipe.
+
+### Added (the skill indicator feed is signed only after a reviewer approved, 2026-12-29)
+
+- **The maintainer reviews and issues the feed** ([ADR-0086](docs/adr/0086-skill-indicator-feed.md)). `skill-feed.yml` now stops before it builds or signs when its job is not in the GitHub environment `skill-feed`, when that environment has no required reviewer or lets administrators bypass it, or when that cannot be read. GitHub creates an environment that nobody set up without any protection, so naming it in the workflow was not enough.
+- `hack/skill-feed-protection.sh` tells whether the protection is on. It only reads and needs no administrator rights.
+- [Threat intel](docs/threat-intel.md#publishing-the-projects-feed) has the maintainer's steps: once on GitHub, and for each feed.
+- **Not done:** the environment is not set up, so the workflow refuses to run today. The check has run against GitHub's API by hand and in tests with stubs, not in a workflow.
+
+### Changed (the note on the skill indicator feed is one line of stderr, 2026-12-29)
+
+- **`cigua ci` printed it on stdout and in the GitHub step summary, and every scan took three lines for it.** It is now one `note:` line on stderr, once per run however many skills and paths there are, for `scan`, `ci`, `attest scan` and `skill evaluate`. It is in no report, is no finding and does not change the exit code. `--no-indicators` on `scan` and `ci` removes it ([ADR-0086](docs/adr/0086-skill-indicator-feed.md)).
+- With a feed, a scan of several paths counts the skills of all of them. It said "1 skill compared" for three paths of one skill each.
+
 ### Fixed (a check one detector left out refused text that another had checked, 2026-12-29)
 
 - **With `ml-detectors` beside `cloud-guardrails` and `failureModes.PROMPT: closed`, every German prompt was refused**, because the cloud check does not support the language, though `ml-detectors` had checked the same id. The failure mode now applies only to an id that no detector checked on the whole text. The verdict's reasons still name the detector that did not check ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md), last amendment).
@@ -98,7 +114,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (matching with a signed feed of known malicious skills; no feed is published yet, 2026-12-29)
 
-- **Scans of skills print a new section, "Known malicious skills".** Without a feed it says that the skills were checked by the rules alone. It never fails a gate. `--no-indicators` on `cigua scan` and `cigua ci` turns the comparison off.
+- **Scans of skills print a note on the feed.** Without a feed it says that the skills were checked by the rules alone. It never fails a gate. `--no-indicators` on `cigua scan` and `cigua ci` turns the comparison off.
 - `CG-SC-016`, a new id ([ADR-0086](docs/adr/0086-skill-indicator-feed.md), accepted): a skill or a file that is an exact copy of a known malicious one is critical; a near copy, or code that contacts an address of a known campaign, is high. The finding names the campaign and the source.
 - `cigua intel sync --indicators` fetches the feed and checks who signed it: keyless with `cosign` 3.1.6 or later, for one exact workflow, or with `--indicators-key`. A feed that is unsigned, signed by another, expired, older than the last or suddenly smaller is refused, the last good one stays, and the command exits 2. `cigua intel list` shows the feed in the cache.
 - `hack/skill-feed` builds a feed from source records and refuses data whose licence is not Apache-2.0, MIT or CC0. `.github/workflows/skill-feed.yml` signs and publishes it.

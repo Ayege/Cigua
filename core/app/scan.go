@@ -30,10 +30,9 @@ type ScanReport struct {
 	// Judged has one entry per skill that the LLM pass looked at, whether
 	// it rated the skill or not; empty when the pass is off (SkillJudging).
 	Judged []domain.SkillJudgment
-	// Notes are what the reader should know of the scan besides its findings:
-	// which feed of known malicious skills the skills were compared with, or
-	// that there was none.
-	Notes []string
+	// Feed says which feed of known malicious skills the skills were compared
+	// with, or that there was none.
+	Feed IndicatorNote
 	// Marks has one entry per finding, in the order of Findings.
 	Marks []Mark
 	// Expired are the exceptions whose day is past, and Unused those that
@@ -147,9 +146,7 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		if err != nil {
 			rep.FailedScanners[IndicatorCheck] = err.Error()
 		}
-		if run.Note != "" {
-			rep.Notes = append(rep.Notes, run.Note)
-		}
+		rep.Feed = run.Note
 		for _, f := range run.Findings {
 			files = append(files, f.Resource.Location)
 			rep.Findings = append(rep.Findings, enrichFinding(uc.Catalog, uc.IDs, relocate(f, t), IndicatorSource, now))

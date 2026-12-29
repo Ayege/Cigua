@@ -40,6 +40,12 @@ OUT='CG-DLP-004  high      sensitive_data   Another title  [LLM02:2025]'
 fails "output lacks" shows "$md" '^CG-DLP-004 '
 fails "no line of" shows "$md" '^CG-XX-999 '
 
+step "a match in the first line of a long output is found"
+OUT="CG-DLP-004  high  sensitive_data
+$(seq 1 200000)"
+contains_ws "CG-DLP-004 high sensitive_data"
+fails "output lacks" contains_ws "CG-DLP-004 low"
+
 step "one of several matching lines"
 OUT='6 deterministic, 10 covered, 6 below target, 13 not covered. Nothing is shown'
 shows "$md" '^[0-9]+ deterministic' 1
