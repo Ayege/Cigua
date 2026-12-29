@@ -40,6 +40,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - With the JetStream flow store, an A2A binding that its owner keeps using no longer rewrites both counted indexes (up to 160 KB at 10,000 bindings) on each use. An expired binding that was renewed now counts against the owner's bound for up to ttl/40 longer.
 
+### Added (fix round 4 of the skill check is scored, 2026-12-29)
+
+- [bench/reports/2026-12-29-malskillbench-round-4.md](bench/reports/2026-12-29-malskillbench-round-4.md): the skill check frozen at `b5c44b88` (rules SHA-256 `31465823...2cde85`) and scored one time on MalSkillBench's held-out half. **Harm in code: 689 of 975 attacks caught (589 before; Cisco's skill-scanner with data flow 630, agent-audit 773)**; generated attacks 1,071 of 1,620 (66.1%, 971 before); wild attacks 61 of 110, unchanged; safe skills flagged 87 of 1,952 (4.5%, 127 before). It is the fourth look at that half, and weaker evidence than each before it.
+- **The aim of 1 in 100 published skills is missed on two new sets:** 24 of 662 skills from 40 repositories fail the gate (3.6%, 20 false alarms; the rules before fail 25), and 33 of 1,438 skills of SkillHub (2.3%, 17 false alarms; a lower bound, as the set leaves out skills that need an account or a key). The fewer false alarms on the benchmark did not carry over. B667 stays open.
+- A first freeze of the same day was withdrawn after 660 of 7,321 skills had been scanned; its answers were not read ([PROTOCOL.md](hack/eval/malskillbench/PROTOCOL.md)).
+- `hack/eval/malskillbench/skills.py`: `score --no-indicators` measures the rules without the feed; `published` takes several `--seen` outputs and `--seen-table` for the contents of earlier sets; `skillhub` fetches the set of `PROTOCOL-skillhub.md`.
+
 ### Changed (roadmap: flow control has a release bar)
 
 - The first release is held for approval cards that explain a hold (B311), two bypass tests (B679, B680), a decision on tool definition drift (B697) and an incident-based measurement of protection and of the cost to ordinary work (B700), on the local reverse-proxy path first. The release gate is fixed in `docs/roadmap.md` before any tuning.
