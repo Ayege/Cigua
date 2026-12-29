@@ -12,7 +12,9 @@ import (
 
 // RunScanBench measures batch scanners on a labeled artifact corpus: for each
 // scored detection id, a sample is a true positive when the scanners report
-// the id and the label expects it. It produces the same Scorecard as RunBench.
+// the id and the label expects it. An info note that a file was not read
+// (attributes.not_scanned) reports nothing about the id and is not counted.
+// It produces the same Scorecard as RunBench.
 type RunScanBench struct {
 	Scanners ports.ScannerRunner
 	Store    ports.ScorecardStore // optional
@@ -76,6 +78,9 @@ func (uc *RunScanBench) Run(ctx context.Context, scanner string, suite domain.Sc
 				break
 			}
 			for _, f := range fs {
+				if f.Severity == domain.SeverityInfo && f.Attributes["not_scanned"] != "" {
+					continue
+				}
 				r.found[f.DetectionID] = true
 			}
 		}

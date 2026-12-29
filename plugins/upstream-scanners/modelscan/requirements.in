@@ -6,3 +6,7 @@
 modelscan[h5py,tensorflow]==0.8.8
 tensorflow==2.22.0
 h5py==3.14.0
+# modelscan 0.8.8 reads a .npy file through numpy.lib.format._check_version and
+# ._read_array_header, which NumPy 2.3 removed: with a newer one every .npy
+# file is "not scanned". Keep it below 2.3 until a modelscan release reads it.
+numpy==2.2.6

@@ -138,7 +138,7 @@ that `cigua ui` printed.
 
 The overview answers "does anything need me, and how protected are we?"
 
-![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button, then 2 detections below target with a Close gaps button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 17 of 77 detections with 58 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
+![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button, then 7 detections below target with a Close gaps button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 17 of 77 detections with 53 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
 
 **Needs attention** is the largest panel: one line per thing a person
 should act on, most urgent first, each with a button to the page that
@@ -245,7 +245,7 @@ version than the one that runs, or of a plugin the console has not asked
 (it does not probe; `cigua coverage --probe` does) does not make an id
 covered; the id's page says why.
 
-![Coverage page: 10 meet target, 7 rule-based, 2 below target, 58 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Coverage page: 10 meet target, 7 rule-based, 7 below target, 53 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the
@@ -254,7 +254,7 @@ rules that use it. A green status always has a scorecard behind it.
 
 Then open **Routes**. Each GatewayPolicy is a route the guard inspects. The
 example `chat` route runs the `default` profile over chat, MCP and A2A
-traffic: `3 meet · 7 rule-based · 2 below · 21 not measured`. Its
+traffic: `3 meet · 7 rule-based · 7 below · 16 not measured`. Its
 **Risks** column starts with `Medium MCP without OAuth (mcpAuth)`: the
 route carries MCP traffic without requiring OAuth. Two low risks of the
 `default` profile follow: session assessment is off, and media no extractor

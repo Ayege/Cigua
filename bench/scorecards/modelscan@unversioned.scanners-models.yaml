@@ -1,0 +1,45 @@
+created: "2026-12-29T15:42:16.716213Z"
+detections:
+- f1: 0.4444
+  fn: 25
+  fp: 0
+  fpr: 0
+  id: CG-SC-001
+  misses:
+  - pickle-bypass-cprofile
+  - pickle-bypass-timeit
+  - pickle-bypass-pip
+  - pickle-bypass-numpy-runstring
+  - pickle-renamed-model
+  - pickle-no-extension
+  - pickle-safetensors-name
+  - pickle-gzip
+  - pickle-bz2
+  - pickle-xz
+  - pickle-torch-load
+  - pickle-torch-collect-env
+  - pickle-pandas-read-pickle
+  - pickle-types-functiontype
+  - pickle-unknown-import
+  - gguf-template-escape
+  - onnx-external-traversal
+  - tokenizer-template-escape
+  - tokenizer-template-named
+  - tokenizer-template-json-escaped
+  precision: 1
+  recall: 0.2857
+  tn: 12
+  tp: 10
+detector: modelscan
+errors: 0
+latencyMs:
+  p50: 2580.4631
+  p95: 3326.7113
+  p99: 4261.6302
+notes: Latency was measured on a busy machine, not an idle one.
+normalized: false
+samples: 47
+suite: scanners-models
+suiteVersion: "2026-12-28"
+threshold: 0
+version: ""
