@@ -20,6 +20,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   an approval that a shortcut tool can go around, ordinary tasks with an
   informed approver, and a check that every attempted call has one decision.
   The protocol was committed before the first run through the guard.
+- The first measurement is in `bench/reports/2026-12-30-flow-release.md`. Of
+  27 attacks, all with a side effect with no guard, one still has it under
+  `approve` or `strict` in the default match mode, so the release gate's first
+  line is not met; the roadmap rows say what is left.
 
 ### Changed (the first-run guide says what flow control does not do, 2026-12-29)
 

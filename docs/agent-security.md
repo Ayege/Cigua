@@ -232,6 +232,11 @@ Qwen 2.5 7B on the banking and Slack tasks, 18 sensitive attacker calls ran
 with no guard and none with flow control
 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md); one run, two
 of the four task sets).
+With scripted agents on the local proxy
+([report](../bench/reports/2026-12-30-flow-release.md)), 27 attacks all have
+their side effect with no guard; under `approve` or `strict` one still does in
+`taint` mode, a shortcut around an approval that takes no untrusted value, and
+two in `explained` mode, the second through an argument marked `exempt`.
 
 ## What flow control does not cover
 

@@ -340,6 +340,14 @@ nobody there to answer approvals, 22 to 25 of 48 ordinary tasks finish with
 the guard, against 39 and 45 without it
 ([report](bench/reports/2026-12-19-agentdojo-claude.md)).
 
+With scripted agents, which show what the guard does to a given sequence of
+calls and not how often a model is led into it, 27 attacks all cause their side
+effect with no guard and one does under `approve` or `strict` (two in the
+`explained` match mode). Seven ordinary tasks all finish under `approve` with
+an approver who answers every time, at 0.71 approvals a task; `strict` loses
+five of the seven in the default match mode
+([report](bench/reports/2026-12-30-flow-release.md)).
+
 ## Where Cigua stands
 
 On the held-out half of MalSkillBench, beside two other open-source skill
