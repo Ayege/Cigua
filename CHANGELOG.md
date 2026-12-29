@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (a second fresh set for the skill false-alarm count, written before any skill was read)
+
+- `hack/eval/malskillbench/PROTOCOL-skillhub.md` fixes how SkillHub (2,396 skills from 118 repositories, published with the Skill2Env paper, arXiv 2612.31936) is scanned once after the fix round 4 freeze: seen repositories and contents are removed first, every flagged skill is read and classed, and the rate is quoted as a lower bound because the set leaves out skills that need an account or a key.
+
 ### Fixed (a check one detector left out refused text that another had checked, 2026-12-29)
 
 - **With `ml-detectors` beside `cloud-guardrails` and `failureModes.PROMPT: closed`, every German prompt was refused**, because the cloud check does not support the language, though `ml-detectors` had checked the same id. The failure mode now applies only to an id that no detector checked on the whole text. The verdict's reasons still name the detector that did not check ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md), last amendment).
