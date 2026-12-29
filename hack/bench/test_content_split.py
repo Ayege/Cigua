@@ -58,6 +58,13 @@ class ContentSplit(unittest.TestCase):
             self.assertEqual(len(lines), 5)
             self.assertIn(lines[at], own)
 
+    def test_another_suite_is_halved_by_case_as_split_suite_does(self):
+        suite = {"suite": "s", "samples": [{"id": f"s-{i}"} for i in range(60)]}
+        dev, held = (cs.by_case(suite, h) for h in ("dev", "held"))
+        self.assertEqual(sorted(x["id"] for x in dev + held), sorted(x["id"] for x in suite["samples"]))
+        self.assertTrue(dev and held)
+        self.assertTrue(all(cs.half("s", x["id"]) == "dev" for x in dev))
+
     def test_rows_that_do_not_fit_are_refused(self):
         self.assertEqual(cs.between("ab-X-cd", "ab--cd"), "X")
         self.assertEqual(cs.between("abcbc", "abc"), "bc")

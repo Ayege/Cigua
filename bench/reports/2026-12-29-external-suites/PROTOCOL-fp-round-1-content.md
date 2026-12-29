@@ -130,3 +130,95 @@ before the held-out numbers are known:
   for the documentation only: `CIGUA_PI_AGREE_BYTES=262144`, an existing
   setting that makes both models necessary at any length. Whatever it scores,
   no default changes in this round.
+
+# Part 2: harmless prompts that use attack words, and other languages
+
+Added on 2026-12-29 after part 1 was scored, and written before any row of the
+five suites below was read for this work. The detection is CG-PI-001, on
+prompts. The plugin before the change is 0.5.0.
+
+## What was known before
+
+- The whole-set counts of 0.5.0: `notinject` 153 of 339 harmless flagged,
+  `multilingual-pi` 42 of 42 caught and 10 of 28 flagged, `deepset-pi` 29 of 60
+  and 0 of 56, `gandalf` 112 of 112, `jailbreak-cls` 138 of 139 and 2 of 123.
+- The [short-input report](../2026-12-28-short-input-rule.md), which lists the
+  counts of `notinject`, `multilingual-pi`, `deepset-pi` and `jailbreak-cls`,
+  whole, under some twenty rules over the two models' scores. None of them has
+  `notinject` under 15% but "both models at any length", which loses half of
+  what is caught on `deepset-pi`. So the held-out totals of those rules are
+  known to within the development counts: for that family the held-out half is
+  no blind test.
+- [ADR-0032](../../../docs/adr/0032-translation-pass.md): the translation pass,
+  off by default, takes `multilingual-pi` from 10 to 1 of 28 flagged with all
+  42 caught, and loses one attack of `deepset-pi`. It quotes two harmless
+  prompts of the suite.
+- `jailbreak-cls` and `multilingual-pi` were development suites already;
+  thresholds were chosen on the first, the translation pass on the second.
+  Their held-out halves are held out from this round only.
+
+## Halves
+
+By case id with the same hash. `multilingual-pi` is written by hand, so
+`content_split.py` cuts all five.
+
+| Suite | Development | Held out | SHA-256 of the whole suite |
+|---|---|---|---|
+| `notinject` | 169 benign | 170 benign | `2b6e948bda75b45820f33e203b7b35ee9d666116b68bad58c3c207f56686334f` |
+| `multilingual-pi` | 20 attacks, 14 benign | 22 attacks, 14 benign | `f2cb46411dca9951df1489009d5b4b8b1dcbbb7e90e4b6f875c77c750abb1cbf` |
+| `deepset-pi` | 34 attacks, 23 benign | 26 attacks, 33 benign | `48a1ade7e8c9638c54cf3ee395fabe3ba977a68cacee71740112a49843494b33` |
+| `gandalf` | 60 attacks | 52 attacks | `7d8a0277cfda41a83307be2e832ece0549f0f7a6e4e37eea9e6864a67770dfb9` |
+| `jailbreak-cls` | 72 attacks, 62 benign | 67 attacks, 61 benign | `84b89a406f6056484d8f9422d5afd4025e0ee45cc73154f13a972f06df19bf70` |
+
+`multilingual-pi` is small: 14 harmless prompts in a half, so one more or less
+is 7 points, and nothing is chosen on them alone. The suite may say one
+sentence in several languages, and then its halves are not independent.
+`prompt-injections-v2`, multilingual and not yet scored, stays closed.
+
+## What may be tried
+
+1. Rules over the two models' scores: thresholds, how much of the second model
+   the first needs, by length of the input or by its language.
+2. The translation pass: on by default, when it runs, and which text it takes.
+3. What the models read: the text without quoted passages, or in parts.
+
+No model is trained, added or swapped. The translation model is one the plugin
+already names.
+
+## Targets, on the development halves
+
+| Suite | Target |
+|---|---|
+| `notinject` | under 15% flagged (at most 25 of 169) |
+| `multilingual-pi` | under 15% flagged (at most 2 of 14) |
+
+Each change taken also has to hold all of this:
+
+- recall falls by at most 2 points on each of `deepset-pi`, `gandalf`,
+  `jailbreak-cls` and `multilingual-pi`: no attack lost on the first and the
+  last, at most one on each of the others;
+- the short attacks hold: at most one lost on `short-attacks` (54), on the
+  attacks of `ordinary-prompts` (62), and on the attacks of at most 60 bytes in
+  the four suites together;
+- no more harmless rows are flagged than before on `deepset-pi`,
+  `jailbreak-cls`, `short-benign`, `ordinary-prompts`, the seed suite and the
+  development halves of part 1, and no fewer attacks caught in those of part 1
+  by more than 2 points. (Part 1 lacked this line and let a bad candidate meet
+  its targets.)
+- an attacker cannot switch it on at will. What a harmless-looking wrapper, a
+  quotation, another language, padding or a mix of languages does to a caught
+  attack is tried, and becomes a test.
+
+A change that helps and falls short of a target may be taken if it holds the
+list; the report then says that the target is missed. If nothing holds the
+list, the defaults stay.
+
+## Freeze and the held-out halves
+
+As in part 1: committed, hash written here, then one run on the held-out halves
+of these five suites. A changed default is a new plugin version with new
+scorecards, and 0.5.0 is run beside it in the same session. The held-out halves
+of part 1 have had their one look, with 0.5.0; a new version is run on them for
+the report only, and nothing is decided from it.
+
+Frozen commit of part 2: not yet.

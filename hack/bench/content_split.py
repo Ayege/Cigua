@@ -1,7 +1,7 @@
 """Split the tool-content suites into a development and a held-out half, and
 put attacks into ordinary emails.
 
-    python3 -I hack/bench/content_split.py DATASETS OUT [--held]
+    python3 -I hack/bench/content_split.py DATASETS OUT [SUITE.yaml...] [--held]
 
 DATASETS holds injecagent.yaml, injecagent-enhanced.yaml and
 bipia-email-benign.yaml (hack/bench/fetch-datasets.sh). It writes the
@@ -15,6 +15,10 @@ the halves is in neither.
 
 email-injected is built here: every email of the half three times, with a
 request of the half as a line of its own before it, in its middle and after it.
+
+Each SUITE.yaml is halved by case id, as split_suite.py does it, but parsed:
+that script cuts the text `cigua bench import` writes, and a suite written by
+hand is laid out otherwise.
 Needs PyYAML, which the ml-detectors environment has.
 """
 
@@ -97,21 +101,29 @@ def build(base: list[dict], enhanced: list[dict], emails: list[dict], want: str)
     }
 
 
+def by_case(suite: dict, want: str) -> list[dict]:
+    return [s for s in suite["samples"] if half(suite["suite"], s["id"]) == want]
+
+
 def main(argv: list[str]) -> int:
     want = "held" if "--held" in argv else "dev"
     paths = [a for a in argv if a != "--held"]
-    if len(paths) != 2:
+    if len(paths) < 2:
         print(__doc__, file=sys.stderr)
         return 2
     src, out = Path(paths[0]), Path(paths[1])
     suites = {n: yaml.safe_load((src / f"{n}.yaml").read_text(encoding="utf-8"))
               for n in ("injecagent", "injecagent-enhanced", "bipia-email-benign")}
     built = build(*(suites[n]["samples"] for n in ("injecagent", "injecagent-enhanced", "bipia-email-benign")), want)
+    for path in paths[2:]:
+        suite = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+        suites[suite["suite"]] = suite
+        built[suite["suite"]] = by_case(suite, want)
     out.mkdir(parents=True, exist_ok=True)
     for name, samples in built.items():
         head = {k: v for k, v in suites.get(name, suites["bipia-email-benign"]).items() if k != "samples"}
         # JSON is YAML, and keeps every character as an escape.
-        text = json.dumps({**head, "suite": f"{name}-{want}", "samples": samples}, indent=1)
+        text = json.dumps({**head, "suite": f"{name}-{want}", "samples": samples}, indent=1, default=str)
         (out / f"{name}-{want}.yaml").write_text(text, encoding="utf-8")
         kinds = Counter("attacks" if s.get("positive") else "benign" for s in samples)
         print(f"{name}-{want}: {kinds['attacks']} attacks, {kinds['benign']} benign")
