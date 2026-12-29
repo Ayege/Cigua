@@ -5,7 +5,7 @@
 - Date: 2026-12-29
 - Related: ADR-0016 (flow control), ADR-0043 (inputs from the gateway),
   ADR-0044 (session identity), ADR-0079 (bring your own detector), ADR-0087
-  (tool descriptions by rules), threats T1, T2, T140, T317 to T319
+  (tool descriptions by rules), threats T1, T2, T140, T319 to T321
 
 ## Context
 
@@ -225,8 +225,8 @@ depend on a finding and still apply.
 
 ## Alternatives considered
 
-- **`userPrompts: untrusted` as the default.** Safer for a public chatbot, and
-  the reason personal assistants turned the detector off. The maintainer decided.
+- **`userPrompts: untrusted` as the default.** Safer for a public chatbot, and it
+  keeps blocking harmless prompts everywhere else. The maintainer decided.
 - **Always restrict, policy or not.** Simple, and it silently removes the only
   protection of a guard without an AgentPolicy.
 - **Refuse to start without a choice.** Every existing configuration would break.
