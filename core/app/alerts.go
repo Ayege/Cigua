@@ -366,31 +366,22 @@ func (uc *Alerts) Evaluate(ctx context.Context) ([]domain.Alert, error) {
 	type outcome struct {
 		alert domain.Alert
 		fired bool
-		err   error
 	}
 	// Each rule touches only its own firing; the map is shared under mu.
 	out := make([]outcome, len(uc.Rules))
-	slots := make(chan struct{}, alertRuleWorkers)
-	var wg sync.WaitGroup
-	for i, r := range uc.Rules {
-		slots <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-slots }()
-			a, ok, err := uc.evaluate(ctx, r, now)
-			if err != nil {
-				err = fmt.Errorf("rule %s: %w", r.Name, err)
-			}
-			out[i] = outcome{a, ok, err}
-		})
-	}
-	wg.Wait()
+	errs := make([]error, len(uc.Rules))
+	ForEach(len(uc.Rules), alertRuleWorkers, func(i int) {
+		a, ok, err := uc.evaluate(ctx, uc.Rules[i], now)
+		out[i] = outcome{a, ok}
+		if err != nil {
+			errs[i] = fmt.Errorf("rule %s: %w", uc.Rules[i].Name, err)
+		}
+	})
 	var fired []domain.Alert
-	var errs []error
 	for _, o := range out {
 		if o.fired {
 			fired = append(fired, o.alert)
 		}
-		errs = append(errs, o.err)
 	}
 	return fired, errors.Join(errs...)
 }

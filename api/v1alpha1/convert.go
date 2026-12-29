@@ -337,7 +337,13 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 				return out, fmt.Errorf("spec.a2a.delegates[%d]: %w", i, err)
 			}
 		}
-		out.A2ADelegates = a.Delegates
+		out.A2ADelegates, out.A2ARequireActorClaim = a.Delegates, a.RequireActorClaim
+		if a.DelegateTTL != "" {
+			var err error
+			if out.A2ADelegateTTL, err = domain.ParseA2ADelegateTTL(a.DelegateTTL); err != nil {
+				return out, fmt.Errorf("spec.a2a.delegateTTL: %w", err)
+			}
+		}
 	}
 	if c := p.Spec.Containment; c != nil {
 		out.Containment = &domain.Containment{Enforce: c.Enforce}

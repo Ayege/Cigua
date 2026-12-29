@@ -10,6 +10,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -118,7 +119,13 @@ func (rn run) finding(res result) ports.ImportedFinding {
 			f.Resource.Kind = ""
 		}
 	}
-	return ports.ImportedFinding{Finding: f, Tool: rn.Tool.Driver.Name, RuleID: cmp.Or(res.ruleID(), ru.ID),
+	id := cmp.Or(res.ruleID(), ru.ID)
+	// Cigua's rule for one severity of a detection names the detection, which
+	// is the start of its own id (ruleFor).
+	if d := ru.Properties.Detection; d != "" && strings.HasPrefix(id, d+".") {
+		id = d
+	}
+	return ports.ImportedFinding{Finding: f, Tool: rn.Tool.Driver.Name, RuleID: id,
 		Tags: append(slices.Clone(ru.Properties.Tags), res.Properties.Tags...)}
 }
 

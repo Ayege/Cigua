@@ -50,7 +50,9 @@ func TestTypeCheckRejectsUnknownInputField(t *testing.T) {
 		t.Fatal(err)
 	}
 	for pkg, field := range map[string]string{
+		"cigua.runtime":   "input.content.byts",
 		"cigua.agent":     "input.flow.tainted_argz",
+		"cigua.posture":   "input.assets[_].propertys",
 		"cigua.admission": "input.attestations[_].predicate_typ",
 		"cigua.ci":        "input.findings[_].detection",
 		"cigua.redteam":   "input.baseline.librar",
@@ -67,6 +69,36 @@ func TestTypeCheckRejectsUnknownInputField(t *testing.T) {
 				t.Fatalf("want a type error naming %s, got %v", last, err)
 			}
 		})
+	}
+}
+
+// What the runtime and posture inputs leave open stays readable by a custom
+// rule in their packages: any content attribute, any asset property and the
+// optional session block, but no field the session block does not have.
+func TestTypeCheckKeepsOpenFields(t *testing.T) {
+	ss, err := loadSchemas()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ pkg, body, reject string }{
+		{"cigua.runtime", `input.content.attributes.tenant == "acme"`, ""},
+		{"cigua.runtime", `input.content.attributes["x-custom"] == "1"`, ""},
+		{"cigua.runtime", `input.profile.rules["CG-PI-001"].threshold > 0.5`, ""},
+		{"cigua.runtime", `input.session.turns > 3`, ""},
+		{"cigua.runtime", `input.session.turn > 3`, "turn"},
+		{"cigua.posture", `input.assets[_].properties.owner_team == "ml"`, ""},
+		{"cigua.posture", `input.assets[_].properties["example.org/tier"] == "1"`, ""},
+		{"cigua.posture", `input.asset[_].id == "a"`, "asset"},
+	} {
+		src, err := loadModules(false, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src["custom.rego"] = "package " + tt.pkg + "\n\nimport rego.v1\n\ncustom if " + tt.body + "\n"
+		_, _, err = compileModules(src, ss)
+		if tt.reject == "" && err != nil || tt.reject != "" && (err == nil || !strings.Contains(err.Error(), tt.reject)) {
+			t.Errorf("%s: %s: error %v, want one naming %q", tt.pkg, tt.body, err, tt.reject)
+		}
 	}
 }
 

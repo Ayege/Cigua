@@ -165,7 +165,8 @@ func ReviewProfile(p domain.Profile) []ProtectionRisk {
 	}
 	if p.Multimodal.UnresolvedAction(domain.DirectionPrompt) == domain.ActionFlag {
 		add("spec.multimodal.unresolved", domain.SeverityLow,
-			"media no extractor can read passes in prompts and replies with a flag (tool results are always blocked)",
+			"media no extractor can read passes in prompts and replies with a flag, and so does HTML inspected only as raw markup, "+
+				"in tool calls and results too (other media is always blocked there)",
 			"set spec.multimodal.unresolved: block, or deploy an Extractor plugin for the media types you carry")
 	}
 	if !p.Session.Enabled {

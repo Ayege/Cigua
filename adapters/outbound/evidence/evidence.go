@@ -196,6 +196,18 @@ func reaching(patterns []string, wide func(string) bool, what string) string {
 	return fmt.Sprintf(" (%d reach %s)", n, what)
 }
 
+// delegateLimits says what else a policy asks of its A2A delegates.
+func delegateLimits(a v1alpha1.A2APolicy) string {
+	var out string
+	if a.DelegateTTL != "" {
+		out += ", for " + a.DelegateTTL + " from an id's first use"
+	}
+	if a.RequireActorClaim {
+		out += ", with a signed claim that names the owner"
+	}
+	return out
+}
+
 // Policy reports the runtime policy configuration in a config directory,
 // and returns its SecurityProfiles for the detection evidence (Detection
 // leaves out the ids they disable and the detectors they refuse).
@@ -237,7 +249,7 @@ func Policy(now time.Time, dir string) ([]domain.Evidence, Profiles, error) {
 			add("a2a-delegates", fmt.Sprintf("AgentPolicy %s: %d A2A delegate pattern(s)%s may use the A2A contexts and tasks its agents own",
 				ap.Name, len(a.Delegates), reaching(a.Delegates, func(p string) bool {
 					return domain.PatternIsWholeTrustDomain(p) || domain.PatternSpansTrustDomains(p)
-				}, "a whole trust domain")), "CG-AG-005")
+				}, "a whole trust domain"))+delegateLimits(*a), "CG-AG-005")
 		}
 	}
 	for _, gp := range b.GatewayPolicies {

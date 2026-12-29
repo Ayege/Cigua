@@ -3,7 +3,10 @@ package registries
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
+	"io"
 	"io/fs"
+	"maps"
 	"path"
 	"path/filepath"
 	"strings"
@@ -244,4 +247,63 @@ func layerFiles(b []byte) []string {
 			names = append(names, name)
 		}
 	}
+}
+
+// FuzzZstdLayer decodes hostile bytes as a zstd layer, once as an archive and
+// once as one file: whatever they are, the limits hold and every refusal is
+// one of the fetch's own errors. A layer it accepts holds what its content
+// gives when it is read uncompressed.
+func FuzzZstdLayer(f *testing.F) {
+	archive := tarball(f, false, tarEntry{name: "model/weights.pkl", body: "PICKLE"}, tarEntry{name: "l", typ: tar.TypeSymlink, link: "/etc"}, tarEntry{name: "l/x", body: "x"})
+	for _, seed := range []string{
+		"", zstdMagic, archive, gzipped(f, archive),
+		zstded(f, archive), zstded(f, archive[:700]) + zstded(f, archive[700:]), zstded(f, archive)[:40],
+		zstded(f, tarball(f, false, tarEntry{name: "../x", body: "x"})),
+		zstded(f, strings.Repeat("\x00", 1<<18)),
+		skippable(0, "i") + zstdFrame(0, 0, archive),
+		zstdFrame(window144MiB, 0, "x"), zstdFrame(window2TiB, 0, "x"), zstdFrame(0, 7, "x"),
+	} {
+		f.Add([]byte(seed))
+	}
+	parent := f.TempDir()
+	f.Fuzz(func(t *testing.T, b []byte) {
+		lim := Limits{MaxTotalBytes: 1 << 16, MaxFileBytes: 1 << 14, MaxFiles: 64}.withDefaults()
+		read := func(asTar bool, r io.Reader) (map[string]string, error) {
+			dst, err := newDest(lim, parent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer dst.discard()
+			if asTar {
+				_, err = unpackTar(dst, r, true)
+			} else {
+				err = layerErr(dst.write("f", r, -1, ""))
+			}
+			if dst.total > lim.MaxTotalBytes || len(dst.sums) > lim.MaxFiles {
+				t.Fatalf("limits passed: %d bytes, %d files", dst.total, len(dst.sums))
+			}
+			if err != nil && !errors.Is(err, ErrLimit) && !errors.Is(err, ErrBadResponse) && !errors.Is(err, ErrUnsafePath) {
+				t.Fatalf("not a fetch error: %v", err)
+			}
+			return dst.sums, err
+		}
+		for _, asTar := range []bool{true, false} {
+			zr, err := newZstdReader(bytes.NewReader(b))
+			if err != nil {
+				if !errors.Is(err, ErrBadResponse) {
+					t.Fatalf("not a fetch error: %v", err)
+				}
+				return
+			}
+			var content bytes.Buffer
+			got, err := read(asTar, io.TeeReader(zr, &content))
+			zr.close()
+			if err != nil {
+				continue
+			}
+			if want, err := read(asTar, &content); err != nil || !maps.Equal(got, want) {
+				t.Fatalf("zstd layer %v, its content %v (%v)", got, want, err)
+			}
+		}
+	})
 }

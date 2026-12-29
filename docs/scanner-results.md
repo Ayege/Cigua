@@ -238,6 +238,27 @@ the 59 is a malicious skill (53 are false alarms, such as a script that sends
 its own token to a local server, and quoted attacks in security skills); four
 are new with the fix, vendored libraries and a command built and run.
 
+The next rules, written from the same half as that fix, had a
+[second look at the held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
+on 2026-12-28. It had been scored before and its totals seen, so this is a
+weaker test than a score on unseen skills. Of the same skills:
+
+| | Cigua now | Cigua before | Cisco, rules | Cisco, data flow | agent-audit |
+|---|---|---|---|---|---|
+| Generated malicious skills caught, of 1,620 | 764 (47.2%) | 467 (28.8%) | 758 (46.8%) | 807 (49.8%) | 899 (55.5%) |
+| Of those, 975 with harm in code | 580 (59%) | 297 (30%) | 582 (60%) | 630 (65%) | 773 (79%) |
+| Of those, 472 with behaviours that exist only as instructions | 43 (9%) | 42 (9%) | 49 (10%) | 50 (11%) | 12 (3%) |
+| Wild malicious skills caught, of 110 | 56 (50.9%) | 55 (50.0%) | 68 (61.8%) | 69 (62.7%) | 61 (55.5%) |
+| Safe skills flagged, of 1,952 | 121 (6.2%) | 127 (6.5%) | 176 (9.0%) | 187 (9.6%) | 295 (15.1%) |
+
+- **What moved:** harm in code. Privilege escalation, reverse shells and mining
+  give 218 of the 297 more skills caught. Part of the gain is the wording of the
+  generator that made both halves.
+- **What did not:** wild skills and instruction-only attacks. On the practice half
+  the same rules took wild skills from 29 to 66 of 83, 27 of them by two rules for
+  the wording of one campaign; those two rules add one skill here.
+- **Not measured:** false alarms on new published skills with these rules.
+
 ## MCP tool descriptions
 
 On poisoned [MCP tool descriptions](../bench/reports/2026-12-19-mcp-tool-descriptions.md)

@@ -62,7 +62,7 @@ func parseUpload(contentType string, body []byte) (*parsed, error) {
 		return textDoc(domain.DirectionPrompt, body)
 	}
 	p := &parsed{format: FormatText}
-	return p, p.addPayload(mt, body)
+	return p, p.addPayload(contentType, body)
 }
 
 // parseMultipart splits a multipart body. A body the guard cannot split the
@@ -119,8 +119,7 @@ func parseMultipart(boundary string, body []byte) (*parsed, error) {
 				data = d
 			}
 		}
-		pt, _ := mediaTypeOf(part.Header.Get("Content-Type"))
-		if err := p.addPayload(pt, data); err != nil {
+		if err := p.addPayload(part.Header.Get("Content-Type"), data); err != nil {
 			return nil, err
 		}
 	}
@@ -171,6 +170,7 @@ func (p *parsed) addPayload(mediaType string, data []byte) error {
 	if len(data) == 0 {
 		return nil
 	}
+	mediaType = strings.ToLower(mediaType) // as sent: its charset says how HTML is read
 	if !p.addDecoded(domain.DirectionPrompt, "", mediaType, data) {
 		if binaryMedia(app.SniffMediaType(data, mediaType)) || knownFormat(data) {
 			return nil // a file: the extractors read it

@@ -1,0 +1,193 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "description": "Generated from app.RuntimeInput by adapters/outbound/opa.GenerateSchema; do not edit.",
+  "properties": {
+    "content": {
+      "additionalProperties": false,
+      "properties": {
+        "attributes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "direction": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": "string"
+        },
+        "window_bytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "attributes",
+        "bytes",
+        "direction",
+        "protocol",
+        "window_bytes"
+      ],
+      "type": "object"
+    },
+    "detections": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "detector": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "score": {
+            "type": "number"
+          },
+          "severity": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "detector",
+          "id",
+          "score",
+          "severity"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "failed_detectors": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "profile": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_topics": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "blocked_topics": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "default_action": {
+          "type": "string"
+        },
+        "fail_on": {
+          "type": "string"
+        },
+        "failure_mode": {
+          "type": "string"
+        },
+        "max_risk_regression": {
+          "type": "integer"
+        },
+        "max_risk_score": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "rules": {
+          "additionalProperties": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "min_detectors": {
+                "type": "integer"
+              },
+              "threshold": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "action",
+              "enabled",
+              "min_detectors",
+              "threshold"
+            ],
+            "type": "object"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "allowed_topics",
+        "blocked_topics",
+        "default_action",
+        "fail_on",
+        "failure_mode",
+        "max_risk_regression",
+        "max_risk_score",
+        "name",
+        "rules"
+      ],
+      "type": "object"
+    },
+    "session": {
+      "additionalProperties": false,
+      "properties": {
+        "anonymous": {
+          "type": "boolean"
+        },
+        "blocks": {
+          "type": "integer"
+        },
+        "exfil": {
+          "type": "integer"
+        },
+        "identity_blocks": {
+          "type": "integer"
+        },
+        "rise": {
+          "type": "number"
+        },
+        "suspicious": {
+          "type": "integer"
+        },
+        "turns": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "anonymous",
+        "blocks",
+        "exfil",
+        "identity_blocks",
+        "rise",
+        "suspicious",
+        "turns"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "content",
+    "detections",
+    "failed_detectors",
+    "profile"
+  ],
+  "title": "runtime_input",
+  "type": "object"
+}

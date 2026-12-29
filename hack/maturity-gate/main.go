@@ -5,6 +5,9 @@
 //   - the allowlist itself: every A-adr (CNCF Incubating) line names an
 //     ADR-NNNN in its note, and docs/adr has that ADR's file
 //   - go.mod: every direct require (lines marked "// indirect" are skipped here)
+//   - every `direct` line: the one package it lists is imported only by the
+//     package it names and linked only into the binary it names, and its ADR
+//     has a file (ADR-0084)
 //   - the modules `go list -deps ./cmd/cigua-guard` links, the request path:
 //     each is under a `go` prefix or listed as `linked`, so a new
 //     transitive module in the guard fails the build until someone reviews it
@@ -25,10 +28,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -39,6 +44,7 @@ import (
 type entry struct {
 	kind, prefix, tier string
 	note               string // the text after "#"
+	importer, binary   string // kind direct: the one importing package and the one binary
 	line               int
 }
 
@@ -84,11 +90,19 @@ func run(root, allowPath string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	var graph map[string]goPackage
+	if al.has("direct") {
+		if graph, err = importGraph(root); err != nil {
+			return nil, err
+		}
+	}
 	for _, m := range mods {
-		if !al.allows("go", m) {
+		if !al.allows("go", m) && !al.allowsDirect(graph, m) {
 			out = append(out, fmt.Sprintf("go.mod: module %q is not on the allowlist", m))
 		}
 	}
+	derrs, dwarns := directProblems(al, graph)
+	out = append(out, derrs...)
 
 	linked, err := linkedModules(root)
 	if err != nil {
@@ -96,7 +110,7 @@ func run(root, allowPath string) ([]string, error) {
 	}
 	lerrs, lwarns := linkedProblems(al, mods, linked)
 	out = append(out, lerrs...)
-	for _, w := range lwarns {
+	for _, w := range append(lwarns, dwarns...) {
 		fmt.Fprintln(os.Stderr, "maturity-gate: warning: "+w)
 	}
 
@@ -163,7 +177,7 @@ func parseAllowlist(r io.Reader) (allowlist, error) {
 			return nil, fmt.Errorf("line %d: want \"<kind> <prefix> <tier>\", got %q", n, strings.TrimSpace(line))
 		}
 		switch fields[0] {
-		case "go", "chart", "image", "linked":
+		case "go", "chart", "image", "linked", "direct":
 		default:
 			return nil, fmt.Errorf("line %d: unknown kind %q", n, fields[0])
 		}
@@ -173,14 +187,23 @@ func parseAllowlist(r io.Reader) (allowlist, error) {
 			return nil, fmt.Errorf("line %d: unknown tier %q", n, fields[2])
 		}
 		// A linked module is reviewed one by one: tier T, and a note that
-		// names the direct dependency that brings it.
-		if (fields[0] == "linked") != (fields[2] == "T") {
-			return nil, fmt.Errorf("line %d: kind linked and tier T go together, got %q", n, strings.TrimSpace(line))
+		// names the direct dependency that brings it. A direct entry is tier
+		// T too: one package, whose note names its ADR, importer and binary.
+		if (fields[0] == "linked" || fields[0] == "direct") != (fields[2] == "T") {
+			return nil, fmt.Errorf("line %d: kinds linked and direct and tier T go together, got %q", n, strings.TrimSpace(line))
 		}
 		if fields[0] == "linked" && !strings.Contains(strings.ToLower(note), "via ") {
 			return nil, fmt.Errorf("line %d: a linked entry names its direct dependency in the note (\"# via <module>\")", n)
 		}
-		al = append(al, entry{kind: fields[0], prefix: fields[1], tier: fields[2], note: note, line: n})
+		e := entry{kind: fields[0], prefix: fields[1], tier: fields[2], note: note, line: n}
+		if e.kind == "direct" {
+			m := directScope.FindStringSubmatch(note)
+			if m == nil || strings.HasSuffix(e.prefix, "/") {
+				return nil, fmt.Errorf("line %d: a direct entry lists one package, and its note says \"ADR-NNNN: imported only by <package dir>, linked only into <cmd dir>\"", n)
+			}
+			e.importer, e.binary = m[1], m[2]
+		}
+		al = append(al, e)
 	}
 	return al, s.Err()
 }
@@ -188,8 +211,12 @@ func parseAllowlist(r io.Reader) (allowlist, error) {
 // adrRef is an ADR named in an allowlist note.
 var adrRef = regexp.MustCompile(`ADR-(\d{4})`)
 
-// adrProblems reports A-adr entries whose note names no ADR, or an ADR with
-// no file in docs/adr: Incubating projects need an ADR (ADR-0001).
+// directScope reads the importer and the binary a direct entry's note names.
+var directScope = regexp.MustCompile(`\bimported only by ([^\s,;]+), linked only into ([^\s,;]+)`)
+
+// adrProblems reports A-adr and direct entries whose note names no ADR, or an
+// ADR with no file in docs/adr: Incubating projects need an ADR (ADR-0001),
+// and so does a direct require of a reviewed module (ADR-0084).
 func adrProblems(root, allowPath string, al allowlist) []string {
 	name := filepath.Base(allowPath)
 	if rel, err := filepath.Rel(root, allowPath); err == nil {
@@ -197,20 +224,91 @@ func adrProblems(root, allowPath string, al allowlist) []string {
 	}
 	var out []string
 	for _, e := range al {
-		if e.tier != "A-adr" {
+		if e.tier != "A-adr" && e.kind != "direct" {
 			continue
 		}
 		refs := adrRef.FindAllStringSubmatch(e.note, -1)
 		if len(refs) == 0 {
-			out = append(out, fmt.Sprintf("%s:%d: A-adr entry %s names no ADR-NNNN in its note", name, e.line, e.prefix))
+			out = append(out, fmt.Sprintf("%s:%d: %s entry %s names no ADR-NNNN in its note", name, e.line, e.label(), e.prefix))
 		}
 		for _, r := range refs {
 			if files, _ := filepath.Glob(filepath.Join(root, "docs", "adr", r[1]+"-*.md")); len(files) == 0 {
-				out = append(out, fmt.Sprintf("%s:%d: A-adr entry %s names %s, which has no file in docs/adr", name, e.line, e.prefix, r[0]))
+				out = append(out, fmt.Sprintf("%s:%d: %s entry %s names %s, which has no file in docs/adr", name, e.line, e.label(), e.prefix, r[0]))
 			}
 		}
 	}
 	return out
+}
+
+// label is how a message calls an entry that needs an ADR.
+func (e entry) label() string {
+	if e.kind == "direct" {
+		return e.kind
+	}
+	return e.tier
+}
+
+func (al allowlist) has(kind string) bool {
+	return slices.ContainsFunc(al, func(e entry) bool { return e.kind == kind })
+}
+
+// allowsDirect reports whether m is the module a direct entry's package is
+// from, as the go command resolved it.
+func (al allowlist) allowsDirect(graph map[string]goPackage, m string) bool {
+	return slices.ContainsFunc(al, func(e entry) bool { return e.kind == "direct" && graph[e.prefix].module == m })
+}
+
+// directProblems checks each direct entry against the import graph. Of the
+// entry's module, this repository imports that package only, and from the
+// importer only; of its binaries only the entry's links the package, whoever
+// imports it on the way. An entry nothing uses is a warning, so a line can
+// land before its require.
+func directProblems(al allowlist, graph map[string]goPackage) (errs, warns []string) {
+	for _, e := range al {
+		if e.kind != "direct" {
+			continue
+		}
+		used := false
+		for _, p := range slices.Sorted(maps.Keys(graph)) {
+			if !graph[p].main {
+				continue
+			}
+			dir := strings.TrimPrefix(p, graph[p].module+"/")
+			for _, imp := range graph[p].imports {
+				if imp == e.prefix && dir == e.importer {
+					used = true
+				} else if imp == e.prefix || graph[e.prefix].module != "" && graph[imp].module == graph[e.prefix].module {
+					errs = append(errs, fmt.Sprintf("allowlist line %d: %s imports %s; only %s may import %s, and no other package of its module", e.line, dir, imp, e.importer, e.prefix))
+				}
+			}
+			if strings.HasPrefix(dir, "cmd/") && dir != e.binary && reaches(graph, p, e.prefix) {
+				errs = append(errs, fmt.Sprintf("allowlist line %d: %s links %s; only %s may", e.line, dir, e.prefix, e.binary))
+			}
+		}
+		if !used {
+			warns = append(warns, fmt.Sprintf("allowlist line %d: %s does not import %s; drop it", e.line, e.importer, e.prefix))
+		}
+	}
+	return errs, warns
+}
+
+// reaches reports whether package from imports package to, directly or not.
+func reaches(graph map[string]goPackage, from, to string) bool {
+	seen := map[string]bool{from: true}
+	for todo := []string{from}; len(todo) > 0; {
+		p := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		if p == to {
+			return true
+		}
+		for _, imp := range graph[p].imports {
+			if !seen[imp] {
+				seen[imp] = true
+				todo = append(todo, imp)
+			}
+		}
+	}
+	return false
 }
 
 func (al allowlist) allows(kind, ref string) bool {
@@ -259,17 +357,11 @@ var linkedModules = func(root string) ([]string, error) {
 	seen := map[string]bool{}
 	var mods []string
 	for _, p := range guardPlatforms {
-		goos, goarch, _ := strings.Cut(p, "/")
-		cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}{{end}}{{end}}", "./cmd/cigua-guard")
-		cmd.Dir = root
-		// Non-empty values, so a `go env -w` setting cannot stand in either.
-		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0", "GOFLAGS=-mod=readonly", "GOWORK=off")
-		var stdout, stderr bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &stdout, &stderr
-		if err := cmd.Run(); err != nil {
-			return nil, fmt.Errorf("go list -deps ./cmd/cigua-guard (%s): %w: %s", p, err, strings.TrimSpace(stderr.String()))
+		out, err := goListDeps(root, p, "{{with .Module}}{{if not .Main}}{{.Path}}{{end}}{{end}}", "./cmd/cigua-guard")
+		if err != nil {
+			return nil, err
 		}
-		for _, m := range strings.Fields(stdout.String()) {
+		for _, m := range strings.Fields(out) {
 			if !seen[m] {
 				seen[m] = true
 				mods = append(mods, m)
@@ -278,6 +370,58 @@ var linkedModules = func(root string) ([]string, error) {
 	}
 	sort.Strings(mods)
 	return mods, nil
+}
+
+// goListDeps runs `go list -deps` for one platform, whatever the host sets.
+func goListDeps(root, platform, format string, pkgs ...string) (string, error) {
+	goos, goarch, _ := strings.Cut(platform, "/")
+	cmd := exec.Command("go", append([]string{"list", "-deps", "-f", format}, pkgs...)...) // #nosec G204 -- fixed program; the arguments are constants of this file
+	cmd.Dir = root
+	// Non-empty values, so a `go env -w` setting cannot stand in either.
+	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0", "GOFLAGS=-mod=readonly", "GOWORK=off")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("go list -deps %s (%s): %w: %s", strings.Join(pkgs, " "), platform, err, strings.TrimSpace(stderr.String()))
+	}
+	return stdout.String(), nil
+}
+
+// goPackage is one package of the import graph.
+type goPackage struct {
+	module  string
+	main    bool // of this repository's module
+	imports []string
+}
+
+// importGraph lists what every package of the repository and of its
+// dependencies imports, test files and the standard library left out, over
+// the guard's release platforms. A root without a go.mod has none. A variable
+// so tests can stand in for go.
+var importGraph = func(root string) (map[string]goPackage, error) {
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	graph := map[string]goPackage{}
+	for _, p := range guardPlatforms {
+		out, err := goListDeps(root, p, `{{if .Module}}{{.ImportPath}} {{.Module.Path}} {{.Module.Main}} {{join .Imports " "}}{{end}}`, "./...")
+		if err != nil {
+			return nil, err
+		}
+		for line := range strings.Lines(out) {
+			f := strings.Fields(line)
+			if len(f) < 3 {
+				continue
+			}
+			imports := append(graph[f[0]].imports, f[3:]...)
+			slices.Sort(imports)
+			graph[f[0]] = goPackage{module: f[1], main: f[2] == "true", imports: slices.Compact(imports)}
+		}
+	}
+	return graph, nil
 }
 
 // viaRef reads the direct dependency a linked entry's note names.

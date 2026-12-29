@@ -29,12 +29,14 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 . "$ROOT/hack/lib/pki.sh"
+. "$ROOT/hack/lib/e2e.sh"
+CHECK_WIDTH=66
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
 # EG_PIN is the version the nightly e2e runs; the compat workflow runs its
 # other versions through hack/e2e/components.sh.
-EG_PIN=v1.10.0
+EG_PIN=v1.10.1
 EG_VERSION=${EG_VERSION:-$EG_PIN}
 CLUSTER=${CLUSTER:-cigua-gwin}
 KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
@@ -47,15 +49,10 @@ PF=()
 cleanup() {
   for p in "${PIDS[@]}" "${PF[@]}"; do kill "$p" 2>/dev/null || true; done
   docker rm -f cigua-envoy-gwin >/dev/null 2>&1 || true
-  if [ -z "${SKIP_CLUSTER:-}" ] && [ -z "${KEEP_CLUSTER:-}" ]; then kind delete cluster --name "$CLUSTER" --kubeconfig "$WORK/kubeconfig" >/dev/null 2>&1 || true; fi
+  if [ -z "${SKIP_CLUSTER:-}" ] && [ -z "${KEEP_CLUSTER:-}" ]; then kind_delete || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-fail=0
-check() { # name expected actual
-  if [ "$2" = "$3" ]; then printf '  PASS %-66s %s\n' "$1" "$3"; else printf '  FAIL %-66s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi
-}
 has() { # name needle haystack: PASS when the haystack contains the needle
   if [[ "$3" == *"$2"* ]]; then printf '  PASS %s\n' "$1"; else printf '  FAIL %s\n       want %s in: %.600s\n' "$1" "$2" "$3"; fail=1; fi
 }
@@ -193,8 +190,7 @@ if [ -n "${SKIP_CLUSTER:-}" ]; then
 fi
 
 log "2. Envoy Gateway $EG_VERSION on kind ($CLUSTER)"
-export KUBECONFIG="$WORK/kubeconfig"
-kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait 120s >/dev/null
+kind_cluster
 helm install eg oci://docker.io/envoyproxy/gateway-helm --version "$EG_VERSION" -n envoy-gateway-system --create-namespace --wait --timeout 5m >/dev/null
 kubectl version -o json | python3 -c 'import json,sys; v=json.load(sys.stdin)["serverVersion"]; print("  kubernetes", v["gitVersion"])'
 kubectl -n envoy-gateway-system get deploy envoy-gateway -o jsonpath='{"  envoy gateway image "}{.spec.template.spec.containers[0].image}{"\n"}'

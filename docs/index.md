@@ -63,7 +63,7 @@ Next: [install Cigua properly](install.md), then
 ## How good is it?
 
 Cigua is scored beside other open-source scanners on files it was not tuned
-on, and the losses are published too. As of 2026-12-22:
+on, and the losses are published too. As of 2026-12-28:
 
 - **Model files.** Cigua catches about as many malicious model repositories
   as modelscan (52 of 56, against 55) and more than picklescan (44). It
@@ -71,9 +71,11 @@ on, and the losses are published too. As of 2026-12-22:
 - **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
   descriptions, with far fewer false alarms on genuine servers. Both miss
   attacks that are worded freely.
-- **Agent Skills.** Cigua catches far fewer malicious skills than the other
-  scanners. Its false alarms are lower on two sets and higher on a third.
-  Do not rely on the skill check alone yet.
+- **Agent Skills.** Cigua catches 47% of generated malicious skills, about as
+  many as Cisco's skill-scanner with rules only and fewer than agent-audit
+  (55.5%). On skills from the wild (51%) and on a second benchmark (5%) it
+  catches fewer than Cisco. Its false alarms are lower on two sets and higher
+  on a third. Do not rely on the skill check alone yet.
 
 Every run, with versions, settings and intervals, is in
 [scanner results](scanner-results.md). What Cigua does not do yet is in

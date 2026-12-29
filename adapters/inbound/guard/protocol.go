@@ -169,6 +169,9 @@ type parsed struct {
 	// turned into text by the extractor pre-pass (ADR-0014) and inspected
 	// like any other text; remote references are never fetched (SEC-05).
 	parts []domain.Part
+	// unread says, by part index, why the guard could not read the markup
+	// of an HTML part whole (readMarkup).
+	unread map[int]string
 
 	claimed map[claim]bool
 	skip    map[uintptr]bool // containers already turned into one segment
@@ -673,7 +676,10 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin})
 		return
 	}
-	if !p.addDecoded(dir, role, cmp.Or(mt, mediaType), b) && (len(b) == 0 || len(s) < blobMin && !knownFormat(b)) {
+	if mt == "" || mt[0] == ';' {
+		mt = mediaType + mt // a data: URL that names no type, perhaps a charset
+	}
+	if !p.addDecoded(dir, role, mt, b) && (len(b) == 0 || len(s) < blobMin && !knownFormat(b)) {
 		// Decoding as base64 does not prove a payload: a string that does
 		// not decode (a data: URL whose payload is not base64), or a short
 		// one whose bytes are neither text nor a format a sniffer knows, is
@@ -690,11 +696,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 // in the text it reads: only an extractor that parses HTML tells hidden text
 // from visible (CG-PI-005).
 func markup(data []byte, mediaType string) bool {
-	switch app.SniffMediaType(data, mediaType) {
-	case "text/html", "application/xhtml+xml":
-		return true
-	}
-	return false
+	return domain.IsHTML(app.SniffMediaType(data, mediaType))
 }
 
 // knownFormat reports bytes a content sniffer recognizes as a binary file
@@ -706,20 +708,31 @@ func knownFormat(b []byte) bool {
 }
 
 // addDecoded adds decoded bytes and reports whether they are text (UTF-8).
+// mediaType is the declared type, with its parameters.
 // Text is inspected as text, anything else is a part for the extractors,
 // and text under a binary media type, or in a binary format a sniffer
 // knows, is both, so a label neither hides text from the detectors nor
 // keeps a document (an SVG, an ASCII PDF, an image with long text chunks)
 // from its extractor. HTML (markup) is both too: its hidden
-// elements are an extractor's to find. Bytes that are UTF-16 or UTF-32 text as
+// elements are an extractor's to find, and readMarkup says whether the
+// detectors read all of it without one. Bytes that are UTF-16 or UTF-32 text as
 // wideText reads them are a part whose text is inspected decoded;
 // they are not reported as text, so the callers that read bytes of no known
 // format as written still do. Decoded bytes cannot be written back in
 // place: no setter, so a redaction of them becomes a block.
 func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data []byte) bool {
-	text := isText(data)
-	part := !text || binaryMedia(mediaType) || knownFormat(data) || markup(data, mediaType)
+	declared, _, _ := strings.Cut(mediaType, ";")
+	declared = strings.TrimSpace(declared)
+	text, html := isText(data), markup(data, mediaType)
+	part := !text || binaryMedia(declared) || knownFormat(data) || html
 	seg := segment{dir: dir, role: role, text: string(data), origin: p.origin}
+	unread := ""
+	if html {
+		var asRead string
+		if asRead, unread = readMarkup(data, mediaType); text && unread == "" {
+			seg.text = asRead
+		}
+	}
 	if part {
 		seg.ofPart = len(p.parts) + 1 // the part added below
 	}
@@ -734,7 +747,13 @@ func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data [
 		if len(data) == 0 {
 			data = nil // nothing to extract: unresolved ("empty part")
 		}
-		p.addPart(domain.Part{Direction: dir, Role: role, MediaType: mediaType, Data: data})
+		if unread != "" {
+			if p.unread == nil {
+				p.unread = map[int]string{}
+			}
+			p.unread[len(p.parts)] = unread
+		}
+		p.addPart(domain.Part{Direction: dir, Role: role, MediaType: declared, Data: data, Read: html && unread == ""})
 	}
 	return text
 }
@@ -761,7 +780,7 @@ const blobMin = 512
 
 // decodeBlob recognizes data: URLs and base64 payloads: long ones anywhere,
 // any length when typed (a sibling field declares a media type). It returns
-// the decoded bytes and the media type of a data: URL.
+// the decoded bytes and the media type of a data: URL, with its parameters.
 func decodeBlob(s string, typed bool) (data []byte, mediaType string, isBlob bool) {
 	payload := s
 	if strings.HasPrefix(s, "data:") {
@@ -770,7 +789,6 @@ func decodeBlob(s string, typed bool) (data []byte, mediaType string, isBlob boo
 			return nil, "", false // textual data: URL, inspected as is
 		}
 		mediaType = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(head, "data:"), ";base64"))
-		mediaType, _, _ = strings.Cut(mediaType, ";")
 		payload = rest
 	} else if (!typed && len(s) < blobMin) || len(s) < 8 || strings.ContainsAny(s, " \t") {
 		return nil, "", false
@@ -863,6 +881,15 @@ func converseType(kind, format string) string {
 		return "application/octet-stream"
 	}
 	return kind + "/" + format
+}
+
+// resourceContents reports MCP resource contents ({uri, mimeType, blob} or
+// {uri, mimeType, text}): the content is there, and the uri every such
+// object must carry only names it. A link without content stays a reference.
+func resourceContents(m map[string]any) bool {
+	blob, _ := str(m["blob"])
+	text, _ := str(m["text"])
+	return strings.TrimSpace(blob) != "" || strings.TrimSpace(text) != ""
 }
 
 // isRef reports a remote reference value.
@@ -1090,7 +1117,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				continue
 			}
 			p.claimSlot(c)
-			if media && refKeys[k] && isRef(s) {
+			if media && refKeys[k] && isRef(s) && (k != "uri" || p.format != FormatMCP || !resourceContents(t)) {
 				// A remote image or file: never fetched, so unresolved. The
 				// URL itself is still inspected as text. With no declared
 				// type, the block names its kind: a remote image_url is an

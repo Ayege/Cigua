@@ -5,7 +5,7 @@
 | Source | What it finds | Command |
 |---|---|---|
 | Kubernetes | Model servers (vLLM, TGI, Ollama, Triton, SGLang, llama.cpp, KServe), LLM gateways, MCP servers, agents (image patterns or `cigua.dev/*` labels); exposure, auth, privileged, literal secrets, cluster-admin, SPIFFE id, AgentPolicy coverage, modelcar signing enforcement. AgentPolicy coverage counts only AgentPolicies in `--policy-namespaces` (default `cigua-system`, as the operator's `-policy-namespaces`; ADR-0047, B217), so an AgentPolicy elsewhere, which no guard enforces, does not hide `CG-POS-010`. An agent is covered only when its SPIFFE id is valid and a policy pattern matches it (B192) | `cigua inventory --cluster [--policy-namespaces NS[,NS]]` (also `cigua posture`) |
-| Filesystem | Models (with digests, signatures), datasets, MCP servers in client configs (read as the agent-config scanner reads them: every client's layout, JSON with comments, per-project servers in `~/.claude.json`, while an OpenTelemetry Collector's `extensions`, the key goose also uses, are not taken for servers; picked by the scanner's file names, and under any other name by content, so a JSON or JSONC file with a server map, a Codex TOML `[mcp_servers.NAME]` table or goose YAML counts, B328), Agent Skills (trust state), AGENTS.md, prompts. Models that code, notebooks, Dockerfiles, Compose files, Kubernetes manifests, configuration, CI and scripts name, and the images that serve models ([how](#models-named-in-code), and [what is left out](#what-the-filesystem-source-does-not-list)) | `cigua inventory --path DIR` |
+| Filesystem | Models (with digests, signatures), datasets, MCP servers in client configs (read as the agent-config scanner reads them: every client's layout, JSON with comments, per-project servers in `~/.claude.json`, while an OpenTelemetry Collector's `extensions`, the key goose also uses, are not taken for servers; picked by the scanner's file names, and under any other name by content, so a JSON or JSONC file with a server map, a Codex TOML `[mcp_servers.NAME]` table or goose YAML counts, B328; in the [Go module cache](#dependency-trees) by file name only), Agent Skills (trust state), AGENTS.md, prompts. Models that code, notebooks, Dockerfiles, Compose files, Kubernetes manifests, configuration, CI and scripts name, and the images that serve models ([how](#models-named-in-code), and [what is left out](#what-the-filesystem-source-does-not-list)) | `cigua inventory --path DIR` |
 | Traffic (zero-code) | LLM provider calls per service from OBI / OTel spans (GenAI semconv when present), gateway bypass | `cigua inventory --otlp spans.jsonl --gateway-host HOST` |
 | Hugging Face Hub | One model per reference with its provenance (B268): `author`, `author_trusted` (on `--hf-trusted-author`, compared without case), `gated` (`false`, `auto`, `manual`, or `unknown` when the reply does not say), `last_modified`, `pickle_files` (files a pickle loader reads: `.pkl`, `.pickle`, `.joblib`, `.dill`, `.npy`, `.pt`, `.pth`, `.ckpt`, `.bin`, under the reference's path), `revision` (the commit). Reads the Hub's model-info reply with the fetcher's client, limits and network rules (`HF_ENDPOINT`, `HF_TOKEN`); downloads no file. The asset's location is the reference as given, so its id stays the same from commit to commit | `cigua inventory --hf-model hf://ORG/REPO[@REVISION][/PATH] [--hf-trusted-author NAME]` (also `cigua posture`, `cigua bom`) |
 | Cloud | AWS (SageMaker, Bedrock agents, custom models, knowledge bases, guardrails, invocation logging, S3 training data, IAM roles AI services assume with broad policies), Azure (Azure OpenAI, AI Foundry, Content Safety, AI Search, Machine Learning, service principals with broad roles) and Google Cloud (Vertex AI endpoints, models, datasets, Workbench, service accounts with broad roles) via Cloud Custodian output (ADR-0007) | `cigua inventory --custodian DIR` |
@@ -15,11 +15,25 @@ The filesystem source reads every JSON, JSONC, TOML and YAML file up to
 5 MiB (the agent-config scanner's limit; symlinks and other non-regular
 files are skipped) to find MCP configs under any name, but decodes only those
 whose bytes hold a server map key or a key letter written as a `\u` escape.
-On the Go module cache (157,000 files, 18,000 of them JSON, TOML or YAML,
-260 MiB) that adds about 3 s with a warm disk cache, mostly reading; under
-400 files are decoded. Reading code for the models it names costs more, mostly
-in reading the files: a repository of 2,300 files takes 0.9 s and one of 3,900
-files 1.7 s, where both took about 0.1 s.
+It reads eight files at a time, and lists what it finds in the order of the
+tree, a file's servers by name, on every run. Most of its time on a large tree
+is reading: the code it reads for the models it names costs the most.
+
+### Dependency trees
+
+What a dependency brings with it is not the project's configuration.
+
+- `node_modules`, `vendor`, `.venv`, `venv`, `__pycache__` and `.git` are
+  skipped whole: the source does not enter them, so nothing in them is listed
+  or counted, an MCP config under its own name (`.mcp.json`) included.
+- In the Go module cache (`go/pkg/mod`) an MCP client config is found **by its
+  file name alone** (the agent-config scanner's names, `.claude.json` and
+  Codex's `.codex/config.toml`): a JSON, TOML or YAML file of any other name
+  there is not looked at for a server map. Models, datasets, skills, prompts
+  and the models code names are listed as anywhere else.
+
+A tree that `--path` names is read like any other, by name and by content:
+`cigua inventory --path node_modules` finds what is in it.
 
 ### Models named in code
 
@@ -119,8 +133,9 @@ is listed, and the source reports the error.
 
 Not counted, although they can name a model:
 
-- dependency trees (`node_modules`, `vendor`, virtual environments), which
-  are skipped, and symbolic links, which are not followed;
+- [dependency trees](#dependency-trees) (`node_modules`, `vendor`, virtual
+  environments), which are skipped, an MCP config under another name in the Go
+  module cache, and symbolic links, which are not followed;
 - prose (Markdown, comments, docstrings, help texts), package manifests, lock
   files and interface texts in one language (`i18n/messages/de.json`);
 - a name the code computes or passes on (`model=args.model`), and a name

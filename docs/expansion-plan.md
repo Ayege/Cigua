@@ -129,7 +129,9 @@ Rejected or excluded:
 - TruffleHog (AGPL).
 - Hosted OCR, ASR and VLM APIs as defaults (SEC-14).
 - Single-maintainer brotli and zstd Go libraries in core. Envoy decodes those
-  encodings; the Scan API answers `415` for them.
+  encodings; the Scan API answers `415` for them. (The `cigua` CLI decodes
+  zstd OCI layers since 2026-12-28; no server links the decoder,
+  [ADR-0084](adr/0084-zstd-layers-decode-only.md).)
 
 ## 4. Phase plans
 

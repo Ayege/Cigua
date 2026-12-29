@@ -64,7 +64,8 @@ found four problems with that:
 - The other rules (runtime, admission, CI, posture, bench, red team) keep
   untyped inputs for now (B140). Since 2026-12-10 admission, CI and red
   team are typed too (amendment below), and since 2026-12-11 bench
-  (amendment 2); runtime and posture are not.
+  (amendment 2). Runtime and posture are typed since 2026-12-28
+  (amendment 3), so every rule the use cases query is.
 - Policy load is slower once (one compile with type checking) and the first
   request is faster.
 
@@ -131,3 +132,41 @@ Tests: `TestTypeCheckRejectsUnknownInputField/cigua.bench` (failing before
 the annotation), `TestSchemasMatchTypes` (failing before the schema) and
 `TestGateBenchInput`, which decodes the input the fake rule receives into
 `app.BenchGateInput` with unknown fields refused.
+
+## Amendment 3 (2026-12-28): the runtime and posture rules are typed (B140)
+
+`cigua.runtime` takes `app.RuntimeInput` (`policies/schemas/runtime_input.json`)
+and `cigua.posture` takes `app.PostureInput` (`posture_input.json`). As for the
+other rules, a package METADATA annotation names the schema,
+`opa.InputSchemas` registers the type and the drift test compares the two. No
+rule and no field changed: the input is the JSON it was.
+
+1. **No JSON round trip.** The runtime input is built on every inspection, and
+   `inputMap` would add its cost to each. `RuntimeInput.asMap` converts the
+   struct to the map directly. A test sets every field of the type and
+   compares `asMap` with `inputMap`, so a field added to one and not the
+   other fails.
+2. **Posture is converted directly too**, not with `inputMap` as planned. JSON
+   replaces bytes that are not UTF-8, which a file name, and so an asset id,
+   can hold: the violation then named an id no asset has, and the finding
+   lost its asset.
+3. **What stays open.** Content attributes and asset properties are string maps
+   a custom rule reads by any name. `session` is optional. OPA's type checker
+   does not look below an open map, so a wrong field of a profile rule
+   (`input.profile.rules[id].x`) is still not caught.
+4. **The runtime profile is its own type.** `RuntimeProfileInput` leaves out
+   `action_set` and `severity`, which only the file gate reads. The runtime
+   map never carried them; the test that was to keep the two profiles the same
+   (amendment 1, point 2) used a profile without rules and did not show it.
+   Its replacement has rules, and names the two fields.
+
+A custom rule added to `cigua.runtime` or `cigua.posture` with `--policy-dir`
+that reads an input field these types lack now stops the policy load. Before,
+the field was silently undefined.
+
+Tests: `TestTypeCheckRejectsUnknownInputField` for both packages (failing
+before the annotations), `TestTypeCheckKeepsOpenFields`, `TestSchemasMatchTypes`,
+`TestInputAsMapMatchesItsType`, `TestRuntimeProfileMatchesTheGates`,
+`TestPostureKeepsAnIDThatIsNotUTF8`, and
+`TestRuntimeAndPostureInputsAreGolden`, whose golden file was written before
+the change.

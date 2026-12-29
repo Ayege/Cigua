@@ -265,3 +265,51 @@ names both is refused: an A2A server would serve `id` and an MCP server
 `taskId`, and binding one while inspecting the reply as the other would
 let a client choose the weaker reading. A route that carries exactly one
 of the protocols still reads every message as that protocol.
+
+## Amendment 5 (2026-12-28): limits on a delegate, and a view of its use (B535)
+
+A listed delegate reached every id the owner held for as long as the owner
+used it, and nothing showed the use unless someone searched for it. A2A 1.0.0
+has no field that says a task was handed to another client, so a limit per task
+is not possible from the protocol. Three things are built instead, and an
+AgentPolicy that sets none of them works as before:
+
+1. **A view.** `a2a-delegated` (`catalog/views.yaml`) lists the
+   `a2a_delegated` decisions of the last seven days on every surface. No alert
+   rule is on by default; `store.alerts` can name the view.
+2. **`spec.a2a.delegateTTL`**, 1m to 720h: a delegate may use an id for that
+   long after it was first bound to its owner. The time runs from the binding's
+   creation, on the guard's clock. The owner's use, a replayed message, the
+   delegate's use, a policy reload, a key rotation and another replica of the
+   shared store all keep it; only a new binding, after the old one expired,
+   sets it. At the end of the time the delegate's use, in a request, a reply or
+   a task list, is refused as `CG-AG-005`. The owner's own use is never held to
+   it. A binding of unknown age is past any limit. The API server refuses a
+   value out of bounds, and so does `ToDomain`.
+3. **`spec.a2a.requireActorClaim`**: a delegate's use passes only in a session
+   whose signed claim (ADR-0044) names the owner in its actor chain, as the
+   parent (`act`) or an earlier actor. No new token: the guard already verified
+   that chain, and accepts another agent as an actor only when that agent's
+   policy names the claim's key too, so the owner's policy vouches for the hook
+   that signed. A parent the client, the gateway or a key's session gives does
+   not count. Under the owner's `a2aBinding: session` the actor is the owner
+   in the session that holds the id. It is opt-in, because a delegate without a
+   claim works today.
+
+`POST /v1/scan/message` dropped a claim's actor chain, which `/v1/toolcall`
+read. It now reads it, for this check and for the flow state of the parent, and
+refuses a parent the API key may not act for, as `/v1/toolcall` does.
+
+What this leaves: within its time, and with its claim, a delegate reaches every
+id the owner holds, not the one task it was given. Each id has its own time, so
+a task made late in an old context is open to a delegate for longer than the
+context. Once a binding expired (24 hours after its owner's last use) the id is
+free, and whoever names it first owns it, a former delegate included. With the
+memory store each replica counts from when it first saw the id, and a restart
+forgets it; `-flow-store=jetstream` does not.
+
+Built in `app.A2ABindings.delegatedBy` and `app.A2ACaller.actsFor`. Tests:
+`TestA2ADelegateTTL`, `TestA2ADelegateTTLOfARacingBind`,
+`TestA2ADelegateActorClaim`, `TestA2ADelegateLimitsEndToEnd`,
+`TestA2ACreationTimeIsShared` (jetstream), the store contract,
+`TestCRDDelegateTTLAgreesWithTheGoValidation` and `TestA2ADelegatedView`.

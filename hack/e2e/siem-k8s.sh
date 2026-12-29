@@ -16,6 +16,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 . "$ROOT/hack/lib/pki.sh"
+. "$ROOT/hack/lib/e2e.sh"
+CHECK_WIDTH=58
 WORK=$(mktemp -d)
 CLUSTER=${CLUSTER:-cigua-siem}
 KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
@@ -24,16 +26,13 @@ NS=cigua-system
 URL=https://cigua-siem.$NS.svc:8088/events
 cleanup() {
   [ -n "${KEEP_CLUSTER:-}" ] && { echo "kept $CLUSTER: KUBECONFIG=$WORK/kubeconfig"; return; }
-  kind delete cluster --name "$CLUSTER" --kubeconfig "$WORK/kubeconfig" >/dev/null 2>&1
+  kind_delete
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-fail=0
-check() { if [ "$2" = "$3" ]; then printf '  PASS %-58s %s\n' "$1" "$3"; else printf '  FAIL %-58s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi; }
 
 echo "==> kind cluster $CLUSTER"
-export KUBECONFIG="$WORK/kubeconfig"
-kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait 120s >/dev/null
+kind_cluster
 pki_ca "$WORK" && pki_cert "$WORK" tls "DNS:cigua-siem.$NS.svc,DNS:cigua-siem"
 kubectl create namespace $NS >/dev/null
 kubectl -n $NS create secret tls cigua-siem-tls --cert="$WORK/tls.crt" --key="$WORK/tls.key" >/dev/null

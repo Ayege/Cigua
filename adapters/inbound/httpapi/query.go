@@ -17,6 +17,7 @@ import (
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
 	"github.com/ayege/cigua/internal/commalist"
+	"github.com/ayege/cigua/internal/httpjson"
 )
 
 // QueryAPI serves search over findings and decisions (ADR-0028, ADR-0029):
@@ -89,7 +90,7 @@ func fieldList[T any](fs *app.FieldSet[T]) []any {
 }
 
 func (q *QueryAPI) fields(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"findings": fieldList(q.ff), "decisions": fieldList(q.df)})
+	httpjson.Write(w, http.StatusOK, map[string]any{"findings": fieldList(q.ff), "decisions": fieldList(q.df)})
 }
 
 func (q *QueryAPI) views(w http.ResponseWriter, _ *http.Request) {
@@ -97,7 +98,7 @@ func (q *QueryAPI) views(w http.ResponseWriter, _ *http.Request) {
 	for _, v := range q.Views {
 		out = append(out, map[string]any{"name": v.Name, "collection": v.Collection, "query": v.Query, "columns": nonNil(v.Columns), "description": v.Description})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"views": out})
+	httpjson.Write(w, http.StatusOK, map[string]any{"views": out})
 }
 
 // resolve builds the query from ?view= and ?q= (the view's query first, the
@@ -135,17 +136,17 @@ func resolve[T any](r *http.Request, q *QueryAPI, fs *app.FieldSet[T]) (domain.Q
 func queryError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, app.ErrQuery):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		httpjson.Write(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 	case errors.Is(err, app.ErrTooBroad):
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error()})
+		httpjson.Write(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error()})
 	default:
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		httpjson.Write(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 	}
 }
 
 func serveQuery[T any](w http.ResponseWriter, r *http.Request, q *QueryAPI, fs *app.FieldSet[T], st ports.RecordStore[T], render func(T) any) {
 	if st == nil {
-		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": fs.Name + " are not stored here (no -store-dir)"})
+		httpjson.Write(w, http.StatusNotImplemented, map[string]any{"error": fs.Name + " are not stored here (no -store-dir)"})
 		return
 	}
 	pq, _, err := resolve(r, q, fs)
@@ -162,7 +163,7 @@ func serveQuery[T any](w http.ResponseWriter, r *http.Request, q *QueryAPI, fs *
 	for _, it := range page.Items {
 		items = append(items, render(it))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next": page.Next, "scanned": page.Scanned})
+	httpjson.Write(w, http.StatusOK, map[string]any{"items": items, "next": page.Next, "scanned": page.Scanned})
 }
 
 func (q *QueryAPI) facets(w http.ResponseWriter, r *http.Request) {
@@ -185,7 +186,7 @@ func (q *QueryAPI) facets(w http.ResponseWriter, r *http.Request) {
 		queryError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, activity.Facets(out))
+	httpjson.Write(w, http.StatusOK, activity.Facets(out))
 }
 
 func facetsOf[T any](r *http.Request, q *QueryAPI, fs *app.FieldSet[T], st ports.RecordStore[T], fields []string, top int) (map[string][]domain.FacetCount, error) {
@@ -242,7 +243,7 @@ func (q *QueryAPI) export(w http.ResponseWriter, r *http.Request) {
 func exportOf[T any](w http.ResponseWriter, r *http.Request, q *QueryAPI, fs *app.FieldSet[T], st ports.RecordStore[T],
 	render func([]T, []string) ([]byte, string, error)) {
 	if st == nil {
-		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": fs.Name + " are not stored here"})
+		httpjson.Write(w, http.StatusNotImplemented, map[string]any{"error": fs.Name + " are not stored here"})
 		return
 	}
 	pq, view, err := resolve(r, q, fs)
@@ -336,7 +337,7 @@ func (q *QueryAPI) activity(w http.ResponseWriter, r *http.Request) {
 	for i, it := range items {
 		out[i] = it.v
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"agent": agent, keySession: session, "items": out})
+	httpjson.Write(w, http.StatusOK, map[string]any{"agent": agent, keySession: session, "items": out})
 }
 
 func quoteTerm(v string) string {

@@ -577,3 +577,26 @@ func TestTamperedRecordFailsClosed(t *testing.T) {
 		t.Fatalf("a forged record must fail closed, got %v", err)
 	}
 }
+
+// Every replica reads the creation time the first one wrote, whichever of
+// them the owner's later uses reach: a delegate's time (AgentPolicy
+// a2a.delegateTTL) does not start again behind another replica.
+func TestA2ACreationTimeIsShared(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	one, two := a2aReplica(t, bucket, Keys{Current: key1}, 0), a2aReplica(t, bucket, Keys{Current: key1}, 0)
+	if _, err := one.Bind(ctx, binding("alice", t0), t0, ports.A2ABindingLimits{}); err != nil {
+		t.Fatal(err)
+	}
+	for i, r := range []*A2ABindings{two, one, two} {
+		at := t0.Add(time.Duration(i+1) * time.Minute)
+		if b, err := r.Bind(ctx, binding("alice", at), at, ports.A2ABindingLimits{}); err != nil || !b.Created.Equal(t0) {
+			t.Fatalf("renewal %d: %+v %v", i, b, err)
+		}
+		for _, get := range []*A2ABindings{one, two} {
+			if b, ok, err := get.Get(ctx, task, at); err != nil || !ok || !b.Created.Equal(t0) || !b.ExpiresAt.Equal(at.Add(time.Hour)) {
+				t.Fatalf("after renewal %d: %+v %v %v", i, b, ok, err)
+			}
+		}
+	}
+}

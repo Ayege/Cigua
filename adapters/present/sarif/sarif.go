@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -98,12 +99,14 @@ type (
 		Index *int   `json:"index,omitempty"`
 	}
 	// properties is a property bag: tags, Cigua's own severity and source,
-	// and GitHub's security-severity (a number written as a string).
+	// GitHub's security-severity (a number written as a string) and, on a
+	// rule for one severity of a detection, that detection's id (ruleFor).
 	properties struct {
 		Tags             []string `json:"tags,omitempty"`
 		Severity         string   `json:"severity,omitempty"`
 		SecuritySeverity any      `json:"security-severity,omitempty"`
 		Source           string   `json:"source,omitempty"`
+		Detection        string   `json:"detection,omitempty"`
 	}
 )
 
@@ -134,30 +137,38 @@ func Render(fs []domain.Finding, cat *domain.Catalog, toolVersion string) ([]byt
 
 // RenderWith is Render with the annotations of the findings that have them.
 func RenderWith(fs []domain.Finding, cat *domain.Catalog, toolVersion string, notes map[string]Annotation) ([]byte, error) {
-	ids := make([]string, 0, len(fs))
-	for _, f := range fs {
-		ids = append(ids, string(f.DetectionID))
+	type ruleOf struct {
+		detection domain.DetectionID
+		severity  domain.Severity
 	}
-	slices.Sort(ids)
-	ids = slices.Compact(ids)
-	ruleIdx := make(map[string]int, len(ids))
-	rules := make([]rule, 0, len(ids))
-	for i, id := range ids {
-		e, _ := cat.Lookup(domain.DetectionID(id))
-		title := cmp.Or(e.Title, id)
+	byID := map[string]ruleOf{}
+	for _, f := range fs {
+		id, sev := ruleFor(f, cat)
+		byID[id] = ruleOf{f.DetectionID, sev}
+	}
+	ruleIdx := make(map[string]int, len(byID))
+	rules := make([]rule, 0, len(byID))
+	for i, id := range slices.Sorted(maps.Keys(byID)) {
+		of := byID[id]
+		e, _ := cat.Lookup(of.detection)
+		title := cmp.Or(e.Title, string(of.detection))
 		tags := []string{"security", "ai"}
 		tags = append(tags, e.OWASPLLM...)
 		tags = append(tags, e.OWASPLLM2026...)
 		tags = append(tags, e.OWASPAgentic...)
 		tags = append(tags, e.ATLASIDs()...)
 		ruleIdx[id] = i
-		rules = append(rules, rule{ID: id, Name: strings.ReplaceAll(title, " ", ""), ShortDescription: message{title},
+		ru := rule{ID: id, Name: strings.ReplaceAll(title, " ", ""), ShortDescription: message{title},
 			HelpURI:    "https://github.com/ayege/cigua/blob/main/catalog/detections.yaml",
-			Properties: properties{Tags: tags, SecuritySeverity: securitySeverity(cat.Severity(domain.DetectionID(id)))}})
+			Properties: properties{Tags: tags, SecuritySeverity: securitySeverity(of.severity)}}
+		if id != string(of.detection) {
+			ru.Properties.Detection = string(of.detection)
+		}
+		rules = append(rules, ru)
 	}
 	results := make([]result, 0, len(fs))
 	for _, f := range fs {
-		id := string(f.DetectionID)
+		id, _ := ruleFor(f, cat)
 		idx := ruleIdx[id]
 		loc := physicalLocation{ArtifactLocation: artifactLocation{URI: f.Resource.Location}}
 		if f.Resource.Line > 0 {
@@ -187,6 +198,20 @@ func RenderWith(fs []domain.Finding, cat *domain.Catalog, toolVersion string, no
 	}}}, "", "  ")
 }
 
+// ruleFor is the rule a finding is under, and the severity that rule stands
+// for. GitHub ranks an alert by its rule's security-severity, so a finding
+// whose severity is not the catalog's (an imported finding keeps its own, a
+// scanner may raise or lower one) is under a rule of its own, the detection id
+// with the severity. The rule of the catalog severity keeps the detection id,
+// so those alerts keep their identity.
+func ruleFor(f domain.Finding, cat *domain.Catalog) (string, domain.Severity) {
+	id, def := string(f.DetectionID), cat.Severity(f.DetectionID)
+	if f.Severity == domain.SeverityUnknown || f.Severity == def {
+		return id, def
+	}
+	return id + "." + f.Severity.String(), f.Severity
+}
+
 func level(s domain.Severity) string {
 	switch {
 	case s >= domain.SeverityHigh:
@@ -198,18 +223,16 @@ func level(s domain.Severity) string {
 }
 
 // resultSecuritySeverity is the security-severity of a result: its own
-// finding's (an imported finding keeps its own severity), for SARIF
-// readers that take a result's value before its rule's, as Importer does.
-// GitHub documents security-severity on rules only (docs.github.com, SARIF
-// support for code scanning), so it may still rank the
-// result at the rule's catalog default. An info finding has no value on the
-// scale, but under a rule that has one it gets 0.0, so such a reader does
-// not take it at the rule's severity.
-func resultSecuritySeverity(s, ruleSeverity domain.Severity) any {
+// finding's, for SARIF readers that take a result's value before its rule's,
+// as Importer does (GitHub documents the property on rules only, which is why
+// ruleFor splits them). An info finding has no value on the scale; where the
+// detection's catalog severity has one it gets 0.0, so a reader that goes by
+// the detection does not take it at that severity.
+func resultSecuritySeverity(s, catalogSeverity domain.Severity) any {
 	if v := securitySeverity(s); v != nil {
 		return v
 	}
-	if s == domain.SeverityInfo && securitySeverity(ruleSeverity) != nil {
+	if s == domain.SeverityInfo && securitySeverity(catalogSeverity) != nil {
 		return "0.0"
 	}
 	return nil

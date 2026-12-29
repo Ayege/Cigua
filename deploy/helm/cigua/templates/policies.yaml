@@ -326,7 +326,7 @@ spec:
         - record: detection_id_route:cigua_detection_score:reports_per_verdict1h
           expr: >-
             sum by (detection_id, route) (rate(cigua_detection_score_count[1h]))
-            / on (route) group_left
+            / on (route) group_left ()
             (sum by (route) (rate(cigua_verdicts_total[1h])) > 0)
         - alert: CiguaDetectionReportRateDrift
           expr: >-

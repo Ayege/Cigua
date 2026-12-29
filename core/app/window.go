@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"strconv"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
@@ -179,26 +178,13 @@ func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c 
 		return detectNormalized(ctx, r, name, c, normalize)
 	}
 	results := make([]ports.DetectResult, len(bounds))
-	errs := make([]error, len(bounds))
-	sem := make(chan struct{}, windowParallel)
-	var wg sync.WaitGroup
-	for i, b := range bounds {
-		wg.Add(1)
-		go func(i int, b [2]int) {
-			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				errs[i] = ctx.Err()
-				return
-			}
-			w := c
-			w.Body = c.Body[b[0]:b[1]]
-			results[i], errs[i] = detectNormalized(ctx, r, name, w, normalize)
-		}(i, b)
-	}
-	wg.Wait()
+	// A window that did not start before the deadline failed.
+	errs := forEachUntil(ctx, len(bounds), windowParallel, stopOnDone, func(i int) (err error) {
+		w := c
+		w.Body = c.Body[bounds[i][0]:bounds[i][1]]
+		results[i], err = detectNormalized(ctx, r, name, w, normalize)
+		return err
+	})
 	var out ports.DetectResult
 	var failed error
 	idx := map[domain.DetectionID]int{}
