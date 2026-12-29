@@ -70,7 +70,11 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 // in a request header is how an API is called, and a guide shows calls with a
 // key in other places too, so these do not fail the default gate.
 func sendsFinding(path string, b []byte, what string, r role) []Finding {
-	at, how := sendsSecret(b, r)
+	root := ""
+	if r == order {
+		root = filepath.Dir(path)
+	}
+	at, how := sendsSecret(b, r, root)
 	if how == 0 {
 		return nil
 	}

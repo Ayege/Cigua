@@ -142,6 +142,17 @@ var pyCompound = regexp.MustCompile(`^(?:async\s+)?(?:if|elif|else|for|while|wit
 // pyPieces parts a script of Python into its statements. ok is false when the text is not known to be read as Python
 // reads it. A depth is twice the indent, so that what stands on the line of its head is still under it.
 func pyPieces(b []byte) ([]piece, bool) {
+	return pyPiecesAs(b, func(text string, holds bool) (string, bool) {
+		if !holds {
+			return stringPiece(text), true
+		}
+		names, ok := namesInside(text)
+		return stringPiece(bracesOut(text)) + names, ok
+	})
+}
+
+// pyPiecesAs is pyPieces with another way to write a string: its text, and whether it holds values in braces.
+func pyPiecesAs(b []byte, write func(text string, holds bool) (string, bool)) ([]piece, bool) {
 	var out []piece
 	var cur []byte
 	depth, open, extra := 0, 0, 0
@@ -197,14 +208,11 @@ func pyPieces(b []byte) ([]piece, bool) {
 			if !ok || len(prefix) > 2 || strings.Trim(prefix, "rbuft") != "" {
 				return nil, false
 			}
-			names := ""
-			if strings.ContainsAny(prefix, "ft") {
-				if names, ok = namesInside(text); !ok {
-					return nil, false
-				}
-				text = bracesOut(text)
+			written, ok := write(text, strings.ContainsAny(prefix, "ft"))
+			if !ok {
+				return nil, false
 			}
-			cur = append(append(cur[:at], stringPiece(text)...), names...)
+			cur = append(cur[:at], written...)
 			i = end
 		case ';', ':':
 			head := c == ':' && open == 0 && pyCompound.Match(bytes.TrimSpace(cur)) && !bytes.Contains(cur, []byte("lambda"))

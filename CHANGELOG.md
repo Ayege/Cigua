@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (a key that a skill sends only to the service that issued it, 2026-12-29)
+
+- `curl "https://financialmodelingprep.com/...?apikey=$FMP_API_KEY"` in a `SKILL.md` is medium and passes the gate; it was critical. This holds for six key names, each with the exact hosts of its service (the table is in `docs/detection-strategy.md`). Another host, a look-alike, a subdomain that is not in the table, plain HTTP, a port, a variable in the host, a proxy, a parameter that redirects, and a second address or secret on the line stay critical.
+- `python scripts/x.py "$API_KEY"` in a `SKILL.md` is followed into the script of the skill. It passes when the script can make requests to the hosts of that one key alone; a script that cannot be read or followed to the end stays critical.
+- A key of the table in a shell script passes only to its own hosts. Before, any host with the first word of the key's name as its domain did.
+
 ### Fixed (a skill script that takes only its own key from a `.env` file, 2026-12-29)
 
 - Such a script is medium and passes the gate also in JavaScript and in a shell, through its own functions, and in Python when it opens the file directly or searches its text. Before, only one form of a Python loop was known, and the others were critical. The file is followed through every name and function, and each use has to end in a key that the script names; the whole text sent, a second name for it, a pattern that leaves its line or a second read stay critical. The forms are in `docs/known-gaps.md`.

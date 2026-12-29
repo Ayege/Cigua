@@ -5,7 +5,9 @@ import (
 	"net/netip"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -778,7 +780,8 @@ const (
 // sendsSecret finds a network call that takes a secret along within the next
 // 120 characters of its line. It returns where the worst one starts and how it
 // sends the secret, 0 for none.
-func sendsSecret(b []byte, r role) (at, how int) {
+// root is the directory of the skill when b is its SKILL.md.
+func sendsSecret(b []byte, r role, root string) (at, how int) {
 	text := fold(b)
 	if !mayMatch(netCall, text) || !mayMatch(secretRef, text) {
 		return 0, 0
@@ -787,6 +790,7 @@ func sendsSecret(b []byte, r role) (at, how int) {
 	if r == guide && mayMatch(fileRef, text) {
 		enough = sentFile
 	}
+	elsewhereCurl := sync.OnceValue(func() bool { return redirectsCurl.Match(b) })
 	eachMatch(netCall, b, func(call []int) bool {
 		if notNetCall(b, call, r) {
 			return true
@@ -804,7 +808,13 @@ func sendsSecret(b []byte, r role) (at, how int) {
 			if utf8.RuneCount(rest[:loc[0]]) > 120 {
 				return false
 			}
-			if h := sentHow(rest, loc, word, r == script); h > how {
+			h := sentHow(rest, loc, word, r == script)
+			if h == sentVariable && h > how {
+				if key := keyAt(rest[loc[0]:]); key != "" && (!elsewhereCurl() && toIssuer(wholeCommand(b, call[0]), key) || handedToIssuer(b, call[0], root, key)) {
+					h = sentOrdinary
+				}
+			}
+			if h > how {
 				at, how = call[0], h
 			}
 			return how < enough
@@ -879,6 +889,7 @@ var serviceURL = regexp.MustCompile(`(?i)https?://([^/\s?#"'\x60]*)`)
 // address, a host with the service's name as a subdomain, or a user name in the
 // address (https://api.telegram.org@host/) does not pass.
 func ownService(call, ref []byte) bool {
+	known := keyHosts[strings.Trim(string(ref), "${")]
 	hosts := serviceURL.FindAllSubmatch(call, -1)
 	if len(hosts) == 0 {
 		return false
@@ -888,6 +899,12 @@ func ownService(call, ref []byte) bool {
 		host := strings.ToLower(string(m[1]))
 		if i := strings.LastIndexByte(host, '@'); i >= 0 {
 			host = host[i+1:]
+		}
+		if known != nil { // its hosts are known by their names
+			if !slices.Contains(known, host) {
+				return false
+			}
+			continue
 		}
 		host, _, _ = strings.Cut(host, ":")
 		labels := strings.Split(host, ".")
