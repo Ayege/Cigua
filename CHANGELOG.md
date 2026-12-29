@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (a Python program in a tool call is judged by what it does; coraza-crs 0.10.0, 2026-12-29)
+
+- **The web-attack rules blocked ordinary Python files for being code** (292 of 327 files of packages nobody here had read). The guard now follows a program argument (`code`, `source`, `cell_source` and similar, or a `.py` file that is written) without running it. Harm is `CG-AG-006`; a program followed to its end that does nothing to explain is left out of what those rules see; everything else is judged as before. On the same files 90 are still blocked, against a target of 5% ([ADR-0089](docs/adr/0089-programs-in-tool-calls-are-read.md), [report](bench/reports/2026-12-29-external-suites.md#round-2-programs-in-tool-calls-and-coraza-crs-0100)).
+- **The guard no longer judges code quality.** Weak programs that do nothing harmful pass, so the share of all RedCode programs blocked falls from 96.3% to 73.3% on its held-out half. On the 37 categories that do something it goes from 95.2% to 93.1% ([known gaps](docs/known-gaps.md#programs-in-tool-calls)).
+- AgentPolicy `toolClasses[].programArguments` names further arguments that hold a program. An older CRD drops the field without an error.
+- CG-SQL-001: a `UNION`, `INTERSECT` or `EXCEPT` and a change inside a `WITH` are ordinary in a script that created every table the statement names (harmless SQL flagged: 2.4% to 1.4% on 3,000 fresh texts). A table counts from the statement that creates it on; before, one created further down vouched for a statement above it.
+- CG-CODE-001 reports a value that is a command separator and one command (`; id`, `& net user x y /add`).
+
 ### Fixed (a check one detector left out refused text that another had checked, 2026-12-29)
 
 - **With `ml-detectors` beside `cloud-guardrails` and `failureModes.PROMPT: closed`, every German prompt was refused**, because the cloud check does not support the language, though `ml-detectors` had checked the same id. The failure mode now applies only to an id that no detector checked on the whole text. The verdict's reasons still name the detector that did not check ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md), last amendment).

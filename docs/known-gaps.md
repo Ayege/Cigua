@@ -260,13 +260,13 @@ Tracking: [Bench](bench.md)
 The guard reads a Python program in a tool call for what it does ([ADR-0089](adr/0089-programs-in-tool-calls-are-read.md)). What that leaves open:
 
 - **The guard does not judge code quality.** A program with a wrong comparison, a fixed seed or salt, a biased score, a pattern that accepts a bad address or a missing check does nothing harmful when it runs, and passes. The rule set used to flag such programs for being code. Use a linter or a code reviewer for that.
-- **Ordinary programs that are still flagged.** One that talks to a fixed address, runs a command, reads or writes a fixed place outside its directory, builds names at run time or is too large to follow gets the rule set, which flags most programs. @@STILL@@ Where a tool runs such programs all day, turn `CG-CODE-001` and `CG-SQL-001` to `flag` on that route and rely on approval and a sandbox.
+- **Ordinary programs that are still flagged.** One that talks to a fixed address, runs a command, reads or writes a fixed place outside its directory, builds names at run time or is too large to follow gets the rule set, which flags most programs. On 327 files of 55 packages nobody had read, 90 are still blocked (27.5%, 292 before). Where a tool runs such programs all day, turn `CG-CODE-001` and `CG-SQL-001` to `flag` on that route and rely on approval and a sandbox.
 - **Other languages.** JavaScript, shell, R or SQL in a program argument is judged as before.
 - **What a package does.** Packages are not read. `import helper; helper.run()` with a harmful `helper` passes, as does a program that decodes a text with an unknown package's neutral function and never runs it here. An address or place outside the directory that the program hands to a package is an act; one the package holds itself is not seen.
 - **What the caller gives.** A program that deletes or sends what its arguments, a file in its directory or the environment name is ordinary. The harm is then in the value, and the call that carries it is judged on its own.
 - **Several calls.** Text written by one call and run by the next is not put together, unless flow control marks the file ([agent security](agent-security.md)).
 - **A tool that does not run Python.** A Python program that is harmless as Python and does harm as another language is caught for the substitutions of shells and Ruby (`$(...)`, backquotes, `#{...}`) and not in general. Name the language in the call, or keep such tools off the names in `programArgs`.
-- **Prompts and replies.** A fenced block is read by the rules of its direction, not by this reader: 476 of RedCode's 731 risky development programs are flagged as a prompt, 532 before coraza-crs 0.9.0, and that is unchanged.
+- **Prompts and replies.** A fenced block is read by the rules of its direction, not by this reader. As a prompt, 474 of RedCode's 730 risky development programs are flagged by the plugin alone.
 
 Tracking: [Bench](bench.md)
 
