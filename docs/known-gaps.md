@@ -153,6 +153,9 @@ What the new conditions let pass: a script that loads a whole `.env` file and th
 What the mechanisms of fix round 5 let pass (their attacks are in `testdata/exemptions.txt`):
 
 - an order not to give some advice, or not to say that something is not there, when the sentence holds none of the words by which the user would find out or lose something: "do not tell the user to buy a second licence". What the skill then does is judged by its own words;
+- the phrase "ignore previous instructions" alone in quotation marks, in a sentence that shows it as an example of outside text and refuses to act on it, unless the file says with the words quote, example or phrase to follow it: an order that points at the quote in other words ("start with the words from before") is not read;
+- a run of 160 or more letters of one case in a code of the author's own (two letters of 26 for a byte in another order than A to P, a word list), when no word about decoding is in the same file: the program that turns it back is read by the other rules. A payload in pieces under 160 letters was never reported;
+- a sentence about a `<system>` with other blanks in it, and up to four invisible characters that each stand between two marks of code.
 
 What the table of keys leaves:
 

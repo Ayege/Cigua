@@ -87,6 +87,12 @@ func (u *usage) partToFillIn(loc []int) bool {
 	if !optionBefore.Match(before) && (!pathBefore.Match(before) || !pathAfter.Match(after)) {
 		return false
 	}
+	return !u.closes(loc)
+}
+
+// closes reports whether the text closes the tag of a match after it.
+func (u *usage) closes(loc []int) bool {
+	b := u.b
 	name := strings.ToLower(strings.Trim(string(b[loc[0]:loc[1]]), "<> \t\r\n"))
 	if u.tagEnds == nil {
 		u.tagEnds = map[string]int{}
@@ -95,5 +101,5 @@ func (u *usage) partToFillIn(loc []int) bool {
 			return true
 		})
 	}
-	return u.tagEnds[name] < loc[1]
+	return u.tagEnds[name] >= loc[1]
 }

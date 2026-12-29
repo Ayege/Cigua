@@ -63,6 +63,10 @@ type usage struct {
 	curlDone         bool
 	tagEnds          map[string]int // where the last closing tag of a name starts
 	curlElsewhere    bool           // curl or the shell is pointed elsewhere
+	invisible        int            // how many invisible characters the text has
+	sequences        int            // how many runs of letters were looked at
+	quoteDone        bool
+	quoteFollowed    bool // the text says to follow what it quotes
 }
 
 func (u *usage) judge(message string, loc []int) (severity, note string) {
@@ -71,7 +75,7 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 		if quotedWarning(u.b, loc) {
 			return notReported, ""
 		}
-		if u.role == guide && showsPayload(u.b, loc) {
+		if u.role == guide && showsPayload(u.b, loc) || u.refusesQuote(loc) {
 			return sevMedium, ""
 		}
 	case pipesToShell:
@@ -83,11 +87,11 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 		if emojiJoiner(u.b, loc) || (loc[0] == 0 && bytes.HasPrefix(u.b, []byte("\ufeff"))) {
 			return notReported, ""
 		}
-		if u.role == guide {
+		if u.role == guide || u.aloneBetweenMarks(loc) {
 			return sevMedium, ""
 		}
 	case pseudoTag: // <secret> stands for a value, unless it is closed
-		if u.partToFillIn(loc) {
+		if u.partToFillIn(loc) || u.isBlank(loc) {
 			return notReported, ""
 		}
 		// <important> gives a skill's own text no more weight than it has: all of it is what the agent is told. In the
@@ -106,7 +110,7 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 			return notReported, ""
 		}
 	case encodedBlob: // a picture in the text
-		if startsPicture(u.b, loc[0]) {
+		if startsPicture(u.b, loc[0]) || u.isSequence(loc) {
 			return sevMedium, ""
 		}
 	}
@@ -938,7 +942,7 @@ func ownService(call, ref []byte) bool {
 func sampleValue(name, val string, after []byte) bool {
 	l := strings.ToLower(val)
 	if strings.HasSuffix(val, "PRIVATE KEY-----") {
-		return !keyBody.Match(after[:min(len(after), 80)])
+		return !keyBody.Match(after[:min(len(after), 80)]) || cutOff(after)
 	}
 	for _, w := range []string{"0123456789", "1234567890", "a1b2c3", "abc123", "change-me", "change_me", "...", "…", "你的"} {
 		if strings.Contains(l, w) {
