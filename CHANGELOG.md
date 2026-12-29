@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (pickle scanner: false alarms that round 6 found, 2026-12-29)
+
+- TorchScript archives with a source member over 128 KiB, or more than 1 MiB of source, were read as pickles and flagged. The limits are now 256 KiB and 4 MiB. A source member named `torch.py` no longer counts as a module that replaces `torch` for the debug pickle beside it.
+- The safe list of scikit-learn classes is also made from releases 1.0.2, 1.1.3 and 1.2.2 (838 names, 771 before; none lost), so a saved neighbours model of those releases passes (B689). `hack/safelist/generate.py` reads the class values of Cython classes.
+- `dill._dill._load_type` called with the name of a plain built-in type (`set`, `slice` and eight more) is that type. Any other name, and any other function of dill, stays critical.
+- These fixes are not measured on new files; the numbers of round 6 stay as they are.
+
 ### Changed (model files, round 6 scored once, 2026-12-29)
 
 - `bench/reports/2026-12-29-fresh-model-files-round-6.md` and its data: Cigua flags 5 of 1,126 new safe files (0.4%, 0.2 to 1.0; modelscan 1, picklescan 0), lower than the 37 of 3,186 of rounds 2, 3 and 5 (p = 0.034). It catches 28 of 28 malicious repositories that no round had used, as many as modelscan (picklescan 25), and all of the first round's 56, a check on known files.

@@ -4587,6 +4587,42 @@ class EnumMemberTest(unittest.TestCase):
 
 
 
+class DillTypeTest(unittest.TestCase):
+    """dill writes a built-in type as dill._dill._load_type(name), a look-up in dill's own table. The table also holds
+    the types of code and functions, so only a few names are data."""
+
+    LOAD = b"cdill._dill\n_load_type\n"
+
+    def severities(self, body, head=b"\x80\x02"):
+        return [f["severity"] for f in scanner.findings_for("x", head + body + b".") if f["detection_id"] == "CG-SC-001"]
+
+    def load(self, name):
+        return self.LOAD + text_op(name) + b"\x85R"
+
+    def test_a_built_in_type_is_clean(self):
+        for name in sorted(scanner.DILL_TYPES):
+            self.assertEqual(self.severities(self.load(name)), [], name)
+        self.assertEqual(self.severities(self.load("set") + b"](K\x01K\x02e\x85R"), [])  # set([1, 2])
+        self.assertEqual(self.severities(self.load("slice") + b"K\x00K\x05N\x87R"), [])  # slice(0, 5, None)
+        self.assertEqual(self.severities(ref("dill._dill", "_load_type") + text_op("set") + b"\x85R", b"\x80\x04"), [])
+
+    def test_any_other_use_stays_critical(self):
+        for name in ("CodeType", "FunctionType", "LambdaType", "ModuleType", "type", "object", "str", "bytes", "eval", "Set", "set ", ""):
+            self.assertIn("critical", self.severities(self.load(name)), name)
+        for body in (self.LOAD,                                              # named and not called
+                     self.LOAD + b")R",                                      # no name
+                     self.LOAD + text_op("set") + text_op("x") + b"\x86R",   # two arguments
+                     self.LOAD + b"]" + text_op("set") + b"a\x85R",          # a list
+                     self.load("set") + b"0" + self.load("CodeType"),        # one good call does not vouch for another
+                     self.load("set") + b"0" + self.LOAD,
+                     b"cdill._dill\n_create_type\n" + text_op("set") + b"\x85R",
+                     b"cdill._dill\n_import_module\n" + text_op("set") + b"\x85R",
+                     b"cdill\nloads\n" + text_op("set") + b"\x85R"):
+            self.assertIn("critical", self.severities(body), body)
+        got = scanner.findings_for("x", b"\x80\x02" + self.load("set") + b"(")  # cut short
+        self.assertIn("critical", [f["severity"] for f in got])
+
+
 TS_SOURCE = (b"class AttentionMILModel(Module):\n  __parameters__ = []\n  training : bool\n"
              b"  def forward(self: __torch__.AttentionMILModel, x: Tensor) -> Tensor:\n"
              b"    _0 = torch.linear(x, CONSTANTS.c0)\n    return _0\n")
@@ -4652,6 +4688,30 @@ class TorchScriptSourceTest(unittest.TestCase):
         z = {"m/code/__torch__/z.py": PY_PICKLE + b"\n" * half}
         self.assertEqual(self.severities(self.archive(**z)), [])
         self.assertIn("critical", self.severities(self.archive(**late, **z)))
+
+    def test_the_source_of_a_large_model_is_read_as_source(self):
+        # a member of 193 KB and an archive of 1.1 MB of source, as published models hold them
+        def source(size):
+            return TS_SOURCE + b"    _1 = torch.linear(x, CONSTANTS.c0)\n" * (size // 39)
+        self.assertEqual(self.severities(self.archive(**{"m/code/__torch__/big.py": source(193_000)})), [])
+        many = {f"m/code/__torch__/a{i}.py": source(24_000) for i in range(48)}
+        self.assertGreater(sum(map(len, many.values())), 1_100_000)
+        self.assertEqual(self.severities(self.archive(**many)), [])
+
+    def test_a_source_member_is_no_module_beside_its_own_debug_pickle(self):
+        # a package of the author named torch: code/__torch__/net/torch.py and the pickle torch writes beside it
+        ordered = call_pickle("torch._utils", "_rebuild_tensor_v2")
+        beside = {"m/code/__torch__/net/torch.py": TS_SOURCE}
+        self.assertEqual(self.severities(self.archive(**beside, **{"m/code/__torch__/net/torch.py.debug_pkl": ordered})), [])
+        # any other pickle there, one beside another source, and the file of an archive that is no TorchScript, are reported
+        for name in ("m/code/__torch__/net/x.pkl", "m/code/__torch__/net/other.py.debug_pkl"):
+            self.assertEqual(self.severities(self.archive(**beside, **{name: ordered})), ["high"], name)
+        self.assertIn("high", self.severities({"m/data.pkl": TS_PICKLES["m/data.pkl"], **beside, "m/code/__torch__/net/torch.py.debug_pkl": ordered}))
+        # text that Python does not parse is no source, and what the debug pickle imports is judged as before
+        bad = {"m/code/__torch__/net/torch.py": b"x = (\n", "m/code/__torch__/net/torch.py.debug_pkl": ordered}
+        self.assertEqual(self.severities(self.archive(**bad)), ["high"])
+        for evil in (EVIL_P0, EVIL_P4):
+            self.assertIn("critical", self.severities(self.archive(**beside, **{"m/code/__torch__/net/torch.py.debug_pkl": evil})))
 
     def test_only_a_torchscript_archive_has_source_members(self):
         for members in ({"m/data.pkl": TS_PICKLES["m/data.pkl"], "m/code/m.py": TS_SOURCE},  # torch.save, no constants.pkl
@@ -5032,7 +5092,7 @@ class SafeClassListTest(unittest.TestCase):
     def test_what_the_list_was_made_of(self):
         text = open(scanner.__file__, encoding="utf-8").read()
         head = text[text.index("# BEGIN GENERATED SAFE CLASSES"):][:900]
-        self.assertIn("scikit-learn 1.3.2", head)
+        self.assertIn("scikit-learn 1.0.2", head)
         self.assertIn("1.10.0", head)
         self.assertIn("keras 3.5.0", head)
         self.assertIn("SHA-256 of the names one to a line, sorted: ", head)
@@ -5085,7 +5145,7 @@ class OldReleaseSourceTest(unittest.TestCase):
     def test_the_records_read_the_pinned_sdists(self):
         with open(os.path.join(self.RECORDS, "sklearn.jsonl"), encoding="utf-8") as f:
             lines = {r["version"]: r for r in map(json.loads, f) if r["kind"] == "release"}
-        for version in ("1.3.2", "1.4.2"):
+        for version in ("1.0.2", "1.1.3", "1.2.2", "1.3.2", "1.4.2"):
             self.assertEqual(lines[version]["sdist"], f"scikit-learn-{version}.tar.gz")
             self.assertRegex(lines[version]["sdist_sha256"], "^[0-9a-f]{64}$")
         self.assertNotIn("sdist", lines["1.5.2"])  # a wheel that ships its .pyx is read alone
@@ -5094,6 +5154,7 @@ class OldReleaseSourceTest(unittest.TestCase):
         for full in ("sklearn.tree._tree.Tree", "sklearn.tree._criterion.Gini", "sklearn.tree._splitter.BestSplitter",
                      "sklearn.neighbors._kd_tree.KDTree", "sklearn.neighbors._ball_tree.BallTree",
                      "sklearn.metrics._dist_metrics.EuclideanDistance64", "sklearn.linear_model._sgd_fast.Hinge",
+                     "sklearn.metrics._dist_metrics.EuclideanDistance", "sklearn.neighbors._kde.KernelDensity",
                      "sklearn._loss._loss.CyHalfBinomialLoss",
                      *(f"sklearn.feature_selection._univariate_selection.{n}" for n in (
                          "SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect"))):
@@ -5293,7 +5354,8 @@ class SafeFunctionListTest(unittest.TestCase):
 
     def test_newobj_with_one_class_is_what_the_libraries_write(self):
         for helper, cls in ((KD, "KDTree"), ("sklearn.neighbors._ball_tree", "BallTree"),
-                            ("sklearn.metrics._dist_metrics", "EuclideanDistance64"), ("sklearn.metrics._dist_metrics", "DistanceMetric")):
+                            ("sklearn.metrics._dist_metrics", "EuclideanDistance64"),
+                            ("sklearn.metrics._dist_metrics", "EuclideanDistance"), ("sklearn.metrics._dist_metrics", "DistanceMetric")):
             data = self.one_class(ref(helper, "newObj"), ref(helper, cls))
             self.assertEqual(self.gate(data), [], (helper, cls))
 
@@ -5361,7 +5423,7 @@ class SafeFunctionListTest(unittest.TestCase):
         with open(scanner.__file__, encoding="utf-8") as f:
             text = f.read()
         head = text[text.index("# BEGIN GENERATED SAFE FUNCTIONS"):][:900]
-        self.assertIn("scikit-learn 1.3.2", head)
+        self.assertIn("scikit-learn 1.0.2", head)
         self.assertIn("1.10.0", head)
         self.assertIn("SHA-256 of the lines `mode name`, sorted: ", head)
 
