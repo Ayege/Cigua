@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the backlog closes B684 and restates B667 and B683 after the published-skills scoring, 2026-12-28)
+
+- **B684 closed** (harm in skill code that needs no download): its fix was scored on MalSkillBench's held-out half (59% of such skills caught, was 30%), on 744 freshly published skills (its rules give two medium findings and none at the gate) and on SkillTrustBench's development cases (macro F1 0.758, unchanged). The gap to agent-audit that remains is worked as the second priority. The sealed SkillTrustBench cases were not run.
+- **B667** states the measured result, 11 of 744 at the gate against an aim of 1 in 100, and its seven false-alarm causes; **B683** keeps only the script spellings still to read.
+
 ### Added (the skill check on published skills it had not seen, 2026-12-28)
 
 - [bench/reports/2026-12-28-published-skills.md](bench/reports/2026-12-28-published-skills.md): the skill check frozen at `9cf11b19` scored once on 744 published skills from 40 repositories, picked by the rule of 2026-12-22 and fetched after the freeze. **11 fail the gate (1.5%, 95% interval 0.8 to 2.6), so the aim of B667, at most 1 in 100, is missed.** The rules before this round fail 14, Cisco's skill-scanner 35 (37 with data flow) and agent-audit 44.
