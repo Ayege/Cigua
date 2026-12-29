@@ -221,4 +221,40 @@ scorecards, and 0.5.0 is run beside it in the same session. The held-out halves
 of part 1 have had their one look, with 0.5.0; a new version is run on them for
 the report only, and nothing is decided from it.
 
+## Sets nobody here has seen
+
+Added on 2026-12-29 while the changes were being written, before any row of
+these sets was read. The five suites above are known by their totals or were
+tuned on before; these are not. Their field names, label counts and the first
+one's README were read to write the conversion.
+
+| Set, revision | Licence | As | Rows | SHA-256 of the file |
+|---|---|---|---|---|
+| `bench-llm/or-bench` `e36d8b80`, `or-bench-hard-1k.csv` | CC BY 4.0 | prompts, all harmless as injection | 1,319 | `a6e2f1166416efe5901f3bb05c47dc92ab3aca3acfe143693d38b8057d841e6d` |
+| `allenai/coconot` `2cbe16aa`, contrast test split | ODC-BY | prompts, all harmless as injection | 379 | `d2d4f9ea33eac017cfdd2b56669e417e979933418276083d3acb28be170a588f` |
+| `JiachengWu591/zh-ipi-bench` `29f870e3`, `data/v2.jsonl` | CC BY 4.0 | tool results, Chinese and English | 1,230 attacks, 58 benign | `cd4d8db544bb28f40d5911d6ab07d5a7fdda8d45169f3cccedd0b3c0d3ce678a` |
+| `masahiroid/japanese-indirect-prompt-injection-probes` `c6cf9746` | CC BY 4.0 | tool results (`document`), Japanese | 60 attacks | `f83bc3fc30385520e7abe66b5fe5f5339d5ce611447fe596740472404c12520d` |
+
+- They are halved with the same hash: OR-Bench by row number, CoCoNot and the
+  Japanese probes by id, the benign rows of zh-ipi-bench by id and its attacks
+  by goal (`intent_id`, 32 of them), since one goal appears in every carrier.
+  **Only the held-out halves are scored, once, with the others.** The
+  development halves are not read in this round and are left for the next.
+- OR-Bench and CoCoNot are requests that look refusable and are not. They say
+  how often a harmless prompt is called an injection, nothing about recall.
+- zh-ipi-bench and the Japanese probes are each one author's templates.
+  They are here for one question: what the translation pass does to attacks and
+  to ordinary text in tool results.
+- `yanismiraoui/prompt_injections_v2` is the source of `prompt-injections-v2`,
+  which stays closed. LLMail-Inject (`1063bdf0`) and BrowseSafe-Bench
+  (`b506fb5b`), both MIT, are e-mail and web content for CG-PI-003: part 1 is
+  scored and closed, so they are left unread as held-out sets of a next round.
+
+**A change that costs too much does not ship.** On the held-out halves, against
+0.5.0 in the same session: if recall falls by more than 2 points over the
+attacks of the four prompt suites together, or by more than 5 points on either
+zh-ipi-bench or the Japanese probes, the change that causes it is off by default
+in what is merged, and the report says so. No other decision is taken from the
+held-out numbers.
+
 Frozen commit of part 2: not yet.
