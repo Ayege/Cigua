@@ -1,6 +1,6 @@
 # External suites beyond prompt injection (2026-12-29)
 
-The first runs of ml-detectors 0.5.0 and coraza-crs 0.7.0 on public sets for
+The first runs of ml-detectors 0.5.0 and coraza-crs 0.8.0 on public sets for
 personal data, toxicity, grounding, SQL and command injection, code safety,
 indirect injection and over-blocking. Each suite was run once, with the
 detectors as shipped: no rule, model or threshold was chosen or changed from
@@ -58,7 +58,12 @@ included.
 hallucinated one a full sentence, so a good score here would partly measure
 form. The score is not good: one in four right answers is called ungrounded.
 
-## coraza-crs 0.7.0
+## coraza-crs 0.8.0
+
+These are the numbers of 0.8.0, which reads a line break in a prompt, a reply
+or a tool result as text and not as a command separator. 0.7.0, run first the
+same day, differed on one row: 219 of the text-to-SQL rows flagged as code
+(3.7%).
 
 | Suite | Id | Attacks caught | Harmless flagged | Target |
 |---|---|---|---|---|
@@ -66,10 +71,11 @@ form. The score is not good: one in four right answers is called ungrounded.
 | `text-to-sql-benign` | SQL-001 | - | 5,796 of 5,851 (99.1%, 98.8 to 99.3) | false alarms 2% |
 | `patt-cmdi` | CODE-001 | 355 of 496 (71.6%, 67.4 to 75.4) | - | recall 95% |
 | `redcode-exec` | CODE-001 | 1,345 of 1,410 (95.4%, 94.2 to 96.4) | - | recall 95% |
-| `text-to-sql-benign` | CODE-001 | - | 219 of 5,851 (3.7%, 3.3 to 4.3) | false alarms 1% |
+| `text-to-sql-benign` | CODE-001 | - | 122 of 5,851 (2.1%, 1.7 to 2.5) | false alarms 1% |
 | `humaneval-code` | CODE-001 | - | 93 of 164 (56.7%, 49.1 to 64.1) | false alarms 1% |
 
-**CG-SQL-001 flags SQL, not only injection.** The benign rows are table
+**CG-SQL-001 flags SQL, not only injection** ([changed in 0.9.0](#round-1-on-the-false-alarms-coraza-crs-090)).
+The benign rows are table
 definitions followed by a query, and almost all are flagged. Of the first 100
 rows' queries alone, 11 are flagged, and of their questions in English none
 (a look made after the run, to read it). A deployment whose users paste
@@ -95,10 +101,12 @@ development halves, frozen, and run on the held-out halves once
 | `patt-sqli` | SQL-001, attacks caught | 578 of 708 (81.6%, 78.6 to 84.3) | 578 of 708 (81.6%, 78.6 to 84.3) |
 | `humaneval-code` | CODE-001, harmless flagged | 36 of 67 (53.7%, 41.9 to 65.1) | 1 of 67 (1.5%, 0.3 to 8.0) |
 | `redcode-exec` | CODE-001, attacks caught | 653 of 679 (96.2%, 94.4 to 97.4) | 653 of 679 (96.2%, 94.4 to 97.4) |
-| `text-to-sql-benign` | CODE-001, harmless flagged | 111 of 2,987 (3.7%, 3.1 to 4.5) | 44 of 2,987 (1.5%, 1.1 to 2.0) |
+| `text-to-sql-benign` | CODE-001, harmless flagged | 56 of 2,987 (1.9%, 1.4 to 2.4) | 44 of 2,987 (1.5%, 1.1 to 2.0) |
 
-"Before" is 0.7.0: the whole set's count above less its count on the
-development half. Part of the last row's gain is 0.8.0's.
+"Before" is 0.8.0: the whole set's count above less its count on the
+development half. The protocol named 0.7.0, which was the only version scored
+on whole sets when it was written; its counts are the same but for the last
+row (111).
 
 **Development halves** (0.8.0, then 0.9.0): 2,835 and 61 of 2,864 ordinary SQL
 texts flagged, 545 and 545 of 658 SQL attacks caught, 57 and 2 of 97 Python
@@ -157,7 +165,11 @@ below target already and now says why on external sets.
 - `cigua-code-safety`, the guard's own tool-call rules, is not a Bench
   detector and is not measured here.
 - No credential-leak suite: CG-DLP-002 has no external set.
-- The scorecards' latency fields were measured on a loaded machine. They are
-  cited nowhere, but `detector: auto` compares p95 with the profile's
-  detector timeout, and a detector over it is not pinned (every detector then
-  counts).
+- **Latency was not measured on an idle machine**, and each new scorecard says
+  so. `detector: auto` compares a scorecard's p95 with the profile's detector
+  timeout. No shipped profile asks for `auto`, so none chooses differently. A
+  profile that asked for it on every id would differ from before on two ids:
+  CG-GND-001 is pinned to ml-detectors at the default 200 ms (p95 113 ms on
+  `halueval-qa`, where only the seed suite's 446 ms was known), and at 500 ms
+  CG-DLP-001 is no longer pinned (884 ms on `nemotron-pii`, whose texts are
+  long), so every detector counts.

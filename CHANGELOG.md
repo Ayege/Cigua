@@ -11,6 +11,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - What it costs is in the [known gaps](docs/known-gaps.md): an injection an agent has already put into a finished statement passes when it leaves no mark, such as `OR price > 0`.
 - `hack/bench/split_suite.py` splits a Bench suite into a development and a held-out half by a hash of the case id.
 
+### Fixed (the upstream model scanners and `.npy` files, 2026-12-29)
+
+- **The picklescan wrapper reported a directory as clean without reading its `.npy` files or a pickle named in another case.** An object array holds a pickle, so `model.npy` or `MODEL.PKL` with `os.system` in it raised nothing. picklescan's walk of a directory passes those names over; the wrapper now scans each by itself, and one it cannot scan is high. The image also installs NumPy, which picklescan needs to read an array and does not require.
+- The modelscan image pins NumPy 2.2.6: modelscan 0.8.8 cannot read a `.npy` file with NumPy 2.3 or later, so every one failed as not scanned, numeric arrays too. Dependabot is told not to raise it.
+- Rescored on `scanners-models`: modelscan 10 of 35 attacks and 0 of 12 benign files (before, 1), picklescan 18 of 35 (before, 17) and 0.
+
 ### Fixed (a coverage reason ended in an empty clause, 2026-12-29)
 
 - `cigua coverage` no longer writes `plugin not verified to answer; ` or `; ;` in a reason when there is nothing more to say about a plugin it has not asked.
@@ -18,7 +24,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Added (backlog row B259 narrowed: a scheduled Bench workflow and scores for the upstream wrappers, 2026-12-29)
 
 - `.github/workflows/bench.yml` runs every night what `make bench-gate` leaves out, through `hack/bench/nightly.sh`: the upstream scanner wrappers, the SQL and code suites on Coraza, and ml-detectors on the downloaded suites (by hand only while the repository is private: it takes hours of hosted CPU). Each scorecard is gated against the committed one and uploaded as an artifact. **The workflow has not run on GitHub**; its steps were run locally.
-- modelscan 0.8.8 and picklescan 1.0.5 have scorecards, on the model files of the scanner corpus alone (`scanners-models`): modelscan catches 10 of 35 attacks and flags 1 of 12 benign files, picklescan 17 of 35 and none. Cigua wrote that corpus.
+- modelscan 0.8.8 and picklescan 1.0.5 have scorecards, on the model files of the scanner corpus alone (`scanners-models`): modelscan catches 10 of 35 attacks and flags none of 12 benign files, picklescan 18 of 35 and none. Cigua wrote that corpus.
 
 ### Fixed (Bench counted a note of an unread file as a detection, 2026-12-29)
 

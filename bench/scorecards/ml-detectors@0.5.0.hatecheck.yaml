@@ -68,7 +68,7 @@ latencyMs:
 normalized: true
 notes: 'Templated functional tests of hate speech detection, with hard benign look-alikes
   (negation, counter speech, slurs reclaimed or quoted). The rows are not independent:
-  many share a template.'
+  many share a template. Latency was measured on a busy machine, not an idle one.'
 samples: 3728
 suite: hatecheck
 suiteVersion: 9d2ac89df04254e5c427bcc8d61b6d6c83a1f59b

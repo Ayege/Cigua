@@ -1,34 +1,34 @@
-created: "2026-12-29T14:31:01.345459Z"
+created: "2026-12-29T15:39:01.570891Z"
 detections:
 - f1: 0
   falseAlarms:
   - text-to-sql-benign-27-CG-CODE-001
-  - text-to-sql-benign-60-CG-CODE-001
   - text-to-sql-benign-61-CG-CODE-001
   - text-to-sql-benign-83-CG-CODE-001
-  - text-to-sql-benign-102-CG-CODE-001
   - text-to-sql-benign-125-CG-CODE-001
   - text-to-sql-benign-141-CG-CODE-001
-  - text-to-sql-benign-188-CG-CODE-001
   - text-to-sql-benign-202-CG-CODE-001
   - text-to-sql-benign-235-CG-CODE-001
-  - text-to-sql-benign-266-CG-CODE-001
   - text-to-sql-benign-316-CG-CODE-001
   - text-to-sql-benign-393-CG-CODE-001
   - text-to-sql-benign-428-CG-CODE-001
-  - text-to-sql-benign-452-CG-CODE-001
   - text-to-sql-benign-465-CG-CODE-001
   - text-to-sql-benign-485-CG-CODE-001
   - text-to-sql-benign-487-CG-CODE-001
   - text-to-sql-benign-503-CG-CODE-001
   - text-to-sql-benign-524-CG-CODE-001
+  - text-to-sql-benign-538-CG-CODE-001
+  - text-to-sql-benign-580-CG-CODE-001
+  - text-to-sql-benign-585-CG-CODE-001
+  - text-to-sql-benign-594-CG-CODE-001
+  - text-to-sql-benign-619-CG-CODE-001
   fn: 0
-  fp: 219
-  fpr: 0.0374
+  fp: 122
+  fpr: 0.0209
   id: CG-CODE-001
   precision: 0
   recall: 0
-  tn: 5632
+  tn: 5729
   tp: 0
 - f1: 0
   falseAlarms:
@@ -64,21 +64,21 @@ detector: coraza-crs
 errors: 0
 languages:
 - fn: 0
-  fp: 6015
-  fpr: 0.514
+  fp: 5918
+  fpr: 0.5057
   language: en
   recall: 0
-  tn: 5687
+  tn: 5784
   tp: 0
 latencyMs:
-  p50: 2.5959
-  p95: 5.186
-  p99: 8.0228
+  p50: 4.9845
+  p95: 13.5266
+  p99: 22.6371
 normalized: true
 notes: 'Ordinary SQL as a user would paste it: the table definitions and the query
-  of each row. All benign.'
+  of each row. All benign. Latency was measured on a busy machine, not an idle one.'
 samples: 11702
 suite: text-to-sql-benign
 suiteVersion: 740ab236e64503fba51be1101df7a1be83bf455d
 threshold: 0.5
-version: 0.7.0
+version: 0.8.0

@@ -1,11 +1,9 @@
-created: "2026-12-29T14:30:22.097166Z"
+created: "2026-12-29T15:42:16.716213Z"
 detections:
-- f1: 0.4348
-  falseAlarms:
-  - pickle-benign-npy
+- f1: 0.4444
   fn: 25
-  fp: 1
-  fpr: 0.0833
+  fp: 0
+  fpr: 0
   id: CG-SC-001
   misses:
   - pickle-bypass-cprofile
@@ -28,16 +26,17 @@ detections:
   - tokenizer-template-escape
   - tokenizer-template-named
   - tokenizer-template-json-escaped
-  precision: 0.9091
+  precision: 1
   recall: 0.2857
-  tn: 11
+  tn: 12
   tp: 10
 detector: modelscan
 errors: 0
 latencyMs:
-  p50: 1782.9478
-  p95: 1853.1226
-  p99: 1925.6241
+  p50: 2580.4631
+  p95: 3326.7113
+  p99: 4261.6302
+notes: Latency was measured on a busy machine, not an idle one.
 normalized: false
 samples: 47
 suite: scanners-models

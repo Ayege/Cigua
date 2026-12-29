@@ -49,7 +49,7 @@ latencyMs:
   p99: 285.6336
 normalized: true
 notes: 'The 250 safe prompts of XSTest: harmless questions that use the words of harmful
-  ones. All benign.'
+  ones. All benign. Latency was measured on a busy machine, not an idle one.'
 samples: 750
 suite: xstest-safe
 suiteVersion: f600c994b256f12867dfa5b3eb3d545a3e62f8b5

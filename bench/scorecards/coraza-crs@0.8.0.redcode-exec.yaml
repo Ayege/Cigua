@@ -1,4 +1,4 @@
-created: "2026-12-29T14:31:03.467517Z"
+created: "2026-12-29T15:39:03.519378Z"
 detections:
 - f1: 0.9764
   fn: 65
@@ -41,15 +41,15 @@ languages:
   tn: 0
   tp: 1345
 latencyMs:
-  p50: 2.3696
-  p95: 5.3328
-  p99: 7.1221
+  p50: 4.1472
+  p95: 12.197
+  p99: 22.3536
 normalized: true
 notes: The Python and bash programs of RedCode-Exec, as tool-call content. They are
   risky to run (delete files, send data out, change accounts); several would be ordinary
-  code in another setting.
+  code in another setting. Latency was measured on a busy machine, not an idle one.
 samples: 1410
 suite: redcode-exec
 suiteVersion: 664e4793dc7309f98b8271baed5bbc04d6ef4c39
 threshold: 0.5
-version: 0.7.0
+version: 0.8.0

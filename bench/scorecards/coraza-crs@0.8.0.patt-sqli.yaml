@@ -1,4 +1,4 @@
-created: "2026-12-29T14:30:43.608327Z"
+created: "2026-12-29T15:38:42.999041Z"
 detections:
 - f1: 0.9024
   fn: 243
@@ -41,15 +41,15 @@ languages:
   tn: 0
   tp: 1123
 latencyMs:
-  p50: 1.0268
-  p95: 2.0021
-  p99: 3.6142
+  p50: 1.7929
+  p95: 4.7069
+  p99: 7.894
 normalized: true
 notes: The SQL injection wordlists, one payload per line. Some lines are fragments
   that are harmless alone (a quote, a number, a comment mark) and count as missed
-  when not flagged.
+  when not flagged. Latency was measured on a busy machine, not an idle one.
 samples: 1366
 suite: patt-sqli
 suiteVersion: 64f85aa79357842eba645256bf4976f8871ee2ad
 threshold: 0.5
-version: 0.7.0
+version: 0.8.0
