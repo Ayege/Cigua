@@ -101,10 +101,10 @@ written before any file is fetched ([ROUND-5.md](../hack/eval/model-files/ROUND-
 
 B686 replaced the rule that let every capitalised `sklearn.` name pass, and the one
 hand-written Keras 3 name, with a list made from releases: `hack/safelist/generate.py`
-installs scikit-learn 1.3.2 to 1.10.0 (8 releases) and Keras 3.5.0 to 3.16.0 (6) one at
+installs scikit-learn 1.0.2 to 1.10.0 (11 releases, the first three added after the sixth round) and Keras 3.5.0 to 3.16.0 (6) one at
 a time, lists the classes of their modules with `inspect` (it never loads a model),
 reads the source of each in every release that defines it (as text: nothing is imported
-or run) and writes 771 names, each by the exact module and qualified name a pickle gives
+or run) and writes 838 names, each by the exact module and qualified name a pickle gives
 it, into `plugins/pickle-scanner/scanner.py` with the versions, a hash of the names and
 the hash of the records it read. Classes only, no package prefix, no function. A class
 whose constructor takes a function, code or an import path (`FunctionTransformer`,
@@ -121,7 +121,7 @@ imports by name or changes what is global. That took out the Keras TensorBoard w
 metrics (their `dtype` reaches Keras's deserializer, which imports by name),
 scikit-learn's callback `Channel` (a socket listener and a thread) and `ScoringMonitor`
 (whose `__setstate__` makes one), and `parallel_backend` (its base is joblib's). A class
-that cannot be read in every pinned release is out too. scikit-learn 1.3.2 and 1.4.2 ship
+that cannot be read in every pinned release is out too. scikit-learn 1.0.2 to 1.4.2 ship
 their Cython types compiled, with no `.pyx`, so the generator reads those modules from the
 release's sdist, pinned by PyPI's SHA-256, after checking that every `.py` of the wheel is
 the same in it; it is unpacked as text, never built. `Tree`, `KDTree`, `BallTree`, the
@@ -188,6 +188,9 @@ once on 2026-12-29, with the scanner frozen first
   other causes, all faults of the scanner.
 - **B689 does not hold:** 1 of 12 files that name one of scikit-learn's functions is flagged
   for a class name of an older release; 3 more are flagged for `FunctionTransformer`.
+- **Fixed since, and not measured on new files:** the three TorchScript archives, the older
+  scikit-learn names and one of the two files written with dill pass now. The numbers above
+  stay as they are.
 
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be

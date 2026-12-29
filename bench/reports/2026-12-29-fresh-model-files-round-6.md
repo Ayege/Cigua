@@ -216,10 +216,17 @@ compiler test program of CMake with the extension `.bin`.
 ## What follows
 
 Any fix made from these files is not measured by them, and the numbers above
-stay as they are. Causes with a clear fix: TorchScript source over the
-parser's limits, a source member named `torch.py`, scikit-learn's older
-metric names, and dill's type lookup of a built-in type. By design or left as
-limits: Lambda layers with code, damaged files, an author's own functions,
+stay as they are.
+
+**Fixed after the round, each with a test:** TorchScript source over the
+parser's limits (now 256 KiB a member and 4 MiB an archive), a source member
+named `torch.py`, scikit-learn's older class names (the list is now also made
+from releases 1.0.2, 1.1.3 and 1.2.2), and dill's lookup of a built-in type.
+Fetched again and scanned, 5 of the 12 files that Cigua flags in all parts
+pass: 1 of the 5 natural ones, the 3 archives and the file of B689's cause.
+That is a check of the fixes and no new rate.
+
+Left, by design or as limits: `dill._dill._create_array`, Lambda layers with code, damaged files, an author's own functions,
 `FunctionTransformer`.
 
 ## Data
