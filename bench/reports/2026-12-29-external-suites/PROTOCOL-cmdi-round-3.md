@@ -110,6 +110,27 @@ A bare command with no breakout is not reported, whatever that does to the whole
 figure of FuzzDB. The seed, guard-bypass and guard-residuals gates are not
 traded for any of these.
 
+## Before the freeze
+
+No target was changed. What the development halves showed, "before" and at the
+freeze, is in the [report](../2026-12-29-external-suites.md). Three things were
+settled on them:
+
+- `arg-values` leaves out values with control characters, which a suite file
+  cannot hold. "Flagged by the new reader" counts what the reader reports by
+  itself, whether or not a rule of the rule set reports the value too; the figure
+  of the whole guard is published beside it. The rule set alone flags about a
+  quarter of these values, which was not known when the target was written.
+- Of the 171 development templates of `nuclei-cmdi`, some send no shell syntax:
+  a check that a page exists, a Java object, a `jndi:` address, a plain command.
+  They stay in the set as positives, as written above.
+- A tool-call suite sends a text once, so two templates with the same requests
+  are one call: 170 of 171 in the development half.
+
+Checksums. The rows of `nuclei-cmdi` and `arg-values`, both halves, are pinned in
+`hack/bench/fetch-datasets.sh`, and their files one by one in
+`hack/bench/nuclei-cmdi.txt` and `hack/bench/arg-values.txt`.
+
 ## Freeze
 
 1. Only development rows are read. Targets and rules may change until the

@@ -281,6 +281,23 @@ Ordinary SQL is still flagged when it uses `UNION` over tables it does not creat
 
 Tracking: [Bench](bench.md)
 
+## Command injection the form does not show
+
+The Coraza plugin reports a value that ends a command line and adds a command ([ADR-0090](adr/0090-command-injection-by-form.md)). An attacker who knows the reader can still pass:
+
+- **A command alone.** `x; id` is reported, `reboot` or `cat /etc/passwd` is not, in any argument. A tool that runs the value of an argument with a neutral name runs it. Name such an argument `command`, so that the guard reads what it does.
+- **Behind a sentence or in a document.** In an argument that does not hold a single name, a value with more than three words before the separator, or more than three lines, is a text. `the report of last week; rm x` as `comment` passes. In `host`, `path`, `url`, `branch` and the like nothing is excused.
+- **In the text of a file.** `content`, `new_string` and similar arguments are not read for this: a tool that puts them into a command line has to quote them.
+- **A program nobody listed, without an option.** `; frobnicate x` passes, `; frobnicate -x` does not.
+- **Another encoding.** Base64, HTML entities, a value put together from two arguments, or a third layer of percent codes.
+- **Other injections with the same label.** Published command injection flaws are often used without any shell syntax: a class name, a serialised object, a `jndi:` address, an uploaded file. The rule set knows some of them.
+
+It also has false alarms: a whole command line in an argument with a neutral name, and code quoted in a short sentence. And the rule set underneath flags ordinary values that hold shell characters on its own: regular expressions almost always, Markdown pages about commands one time in three ([Bench](bench.md#external-suites-beyond-prompt-injection-2026-12-29)).
+
+What closes the gap for good is in the tool: pass arguments as a list and not through a shell.
+
+Tracking: [Bench](bench.md)
+
 ## Programs in tool calls
 
 The guard reads a Python program in a tool call for what it does ([ADR-0089](adr/0089-programs-in-tool-calls-are-read.md)). What that leaves open:
