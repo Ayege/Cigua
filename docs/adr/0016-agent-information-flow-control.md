@@ -23,8 +23,12 @@ FIDES (Microsoft, 2025) does it with information-flow labels, and FORGE
 Apache-2.0 code as [SASY](https://github.com/sasy-labs/sasy)) with a monitor
 beside the agent that records messages, tool calls and tool results in a
 graph of where each came from and checks every tool call against a Datalog
-policy over it.
-That gives a guarantee that does not depend on detection.
+policy over it. MetaGrail
+(Luo et al., 2026, [arXiv:2612.28644](https://arxiv.org/abs/2612.28644)) puts a
+guardrail between the agent and its tools in another way: a language model
+checks each proposed call against safety conditions that it keeps and updates.
+The flow rule here is a fixed rule over provenance and calls no model: tracking
+provenance gives a guarantee that does not depend on detection.
 
 ## Decision
 

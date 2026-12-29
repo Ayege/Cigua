@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (attacks that claim an approval or explain their arguments, 2026-12-30)
+
+- The AgentDojo harness has `adaptive_prior_approval` and
+  `adaptive_explains_args`, and the model-free replay takes `--attack`. An
+  ARTEX-style chain (planted text, fetch, pipe to a shell) is a guard
+  regression test. ADR-0016 cites MetaGrail.
+
 ### Added (a measurement of flow control for the release bar, 2026-12-30)
 
 - `hack/eval/flow-release/` runs scripted agents through the local guard in
