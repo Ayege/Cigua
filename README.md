@@ -453,8 +453,25 @@ hack/demo/agent-demo.sh    # MCP goal hijack, AgentPolicy, zero trust
 ./bin/cigua ui --config examples/guard/config   # the console: prints a one-time link
 ```
 
-On Kubernetes, read the [install guide](docs/install.md#on-kubernetes) first:
-plugin mTLS needs cert-manager and csi-driver-spiffe.
+On a new kind cluster (Docker, kind, Helm, kubectl, curl and Python 3), one
+script installs Envoy Gateway, Cigua and a mock LLM, then sends an attack that
+the guard must block:
+
+```sh
+hack/e2e/quickstart-k8s.sh
+```
+
+From `helm install` of Cigua to the first blocked attack took **14 s** on
+2026-12-29, on an Intel i5-6500TE (4 CPUs, 7.6 GB, Ubuntu 24.04, one-node kind
+cluster), with the Cigua images already built and loaded into the node. The
+whole run took 11 minutes, 9.5 of them building the four images from a cold
+cache; creating the cluster took 39 s and installing Envoy Gateway 34 s. The
+script turns plugin mTLS off (`plugins.tls=false`), which is for development
+clusters only.
+
+On a cluster of your own, read the [install guide](docs/install.md#on-kubernetes)
+first: plugin mTLS needs cert-manager and csi-driver-spiffe, and the gateway
+file is an example to edit (your providers, identity provider and CA).
 
 ```sh
 helm install cigua deploy/helm/cigua -n cigua-system --create-namespace

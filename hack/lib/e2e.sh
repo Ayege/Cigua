@@ -5,6 +5,11 @@
 # also sources chart.sh sources this first and gets chart.sh's check NAME EXPR
 # instead. The kind helpers need WORK (the script's temporary directory) and
 # CLUSTER.
+# E2E_IMAGE_PREFIX (such as "mine/") names the images a script builds apart
+# from those of another run on the same Docker host: IMG goes before an image's
+# name for docker, IMG_REPO before it in a chart value or a manifest.
+IMG=${E2E_IMAGE_PREFIX:-}
+IMG_REPO=docker.io/${E2E_IMAGE_PREFIX:-library/}
 fail=0
 CHECK_WIDTH=60
 KIND_WAIT=120s

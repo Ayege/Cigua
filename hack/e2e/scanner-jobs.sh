@@ -106,8 +106,8 @@ EVIL=$(push model-evil "$WORK/evil")
 CLEAN=$(push model-clean "$WORK/clean")
 
 log "the chart: worker with scanner Jobs, and the store"
-docker build -q --target worker -t cigua-worker:dev . >/dev/null
-kind load docker-image cigua-worker:dev --name "$CLUSTER" >/dev/null
+docker build -q --target worker -t "${IMG}cigua-worker:dev" . >/dev/null
+kind load docker-image "${IMG}cigua-worker:dev" --name "$CLUSTER" >/dev/null
 for n in "$NS" "$SCANS" ai; do kubectl create namespace "$n" >/dev/null; done
 k create secret generic query --from-literal=keys=e2e=qtok >/dev/null
 # Two open web servers: scans may reach endpoint and not closed.
