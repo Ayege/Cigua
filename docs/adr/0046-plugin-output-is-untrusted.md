@@ -294,6 +294,31 @@ and a guardrail configured without a check still claimed it. Now:
 Tests: `TestDetectCoverageFollowsWhatAppliesToTheContent`,
 `TestOperatorConfiguredDetections`, `TestModelArmorFilterTheTemplateDoesNotRun`.
 
+## Amendment (2026-12-29): coverage per language in cloud-guardrails
+
+A cloud service answers "nothing found" for text in a language it does not
+support, and the plugin passed that on as checked. Whether a check applies
+now also depends on the language of the content:
+
+- Each backend says in which languages it checks an id. An id whose check
+  does not support a passage of the text is left out of `checked_ids`, unless
+  another backend of the plugin that supports it answered.
+- Two cases `checked_ids` cannot carry are sent as `uninspected`: no declared
+  id was checked (an empty list means all), and an unchecked id has a
+  detection (the guard counts any id with a detection as checked, whatever
+  its score).
+- The sender chooses the language, so such a gap is no plugin failure: a
+  guard that does not read coverage gets `ResourceExhausted`, as for content
+  over a detector's limit, not a plain error.
+- `report` is the default. The other way, to log only, keeps every user of
+  another language working and keeps the hole open for whoever looks for it.
+
+Not changed, and left to the guard: a gap one plugin reports applies the
+failure mode even when another plugin checked the same id.
+
+Tests: `TestTextInAnUnsupportedLanguageIsNotReportedAsChecked`,
+`TestAFindingDoesNotHideTheGap`, `TestNothingCheckedIsUninspectedAndNoFailure`.
+
 ## Amendment (2026-12-11): scanner plugins in the cluster run as sandboxed Jobs
 
 Scanner plugins parse hostile artifacts. Locally they run as containers

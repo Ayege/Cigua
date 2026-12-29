@@ -1048,7 +1048,7 @@ func detectNormalized(ctx context.Context, r ports.DetectorRunner, name string, 
 	vch := make(chan res, 1)
 	go func() {
 		v := c
-		v.Body = []byte(norm)
+		v.Body, v.Origins = []byte(norm), originsNormalized(c, len(norm))
 		out, err := r.Detect(ctx, name, v)
 		vch <- res{out, err}
 	}()

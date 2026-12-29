@@ -67,6 +67,10 @@ updates:
     schedule:
       interval: weekly
     labels: [detector-update]
+    ignore:
+      # modelscan 0.8.8 cannot read .npy files with a newer NumPy.
+      - dependency-name: numpy
+        versions: [">=2.3"]
   - package-ecosystem: pip
     directory: /plugins/upstream-scanners/picklescan
     schedule:

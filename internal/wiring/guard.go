@@ -36,6 +36,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/plugins/agent-config-scanner/rules"
 )
 
 // GuardOptions configure the runtime guard.
@@ -851,7 +852,8 @@ func (g *Guard) PolicyGrants() map[string]string {
 
 // BuiltinDetectors returns the built-in rules: exfiltration URLs
 // (CG-EXF-001), system-prompt leaks (CG-SPL-001), dangerous commands
-// (CG-CODE-001, CG-AG-006) and package installs (CG-CODE-002/003/004)
+// (CG-CODE-001, CG-AG-006), orders in tool descriptions (CG-PI-003, the rules
+// of the agent-config scanner) and package installs (CG-CODE-002/003/004)
 // checked against the AI package watchlist and, when intelDir is set, the
 // local threat-intel cache and registry-name snapshots.
 func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
@@ -863,7 +865,7 @@ func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
 		go func() { _ = names.Load() }() // in the background: startup does not wait for millions of names
 		pg.Names = names
 	}
-	return &app.BuiltinDetectors{Packages: pg}
+	return &app.BuiltinDetectors{Packages: pg, ToolOrder: func(text string) string { return rules.ToolOrder([]byte(text)) }}
 }
 
 // guardPublishers are where findings and decisions go: the bus (Sink), a

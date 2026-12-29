@@ -292,7 +292,7 @@ Start a stand-in LLM and the guard in the background:
 You should see five detectors: the four built-in rules and yours.
 
 ```text
-cigua local guard on http://127.0.0.1:18681 -> http://127.0.0.1:18682 (5 detector(s))
+cigua local guard on http://127.0.0.1:18681 -> http://127.0.0.1:18682 (6 detector(s))
 point your assistant at it, e.g. OPENAI_BASE_URL=http://127.0.0.1:18681/v1
 ```
 

@@ -110,7 +110,7 @@ In a **second terminal**, start the guard in local mode:
 You should see:
 
 ```text
-cigua local guard on http://127.0.0.1:18700 -> http://127.0.0.1:18701 (6 detector(s))
+cigua local guard on http://127.0.0.1:18700 -> http://127.0.0.1:18701 (7 detector(s))
 point your assistant at it, e.g. OPENAI_BASE_URL=http://127.0.0.1:18700/v1
 ```
 
@@ -390,7 +390,7 @@ Keep `toy-detector` running if you continue with
 |---|---|
 | `bind: address already in use` | Another process uses the port. Stop it (`lsof -i :18700`) or pick other ports in every command. |
 | Personal data is blocked instead of redacted | The guard is not using your profile. Pass `--profile chat` and check that `--config` points at `/tmp/cigua-llm`. |
-| Every request is allowed, even attacks | The guard can't reach the plugins. Check that the startup line says `6 detector(s)` and that both plugins are running. |
+| Every request is allowed, even attacks | The guard can't reach the plugins. Check that the startup line says `7 detector(s)` and that both plugins are running. |
 | `curl: (7) Failed to connect` | The guard is not running. Look at the second terminal for an error. |
 | A profile change has no effect | Restart the local guard (step 10). |
 | `PermissionDeniedError` in your app | The guard blocked the request. Read `e.body["cigua"]["reasons"]`. |

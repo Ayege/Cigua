@@ -29,7 +29,7 @@ start_extractor
 PIDS+=($!)
 wait_log "$WORK/guard.log" "cigua-guard ready"
 OUT="$(cat "$WORK/guard.log")"; printf '%s\n' "$OUT"
-contains '"msg":"cigua-guard ready","extproc":"127.0.0.1:18761","scan_api":"127.0.0.1:18760","metrics":"127.0.0.1:18762","detectors":5,"profiles":1,"agent_policies":0'
+contains '"msg":"cigua-guard ready","extproc":"127.0.0.1:18761","scan_api":"127.0.0.1:18760","metrics":"127.0.0.1:18762","detectors":6,"profiles":1,"agent_policies":0'
 
 step "3. make a document with a hidden instruction"
 # The guide's first line writes the header and the binary comment line.

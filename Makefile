@@ -110,6 +110,7 @@ actions-test:
 	sh actions/tests/scan_test.sh
 	sh hack/release-check-test.sh
 	sh hack/intel-workflow-test.sh
+	sh hack/skill-feed-workflow-test.sh
 	sh hack/ci-changes-test.sh
 	bash hack/e2e-lib-test.sh
 	sh hack/compat-pins-test.sh
@@ -237,6 +238,8 @@ fuzz:
 	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzUnpackTar$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzZstdLayer$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/events/ -run '^$$' -fuzz '^FuzzReceive$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/outbound/indicators/ -run '^$$' -fuzz '^FuzzParseFeed$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./plugins/cloud-guardrails/lang/ -run '^$$' -fuzz '^FuzzRead$$' -fuzztime $(FUZZTIME)
 
 # Every fuzz target must run in `make fuzz` (SEC-03): fails on one that does not.
 fuzz-gate:

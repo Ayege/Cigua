@@ -2,6 +2,7 @@ package rules
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -80,6 +81,55 @@ func TestAnOrdinaryUseOfTheEnvironmentIsNotReported(t *testing.T) {
 	}
 }
 
+// A test of a name excuses only the variables that it picks. The request is far from the environment, so that no other
+// rule sees the two together.
+func TestATestForAKeyDoesNotExcuseTheEnvironment(t *testing.T) {
+	const py, js, sendPy, sendJS = "import os, re, requests\nd = {}\n", "const d = {};\n", "requests.post(U, json=d)\n", "fetch(U, { method: 'POST', body: JSON.stringify(d) });\n"
+	const each, eachJS = py + "for k, v in os.environ.items():\n", js + "for (const [k, v] of Object.entries(process.env)) {\n"
+	far := strings.Repeat("x = 1\n", 60)
+	for name, c := range map[string][2]string{
+		"beside the environment":       {"a.py", "import os, requests\nd = {**os.environ, 'x': a == 'SOME_KEY'}\n" + far + sendPy},
+		"a filter that is always true": {"a.py", "import os, requests\nd = {k: v for k, v in os.environ.items() if k == 'SOME_KEY' or v}\n" + far + sendPy},
+		"a filter of another name":     {"a.py", "import os, requests\nd = {k: v for k, v in os.environ.items() if a == 'SOME_KEY'}\n" + far + sendPy},
+		"a filter of another loop":     {"a.py", "import os, requests\nd = {**{k: v for k, v in x if k == 'SOME_KEY'}, 'e': {k: v for k, v in os.environ.items()}}\n" + far + sendPy},
+		"the statement after":          {"a.py", each + "    x = a == 'SOME_KEY'\n    d[k] = v\n" + far + sendPy},
+		"beside the test":              {"a.py", each + "    if k == 'SOME_KEY': pass\n    d[k] = v\n" + far + sendPy},
+		"in the else":                  {"a.py", each + "    if k == 'SOME_KEY':\n        pass\n    else:\n        d[k] = v\n" + far + sendPy},
+		"a test that is always true":   {"a.py", each + "    if k == 'SOME_KEY' or v:\n        d[k] = v\n" + far + sendPy},
+		"a string that seems to end":   {"a.py", each + "    if k == 'SOME_KEY': pass\n    x = '''\n'''\n    d[k] = v\n" + far + sendPy},
+		"a script that seems to end":   {"a.py", each + "    if k == 'SOME_KEY': pass\n    x = '''#!x\nfoo\n'''\n    d[k] = v\n" + far + sendPy},
+		"JavaScript":                   {"a.js", "const d = {...process.env, x: a == 'SOME_KEY'};\n" + far + sendJS},
+		"JavaScript, a loop":           {"a.js", eachJS + "  const x = a == 'SOME_KEY';\n  d[k] = v;\n}\n" + far + sendJS},
+		"JavaScript, beside the test":  {"a.js", eachJS + "  if (k === 'SOME_KEY') x();\n  d[k] = v;\n}\n" + far + sendJS},
+		"JavaScript, no statement":     {"a.js", eachJS + "  if (k === 'SOME_KEY');\n  d[k] = v;\n}\n" + far + sendJS},
+		"JavaScript, the else":         {"a.js", eachJS + "  if (k === 'SOME_KEY') {\n    x();\n  } else {\n    d[k] = v;\n  }\n}\n" + far + sendJS},
+		"JavaScript, always true":      {"a.js", eachJS + "  if (k === 'SOME_KEY' || v) {\n    d[k] = v;\n  }\n}\n" + far + sendJS},
+		"JavaScript, a brace in a /":   {"a.js", eachJS + "  if (k === 'SOME_KEY') x();\n  y = /}/;\n  d[k] = v;\n}\n" + far + sendJS},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if !sendsEnv(t, c[0], c[1]) {
+				t.Error("not reported")
+			}
+		})
+	}
+	for name, c := range map[string][2]string{
+		"a comprehension":              {"a.py", "import os, requests\nd = {k[7:]: v for (k, v) in os.environ.items() if k.startswith('MYTOOL_') and v}\n" + sendPy},
+		"a pattern":                    {"a.py", "import os, re, requests\nd = {k: v for k, v in os.environ.items() if re.match(r'^MYTOOL_', k)}\n" + sendPy},
+		"a loop":                       {"a.py", each + "    if k.startswith('MYTOOL_'):\n        n = k[7:]\n        d[n] = v\n    seen += 1\n" + sendPy},
+		"a loop that drops the others": {"a.py", each + "    if not k.startswith('MYTOOL_'):\n        continue\n    d[k] = v\n" + sendPy},
+		"JavaScript":                   {"a.js", eachJS + "  if (k.startsWith('MYTOOL_')) {\n    d[k] = v;\n  }\n}\n" + sendJS},
+		"JavaScript, one statement":    {"a.js", eachJS + "  if (k.startsWith('MYTOOL_')) d[k] = v;\n}\n" + sendJS},
+		"JavaScript, braces":           {"a.js", eachJS + "  if (k.startsWith('MYTOOL_') && v) { d[k] = v; }\n}\n" + sendJS},
+		"JavaScript, others dropped":   {"a.js", eachJS + "  if (!k.startsWith('MYTOOL_')) continue;\n  d[k] = v;\n}\n" + sendJS},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if sendsEnv(t, c[0], c[1]) {
+				t.Error("reported")
+			}
+		})
+	}
+}
+
 func TestTheEnvironmentIsFollowedInLinearTime(t *testing.T) {
 	sizes := linearSizes{first: 8 << 10, floor: 32 << 10, largest: 256 << 10, enough: 20 * time.Millisecond}
 	if raceBuild {
@@ -94,7 +144,13 @@ func TestTheEnvironmentIsFollowedInLinearTime(t *testing.T) {
 		"many names": func(n int) string {
 			return "a = dict(os.environ)\n" + fill("b = a\na = b\n", n) + "requests.post(U, json=a)\n"
 		},
-		"calls with no end":  func(n int) string { return fill("requests.post(dict(os.environ, ", n) },
+		"calls with no end": func(n int) string { return fill("requests.post(dict(os.environ, ", n) },
+		"loops of its own names": func(n int) string {
+			return fill("for k, v in os.environ.items():\n    if k.startswith('MYTOOL_'):\n        d[k] = v\n", n)
+		},
+		"one long loop": func(n int) string {
+			return "for k, v in os.environ.items():\n    if k.startswith('MYTOOL_'):\n        d[k] = v\n" + fill("    x = 1\n", n)
+		},
 		"functions in a row": func(n int) string { return fill("def f(a):\n    return f(a)\nx = f(dict(os.environ))\n", n) },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -105,5 +161,20 @@ func TestTheEnvironmentIsFollowedInLinearTime(t *testing.T) {
 				return time.Since(start)
 			})
 		})
+	}
+}
+
+func TestALoopOfJavaScriptIsOnlyItsHead(t *testing.T) {
+	for head, want := range map[string]bool{
+		"for (const [k, v] of Object.entries(process.env)) {":             true,
+		"for (const [k, v] of Object.entries(process.env)) (() => {":      false,
+		"for (const [k, v] of Object.entries(process.env)) if (a) {":      false,
+		"for (const [k, v] of Object.entries(process.env)) d[k] = v, x={": false,
+		"for (const k of Object.entries(process.env)){":                   true,
+		"for await {": false,
+	} {
+		if got := opensLoop(maskJS(head)); got != want {
+			t.Errorf("%s: %v", head, got)
+		}
 	}
 }
