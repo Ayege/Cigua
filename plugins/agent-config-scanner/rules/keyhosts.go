@@ -324,7 +324,11 @@ var (
 
 // runsMore reports whether the values in the braces of a string name a function or a module that could send something.
 func runsMore(text string) bool {
-	for _, code := range inBracesOut.FindAllString(text, -1) {
+	codes := inBracesOut.FindAllString(text, -1)
+	if strings.ContainsAny(bracesOut(text), "{}") {
+		codes = []string{text} // braces in braces, or some that stand for themselves
+	}
+	for _, code := range codes {
 		if reflects.MatchString(code) || usesHTTP.MatchString(code) || !eachHas(usesOS, code) || !eachHas(usesSys, code) {
 			return true
 		}

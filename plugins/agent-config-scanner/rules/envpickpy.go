@@ -19,7 +19,8 @@ const (
 	pyFind = `(?:re\.(?:match|search|fullmatch)\(\s*'[RW]'|re\.match\(\s*'M')`
 	// pyFinds is a match of a line with a pattern for keys.
 	pyFinds = pyFind + `\s*,\s*([A-Za-z_]\w*)(?:\.strip\(\))?\s*\)`
-	pySkip  = `(?:(?:not\s+)?` + pyLine + `(?:\.startswith\(\s*` + pyText + `\s*\))?|` + pyText + `\s+(?:not\s+)?in\s+[A-Za-z_]\w*)`
+	pySkip  = `(?:(?:not\s+)?` + pyLine + `(?:\.startswith\(\s*` + pyText + `\s*\))?|` + pyText + `\s+(?:not\s+)?in\s+[A-Za-z_]\w*|` +
+		pyLine + `\s+(?:not\s+)?in\s+os\.environ|not\s+os\.(?:environ\.get|getenv)\(\s*` + pyLine + `\s*\))`
 )
 
 // pickShadow gives a name that the reader relies on another meaning, or takes all the names of the script at once.
@@ -35,6 +36,13 @@ var pickPy = pickLang{
 	each:   regexp.MustCompile(`^(?:async\s+)?for\s+([A-Za-z_]\w*)\s+in\s+(.*):$`),
 	with:   regexp.MustCompile(`^with\s+(.*)\s+as\s+([A-Za-z_]\w*)\s*:$`),
 	head:   regexp.MustCompile(`^(?:if|elif|while)\b(.*):$`),
+	// The copies are those of envCopy.
+	environ:  regexp.MustCompile(`\benvironb?\b`),
+	environs: regexp.MustCompile(`\bfor\s+[\w\s,()]+\s+in\s+os\.environ\b`),
+	named:    regexp.MustCompile(`\bos\.environ(?:\.(?:get|setdefault|pop)\(|\[|\.copy\(\s*\))|\bin\s+os\.environ(?:\s*(?::$|\)|\band\b|\bor\b|$))|\bdict\(\s*os\.environ\s*[,)]|\{\s*\*\*os\.environ\b`),
+	binds:    regexp.MustCompile(`^(?:([A-Za-z_]\w*)\s*=[^=]|(?:async\s+)?with\s.*\sas\s+([A-Za-z_]\w*)\s*:$)`),
+	told:     regexp.MustCompile(`^(?:'\w?=?#?'|[\x01-\x10])$`),
+	empty:    regexp.MustCompile(`^\s*(?:\{\s*\}|dict\(\s*\))$`),
 	body: pickForms{
 		skips:  regexp.MustCompile(`^(?:el)?if\s+` + pySkip + `(?:\s+(?:and|or)\s+` + pySkip + `)*\s*:$`),
 		own:    regexp.MustCompile(`^(?:el)?if\s+\(?` + pyOwn + `\)?(?:\s+and\s+[^:()\[\]{}"']*)?\s*:$`),
@@ -44,6 +52,10 @@ var pickPy = pickLang{
 		none:   regexp.MustCompile(`^if\s+(?:not\s+([A-Za-z_]\w*)|([A-Za-z_]\w*)\s+is\s+None)\s*:$`),
 		match:  regexp.MustCompile(`^([A-Za-z_]\w*)\s*=\s*` + pyFinds + `$`),
 		cuts:   regexp.MustCompile(`^(\w+(?:\s*,\s*\*?\w+)*)\s*=\s*` + pyPart + `$`),
+		puts: []*regexp.Regexp{
+			regexp.MustCompile(`^(os\.environ|[A-Za-z_]\w*)\s*\[\s*` + pyPart + `\s*\]\s*=\s*` + pyPart + `$`),
+			regexp.MustCompile(`^(os\.environ)\.setdefault\(\s*` + pyPart + `\s*,\s*` + pyPart + `\s*\)$`),
+		},
 	},
 }
 
@@ -84,7 +96,12 @@ func pyCall(r *envReader, callee string, args []string) (string, bool) {
 		if first == envIsPath && len(args) == 1 {
 			return envIsPath, true
 		}
-	case "os.path.exists", "os.path.isfile", "load_dotenv", "dotenv.load_dotenv":
+	case "load_dotenv", "dotenv.load_dotenv":
+		if holdsOnly(args) {
+			r.picked, r.loads = true, true
+			return "0", true
+		}
+	case "os.path.exists", "os.path.isfile":
 		if holdsOnly(args) {
 			return "0", true
 		}
@@ -262,14 +279,21 @@ func pyString(b []byte, i int) (text string, end int, ok bool) {
 }
 
 // namesInside gives the names in the braces of a text that holds values, as a sum that the reader follows. ok is false
-// when a string in the braces may have the quote of the text itself.
+// when a string in the braces may have the quote of the text itself. In a text with braces that stand for themselves every
+// word between the first and the last counts as a name.
 func namesInside(text string) (string, bool) {
 	from, to := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}')
-	if strings.Count(text, "{") != strings.Count(text, "}") || strings.Contains(text, "{{") || strings.Contains(text, "}}") || from > to {
+	if strings.Count(text, "{") != strings.Count(text, "}") || from > to {
 		return "", false
 	}
-	return sumOf(text, from, to), true
+	if from >= 0 {
+		text = pyWrittenAs.ReplaceAllString(text[from:to+1], "}")
+	}
+	return sumOf(text, strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}')), true
 }
+
+// pyWrittenAs is how a value in braces is written: {price:+.1f}.
+var pyWrittenAs = regexp.MustCompile(`:[<>=^]?[-+ ]?#?[0-9]*,?(?:\.[0-9]+)?[a-zA-Z%]?\}`)
 
 // sumOf is the names of a text between two places of it. When there is a call among them they are what a call that is
 // not known is given.
@@ -277,12 +301,20 @@ func sumOf(text string, from, to int) string {
 	if from < 0 {
 		return ""
 	}
-	names := strings.Join(pickMember.FindAllString(text[from:to], -1), ",")
+	list := pickMember.FindAllString(text[from:to], -1)
+	for _, s := range quotedIn.FindAllString(text[from:to], -1) { // open('.env') in the braces
+		if s = stringPiece(s[1 : len(s)-1]); strings.ContainsAny(s, envMarks) {
+			list = append(list, s)
+		}
+	}
+	names := strings.Join(list, ",")
 	if strings.IndexByte(text[from:to], '(') >= 0 {
 		return "+_(" + names + ")"
 	}
 	return "+" + strings.ReplaceAll(names, ",", "+")
 }
+
+var quotedIn = regexp.MustCompile("'[^']*'|\"[^\"]*\"|`[^`]*`")
 
 var pickMember = regexp.MustCompile(`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`)
 

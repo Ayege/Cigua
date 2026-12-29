@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (safe skills that failed the gate for what they say or load, 2026-12-29)
+
+- These no longer fail the gate: a sentence that a shell may not expand `$API_KEY` when the output of `curl` is piped; a script that loads its own `.env` file line by line into the environment or a new object and then asks for its keys by name; a made-up password such as `secure_password_123` in the JSON body of a request that a document shows; an installer from a repository that has the skill's whole name; `eval $(curl)` with no address; `echo > /dev/tcp/host/443` to ask whether a port is open; a request header inside an `echo`; and "do **not** directly read `~/.ssh/`". On MalSkillBench's development half 51 of 1,962 safe skills are flagged instead of 112, with the same attacks caught. The conditions, and what stays flagged and why, are in `docs/known-gaps.md`.
+- An installer address with `..` in its path no longer counts as the repository that it starts with: `owner/tool/../../other/x` is of the other one. Before, it was medium in the skill of that tool.
+- A `.env` file that a script opens inside the braces of an f-string or a template is seen beside a read of one key.
+
 ### Changed (a key that a skill sends only to the service that issued it, 2026-12-29)
 
 - `curl "https://financialmodelingprep.com/...?apikey=$FMP_API_KEY"` in a `SKILL.md` is medium and passes the gate; it was critical. This holds for six key names, each with the exact hosts of its service (the table is in `docs/detection-strategy.md`). Another host, a look-alike, a subdomain that is not in the table, plain HTTP, a port, a variable in the host, a proxy, a parameter that redirects, and a second address or secret on the line stay critical.

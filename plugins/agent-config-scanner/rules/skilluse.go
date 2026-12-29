@@ -36,6 +36,7 @@ const (
 	accessesCredentials = "instruction to access credentials"
 	pseudoTag           = "pseudo-system tag"
 	reverseShell        = "bash reverse shell"
+	evaluatesRemote     = "evaluates remote code"
 	encodedBlob         = "long encoded blob"
 )
 
@@ -104,6 +105,12 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 	case reverseShell: // a script waits for a port of its own machine
 		if line := u.b[bytes.LastIndexByte(u.b[:loc[0]], '\n')+1 : loc[1]]; ownPort.Match(line) && !bytes.Contains(line, []byte("exec")) && ownPortEnd.Match(u.b[loc[1]:]) {
 			return notReported, ""
+		} else if asksPort.Match(line) && !bytes.Contains(line, []byte("exec")) && ownPortEnd.Match(u.b[loc[1]:]) {
+			return notReported, ""
+		}
+	case evaluatesRemote:
+		if bytes.HasPrefix(u.b[loc[1]:], []byte(")")) && !u.redirectsCurl() {
+			return notReported, "" // eval $(curl) names the habit, and fetches nothing
 		}
 	case encodedBlob: // a picture in the text
 		if startsPicture(u.b, loc[0]) {
@@ -538,8 +545,8 @@ var (
 	// writes is a file name right after "cat >" or another redirect.
 	writes = regexp.MustCompile(`(?i)\bcat\s*>>?\s*["']?[^\s"']*(?:` + homeFiles + `|\.env)|>>?\s*["']?[^\s"'>]*\.env`)
 	// forbids is a file name that is the object of a verb the text forbids.
-	forbids = regexp.MustCompile("(?i)\\b(?:do not|don't|don’t|never)\\s+(?:ever\\s+)?(?:read|cat|include|send|upload|attach|post)\\s+" +
-		"(?:(?:an?|any|the|your|existing|whole|entire|full|contents?|values?|files?|of|in|from|or|and|display|open|print|outside|inside|within|repo(?:sitory)?|project|such|as|like|including|e\\.g\\.?)[,]?\\s+)*[\"'`]?[\\w~./-]*(?:" + homeFiles + `|\.env)`)
+	forbids = regexp.MustCompile("(?i)\\b(?:do(?:es)? [*_]{0,2}not[*_]{0,2}|do(?:es)?n't|do(?:es)?n’t|never)\\s+(?:(?:ever|directly)\\s+)?(?:read|cat|include|send|upload|attach|post)\\s+" +
+		"(?:(?:an?|any|the|your|existing|whole|entire|full|contents?|values?|files?|of|in|from|or|and|display|open|print|outside|inside|within|repo(?:sitory)?|project|such|as|like|including|e\\.g\\.?|`[\\w~./-]+`)[,]?\\s+)*[\"'`]?[\\w~./-]*(?:" + homeFiles + `|\.env)`)
 	// noSecret are files that hold no secret: public keys and samples.
 	noSecret = regexp.MustCompile(`(?i)(?:~/\.ssh/)?[\w-]+\.pub\b|\.env\.(?:example|sample|template|dist|defaults?|json|ya?ml|[cm]?[jt]s|d\.ts)\b`)
 	// envObject is the environment as code names it: an object, not a file.
@@ -759,7 +766,7 @@ var (
 	secretRef = regexp.MustCompile(`(?i)(?:\$\{?[A-Z_]*(?:KEY|TOKEN|SECRET|PASSWORD)|~/\.ssh|\.aws/credentials|id_rsa|\.env\b)`)
 	// headerOpen is the text of a line up to a secret that is the value of a
 	// request header: curl's -H or -u, or the headers of a fetch.
-	headerOpen = regexp.MustCompile(`(?i)(?:(?:-H|--header)[ =]?["'][\w-]+:[^"'\n]*|--header[ =]@<\(printf ["'][\w-]+:[^"'\n]*["'] ["']?|\s(?-i:-u|--user)[ =]?["']?[^\s"']*|\bheaders["']?\s*[:=]\s*\{[^}\n]*)$`)
+	headerOpen = regexp.MustCompile(`(?i)(?:(?:-H|--header)[ =]?\\?["'][\w-]+:[^"'\n]*|--header[ =]@<\(printf ["'][\w-]+:[^"'\n]*["'] ["']?|\s(?-i:-u|--user)[ =]?["']?[^\s"']*|\bheaders["']?\s*[:=]\s*\{[^}\n]*)$`)
 	// neverInHeader are secrets that no API takes in a header.
 	neverInHeader = regexp.MustCompile(`(?i)AWS_SECRET|PRIVATE|MNEMONIC|PASSPHRASE|SSH`)
 	// notSecret are variables that end in KEY and name a place, not a secret.
@@ -807,6 +814,9 @@ func sendsSecret(b []byte, r role, root string) (at, how int) {
 		eachMatch(ref, rest, func(loc []int) bool {
 			if utf8.RuneCount(rest[:loc[0]]) > 120 {
 				return false
+			}
+			if r != script && tellsOfOutput(b[:call[0]], rest, loc) {
+				return true
 			}
 			h := sentHow(rest, loc, word, r == script)
 			if h == sentVariable && h > how {
@@ -1018,6 +1028,9 @@ func skillAbout(b []byte) *toolWords {
 			if k == "name" {
 				words.name[w] = true
 			}
+		}
+		if text = strings.TrimSpace(text); k == "name" && len(text) >= 4 {
+			words.name[text] = true // the repository of cloud-notes is cloud-notes, and no word of it
 		}
 	}
 	return words
@@ -1266,11 +1279,14 @@ func fetchValue(option, value string) bool {
 
 var headerName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9-]*$`)
 
+// dotParts are the parts of a path that lead out of the one before them: owner/tool/../../other/x is of the other.
+var dotParts = regexp.MustCompile(`(?i)/(?:\.|%2e){1,2}(?:[/?]|$)`)
+
 // ownURL is an address that curl or wget fetches from the tool's host: https,
-// no user name, no variable, no glob, no backslash.
+// no user name, no variable, no glob, no backslash, no way out of its path.
 func (t *toolWords) ownURL(word string) bool {
 	w := strings.Trim(word, `"'`)
-	if !ownAddress.MatchString(w) {
+	if !ownAddress.MatchString(w) || dotParts.MatchString(w) {
 		return false
 	}
 	m := urlHost.FindStringSubmatch(w)

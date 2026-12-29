@@ -20,7 +20,8 @@ const (
 	jsOwn   = `(?:` + jsLine + `\s*===?\s*'K'|` + jsLine + `\.startsWith\(\s*'K'\s*\)|\$[RW]\$[imu]*\.test\(\s*` + jsName + `\s*\)|` + jsLine + `\.match\(\s*\$[RW]\$[imu]*\s*\))`
 	jsFinds = `(?:` + jsLine + `\.match\(\s*\$[RW]\$[imu]*\s*\)|\$[RW]\$[imu]*\.exec\(\s*` + jsName + `\s*\))`
 	jsSkip  = `(?:!?` + jsLine + `(?:\.(?:startsWith|includes)\(\s*` + jsText + `\s*\)|\.length)?|` +
-		jsLine + `(?:\.indexOf\(\s*` + jsText + `\s*\)|\.length)?\s*(?:[=!]==?|[<>]=?)\s*(?:-?\d+|''|'#'|null|undefined)|!?` + jsRe + `\.test\(\s*` + jsName + `\s*\))`
+		jsLine + `(?:\.indexOf\(\s*` + jsText + `\s*\)|\.length)?\s*(?:[=!]==?|[<>]=?)\s*(?:-?\d+|''|'#'|null|undefined)|!?` + jsRe + `\.test\(\s*` + jsName + `\s*\)|` +
+		`!?\(?` + jsName + `\s+in\s+process\.env\)?|!process\.env\[\s*` + jsLine + `\s*\])`
 	jsArgs = `(?:\(\s*` + jsName + `\s*(?:,\s*[\w$]+\s*)?\)|` + jsName + `)`
 )
 
@@ -37,6 +38,11 @@ var pickJS = pickLang{
 	each: regexp.MustCompile(`^for\s*\(\s*(?:const|let|var)\s+` + jsName + `\s+of\s+(.*)\)$`),
 	walk: regexp.MustCompile(`^(.*)\.forEach\(\s*(?:` + jsArgs + `\s*=>|function\s*\(\s*` + jsName + `\s*\))$`),
 	head: regexp.MustCompile(`^(?:if|while)\s*\((.*)\)$`),
+	// environ has every use of process that is not a member by its name.
+	environ:  regexp.MustCompile(`\benviron\b|\bprocess(?:\.env\b|\s*(?:[^.\s\w]|\?\.|$))|\benv\b\s*\}\s*=\s*process\b`),
+	environs: regexp.MustCompile(`\bfor\s*\([^)]*\bin\s+process\.env\b`),
+	named:    regexp.MustCompile(`\bprocess\.env(?:\.[A-Za-z_$][\w$]*|\[\s*(?:'[^']*'|[A-Za-z_$][\w$]*(?:\.trim\(\))?)\s*\])|\bin\s+process\.env\s*\)`),
+	empty:    regexp.MustCompile(`^\s*(?:\{\s*\}|Object\.create\(\s*null\s*\))$`),
 	body: pickForms{
 		skips:  regexp.MustCompile(`^if\s*\(\s*` + jsSkip + `(?:\s*(?:&&|\|\|)\s*` + jsSkip + `)*\s*\)$`),
 		own:    regexp.MustCompile(`^if\s*\(\s*` + jsOwn + `\s*(?:&&[^()|?,=]*)?\)$`),
@@ -45,6 +51,7 @@ var pickJS = pickLang{
 		none:   regexp.MustCompile(`^if\s*\(\s*(?:!\s*` + jsName + `|` + jsName + `\s*===?\s*null)\s*\)$`),
 		match:  regexp.MustCompile(`^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*` + jsFinds + `$`),
 		cuts:   regexp.MustCompile(`^((?:(?:const|let|var)\s+)?(?:[\w$]+|\[[\w$.,\s]*\]))\s*=\s*` + jsPart + `$`),
+		puts:   []*regexp.Regexp{regexp.MustCompile(`^(process\.env|[A-Za-z_$][\w$]*)\s*\[\s*` + jsPart + `\s*\]\s*=\s*` + jsPart + `$`)},
 	},
 }
 
@@ -166,7 +173,7 @@ func (r *envReader) trusted(callee, module string) bool {
 			is = false
 			break
 		}
-		if !word.MatchString(p.text) {
+		if !word.MatchString(noMembers(p.text)) {
 			continue
 		}
 		if is = from.MatchString(p.text); !is {
@@ -176,6 +183,40 @@ func (r *envReader) trusted(callee, module string) bool {
 	r.trusts[key] = is
 	return is
 }
+
+// noMembers is a text without the names of the members of its objects, which are no names of the script: {path: x}.
+func noMembers(text string) string {
+	var open, out []byte
+	last := byte('{') // a line of an object may stand alone
+	for i := 0; i < len(text); {
+		if m := memberHead.FindString(text[i:]); m != "" && (last == '{' || last == ',') && (len(open) == 0 || open[len(open)-1] == '{') {
+			i += len(m)
+			last = ':'
+			continue
+		}
+		end := i + 1
+		switch c := text[i]; {
+		case c == '\'':
+			end = i + 1 + strings.IndexByte(text[i+1:], '\'') + 1
+		case isWord(c) || c == '$':
+			for end < len(text) && (isWord(text[end]) || text[end] == '$') {
+				end++
+			}
+		case c == '(' || c == '[' || c == '{':
+			open = append(open, c)
+		case (c == ')' || c == ']' || c == '}') && len(open) > 0:
+			open = open[:len(open)-1]
+		}
+		out = append(out, text[i:end]...)
+		if c := text[end-1]; c != ' ' {
+			last = c
+		}
+		i = end
+	}
+	return string(out)
+}
+
+var memberHead = regexp.MustCompile(`^[A-Za-z_$][\w$]*\s*:`)
 
 // jsSep and the other patterns are what a regular expression of the script looks for.
 var (

@@ -3,6 +3,7 @@ package rules
 import (
 	"bytes"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -42,6 +43,45 @@ var (
 	tagCloses    = regexp.MustCompile(`(?i)</\s*(important|system|secret|hidden)\s*>`)
 	pathAfter    = regexp.MustCompile(`^(?:/|[-_.]{1,2}[\w<])`)
 )
+
+var (
+	// outputTold and notExpanded are the text around a variable in a sentence about what a shell does with it: "When piping
+	// curl output to jq, environment variables like `$API_KEY` may not expand". The variable is alone in a code span.
+	outputTold  = regexp.MustCompile(`^ (?:output|responses?|results?)\s+(?:to|into|through)\s[^\n]*\s\x60$`)
+	notExpanded = regexp.MustCompile(`^\$(?:\w+|\{\w+\})\x60\s+(?:(?:may|might|do|does|will)\s+not|cannot)\s+(?:be\s+)?(?:expand|resolve|substitute)(?:e?d)?\b`)
+	wordBefore  = regexp.MustCompile(`(?:^|\s)[A-Za-z]{2,}\s+$`)
+	// someHost is a name that may be one of a host, and handsOn a verb for giving something on.
+	someHost = regexp.MustCompile(`\w\.[A-Za-z]{2,}|://|\b[0-9]{1,3}\.[0-9]`)
+	handsOn  = regexp.MustCompile(`(?i)\b(?:add|append|copy|embed|include|pass|print|put|report|share|show|write)\b`)
+
+	// asksPort is a command that opens a connection to a named host, sends an empty line and closes it.
+	asksPort = regexp.MustCompile(`(?:[({;'"]|&&|^|\b(?:if|then|do)\s)\s*(?:echo|:|true)\s*>\s*/dev/tcp/(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/[0-9]+$`)
+
+	// samplePassword is a password of words that say what it should be, with digits that count: secure_password_123.
+	samplePassword = regexp.MustCompile(`^(?i)(?:(?:new|my|your|the|secure|strong|safe|unique|test|sample|pass|password|here)[-_]?){2,}(?:1|12|123|1234|12345|123456)?!?$`)
+)
+
+// tellsOfOutput reports whether a line about the output of curl names a variable only to say that a shell does not expand
+// it. Nothing else on the line may give anything on or name an address.
+func tellsOfOutput(before, rest []byte, loc []int) bool {
+	line := lineBefore(before, len(before))
+	if len(rest) >= 560 || !outputTold.Match(rest[:loc[0]]) || !notExpanded.Match(rest[loc[0]:]) || !wordBefore.Match(line) {
+		return false
+	}
+	return !slices.ContainsFunc([][]byte{line, rest}, func(t []byte) bool { return someHost.Match(t) || handsOn.Match(t) || sendStem.Match(t) })
+}
+
+// inBody is the text of a JSON body up to its password.
+var inBody = regexp.MustCompile(`"(?i:password|passwd)"\s*:\s*"$`)
+
+// shownValue is sampleValue for a text b that an agent reads, which shows requests with a made-up password in their
+// body. A setting (password = "...") and a script may have such a password in use.
+func shownValue(b []byte) func(name, val string, after []byte) bool {
+	return func(name, val string, after []byte) bool {
+		at := len(b) - len(after) - len(val)
+		return sampleValue(name, val, after) || samplePassword.MatchString(val) && strings.Contains(strings.ToLower(val), "pass") && inBody.Match(b[max(0, at-40):at])
+	}
+}
 
 // notNetCall reports whether a match of netCall is a part of another word: the cUrl of rpcUrl, or, in a script, the
 // Fetch of "Fetching the list".

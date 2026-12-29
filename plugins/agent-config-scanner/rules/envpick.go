@@ -3,6 +3,7 @@ package rules
 import (
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -52,6 +53,57 @@ type piece struct {
 	scope string // the functions that it is in
 }
 
+// pickPuts gives a key of an object a value.
+var pickPuts = regexp.MustCompile(`^([A-Za-z_$][\w$]*)\s*\[(.*)\]\s*=([^=].*)$`)
+
+// keeps notes where a loop puts the keys of the file: in the environment, or in an object of the script that is new and
+// empty, whose uses are then followed as those of the keys.
+func (r *envReader) keeps(scope, name string) bool {
+	if r.lang.environ.MatchString(name) {
+		r.loads = true
+		return true
+	}
+	key := scope + " " + name
+	is, seen := r.kept[key]
+	if !seen && len(r.kept) < maxKept { // each is a pass over the script
+		is = r.keepsNew(scope, name)
+		r.kept[key] = is
+	}
+	return is
+}
+
+func (r *envReader) keepsNew(scope, name string) bool {
+	word := regexp.QuoteMeta(name)
+	// binds is any other way to give the name an object, which may have a second name.
+	binds := regexp.MustCompile(`\bfor\b.*\b` + word + `\b.*\b(?:in|of)\b|\bas\s+` + word + `\b|\b` + word + `\s*:=|\b(?:function|class|import|catch|lambda)\b[^{]*\b` + word + `\b|\b` + word + `\s*(?:,[^()]*)?\)?\s*=>`)
+	if r.outer[name] || slices.ContainsFunc(r.ps, func(p piece) bool { return binds.MatchString(p.text) }) {
+		return false
+	}
+	for { // the first scope that sets the name is the one that has it
+		made := 0
+		for _, p := range r.ps {
+			if _, params, ok := r.defines(&p); ok && slices.Contains(paramNames(params), name) {
+				return false // it may be an object of the caller
+			}
+			m := r.lang.sets.FindStringSubmatch(p.text)
+			if m == nil || m[2] != name || p.scope != scope {
+				continue
+			}
+			if made++; !r.lang.empty.MatchString(m[3]) {
+				return false
+			}
+		}
+		if made > 0 {
+			r.set(scope, name, envIsKeys)
+			return made == 1
+		}
+		if scope == "" {
+			return false
+		}
+		scope = scope[:strings.LastIndexByte(scope, '/')]
+	}
+}
+
 // under returns the pieces under ps[i].
 func under(ps []piece, i int) []piece {
 	end := i + 1
@@ -81,6 +133,16 @@ var (
 
 // stringPiece is what a piece holds for a string: what it says of a .env file or of a key, and no more of it.
 func stringPiece(s string) string {
+	if is := stringOfFile(s); is != "'x'" || !namesEnviron.MatchString(s) {
+		return is
+	}
+	return "'environ'" // a command that a child runs may give all of it back
+}
+
+// namesEnviron is the environment as a whole in a string: a module, a member or a program that prints it.
+var namesEnviron = regexp.MustCompile(`\benvironb?\b|\bprocess\.env\b|^(?:node:)?process$`)
+
+func stringOfFile(s string) string {
 	switch {
 	case envHidden.MatchString(s):
 		return envIsTaken
@@ -126,7 +188,14 @@ type pickLang struct {
 	walk *regexp.Regexp // a loop by a callback: what it goes over, and the name of its parameter
 	with *regexp.Regexp // a block that gives an open file a name: the file and the name
 	head *regexp.Regexp // the test of an if or a while, whose value nothing keeps
-	body pickForms
+	// environ is the environment of the script, and named a use of it that takes a variable by its name or makes the copy
+	// that a child is given, which copiesForChild looks at.
+	environ, named *regexp.Regexp
+	environs       *regexp.Regexp // a loop over the names in it
+	empty          *regexp.Regexp // a new object with nothing in it
+	binds          *regexp.Regexp // a statement that makes a name one of the function that it is in
+	told           *regexp.Regexp // a statement that is a string and no more, as the description of a function
+	body           pickForms
 }
 
 // envReader is one reading of a script.
@@ -137,10 +206,13 @@ type envReader struct {
 	gives  map[string]string   // what a function returns
 	funcs  map[string]*ownFunc // the functions of the script
 	outer  map[string]bool     // the names that a function sets outside of it
+	kept   map[string]bool     // whether an object that a loop fills is one that keeps can follow
+	local  map[string]bool     // the names that a function of Python sets, which are its own in all of it
 	known  map[string]string   // what a name holds in any scope
 	trusts map[string]bool     // whether a name still has the meaning that its module gives it
 	// picked says that a key is taken, taken that something else is, and changed that a name was given a value.
 	picked, taken, changed bool
+	loads                  bool // the lines are set as variables of the environment, as a loader does
 }
 
 // ownFunc is a function of the script, and the scopes that the functions of its name have.
@@ -152,6 +224,7 @@ type ownFunc struct {
 const (
 	maxPickRounds = 8       // how many names and functions can follow each other
 	maxPickDepth  = 8       // how many blocks inside each other are read
+	maxKept       = 8       // how many objects the loops can fill
 	maxPickPiece  = 8 << 10 // how long a statement can be
 )
 
@@ -177,16 +250,21 @@ func picksOwnKeys(path string, b []byte) bool {
 	}
 	for _, text := range texts { // every way that the language allows to read the script
 		ps, ok := lang.pieces(text)
-		if !ok || strings.ContainsAny(string(text), envMarks) || !readsKeysOnly(lang, ps) {
+		if !ok || strings.ContainsAny(string(text), envMarks) || !readsKeysOnly(lang, ps, envOfRoot.Match(b)) {
 			return false
 		}
 	}
 	return len(texts) > 0
 }
 
-func readsKeysOnly(lang *pickLang, ps []piece) bool {
+// envOfRoot is a .env file at the root of the file system, which has the settings of a container and not those of a skill.
+var envOfRoot = regexp.MustCompile("[(\\[=]\\s*[\"'`]/\\.env\\b")
+
+// readsKeysOnly reports whether the statements of a script take only keys of its .env files by their names. A script that
+// loads all of a file does so only for a file that can be its own, which ofRoot says it is not.
+func readsKeysOnly(lang *pickLang, ps []piece, ofRoot bool) bool {
 	r := &envReader{lang: lang, ps: ps, roles: map[string]string{}, gives: map[string]string{}, funcs: map[string]*ownFunc{},
-		outer: map[string]bool{}, known: map[string]string{}, trusts: map[string]bool{}}
+		outer: map[string]bool{}, local: map[string]bool{}, kept: map[string]bool{}, known: map[string]string{}, trusts: map[string]bool{}}
 	r.scopes()
 	for range maxPickRounds {
 		r.taken, r.changed = false, false
@@ -196,10 +274,24 @@ func readsKeysOnly(lang *pickLang, ps []piece) bool {
 			}
 		}
 		if !r.changed {
-			return r.picked
+			return r.picked && (!r.loads || !ofRoot && r.asksByName())
 		}
 	}
 	return false
+}
+
+// asksByName reports whether the script takes nothing from its environment but variables by their names. The environment
+// has the whole file in it once the script has loaded it.
+func (r *envReader) asksByName() bool {
+	for _, p := range r.ps {
+		if r.lang.told != nil && r.lang.told.MatchString(p.text) || p.text == "'environ'" {
+			continue
+		}
+		if r.lang.environs.MatchString(p.text) || r.lang.environ.MatchString(r.lang.named.ReplaceAllString(p.text, "0")) {
+			return false
+		}
+	}
+	return true
 }
 
 // scopes finds the functions of the script, and the ones that each piece is in.
@@ -207,14 +299,20 @@ func (r *envReader) scopes() {
 	type open struct {
 		depth int
 		scope string
+		class bool // whose names are its own, and not those of the function around it
 	}
-	stack := []open{{-1, ""}}
+	stack := []open{{-1, "", false}}
 	for i := range r.ps {
 		p := &r.ps[i]
 		for len(stack) > 1 && stack[len(stack)-1].depth >= p.depth {
 			stack = stack[:len(stack)-1]
 		}
 		p.scope = stack[len(stack)-1].scope
+		if r.lang.binds != nil && p.scope != "" && !stack[len(stack)-1].class {
+			if m := r.lang.binds.FindStringSubmatch(p.text); m != nil {
+				r.local[p.scope+" "+joinGroups(m[1:])] = true
+			}
+		}
 		name := ""
 		if def, params, ok := r.defines(p); ok {
 			name = def
@@ -231,10 +329,13 @@ func (r *envReader) scopes() {
 				r.outer[n] = true
 			}
 			continue
+		} else if p.opens && strings.HasPrefix(p.text, "class ") {
+			stack = append(stack, open{p.depth, p.scope, true})
+			continue
 		} else if !r.lang.anon.MatchString(p.text) {
 			continue
 		}
-		stack = append(stack, open{p.depth, p.scope + "/" + name})
+		stack = append(stack, open{p.depth, p.scope + "/" + name, false})
 	}
 }
 
@@ -287,7 +388,7 @@ func (r *envReader) set(scope, name, value string) {
 // so the first scope that gives it a value counts.
 func (r *envReader) role(scope, name string) string {
 	for {
-		if v := r.roles[scope+" "+name]; v != "" || scope == "" {
+		if v := r.roles[scope+" "+name]; v != "" || scope == "" || r.local[scope+" "+name] && !r.outer[name] {
 			return v
 		}
 		scope = scope[:strings.LastIndexByte(scope, '/')]
@@ -297,6 +398,9 @@ func (r *envReader) role(scope, name string) string {
 // read reads a statement.
 func (r *envReader) read(i int) {
 	p := r.ps[i]
+	if r.lang.told != nil && r.lang.told.MatchString(p.text) {
+		return
+	}
 	if name, params, ok := r.defines(&p); ok {
 		for _, part := range strings.Split(params, ",") { // def load(path=".env")
 			param, value, _ := strings.Cut(part, "=")
@@ -385,6 +489,10 @@ func (r *envReader) read(i int) {
 		}
 		return
 	}
+	if m := pickPuts.FindStringSubmatch(p.text); m != nil && r.role(p.scope, m[1]) == envIsKeys {
+		r.taken = r.taken || strings.ContainsAny(r.reduce(p.scope, m[2])+r.reduce(p.scope, m[3]), envMarks)
+		return // picksIn has read the loop that puts the lines in it
+	}
 	text := p.text
 	if m := r.lang.head.FindStringSubmatch(text); m != nil {
 		text = " " + pickTested.ReplaceAllString(" "+r.reduce(p.scope, m[1])+" ", "${1}0${2}")
@@ -402,7 +510,7 @@ var (
 	pickEither = regexp.MustCompile(`^(?:[^\x01-\x10?:]*\?\s*)?([\x01-\x08])\s*(?:(?:\|\||\?\?|:|\bor)\s*(?:''|null|undefined|None|0|\[\s*\]|\{\s*\})|\s+if\s[^\x01-\x10]*\selse\s+(?:''|None|\[\s*\]|\{\s*\}))?\s*;?$`)
 	// The rest are the parts of a value that are read without a call: a path that is joined to a directory, the group of
 	// a match, a key by its name, and what dotenv.config gives.
-	pickJoined = regexp.MustCompile(`(?:[\w$.\])]+|'x'|'')\s*[/+]\s*\x01`)
+	pickJoined = regexp.MustCompile(`(?:(?:[\w$.\])]+|'x'|'')\s*[/+]\s*)+\x01`)
 	pickGroup  = regexp.MustCompile(`\x06(?:\?\.)?\[\d\]|\x06\??\.groups\??\.\w+`)
 	pickNamed  = regexp.MustCompile(`\x04(?:\?\.)?(?:\[\s*'K'\s*\]|\.?` + pickKey + `\b)`)
 	pickParsed = regexp.MustCompile(`\x05\??\.parsed\b`)
@@ -686,6 +794,9 @@ type pickForms struct {
 	none   *regexp.Regexp // the same for nothing
 	match  *regexp.Regexp // a match for keys: the name that is set, and the line
 	cuts   *regexp.Regexp // a line that is trimmed or cut: the names that are set, and the line
+	// puts give a variable of the environment, or a key of an object, a part of the line. The groups are the object, the
+	// name that the key is cut from, and the one that the value is.
+	puts []*regexp.Regexp
 }
 
 // joinGroups is the one group of a match that is not empty.
@@ -732,6 +843,13 @@ func (r *envReader) picksIn(block []piece, from map[string]pickUse, depth int) b
 		}
 		if m := f.match.FindStringSubmatch(s); m != nil && from[joinGroups(m[2:])] == ofLine {
 			from[m[1]] = ofMatch
+			continue
+		}
+		if at := slices.IndexFunc(f.puts, func(re *regexp.Regexp) bool { return re.MatchString(s) }); at >= 0 {
+			m := f.puts[at].FindStringSubmatch(s)
+			if from[m[2]] != ofLine || from[m[3]] != ofLine || !r.keeps(block[i-1].scope, m[1]) {
+				return false
+			}
 			continue
 		}
 		m := f.cuts.FindStringSubmatch(s)
