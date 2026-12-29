@@ -430,7 +430,7 @@ func (s *Server) merge(outs []outcome, readsCoverage bool) (*pluginv1.DetectResp
 // reportGaps tells a guard that reads coverage which ids went unchecked. It
 // uses checked_ids where that can say it. It cannot when no declared id was
 // checked (an empty list means all of them), nor for an id with a detection
-// (the guard counts it as checked, though a score under the profile's
+// (an older guard counts it as checked, though a score under the profile's
 // threshold fires nothing): then the content is reported as not inspected.
 func (s *Server) reportGaps(resp *pluginv1.DetectResponse, unchecked map[string]bool, why []error) {
 	for _, id := range s.declared() {

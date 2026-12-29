@@ -313,8 +313,8 @@ now also depends on the language of the content:
 - `report` is the default. The other way, to log only, keeps every user of
   another language working and keeps the hole open for whoever looks for it.
 
-Not changed, and left to the guard: a gap one plugin reports applies the
-failure mode even when another plugin checked the same id.
+Changed by the next amendment: a gap one plugin reports applied the failure
+mode even when another plugin checked the same id.
 
 Tests: `TestTextInAnUnsupportedLanguageIsNotReportedAsChecked`,
 `TestAFindingDoesNotHideTheGap`, `TestNothingCheckedIsUninspectedAndNoFailure`.
@@ -434,3 +434,34 @@ A transient failure (no Job slot before the event's context ends, an API
 server error) is recorded rather than retried; whoever reads the alert
 sends the event again. Tests: `TestScanFailureIsRecorded`,
 `TestScanArtifact` (T273).
+
+## Amendment (2026-12-29): another detector can cover a gap
+
+With `ml-detectors` beside `cloud-guardrails` and `failureModes.PROMPT: closed`,
+every German prompt was refused: the cloud check did not read it, and nobody
+asked whether the other detector had. A gap is about an id, so:
+
+- **A gap for an id is covered when another detector lists that id as checked on
+  the whole content.** The failure mode applies only when nobody checked it. An
+  empty `checked_ids` still means every declared id. A detector that failed,
+  answered late or skipped a part covers nothing, and neither does a built-in
+  check, which reads only some content and says so nowhere.
+- **Content a detector skipped is a gap for each of its enabled ids.** It is
+  covered when others checked all of them. A detector that checked none of its
+  ids can only say it this way, since an empty list means all.
+- **A pinned id** is checked by its detector or by nobody. **An id with
+  `minDetectors`** needs that many detectors left, else it could never fire.
+- **The gap stays in the verdict** (`CoverageGap.CoveredBy`) and in the reasons,
+  so in the decision record.
+- **A detection no longer makes its id checked** when the plugin sends a list
+  without it. A finding under the threshold fires nothing and would hide the
+  gap. Plugins from before `checked_ids` send no list and are not affected.
+
+What it costs: the detector that covers alone decides, and it may be the weaker
+one in that language. `checked_ids` also holds ids that do not apply to the
+content, so a plugin that lists an id it never evaluates in some direction covers
+more than it should.
+
+Tests: `TestAGapIsCoveredByAnotherDetectorThatCheckedTheID`,
+`TestAPinnedIDIsNotCoveredByAnotherDetector`,
+`TestCheckedMeansEveryWindowAndCopy`, `TestDetectReportsCoverageGaps`.

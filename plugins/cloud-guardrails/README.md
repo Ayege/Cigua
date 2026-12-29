@@ -195,9 +195,11 @@ languages then.
 
 Two backends of **this** plugin cover each other: when Model Armor and a
 classic Bedrock guardrail both check CG-PI-001, a German prompt is checked by
-Model Armor and there is no gap for that id. The guard does not do this
-between plugins: a gap that this plugin reports applies the failure mode even
-when `ml-detectors` checked the same id.
+Model Armor and there is no gap for that id. The guard does the same between
+plugins: when `ml-detectors` lists the same id as checked for the same text, the
+failure mode does not apply, and the verdict's reasons say who did not check.
+An id that only this plugin checks still gets the failure mode
+([coverage](../../docs/runtime-guard.md#plugin-transport-and-coverage)).
 
 ### Translation: an option, not built
 

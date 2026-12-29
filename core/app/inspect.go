@@ -76,11 +76,13 @@ var errLateAnswer = errors.New("answered at or after the detector deadline")
 
 // collectOutcomes gathers the detections of the detectors that answered,
 // the detectors that failed and the coverage gaps of those that answered
-// in part (ADR-0046). A detector with a gap is also failed, so the route's
-// failure mode applies, but its detections count, like a late answer's and
-// those of the windows that answered when another failed.
+// in part (ADR-0046). A detector with a gap that no other detector covers is
+// also failed, so the route's failure mode applies, but its detections count,
+// like a late answer's and those of the windows that answered when another
+// failed.
 // Detections of an id pinned to another detector do not count.
 func collectOutcomes(p domain.Profile, pins map[domain.DetectionID]string, outcomes []detectorOutcome) (dets []domain.Detection, failed []string, gaps []domain.CoverageGap) {
+	cover := &gapCover{profile: p, pins: pins, by: checkedIDs(pins, outcomes)}
 	for _, o := range outcomes {
 		if o.err != nil {
 			failed = append(failed, o.name)
@@ -97,8 +99,9 @@ func collectOutcomes(p domain.Profile, pins map[domain.DetectionID]string, outco
 			}
 		}
 		if g, ok := coverageGap(p, pins, o.name, o.result); ok {
-			gaps = append(gaps, g)
-			if o.err == nil {
+			parts := cover.split(g, o.result)
+			gaps = append(gaps, parts...)
+			if o.err == nil && len(parts[0].CoveredBy) == 0 {
 				failed = append(failed, o.name)
 			}
 		}

@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a check one detector left out refused text that another had checked, 2026-12-29)
+
+- **With `ml-detectors` beside `cloud-guardrails` and `failureModes.PROMPT: closed`, every German prompt was refused**, because the cloud check does not support the language, though `ml-detectors` had checked the same id. The failure mode now applies only to an id that no detector checked on the whole text. The verdict's reasons still name the detector that did not check ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md), last amendment).
+- A detector covers an id only when it lists it as checked, answered in time and skipped nothing. Pinned ids and `minDetectors` still hold.
+- An id that a plugin leaves out of `checked_ids` is unchecked even when the plugin reports a finding for it. Plugins that send no list are not affected.
+
 ### Changed (default behaviour: a prompt-injection finding restricts, it does not block, 2026-12-29)
 
 - **By default the guard no longer blocks a prompt-injection finding in the user's own prompt.** It flags it. Injection is judged on text the user did not write ([ADR-0088](docs/adr/0088-injection-findings-restrict.md), decided by the maintainer). **If strangers use your application, set `injection.userPrompts: untrusted`**; the guard warns at start until a profile says which it is.

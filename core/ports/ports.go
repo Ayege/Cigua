@@ -49,6 +49,10 @@ type DetectorAnswer struct {
 type DetectResult struct {
 	Detections []domain.Detection
 	Redacted   []byte // optional replacement content
+	// Checked lists the declared ids the plugin says it evaluated: those in
+	// DetectResponse.checked_ids, or every one when it sends no list. A
+	// built-in check leaves it empty: it reads only some content.
+	Checked []domain.DetectionID
 	// Unchecked lists declared ids the plugin did not evaluate
 	// (DetectResponse.checked_ids, ADR-0046).
 	Unchecked []domain.DetectionID
