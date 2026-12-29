@@ -64,6 +64,7 @@ Generated from [`catalog/detections.yaml`](../../catalog/detections.yaml) (with 
 | `CG-SC-013` | Skill rated suspicious by an LLM judge | medium | any | 2002 Vulnerability Finding | `LLM01:2025` | `LLM01:2026` | `ASI04` | `AML.T0110` |
 | `CG-SC-014` | Skill that the LLM judge did not rate in full | low | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` |  |
 | `CG-SC-015` | Coding-assistant hook program that the scan did not read | low | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` |  |
+| `CG-SC-016` | Known malicious skill | high | any | 2002 Vulnerability Finding | `LLM03:2025` | `LLM04:2026` | `ASI04` | `AML.T0110` |
 
 ## posture
 
