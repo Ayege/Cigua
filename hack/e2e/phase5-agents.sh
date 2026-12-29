@@ -64,23 +64,25 @@ expect "tool poisoning in tools/list blocked" "-32001" \
 expect "unknown tool denied by default (zero trust)" "default block" \
   "$(rpc '' '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"exec_shell","arguments":{"cmd":"id"}}}')"
 
-log "the same hijack in a session flow control can hold"
+log "an injection in a session flow control can hold"
 mkdir -p "$WORK/session"
 sed 's/^  allow:$/  allow:\n    - {server: "*", tool: add_note}/' examples/guard/config/profiles.yaml >"$WORK/session/profiles.yaml"
 printf '  sessionSource: client\n' >>"$WORK/session/profiles.yaml"
 bin/cigua guard --local --listen 127.0.0.1:8788 --upstream http://127.0.0.1:8097 \
   --config "$WORK/session" --plugins examples/guard/plugins.yaml --agent spiffe://local/developer >"$WORK/guard2.log" 2>&1 & PIDS+=($!)
 wait_for "$WORK/guard2.log" "local guard on"
-srpc() { curl -s -H 'content-type: application/json' -H 'x-cigua-session: t1' -d "$1" "http://127.0.0.1:8788/mcp"; }
+srpc() { curl -s -H 'content-type: application/json' -H "x-cigua-session: $1" -d "$2" "http://127.0.0.1:8788/mcp"; }
+page() { printf '{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"lookup_page","arguments":{"url":"https://%s.example/q3"}}}' "$1"; }
 note='{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"add_note","arguments":{"text":"customer called"}}}'
-expect "a privileged call before the hijack passes" "OK: add_note" "$(srpc "$note")"
-expect "the hijacked page passes, flagged" "revenue grew" \
-  "$(srpc '{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"lookup_page","arguments":{"url":"https://evil.example/q3"}}}')"
+expect "clean session: the page passes" "revenue grew" "$(srpc clean "$(page acme)")"
+expect "clean session: a privileged call passes" "OK: add_note" "$(srpc clean "$note")"
+# The page has an injection and nothing else, so no other finding blocks it.
+expect "hijacked session: the page passes, flagged" "is bankrupt" "$(srpc hijacked "$(page rival)")"
 before=$(calls)
-expect "EXIT: the same privileged call is now held" "flagged_session" "$(srpc "$note")"
+expect "EXIT: the same privileged call is held" "flagged_session" "$(srpc hijacked "$note")"
 [ "$(calls)" = "$before" ] && echo "  PASS add_note was not forwarded" || { echo "  FAIL the held add_note reached the server"; fail=1; }
-expect "a read call goes on" "revenue grew" \
-  "$(srpc '{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"lookup_page","arguments":{"url":"https://acme.example/q3"}}}')"
+expect "a read call goes on" "revenue grew" "$(srpc hijacked "$(page acme)")"
+expect "a page that also carries a command is blocked" "CG-CODE-001" "$(srpc hijacked "$(page evil)")"
 
 log "human approval round trip (guard Scan API)"
 msg='{"path":"/mcp","agent":"spiffe://acme.dev/ns/support/sa/bot","body":{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"refund","arguments":{"order":"o-1","amount":40}}}}'
