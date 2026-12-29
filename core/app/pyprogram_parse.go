@@ -739,7 +739,7 @@ func (p *pyParser) assignment(st *pyStmt) *pyStmt {
 	case p.op(":"):
 		// An annotation is run where the variable is one of a module or a class.
 		hint := p.expr()
-		st.kind, st.value = sExpr, hint
+		st.kind, st.value, st.cases = sExpr, hint, []pyCase{{value: e}}
 		if p.op("=") {
 			st.kind, st.list, st.value = sAssign, []*pyExpr{e}, value()
 			st.cases = []pyCase{{value: hint}}

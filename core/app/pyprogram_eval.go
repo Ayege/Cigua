@@ -475,6 +475,9 @@ func (r *pyRun) format(f string, a pyCall) pyVal {
 			v = a.arg(-1, field)
 		default:
 			t := a.taint() | yOutside
+			for _, s := range a.all().elem().spokenTexts().texts {
+				t |= pyGiven(s)
+			}
 			if a.spoken() || strings.HasSuffix(field, "c") || strings.Contains(field, "{") {
 				t |= yHidden
 			}
@@ -609,6 +612,9 @@ func (r *pyRun) attr(v pyVal, name string, sc *pyScope) pyVal {
 		}
 		out = out.join(got)
 	}
+	if name == "value" && v.powerful() {
+		out = out.join(v) // of an enumeration
+	}
 	if v.has(pyPath) && len(v.texts)+btoi(v.unk) > 0 {
 		if p, ok := r.pathAttr(v, name); ok {
 			return p
@@ -629,6 +635,9 @@ func (r *pyRun) attr(v pyVal, name string, sc *pyScope) pyVal {
 		if len(v.insts) > 0 && len(r.methods[name]) == 0 {
 			out = out.join(r.dunder(v, pyText(name), "__getattr__", "__getattribute__"))
 		}
+		if len(v.classes) > 0 && len(r.methods[name]) == 0 && r.reclassed {
+			out = out.join(r.dunder(pyVal{insts: v.classes}, pyText(name), "__getattr__", "__getattribute__")) // of what made the class
+		}
 		if len(v.texts)+len(v.boxes)+len(v.fns)+len(v.insts)+len(v.classes)+len(v.refs) > 0 || pyLikely[name] != "" || len(r.methods[name]) > 0 {
 			b := v
 			if name != pyNameCall {
@@ -640,7 +649,7 @@ func (r *pyRun) attr(v pyVal, name string, sc *pyScope) pyVal {
 			out = out.join(pyBoxOf(&pyBox{any: pyVal{texts: v.texts, t: v.t}})) // of an exception
 		}
 		if name == "value" || name == "_value_" {
-			out = out.join(pyVal{texts: v.texts, t: v.t, num: v.num, boxes: v.boxes}) // of an enumeration
+			out = out.join(pyVal{texts: v.texts, t: v.t, num: v.num, boxes: v.boxes, refs: v.refs, fns: v.fns, classes: v.classes}) // of an enumeration
 		}
 		if v.unk {
 			out.unk, out.t = true, out.t|v.t|yOutside
@@ -664,6 +673,9 @@ func (r *pyRun) index(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 	}
 	key := r.eval(e, sc)
 	out := r.dunder(v, key, "__getitem__", "__missing__", "__class_getitem__")
+	if len(v.classes) > 0 {
+		out = out.join(r.dunder(pyVal{insts: v.classes}, key, "__class_getitem__", "__getitem__")) // and of what made the class
+	}
 	if v.has(pyEnviron) {
 		out = out.join(r.environ(key))
 	}
@@ -728,7 +740,7 @@ func (r *pyRun) index(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 		out = out.join(r.itemOf(v, key)).join(pyUnknown(v.t | yOutside | v.picked(known)))
 	}
 	for _, ref := range v.refs {
-		if strings.HasSuffix(ref, "()") {
+		if strings.HasSuffix(ref, "()") && ref != pyVars && ref != pyNamespace {
 			out = out.join(r.library(ref+".__getitem__", pyCall{pos: []pyVal{key}}, sc))
 		}
 	}
@@ -954,7 +966,7 @@ func (r *pyRun) above(name string) (self []*pyClass, own []*pyClosure, ok bool) 
 	}
 	self = []*pyClass{c}
 	reach := r.kin(self)
-	for d := range r.bases {
+	for _, d := range r.classes {
 		if kin := r.kin([]*pyClass{d}); d != c && slices.Contains(kin, c) {
 			self = append(self, d)
 			reach = append(reach, kin...)
@@ -1218,6 +1230,9 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		k, known := key.one()
 		switch {
 		case v.has(pyEnviron):
+			if name == pyNameSetDefault {
+				r.setsEnv(key, a.arg(1))
+			}
 			out = r.environ(key)
 		case v.has("sys.modules"):
 			out = r.importByName(key)
@@ -1257,6 +1272,24 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			}
 			return pyVal{}
 		}
+		if v.has(pyEnviron) {
+			if name != "update" {
+				r.setsEnv(a.arg(0), a.arg(1))
+				return pyVal{}
+			}
+			for _, b := range append(slices.Clip(a.arg(0).boxes), &pyBox{keys: a.kw, any: a.more}) {
+				for _, k := range pySorted(b.keys) {
+					r.setsEnv(pyText(k), b.keys[k])
+				}
+				rest := b.any
+				for _, x := range b.items {
+					rest = rest.join(x)
+				}
+				if rest = rest.join(rest.elem()); !rest.empty() {
+					r.setsEnv(pyUnknown(yOutside), rest)
+				}
+			}
+		}
 		if !v.has(pyEnviron) && !v.has(pyVars) {
 			if a.all().powerful() {
 				r.lose("a system function under a name not known")
@@ -1266,6 +1299,9 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 					r.set(r.globals, k, b.keys[k])
 				}
 			}
+			for _, k := range pySorted(a.kw) {
+				r.set(r.globals, k, a.kw[k])
+			}
 			if !slices.Contains(r.stars, ".") {
 				r.stars = append(r.stars, ".")
 			}
@@ -1273,7 +1309,11 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		return pyVal{}
 	case "items", pyNameCopy, "values":
 		if v.has(pyEnviron) {
-			return pyUnknown(yEnv | yOutside)
+			set := r.fields[pyEnviron+"[]"]
+			if set.empty() {
+				return pyUnknown(yEnv | yOutside)
+			}
+			return pyUnknown(yEnv | yOutside).join(pyBoxOf(&pyBox{any: set.join(pyBoxOf(&pyBox{any: set}))}))
 		}
 		if v.has(pyNamespace) || v.powerful() {
 			if r.globals.all().powerful() {
@@ -1396,7 +1436,13 @@ func (r *pyRun) boxMethod(b *pyBox, name string, a pyCall, sc *pyScope) pyVal {
 			out.put(pyUnknown(b.any.t|yOutside), true)
 		}
 		return pyBoxOf(out)
-	case "values", pyNameCopy, "union", "intersection", "difference", "__iter__", "most_common", "elements":
+	case "most_common", "elements":
+		each := b.all()
+		for _, k := range pySorted(b.keys) {
+			each = each.join(pyText(k))
+		}
+		return pyBoxOf(&pyBox{any: each.join(pyBoxOf(&pyBox{any: each}))})
+	case "values", pyNameCopy, "union", "intersection", "difference", "__iter__":
 		if name == pyNameCopy {
 			c := pyBox{exact: b.exact, any: b.any, items: slices.Clone(b.items)}
 			if b.keys != nil {

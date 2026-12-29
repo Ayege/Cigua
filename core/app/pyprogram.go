@@ -73,6 +73,7 @@ type pyRun struct {
 	methods    map[string][]*pyClosure // the methods of the program's classes, by name
 	props      map[*pyFunc]bool        // methods read without a call
 	bases      map[*pyClass]pyVal      // what a class is made from
+	classes    []*pyClass              // the keys of bases, in the order they were read
 	stars      []string                // modules whose names were all imported
 	modules    map[string]bool         // names of the modules imported
 	files      map[string]pyVal        // what the program wrote, by path
@@ -100,14 +101,15 @@ type pyRun struct {
 	loops      []*pyLoop
 	socket     bool // the program opens a connection
 	plainCalls map[string]bool
-	argv       *pyBox          // sys.argv
-	options    *pyBox          // what the options of its command line may hold by themselves, by name
-	handedOn   map[string]bool // the texts looked at when a package got them
-	reclassed  bool            // it makes classes by a call, or changes what they are made from
-	asked      pyTaint         // what the program sent over the network and can get back from the object it sent it with (echo)
-	prepares   bool            // it makes requests by hand
-	alone      bool            // reading functions with arguments of nobody in the program
-	last       bool            // the second reading: every name the program defines is known
+	argv       *pyBox            // sys.argv
+	options    *pyBox            // what the options of its command line may hold by themselves, by name
+	handedOn   map[string]bool   // the texts looked at when a package got them
+	partly     map[*pyFunc]pyVal // what functools.partial keeps for a function
+	reclassed  bool              // it makes classes by a call, or changes what they are made from
+	asked      pyTaint           // what the program sent over the network and can get back from the object it sent it with (echo)
+	prepares   bool              // it makes requests by hand
+	alone      bool              // reading functions with arguments of nobody in the program
+	last       bool              // the second reading: every name the program defines is known
 }
 
 type pyLoop struct {
@@ -122,7 +124,7 @@ func readPython(src string) pyReading {
 	}
 	r := &pyRun{left: pyBudget(len(src)), harms: map[string]bool{}, unread: map[string]bool{}, acts: map[string]bool{}, fields: map[string]pyVal{},
 		methods: map[string][]*pyClosure{}, props: map[*pyFunc]bool{}, bases: map[*pyClass]pyVal{}, modules: map[string]bool{},
-		files: map[string]pyVal{}, ran: map[string]bool{}, told: map[string]pyVal{}, toldAs: map[string]string{}, handedOn: map[string]bool{}, calling: map[string]bool{}, plainCalls: map[string]bool{}, gave: map[*pyFunc]pyVal{}, globals: &pyScope{hist: map[string]pyVal{}},
+		files: map[string]pyVal{}, ran: map[string]bool{}, told: map[string]pyVal{}, toldAs: map[string]string{}, handedOn: map[string]bool{}, calling: map[string]bool{}, plainCalls: map[string]bool{}, gave: map[*pyFunc]pyVal{}, partly: map[*pyFunc]pyVal{}, globals: &pyScope{hist: map[string]pyVal{}},
 		argv: pyArgvBox(), options: &pyBox{keys: map[string]pyVal{}, any: pyUnknown(yOutside), kept: true}}
 	r.doc = pyDocOf(body)
 	// Twice: a function may read an attribute or a name that is only set in
@@ -384,7 +386,7 @@ const maxPyRounds = 16
 
 func (r *pyRun) forLoop(st *pyStmt, sc *pyScope) {
 	v := r.eval(st.value, sc)
-	if len(v.insts) > 0 {
+	if len(v.insts)+len(v.classes) > 0 {
 		v = v.join(r.iterated(v))
 	}
 	items, exact := v.elems()
@@ -542,6 +544,9 @@ func (r *pyRun) store(base, key, v pyVal, sc *pyScope) {
 	}
 	if base.has(pyVars) {
 		r.setattr(pyCall{pos: []pyVal{base, key, v}})
+	}
+	if key.powerful() {
+		r.lose("a system function kept as a key")
 	}
 	for _, b := range base.boxes {
 		k, known := key.one()
@@ -774,6 +779,9 @@ func (r *pyRun) lookup(name string, sc *pyScope) pyVal {
 	if pyBuiltinNames[name] {
 		return out.join(pyRef(pyBuiltins + "." + name))
 	}
+	if v := r.fields[pyBuiltins+"."+name].join(r.fields[pyBuiltins+"."+pyAnyField]); !v.empty() {
+		return out.join(v) // the program put it among the names every module has
+	}
 	if out.empty() {
 		out = pyUnknown(yOutside)
 		out.refs = []string{pyNowhere + name}
@@ -875,6 +883,9 @@ func (r *pyRun) class(c *pyClass, sc *pyScope) {
 		if a.name != "" {
 			given.kw[a.name] = v
 		}
+	}
+	if _, ok := r.bases[c]; !ok {
+		r.classes = append(r.classes, c)
 	}
 	r.bases[c] = bases.join(made)
 	in := &pyScope{up: sc, class: true, vars: map[string]pyVal{}}
@@ -1022,6 +1033,9 @@ func (r *pyRun) callFunc(c *pyClosure, a pyCall, self *pyVal) pyVal {
 	} else {
 		r.block(c.fn.body, sc)
 	}
+	if sc.yield {
+		r.field("value", sc.ret) // of the StopIteration at its end
+	}
 	if c.fn.name == "__reduce__" || c.fn.name == "__reduce_ex__" {
 		r.rebuilds(sc.ret)
 	}
@@ -1129,6 +1143,10 @@ func (r *pyRun) bind(c *pyClosure, a pyCall, self *pyVal, sc *pyScope) string {
 		params = params[1:]
 	}
 	used := map[string]bool{}
+	var all pyVal
+	if len(r.partly) > 0 {
+		all = a.all()
+	}
 	unknown := pyUnknown(yOutside)
 	if a.unknown && c.fn.class != nil && slices.ContainsFunc(r.bases[c.fn.class].refs, func(s string) bool { return strings.HasPrefix(s, "logging.") }) {
 		unknown.t |= yBuilt // the messages of the program
@@ -1171,6 +1189,9 @@ func (r *pyRun) bind(c *pyClosure, a pyCall, self *pyVal, sc *pyScope) string {
 				v = v.join(unknown)
 			}
 			v = v.join(a.more)
+		}
+		if x, ok := r.partly[c.fn]; ok {
+			v = v.join(x).join(all) // which parameter each goes to is not kept
 		}
 		sc.vars[p.name] = v
 	}
@@ -1304,21 +1325,16 @@ func (r *pyRun) construct(c *pyClass, a pyCall, sc *pyScope) pyVal {
 	}
 	if len(r.methodsOf(self, "__init__")) == 0 {
 		// A dataclass or a named tuple: the arguments are its fields.
-		for k, v := range a.kw {
+		for _, k := range pySorted(a.kw) {
+			v := a.kw[k]
 			r.field(k, v)
+			r.item(self, pyText(k), v) // of a class made from dict
 		}
 		if x := (pyCall{pos: a.pos, more: a.more}).all(); !x.empty() {
-			for _, st := range c.body {
-				for _, t := range st.list {
-					if t.op == xName {
-						r.field(t.s, x)
-					}
-				}
-				if st.kind == sExpr && len(st.list) == 0 && st.value != nil {
-					r.item(self, pyVal{}, x)
-				}
+			for _, name := range r.fieldNames([]*pyClass{c}) {
+				r.field(name, x)
 			}
-			r.item(self, pyVal{}, x)
+			r.item(self, pyVal{}, x.join(x.elem()))
 		}
 		out := self
 		for _, ref := range r.bases[c].refs {
@@ -1329,6 +1345,25 @@ func (r *pyRun) construct(c *pyClass, a pyCall, sc *pyScope) pyVal {
 		return out
 	}
 	return self
+}
+
+// fieldNames are the names the bodies of classes give a value or a type, with
+// those of the classes they are made from.
+func (r *pyRun) fieldNames(of []*pyClass) []string {
+	var out []string
+	for _, c := range r.kin(of) {
+		for _, st := range c.body {
+			for _, t := range st.list {
+				if t.op == xName {
+					out = append(out, t.s)
+				}
+			}
+			if st.kind == sExpr && len(st.cases) == 1 && st.cases[0].value.op == xName {
+				out = append(out, st.cases[0].value.s) // a: int
+			}
+		}
+	}
+	return out
 }
 
 // methodsOf returns the methods a call of name on v may reach: those of its
@@ -1446,11 +1481,12 @@ func (r *pyRun) opaque(recv pyVal, name string, a pyCall) pyVal {
 	if len(a.pos) == 2 && (name == "get" || name == "pop" || name == pyNameSetDefault || name == "getattr") {
 		out = out.join(a.pos[1])
 	}
+	var gave pyVal
 	for i, v := range a.pos {
 		if len(v.fns)+len(v.bound)+len(v.insts) > 0 {
 			rest := a
 			rest.pos = append(slices.Clone(a.pos[:i]), a.pos[i+1:]...)
-			r.hand(v, rest.all())
+			gave = gave.join(r.hand(v, rest.all()))
 		}
 		for _, b := range v.boxes {
 			if b.file != nil {
@@ -1469,7 +1505,17 @@ func (r *pyRun) opaque(recv pyVal, name string, a pyCall) pyVal {
 		}
 	}
 	for _, k := range pySorted(a.kw) {
-		r.hand(a.kw[k], all)
+		gave = gave.join(r.hand(a.kw[k], all))
+	}
+	if !gave.empty() {
+		// What the functions it was given give back, it may hand on.
+		if gave.powerful() {
+			r.lose("a system function given to code not known")
+		}
+		for _, s := range gave.spokenTexts().texts {
+			out.t |= pyGiven(s)
+		}
+		r.field(pyResults, gave)
 	}
 	return out
 }
@@ -1592,10 +1638,10 @@ var pyTurns = strings.Fields("code crypt cipher cypher base 58 64 32 85 rot xor 
 
 // hand gives code the reader does not know a function of the program. An
 // object handed over is not called.
-func (r *pyRun) hand(f, given pyVal) {
+func (r *pyRun) hand(f, given pyVal) pyVal {
 	f.insts, f.classes, f.refs = nil, nil, nil
 	r.escapes(f.fns)
-	r.callback(f, given)
+	return r.callback(f, given)
 }
 
 const maxPyEscaped = 256

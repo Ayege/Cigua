@@ -12,6 +12,7 @@ import (
 // program gives the parser itself are.
 
 const (
+	pyMocked = "mock()"
 	pyArgv   = "sys.argv"
 	pyParsed = "argparse.parse_args()" // what a parser gives: an attribute for each option
 )
@@ -67,6 +68,10 @@ func (r *pyRun) patched(last string, a pyCall) {
 		r.setattr(pyCall{pos: []pyVal{a.arg(0, "target"), a.arg(1, "attribute"), a.arg(2, "new").join(a.more)}})
 	case pyNameDict:
 		in, values := a.arg(0, "in_dict"), a.arg(1, "values")
+		if s, ok := in.one(); ok && len(in.boxes) == 0 {
+			i := strings.LastIndexByte(s, '.')
+			in = pyRef(pyModule(s[:max(i, 0)]) + s[max(i, 0):])
+		}
 		if len(in.boxes)+len(in.refs) == 0 {
 			r.field(pyAnyField, values.elem())
 		}

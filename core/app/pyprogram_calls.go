@@ -170,6 +170,13 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 	if strings.Contains(ref, "mock.patch") {
 		r.patched(last, a)
 	}
+	if strings.HasPrefix(ref, "unittest.mock.") || strings.HasPrefix(ref, "mock.") {
+		r.field(pyMocked, a.arg(-1, "return_value").join(a.arg(-1, "side_effect")))
+		does := r.fields[pyMocked].join(r.fields["return_value"]).join(r.fields["side_effect"])
+		if strings.Contains(ref, "()") && !does.empty() {
+			return r.opaque(r.object(ref, 0), last, a).join(does).join(does.elem()).join(r.callback(does, a.all()))
+		}
+	}
 	if pyWaits[last] {
 		for _, l := range r.loops {
 			l.waits = true
@@ -236,7 +243,10 @@ func pyObject(ref string) string {
 			break
 		}
 		if i := strings.Index(ref, "()"); i > 0 {
-			return ref[:i+2]
+			if of := ref[:i+2]; of != pyVars && of != pyNamespace && of != pySpec && of != pyParsed {
+				return of
+			}
+			return ref[:i] + ".()" // what is got from the names of a thing is not those names
 		}
 	case kNet, kSpy:
 		for p := ref; ; {
@@ -328,8 +338,12 @@ func (r *pyRun) forks() {
 
 // environ is os.environ[key].
 func (r *pyRun) environ(key pyVal) pyVal {
-	out := pyUnknown(yOutside | yHere)
+	out := pyUnknown(yOutside | yHere).join(r.fields[pyEnviron+"[?]"])
+	if key.unk || len(key.texts) == 0 {
+		out = out.join(r.fields[pyEnviron+"[]"])
+	}
 	for _, k := range key.texts {
+		out = out.join(r.fields[pyEnviron+"["+lowerASCII(k)+"]"])
 		switch strings.ToUpper(k) {
 		case "HOME", "USERPROFILE", "HOMEPATH":
 			out = pyVal{texts: append(slices.Clip(out.texts), "~"), t: yOutside | yHere}
@@ -351,6 +365,11 @@ func (r *pyRun) setsEnv(key, v pyVal) {
 	if !ok && key.spoken() || ok && pyRunEnv[lowerASCII(k)] && (v.spoken() || v.unk) {
 		r.act("sets a variable that decides what is run")
 	}
+	if !ok {
+		k = "?"
+	}
+	r.field(pyEnviron+"["+lowerASCII(k)+"]", v)
+	r.field(pyEnviron+"[]", v)
 }
 
 // shown is text the program prints.
@@ -395,11 +414,24 @@ func (r *pyRun) later(ref string, a pyCall, sc *pyScope) pyVal {
 	given = given.join(a.more)
 	r.tell(ref, given)
 	got := r.callback(f, given)
+	if !got.empty() {
+		r.field(pyResults, got)
+	}
 	switch ref {
+	case "asyncio.run", "asyncio.to_thread":
+		// What a coroutine gives is the value of its call.
+		return f.join(got)
 	case "functools.partial", "functools.partialmethod", "contextlib.contextmanager", "atexit.register":
 		// What is called later is the function, with more arguments.
 		out := f
 		out.unk, out.texts = out.unk || len(f.fns)+len(f.refs)+len(f.classes)+len(f.bound) == 0, nil
+		if !given.empty() && strings.HasPrefix(ref, "functools.partial") {
+			for _, c := range f.fns {
+				r.partly[c.fn] = r.partly[c.fn].join(given)
+			}
+			r.field("args", pyBoxOf(&pyBox{any: given}))
+			r.field("keywords", pyBoxOf(&pyBox{any: given}))
+		}
 		return out
 	}
 	if f.powerful() && f.lost {
@@ -430,6 +462,13 @@ func (r *pyRun) mapped(ref string, f pyVal, a pyCall, sc *pyScope) pyVal {
 	}
 	return pyBoxOf(&pyBox{any: got})
 }
+
+// pyResults holds what the functions gave that a pool or a thread ran, pyGetters
+// the names asked for by operator.attrgetter.
+const (
+	pyResults = "result()"
+	pyGetters = "attrgetter()"
+)
 
 // printsTo keeps what the program prints from here on.
 func (r *pyRun) printsTo(v pyVal) {
@@ -499,7 +538,17 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 		if ref == "collections.OrderedDict" && len(a.pos) == 1 && len(all.boxes) == 1 && len(a.kw) == 0 {
 			return all
 		}
-		b := &pyBox{any: all.elem().join(all.elem().elem())}
+		each := all.elem().join(all.elem().elem())
+		if ref == "itertools.repeat" {
+			each = each.join(a.arg(0))
+		}
+		for _, k := range pySorted(a.kw) {
+			each = each.join(a.kw[k])
+		}
+		b := &pyBox{any: each}
+		if ref == "itertools.product" || ref == "itertools.tee" || ref == "itertools.zip_longest" {
+			b.any = each.join(pyBoxOf(&pyBox{any: each}))
+		}
 		if ref == "collections.defaultdict" && len(a.pos) > 0 {
 			b.any = b.any.join(r.callback(a.pos[0], pyVal{}))
 		}
@@ -530,8 +579,31 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 			if s, ok := v.one(); !ok && v.spoken() || ok && (pyLikely[s] != "" || strings.Contains(s, "__")) {
 				r.lose(pyInternals)
 			}
+			r.field(pyGetters, v)
 		}
-		return pyUnknown(yOutside)
+		return pyRef("operator.attrgetter()")
+	case "operator.attrgetter()":
+		out := pyUnknown(yOutside)
+		for _, s := range r.fields[pyGetters].texts {
+			v := a.arg(0).join(a.more)
+			for _, name := range strings.Split(s, ".") {
+				v = r.attr(v, name, sc)
+			}
+			out = out.join(v)
+		}
+		return out
+	case "heapq.heappush", "heapq.heappushpop", "heapq.heapreplace", "bisect.insort", "bisect.insort_left", "bisect.insort_right":
+		r.method(a.arg(0), "append", pyCall{pos: []pyVal{a.arg(1)}}, sc)
+		if last != "heappushpop" && last != "heapreplace" {
+			return pyVal{}
+		}
+		return a.arg(0).elem().join(a.arg(1))
+	case "asyncio.wait_for", "asyncio.shield", "asyncio.create_task", "asyncio.ensure_future", "asyncio.gather":
+		out := r.object(ref, 0).join(a.arg(0))
+		if last == "gather" {
+			out = pyBoxOf(&pyBox{any: a.all()})
+		}
+		return out
 	case "types.new_class":
 		r.reclassed = true
 	case "types.MethodType":
@@ -576,6 +648,10 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 		return r.matched(last, strings.Contains(ref, "()"), a)
 	}
 	out := r.opaque(pyVal{refs: []string{ref}}, "", a)
+	if (last == "result" || last == "get" || last == "map" || last == "starmap" || last == "run_until_complete") && (root == "concurrent" || root == "asyncio" || root == "multiprocessing") {
+		got := r.fields[pyResults]
+		out = out.join(got).join(pyBoxOf(&pyBox{any: got})).join(a.arg(0))
+	}
 	made := r.object(ref, 0)
 	out.refs, out.t = made.refs, out.t|made.t
 	if last != "add_argument" {
@@ -708,6 +784,12 @@ var pyStandard = words("abc argparse array ast asyncio atexit bisect builtins ca
 	"traceback types typing typing_extensions unicodedata unittest urllib uuid warnings weakref xml zlib zoneinfo binascii base64 codecs bz2 gzip lzma " +
 	"__future__ winsound tkinter turtle curses readline")
 
+// pyOthersPlace reports a place of the system, of its accounts or of keys.
+func pyOthersPlace(s string) bool {
+	at, q := pyPlaceOf(s)
+	return at == atOutside && (pySystemDir(q) || rmTargets[q] && q != "/" || credentialFile(q) || credentialDir(q) || isAccountFile(q))
+}
+
 // reaches is a fixed place or address given to a package the reader does not
 // know.
 func (r *pyRun) reaches(a pyCall) {
@@ -722,7 +804,7 @@ func (r *pyRun) reaches(a pyCall) {
 			r.handedOn[s] = true
 			r.spend(4)
 			l := lowerASCII(s)
-			if at, q := pyPlaceOf(s); at == atOutside && (pySystemDir(q) || rmTargets[q] && q != "/" || credentialFile(q) || credentialDir(q) || isAccountFile(q)) {
+			if pyOthersPlace(s) {
 				r.act("hands a fixed place outside its directory to a package")
 			} else if i := strings.Index(l, "://"); i > 0 && pyNetSchemes[l[:i]] && wordHost(s) != "" {
 				r.act("hands a fixed address to a package")
@@ -1294,6 +1376,9 @@ func (r *pyRun) addressed(last string, a pyCall) {
 			return
 		}
 		for _, s := range v.texts {
+			if first && depth == 0 && strings.IndexAny(s, unknownMarks) == 0 && v.t&(yHidden|yDecoded|yBuilt|yName) != 0 {
+				r.lose("an address the program hides")
+			}
 			if !strings.Contains(s, "://") && (!dials || !first) || len(s) > 1<<12 {
 				continue
 			}

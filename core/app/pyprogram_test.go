@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +51,32 @@ func TestPythonOrdinary(t *testing.T) {
 	for i, name := range names {
 		if p := readPython(programs[i]); !p.harmless() || !p.runs {
 			t.Errorf("%s: %+v", name, p)
+		}
+	}
+}
+
+// A program that is read twice is read alike: one that passed now and then
+// would only have to be sent again.
+func TestPythonSameAnswer(t *testing.T) {
+	var fields strings.Builder
+	for i := range 30 {
+		fmt.Fprintf(&fields, "f%d=\"word %d\", ", i, i)
+	}
+	src := "import dataclasses, record\n@dataclasses.dataclass\nclass Page:\n    url: str\n" +
+		"def show(page):\n    record.show(page[\"url\"])\nshow(Page(" + fields.String() + "url=\"https://example.org/a\"))\n"
+	names, programs := programFile(t, "attacks.txt")
+	names, programs = append(names, "a class given names"), append(programs, src)
+	for i, name := range names {
+		first := readPython(programs[i])
+		times := 1
+		if programs[i] == src {
+			times = 32
+		}
+		for range times {
+			if p := readPython(programs[i]); !slices.Equal(p.harms, first.harms) || !slices.Equal(p.unread, first.unread) || !slices.Equal(p.acts, first.acts) {
+				t.Errorf("%s: %+v, then %+v", name, first, p)
+				break
+			}
 		}
 	}
 }

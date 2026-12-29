@@ -159,7 +159,7 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 	case pyNameDict:
 		return r.dict(a, sc)
 	case "next", "anext":
-		return first.elem().join(a.arg(1))
+		return r.iterated(first).join(a.arg(1))
 	case "reversed":
 		if items, ok := first.elems(); ok && r.spend(len(items)/8) {
 			items = slices.Clone(items)
@@ -188,6 +188,12 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 			all := a.all()
 			if all.powerful() {
 				r.lose("a class made at run time")
+			}
+			for _, b := range a.arg(2).boxes {
+				for _, k := range pySorted(b.keys) {
+					r.field(k, b.keys[k])
+				}
+				r.field(pyAnyField, b.any)
 			}
 			out := r.anyOf(all.join(all.elem()))
 			out.refs, out.classes = nil, all.elem().classes
@@ -224,10 +230,15 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 // reader does not know may hold.
 func (r *pyRun) iterated(v pyVal) pyVal {
 	it := r.dunder(v, pyVal{}, "__iter__", "__aiter__", "__next__", "__anext__")
-	if it.empty() {
-		return v.elem()
+	if len(v.classes) > 0 {
+		for _, name := range r.fieldNames(v.classes) {
+			it = it.join(r.fields[name]) // of an enumeration
+		}
 	}
-	return v.elem().join(it).join(it.elem())
+	if it.empty() {
+		return r.each(v)
+	}
+	return r.each(v).join(it).join(it.elem())
 }
 
 // getattr is getattr(o, name, default).
@@ -284,13 +295,19 @@ func (r *pyRun) anyMember(o pyVal, prefix string) pyVal {
 		if strings.HasPrefix(name, prefix) && !strings.HasPrefix(name, "__") {
 			self := o
 			out.bound = append(out.bound, pyBound{&self, name})
+			for _, m := range r.methodsOf(o, name) {
+				if r.props[m.fn] {
+					out = out.join(r.callFunc(m, pyCall{}, &self))
+				}
+			}
 		}
 	}
+	out = out.join(r.dunder(o, pyUnknown(yOutside), "__getattr__", "__getattribute__"))
 	if len(out.bound) > 8 {
 		out.bound, out.many = nil, true
 	}
 	for _, name := range pySorted(r.fields) {
-		if strings.HasPrefix(name, prefix) {
+		if strings.HasPrefix(name, prefix) && (name == pyAnyField || !strings.ContainsAny(name, ".(")) { // others are no names of members
 			out = out.join(r.fields[name])
 		}
 	}

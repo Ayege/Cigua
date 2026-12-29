@@ -420,3 +420,53 @@ def header(path):
         kind, offset = struct.unpack("<4sI", f.read(8))
         f.seek(offset)
         return kind, f.read()
+-- records, an enumeration, a heap and tasks --
+import asyncio
+import dataclasses
+import enum
+import functools
+import heapq
+import itertools
+import os
+import sys
+
+class Level(enum.Enum):
+    LOW = 1
+    HIGH = 2
+
+@dataclasses.dataclass(order=True)
+class Job:
+    rank: int
+    name: str
+    level: Level = Level.LOW
+    tags: list = dataclasses.field(default_factory=list)
+
+class Totals(dict):
+    def __missing__(self, key):
+        return 0
+
+def scaled(factor, value):
+    return factor * value
+
+async def work(job):
+    await asyncio.sleep(0)
+    return job.rank * 2
+
+async def main(names):
+    os.environ.setdefault("REPORT_WIDTH", "72")
+    os.environ.update(REPORT_STYLE="plain")
+    width = int(os.environ["REPORT_WIDTH"])
+    queue = []
+    for rank, name in enumerate(names):
+        heapq.heappush(queue, Job(rank=rank, name=name, level=Level.HIGH if rank else Level.LOW))
+    totals = Totals()
+    double = functools.partial(scaled, 2)
+    while queue:
+        job = heapq.heappop(queue)
+        totals[job.level.name] += double(await work(job))
+    results = await asyncio.gather(*(work(Job(n, "x")) for n in range(3)))
+    for level, (a, b) in zip(Level, itertools.product("ab", repeat=2)):
+        print(level.value, a, b, totals[level.name])
+    print("-" * width, sum(results))
+
+asyncio.run(main(sys.argv[1:]))

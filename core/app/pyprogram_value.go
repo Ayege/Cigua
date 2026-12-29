@@ -36,11 +36,12 @@ const (
 )
 
 const (
-	maxPyTexts = 24 // the texts one value may be
-	maxPyPairs = 16 // the texts two values may make together
-	maxPyBoxes = 12
-	maxPyRefs  = 32   // the library things, functions or containers one value may be
-	maxPyItems = 4096 // the items of a container kept apart
+	maxPyTexts   = 24 // the texts one value may be
+	maxPyTelling = 4  // those kept when it may be more
+	maxPyPairs   = 16 // the texts two values may make together
+	maxPyBoxes   = 12
+	maxPyRefs    = 32   // the library things, functions or containers one value may be
+	maxPyItems   = 4096 // the items of a container kept apart
 )
 
 type pyVal struct {
@@ -153,7 +154,7 @@ func (v pyVal) join(o pyVal) pyVal {
 	out.t |= o.t
 	var ok bool
 	if out.texts, ok = pyAdd(v.texts, o.texts, maxPyTexts); !ok {
-		out.texts, out.unk, out.t = nil, true, out.t|pyAnyOf(v.texts)|pyAnyOf(o.texts)
+		out.texts, out.unk, out.t = pyTelling(v.texts, o.texts), true, out.t|pyAnyOf(v.texts)|pyAnyOf(o.texts)
 	}
 	out.num = (len(v.texts) == 0 || v.num) && (len(o.texts) == 0 || o.num) && len(out.texts) > 0
 	out.raw = v.raw || o.raw
@@ -197,6 +198,20 @@ func (v pyVal) join(o pyVal) pyVal {
 			break
 		}
 		out.bound = append(slices.Clip(out.bound), b)
+	}
+	return out
+}
+
+// pyTelling are texts to keep of more than a value holds: addresses and places of
+// the system, which stay fixed ones however many others stand beside them.
+func pyTelling(lists ...[]string) []string {
+	var out []string
+	for _, l := range lists {
+		for _, s := range l {
+			if len(out) < maxPyTelling && !slices.Contains(out, s) && (strings.Contains(s, "://") || pyOthersPlace(s)) {
+				out = append(out, s)
+			}
+		}
 	}
 	return out
 }
