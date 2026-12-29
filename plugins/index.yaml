@@ -52,6 +52,7 @@ plugins:
     scorecard: unscored
     note: Protect AI was acquired by Palo Alto Networks (2025); re-check governance.
     detections: [CG-SC-001]
+    bench: bench/scorecards/modelscan@unversioned.scanners-models.yaml
     status: unpublished
     tier: community
     owner: cigua-maintainers
@@ -63,6 +64,7 @@ plugins:
     scorecard: unscored
     note: Single-maintainer project; fails the ">=3 maintainers from >=2 orgs" bar unless an exception ADR is written.
     detections: [CG-SC-001]
+    bench: bench/scorecards/picklescan@unversioned.scanners-models.yaml
     status: unpublished
     tier: community
     owner: cigua-maintainers

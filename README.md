@@ -365,6 +365,13 @@ Cisco's range is its rules alone and its rules with data flow.
   `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard`, and you
   can [bring your own](docs/adr/0079-bring-your-own-detector.md).
 
+The other runtime detections were first scored on public sets on 2026-12-29
+([report](bench/reports/2026-12-29-external-suites.md)), and none meets its
+target: the guard preview flags 31 of 50 ordinary emails read as tool results
+as injected, CG-SQL-001 flags pasted SQL that attacks nothing, and the
+detectors for personal data, toxicity, grounding and command injection catch
+between 47% and 78% of what those sets label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
+
 **Not offered:** a model of Cigua's own, scorecards of paid cloud guardrails,
 paid judges, or the breadth and support of a commercial platform. Cigua has
 one maintainer.

@@ -242,6 +242,9 @@ func joinReason(reason, note string) string {
 	if reason == "" {
 		return note
 	}
+	if note == "" {
+		return reason
+	}
 	return reason + "; " + note
 }
 

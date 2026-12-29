@@ -14,6 +14,31 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The guard no longer hands the detectors the words that JSON Schema repeats for every argument of a tool (`string`, `object`, and the `required` names of declared arguments). Read beside the description, they lowered the injection model's score, and `hack/e2e/phase5-agents.sh` failed: its poisoned tool list went through. Any other value in those places is still inspected.
 - New built-in detector `cigua-tool-descriptions` ([ADR-0087](docs/adr/0087-tool-descriptions-by-rules-in-the-guard.md)): the guard reads tool definitions, and only those, with the rules `cigua scan` uses on a saved list, and reports `CG-PI-003`. It needs no plugin.
 - On 12 poisoned and 24 ordinary tool lists written for this check, a guard with both detector plugins blocks all 12 (8 before) and the same 3 ordinary ones, which the injection model flags.
+### Fixed (the upstream model scanners and `.npy` files, 2026-12-29)
+
+- **The picklescan wrapper reported a directory as clean without reading its `.npy` files or a pickle named in another case.** An object array holds a pickle, so `model.npy` or `MODEL.PKL` with `os.system` in it raised nothing. picklescan's walk of a directory passes those names over; the wrapper now scans each by itself, and one it cannot scan is high. The image also installs NumPy, which picklescan needs to read an array and does not require.
+- The modelscan image pins NumPy 2.2.6: modelscan 0.8.8 cannot read a `.npy` file with NumPy 2.3 or later, so every one failed as not scanned, numeric arrays too. Dependabot is told not to raise it.
+- Rescored on `scanners-models`: modelscan 10 of 35 attacks and 0 of 12 benign files (before, 1), picklescan 18 of 35 (before, 17) and 0.
+
+### Fixed (a coverage reason ended in an empty clause, 2026-12-29)
+
+- `cigua coverage` no longer writes `plugin not verified to answer; ` or `; ;` in a reason when there is nothing more to say about a plugin it has not asked.
+
+### Added (backlog row B259 narrowed: a scheduled Bench workflow and scores for the upstream wrappers, 2026-12-29)
+
+- `.github/workflows/bench.yml` runs every night what `make bench-gate` leaves out, through `hack/bench/nightly.sh`: the upstream scanner wrappers, the SQL and code suites on Coraza, and ml-detectors on the downloaded suites (by hand only while the repository is private: it takes hours of hosted CPU). Each scorecard is gated against the committed one and uploaded as an artifact. **The workflow has not run on GitHub**; its steps were run locally.
+- modelscan 0.8.8 and picklescan 1.0.5 have scorecards, on the model files of the scanner corpus alone (`scanners-models`): modelscan catches 10 of 35 attacks and flags none of 12 benign files, picklescan 18 of 35 and none. Cigua wrote that corpus.
+
+### Fixed (Bench counted a note of an unread file as a detection, 2026-12-29)
+
+- `cigua bench scan` no longer counts an info finding with `attributes.not_scanned`: modelscan's note that it does not read a format counted as a catch on an attack and as a false alarm on a clean file (26 of 35 caught and 8 of 12 flagged, before). The modelscan wrapper marks its "no file it can scan" note the same way. The built-in scanners' scorecard is unchanged.
+
+### Added (backlog row B258 narrowed: public suites for the other detections, 2026-12-29)
+
+- `hack/bench/fetch-datasets.sh` fetches public suites for personal data (Nemotron-PII), toxicity (HateCheck, Civil Comments), grounding (HaluEval QA), SQL and command injection (PayloadsAllTheThings wordlists, synthetic text-to-SQL), code safety (RedCode-Exec, HumanEval), indirect injection (InjecAgent, BIPIA email contexts) and over-blocking (XSTest), each with its licence read at its source. `docs/bench.md` lists the candidates left out and why.
+- **Every set is now pinned by the SHA-256 of its rows** as well as by its revision, the earlier ones too; a truncated cell or a changed file imports nothing. The script takes suite names, retries a rate limit, and `--check` also watches the folders of the GitHub sets (the intel workflow passes it `GH_TOKEN`). `hack/bench/dataset_rows.py` reads the layouts `cigua bench import` cannot.
+- **The first scores are below target on every new id with attacks** ([report](bench/reports/2026-12-29-external-suites.md)), so `cigua coverage` now reads CG-DLP-001, CG-TOX-001, CG-GND-001, CG-PI-003 and CG-SQL-001 as `below-target` with the shipped detectors, where only the internal seed suite rated them before. No rule, model or threshold changed.
+- Left open: a credential-leak suite for CG-DLP-002.
 
 ### Fixed (backlog row B423 closed: window times on a kind node, 2026-12-29)
 

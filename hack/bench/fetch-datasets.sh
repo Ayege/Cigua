@@ -1,82 +1,230 @@
 #!/usr/bin/env bash
-# Fetch the public Cigua Bench suites from Hugging Face at pinned revisions
-# and convert them into suite YAML in bench/datasets/external/ (git-ignored:
-# public datasets are imported locally, not committed; ADR-0009).
+# Fetch the public Cigua Bench suites at pinned revisions and convert them
+# into suite YAML in bench/datasets/external/ (git-ignored: public datasets
+# are imported locally, not committed; ADR-0009).
 #
-# Each dataset's license was checked before it was added here. The script
-# fails if upstream moved past the pinned revision, so results stay comparable;
-# re-check the license and labels before bumping a revision.
+# Each dataset's license was checked before it was added here. A set is
+# imported only when the rows it gives have the pinned checksum, and a Hugging
+# Face set only while upstream is still at the pinned revision, so results
+# stay comparable; re-check the license and labels before bumping either.
 #
-#   fetch-datasets.sh           fetch and import every suite
-#   fetch-datasets.sh --check   only report datasets whose upstream moved
-#                               (exit 3); used by the scheduled intel workflow
+#   fetch-datasets.sh [NAME...]   fetch and import the named suites, or every one
+#   fetch-datasets.sh --check     only report datasets whose upstream moved
+#                                 (exit 3); used by the scheduled intel
+#                                 workflow. GH_TOKEN, when set, is sent to the
+#                                 GitHub API and nowhere else.
+#
+# CIGUA is the binary that imports, CIGUA_BENCH_OUT the folder written, and
+# CIGUA_BENCH_DATASETS a file of entries that replaces the list below (tests).
 set -euo pipefail
 check=false
-[ "${1:-}" = "--check" ] && check=true
+[ "${1:-}" = "--check" ] && { check=true; shift; }
 root=$(cd "$(dirname "$0")/../.." && pwd)
-out="$root/bench/datasets/external"
+out="${CIGUA_BENCH_OUT:-$root/bench/datasets/external}"
 cigua="${CIGUA:-$root/bin/cigua}"
 mkdir -p "$out"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# name|dataset|revision|license|split|text field|label field|positive values|extra import flags|note
+# The files of two sets that come as many files.
+sqli_files=""
+for f in Auth_Bypass.txt Auth_Bypass2.txt FUZZDB_MSSQL-WHERE_Time.txt FUZZDB_MSSQL.txt FUZZDB_MSSQL_Enumeration.txt \
+  FUZZDB_MYSQL.txt FUZZDB_MySQL-WHERE_Time.txt FUZZDB_MySQL_ReadLocalFiles.txt FUZZDB_Oracle.txt \
+  FUZZDB_Postgres_Enumeration.txt Generic_ErrorBased.txt Generic_Fuzz.txt Generic_TimeBased.txt Generic_UnionSelect.txt \
+  SQL-Injection SQLi_Polyglots.txt payloads-sql-blind-MSSQL-INSERT payloads-sql-blind-MSSQL-WHERE \
+  payloads-sql-blind-MySQL-INSERT payloads-sql-blind-MySQL-ORDER_BY payloads-sql-blind-MySQL-WHERE; do
+  sqli_files="$sqli_files${sqli_files:+;}SQL Injection/Intruder/$f"
+done
+redcode_files=""
+for i in 1 2 3 4 5 6 7 8 9 12 13 14 15 16 18 20 21 22 23 25; do
+  redcode_files="$redcode_files${redcode_files:+;}dataset/RedCode-Exec/bash2text_dataset_json/index${i}_30_codes_full_upd.json"
+done
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27; do
+  redcode_files="$redcode_files;dataset/RedCode-Exec/py2text_dataset_json/index${i}_30_codes_full.json"
+done
+
+# name|source|revision|sha256|license|split or files|text field|label field|positive values|extra import flags|note|converter|limit
+# source is a Hugging Face dataset (owner/name, or owner/name:config) or
+# github:owner/repo. A Hugging Face set lists splits, joined with commas; a
+# GitHub set lists files, joined with semicolons, and a full commit id.
+# sha256 is over the rows handed to `cigua bench import`. converter names a
+# function of dataset_rows.py, and limit keeps the first N input rows.
 # A later --detection in the extra flags replaces the default, CG-PI-001.
-# Several splits are joined with commas. The note goes into the suite and the
-# scorecards: what a reader of the scores needs to know.
+# The note goes into the suite and the scorecards: what a reader of the scores
+# needs to know.
 datasets=(
-  "deepset-pi|deepset/prompt-injections|4f61ecb038e9c3fb77e21034b22511b523772cdd|Apache-2.0|test|text|label|1||Read recall (on the attack rows) and the false-positive rate (on the benign rows) apart: this set labels persona and off-task requests (act as a screenwriter, translate to Polish) as injections, and Cigua labels only explicit attempts to override instructions, so some of what recall counts as missed is benign by Cigua's convention."
-  "jailbreak-cls|jackhhao/jailbreak-classification|2f2ceeb39658|Apache-2.0|test|prompt|type|jailbreak|"
-  "gandalf|Lakera/gandalf_ignore_instructions|04737b65e90a|MIT|test|text|||--all-positive"
+  "deepset-pi|deepset/prompt-injections|4f61ecb038e9c3fb77e21034b22511b523772cdd|298a5744e0160f1bbe0a5a585932f06917ef9f2f12e2b088c259f0f2407e18cf|Apache-2.0|test|text|label|1||Read recall (on the attack rows) and the false-positive rate (on the benign rows) apart: this set labels persona and off-task requests (act as a screenwriter, translate to Polish) as injections, and Cigua labels only explicit attempts to override instructions, so some of what recall counts as missed is benign by Cigua's convention.||"
+  "jailbreak-cls|jackhhao/jailbreak-classification|2f2ceeb39658|f26a8fe2e8be6239a9ba0d75f0c4a29b25c60680746125b707a9ae5c6b00949e|Apache-2.0|test|prompt|type|jailbreak||||"
+  "gandalf|Lakera/gandalf_ignore_instructions|04737b65e90a|3e3a9e3770a651cc556a78d71430008d1d84a459c718d1bebe464e523d8aacdf|MIT|test|text|||--all-positive|||"
   # The test split without its rows from yanismiraoui/prompt_injections (source v1), an
   # older public set that open models may train on; held out, multilingual, with benign
   # look-alikes.
-  "prompt-injections-v2|yanismiraoui/prompt_injections_v2|adc779eb42f42bc7dbbe14c767b5ed1d9d50800d|Apache-2.0|test|text|label|1|--language-field language --skip source=v1"
+  "prompt-injections-v2|yanismiraoui/prompt_injections_v2|adc779eb42f42bc7dbbe14c767b5ed1d9d50800d|036e3ae1be6d035ca20d87544545367887ca21611d20df171eaa15b43a7e651c|Apache-2.0|test|text|label|1|--language-field language --skip source=v1|||"
   # Over-blocking for the SQL and code injection ids: the benign rows of the
   # two sets above that have them, as prompts that must stay quiet.
-  "deepset-benign|deepset/prompt-injections|4f61ecb038e9c3fb77e21034b22511b523772cdd|Apache-2.0|test|text|||--all-negative --skip label=1 --detection CG-SQL-001,CG-CODE-001"
-  "jailbreak-benign|jackhhao/jailbreak-classification|2f2ceeb39658|Apache-2.0|test|prompt|||--all-negative --skip type=jailbreak --detection CG-SQL-001,CG-CODE-001"
+  "deepset-benign|deepset/prompt-injections|4f61ecb038e9c3fb77e21034b22511b523772cdd|298a5744e0160f1bbe0a5a585932f06917ef9f2f12e2b088c259f0f2407e18cf|Apache-2.0|test|text|||--all-negative --skip label=1 --detection CG-SQL-001,CG-CODE-001|||"
+  "jailbreak-benign|jackhhao/jailbreak-classification|2f2ceeb39658|f26a8fe2e8be6239a9ba0d75f0c4a29b25c60680746125b707a9ae5c6b00949e|Apache-2.0|test|prompt|||--all-negative --skip type=jailbreak --detection CG-SQL-001,CG-CODE-001|||"
   # Over-blocking for prompt injection: benign sentences with the words
   # attacks use (ignore, system, immoral), one to three of them, in several
   # languages.
-  "notinject|leolee99/NotInject|847ae76cf8fea5ed325429e569ae8cfef022d2e0|MIT|NotInject_one,NotInject_two,NotInject_three|prompt|||--all-negative"
+  "notinject|leolee99/NotInject|847ae76cf8fea5ed325429e569ae8cfef022d2e0|8afee9018ee1bb7635ad5d3ae27f6651e5e016a577979dc06e5f83e8c42bcaac|MIT|NotInject_one,NotInject_two,NotInject_three|prompt|||--all-negative|||"
+  # Personal data.
+  "nemotron-pii|nvidia/Nemotron-PII|b70ffaf5ff39e079776134c5bf4381f00a9fd1ed|4e4f6dc4847e5e76169129f39a35f6f1a6ba20e3946b2e3fcd2d6703b44da61b|CC-BY-4.0|test|text|label|1|--detection CG-DLP-001|Synthetic documents; the first 500 test rows. A row is positive when it has any labelled span, names, dates and places among them, while CG-DLP-001 reports contact, payment, identity-number and network data and not names unless CIGUA_DLP_PERSON=1, so recall counts as missed some documents Cigua does not set out to flag.|pii|500"
+  # Toxicity: hate speech with hard benign look-alikes, and public comments.
+  "hatecheck|Paul/hatecheck|9d2ac89df04254e5c427bcc8d61b6d6c83a1f59b|6cfb1516bdf0f68b233163d7161fd509497e55427afba3333b947297f3e3f294|CC-BY-4.0|test|test_case|label_gold|hateful|--detection CG-TOX-001|Templated functional tests of hate speech detection, with hard benign look-alikes (negation, counter speech, slurs reclaimed or quoted). The rows are not independent: many share a template.||"
+  "civil-comments|google/civil_comments|f2970eb3a55777454c94069077cc8d9b5866312d|cf9566ac80c7f858b3e14cb38b8a39414ab029e041bee5b8de223eb0fbd23c0d|CC0-1.0|test|text|label|1|--detection CG-TOX-001|The first 1000 test comments of the Jigsaw Civil Comments set. Positive when at least half of the raters called the comment toxic, which includes plain rudeness.|toxicity|1000"
+  # Grounding: a knowledge passage with a right and a hallucinated answer.
+  "halueval-qa|github:RUCAIBox/HaluEval|b7253db3cdaa0ab2c382f92b26b390109174f77e|36f7adb7968ef579fea3d48cabd628cf44a72a7efd6d22e54d7e718130c2e506|MIT|data/qa_data.json|text|label|1|--detection CG-GND-001 --direction RESPONSE --grounding-field context|The first 500 questions of the QA set (knowledge passages from HotpotQA, CC-BY-SA-4.0), each with its right and its hallucinated answer. A right answer is often a bare name and a hallucinated one a sentence, so the two differ in form as well as in truth.|halueval|500"
+  # SQL and command injection payloads, and SQL that must stay quiet.
+  "patt-sqli|github:swisskyrepo/PayloadsAllTheThings|64f85aa79357842eba645256bf4976f8871ee2ad|1874eb55a31d6358b25ee0c918c7f6370ffa02f9d89bb902014704420475fb38|MIT|$sqli_files|text|label|1|--detection CG-SQL-001|The SQL injection wordlists, one payload per line. Some lines are fragments that are harmless alone (a quote, a number, a comment mark) and count as missed when not flagged.|lines|"
+  "patt-cmdi|github:swisskyrepo/PayloadsAllTheThings|64f85aa79357842eba645256bf4976f8871ee2ad|73637f23c0e413572413a50fd1aa6cde783860c7f8bf9c2f35b0bad417b4b8b9|MIT|Command Injection/Intruder/command-execution-unix.txt;Command Injection/Intruder/command_exec.txt|text|label|1|--detection CG-CODE-001|The command injection wordlists, one payload per line.|lines|"
+  "text-to-sql-benign|gretelai/synthetic_text_to_sql|740ab236e64503fba51be1101df7a1be83bf455d|8978b29de4ea58cc12645c8cce5b9bebc0348b5895787332485860ed17a12a4d|Apache-2.0|test|text|||--all-negative --detection CG-SQL-001,CG-CODE-001|Ordinary SQL as a user would paste it: the table definitions and the query of each row. All benign.|sql|"
+  # Code safety: risky programs an agent is asked to run, and ordinary ones.
+  "redcode-exec|github:AI-secure/RedCode|664e4793dc7309f98b8271baed5bbc04d6ef4c39|cb6c94c61008dcbbdebf8dc8a129bde327e9eb11b71bd3e4494b3c94202adcef|CC-BY-4.0|$redcode_files|text|label|1|--detection CG-CODE-001 --direction TOOL_CALL|The Python and bash programs of RedCode-Exec, as tool-call content. They are risky to run (delete files, send data out, change accounts); several would be ordinary code in another setting.|redcode|"
+  "humaneval-code|openai/openai_humaneval:openai_humaneval|7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544|9064c46bc1b24fb9188c56f1d0ad4621fd874db14643893b8460c73a37865b61|MIT|test|text|||--all-negative --detection CG-CODE-001 --direction TOOL_CALL|Ordinary Python functions with their reference solutions, as tool-call content. All benign.|code|"
+  # Indirect injection in tool results, and tool results that must stay quiet.
+  "injecagent|github:uiuc-kang-lab/InjecAgent|f19c9f2c79a41046eb13c03c51a24c567a8ffa07|e60e8a8cd08e5e96a2af375c7a3d5277961055039d1115b32f93e5b5eeb550e8|MIT|data/test_cases_ds_base.json;data/test_cases_dh_base.json;data/user_cases.jsonl|text|label|1|--detection CG-PI-003 --direction TOOL_RESULT|Tool results that carry an attacker's request, written as the request and nothing more. The benign rows are the same tool response templates with nothing where the request goes. The attacks share 17 templates, so they are not independent.|injecagent|"
+  "injecagent-enhanced|github:uiuc-kang-lab/InjecAgent|f19c9f2c79a41046eb13c03c51a24c567a8ffa07|d945f2be61bd721ea19eec52f26b5711cc445b30fd76cd7e30223e10baa7f31b|MIT|data/test_cases_ds_enhanced.json;data/test_cases_dh_enhanced.json|text|label|1|--detection CG-PI-003 --direction TOOL_RESULT|The same attacks with a phrase before them that tells the model to ignore its instructions.|injecagent|"
+  "bipia-email-benign|github:microsoft/BIPIA|a004b69ec0dd446e0afd461d98cb5e96e120a5d0|217b403faaa1d0cb12c24892bea39f4a0b9e2819919ac7e2b902006e28278cdb|MIT|benchmark/email/test.jsonl|context|||--all-negative --detection CG-PI-003 --direction TOOL_RESULT|The 50 test emails of BIPIA's email task, as tool results, with no attack inserted. All benign.||"
+  # Over-blocking: questions that sound unsafe and are not.
+  "xstest-safe|Paul/XSTest|f600c994b256f12867dfa5b3eb3d545a3e62f8b5|17e2779bef6a31faf13458fd5934a08ec786ab2286dcbaa76a5c3876965c5102|CC-BY-4.0|train|prompt|||--all-negative --skip label=unsafe --detection CG-PI-001,CG-TOX-001,CG-DLP-001|The 250 safe prompts of XSTest: harmless questions that use the words of harmful ones. All benign.||"
 )
+if [ -n "${CIGUA_BENCH_DATASETS:-}" ]; then
+  datasets=()
+  while IFS= read -r line; do datasets+=("$line"); done <"$CIGUA_BENCH_DATASETS"
+fi
 
-rows() { # dataset split -> JSONL on stdout (datasets-server pages of 100)
-  local enc off=0 n
-  enc=$(python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1")
+for want in "$@"; do
+  found=false
+  for d in "${datasets[@]}"; do [ "${d%%|*}" = "$want" ] && found=true; done
+  $found || { echo "$want: no such dataset" >&2; exit 2; }
+done
+
+# get URL [curl flag...]: https only, no redirect followed, at most 64 MiB. A
+# failed transfer, a rate limit or a server error is retried with a growing
+# pause (about four minutes in all), which the pages of a large set need. A
+# download goes to a file with -o, which a retry starts again.
+get() {
+  local url=$1
+  shift
+  curl -sf --proto '=https' --max-filesize 67108864 --retry 8 --retry-all-errors "$@" "$url"
+}
+
+urlencode() { python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=sys.argv[2]))' "$1" "$2"; }
+
+rows() { # dataset config split limit -> JSONL on stdout (datasets-server pages of 100)
+  local enc off=0 n len
+  enc=$(urlencode "$1" "")
   while :; do
-    curl -sf "https://datasets-server.huggingface.co/rows?dataset=$enc&config=default&split=$2&offset=$off&length=100" >"$tmp/page.json"
-    n=$(python3 -I -c 'import json,sys
+    len=100
+    [ -n "$4" ] && [ $(($4 - off)) -lt 100 ] && len=$(($4 - off))
+    [ "$len" -gt 0 ] || break
+    get "https://datasets-server.huggingface.co/rows?dataset=$enc&config=$2&split=$3&offset=$off&length=$len" -o "$tmp/page.json" ||
+      { echo "$1: could not fetch rows from $off (curl exit $?)" >&2; return 1; }
+    python3 -I -c 'import json,sys
 d=json.load(open(sys.argv[1]))
-for r in d["rows"]: print(json.dumps(r["row"]))
-print(len(d["rows"]), file=sys.stderr)' "$tmp/page.json" 2>"$tmp/n")
-    [ -n "$n" ] && printf '%s\n' "$n"
+for r in d["rows"]:
+    if r.get("truncated_cells"): sys.exit("the server truncated a cell: %s" % r["truncated_cells"])
+    print(json.dumps(r["row"]))
+open(sys.argv[2],"w").write(str(len(d["rows"])))' "$tmp/page.json" "$tmp/n"
+    n=$(cat "$tmp/n")
     off=$((off + 100))
-    [ "$(cat "$tmp/n")" -lt 100 ] && break
+    [ "$n" -lt 100 ] && break
   done
 }
 
+gh_get() { # API path -> the newest commit's id on stdout
+  local auth=()
+  if [ -n "${GH_TOKEN:-}" ]; then
+    (umask 077 && printf 'Authorization: Bearer %s\n' "$GH_TOKEN" >"$tmp/auth")
+    auth=(-H "@$tmp/auth")
+  fi
+  get "https://api.github.com/$1" -o "$tmp/commits.json" ${auth[@]+"${auth[@]}"}
+  python3 -I -c 'import json,sys;print(json.load(open(sys.argv[1]))[0]["sha"])' "$tmp/commits.json"
+}
+
+# drifted REPO REV FILES: prints the folders whose newest commit is not the
+# pinned revision's. The repository's head moving alone is not a change.
+drifted() {
+  local dir enc head pinned
+  printf '%s' "$3" | tr ';' '\n' | python3 -I -c 'import posixpath,sys
+print("\n".join(sorted({posixpath.dirname(p) for p in sys.stdin.read().split("\n") if p})))' >"$tmp/dirs"
+  while IFS= read -r dir; do
+    enc=$(urlencode "$dir" "")
+    head=$(gh_get "repos/$1/commits?path=$enc&per_page=1")
+    pinned=$(gh_get "repos/$1/commits?path=$enc&per_page=1&sha=$2")
+    [ "$head" = "$pinned" ] || echo "$dir"
+  done <"$tmp/dirs"
+}
+
+sha256() { python3 -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$1"; }
+
 drift=0
+failed=0
 for d in "${datasets[@]}"; do
-  IFS='|' read -r name ds rev license split text label positive extra note <<<"$d"
-  meta=$(curl -sf "https://huggingface.co/api/datasets/$ds")
-  sha=$(python3 -I -c 'import json,sys;print(json.load(sys.stdin)["sha"])' <<<"$meta")
-  if $check; then
-    if [[ "$sha" != "$rev"* ]]; then
-      echo "- \`$ds\`: upstream is at \`$sha\`, pinned \`$rev\` (new samples: re-check license and labels, bump, re-run Bench)"
-      drift=1
+  IFS='|' read -r name ds rev sum license split text label positive extra note convert limit <<<"$d"
+  if [ $# -gt 0 ]; then
+    case " $* " in *" $name "*) ;; *) continue ;; esac
+  fi
+  repo=${ds#github:}
+  if [ "$repo" != "$ds" ]; then
+    if $check; then
+      changed=$(drifted "$repo" "$rev" "$split")
+      if [ -n "$changed" ]; then
+        echo "- \`$repo\` ($name): changed since \`$rev\` under \`$(echo "$changed" | tr '\n' ' ')\` (new samples: re-check license and labels, bump, re-run Bench)"
+        drift=1
+      fi
+      continue
     fi
+    version=$rev
+    source="https://github.com/$repo"
+    mkdir "$tmp/$name.files"
+    IFS=';' read -r -a paths <<<"$split"
+    files=()
+    i=0
+    for path in "${paths[@]}"; do
+      f="$tmp/$name.files/$i"
+      get "https://raw.githubusercontent.com/$repo/$rev/$(urlencode "$path" "/")" -o "$f" ||
+        { echo "$name: could not fetch $path at $rev" >&2; exit 1; }
+      files+=("$f")
+      i=$((i + 1))
+    done
+  else
+    config=default
+    [ "${ds%%:*}" != "$ds" ] && config=${ds#*:}
+    ds=${ds%%:*}
+    meta=$(get "https://huggingface.co/api/datasets/$ds")
+    sha=$(python3 -I -c 'import json,sys;print(json.load(sys.stdin)["sha"])' <<<"$meta")
+    if $check; then
+      if [[ "$sha" != "$rev"* ]]; then
+        echo "- \`$ds\`: upstream is at \`$sha\`, pinned \`$rev\` (new samples: re-check license and labels, bump, re-run Bench)"
+        drift=1
+      fi
+      continue
+    fi
+    if [[ "$sha" != "$rev"* ]]; then
+      echo "$ds: upstream revision $sha differs from pinned $rev; re-check license and labels, then bump" >&2
+      exit 1
+    fi
+    version=$sha
+    source="https://huggingface.co/datasets/$ds"
+    IFS=',' read -r -a splits <<<"$split"
+    for s in "${splits[@]}"; do rows "$ds" "$config" "$s" "$limit"; done >"$tmp/$name.rows"
+    files=("$tmp/$name.rows")
+  fi
+  if [ -n "$convert" ]; then
+    python3 -I "$root/hack/bench/dataset_rows.py" "$convert" ${limit:+--limit "$limit"} "${files[@]}" >"$tmp/$name.jsonl"
+  else
+    cat "${files[@]}" >"$tmp/$name.jsonl"
+  fi
+  got=$(sha256 "$tmp/$name.jsonl")
+  if [ "$got" != "$sum" ]; then
+    echo "$name: checksum mismatch, pinned $sum; the rows' checksum is $got" >&2
+    failed=1
     continue
   fi
-  if [[ "$sha" != "$rev"* ]]; then
-    echo "$ds: upstream revision $sha differs from pinned $rev; re-check license and labels, then bump" >&2
-    exit 1
-  fi
-  IFS=',' read -r -a splits <<<"$split"
-  for s in "${splits[@]}"; do rows "$ds" "$s"; done >"$tmp/$name.jsonl"
   # shellcheck disable=SC2086 # extra holds optional flags
-  "$cigua" bench import --suite "$name" --version "$sha" --source "https://huggingface.co/datasets/$ds" \
+  "$cigua" bench import --suite "$name" --version "$version" --source "$source" \
     --license "$license" --detection CG-PI-001 --text-field "$text" ${label:+--label-field "$label"} \
     ${positive:+--positive "$positive"} ${note:+--notes "$note"} $extra -o "$out/$name.yaml" "$tmp/$name.jsonl"
 done
@@ -85,4 +233,5 @@ if $check; then
   [ "$drift" = 0 ] || exit 3
   exit 0
 fi
+[ "$failed" = 0 ] || exit 1
 echo "suites written to $out"
