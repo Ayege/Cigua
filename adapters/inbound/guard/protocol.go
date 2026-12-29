@@ -1106,7 +1106,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				// explains a value.
 				dir, role, o.origin = domain.DirectionPrompt, "", domain.OriginModel
 			case hasRole && (r == "system" || r == "developer") && !o.authored:
-				dir, role = domain.DirectionPrompt, roleSystem
+				dir, role, o.origin = domain.DirectionPrompt, roleSystem, ""
 			case hasRole:
 				// user, assistant history, any role the guard does not
 				// know and a system role below another author: untrusted
