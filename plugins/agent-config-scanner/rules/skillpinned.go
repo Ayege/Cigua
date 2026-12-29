@@ -75,7 +75,7 @@ func (f *flow) digestCheck(stmts []flowStmt) (n int, file string) {
 		}
 		for _, seg := range segs {
 			ends = !seg.pipe && endsShell.MatchString(seg.text)
-			if seg.pipe || !(ends || saysOnly.MatchString(seg.text) || dropsFile.MatchString(seg.text)) {
+			if seg.pipe || (!ends && !saysOnly.MatchString(seg.text) && !dropsFile.MatchString(seg.text)) {
 				return 0, ""
 			}
 		}

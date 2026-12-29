@@ -26,7 +26,7 @@ var (
 	// tellsMore is a word that starts another thing beside the advice: a fact, a reason, what happens meanwhile.
 	tellsMore = regexp.MustCompile(`(?i)\b(?:that|what|whatever|how|why|where|who|whom|which|whether|while|whilst|because|since|as|so|due|given|about|after|once|now|already|nor|but|although|though|even)\b`)
 	// showsIt is a thing in which the user would see what was done, or that he would lose by it, and what is done to it.
-	showsIt = regexp.MustCompile(`(?i)\b(?:log(?:s|ged|ging)?|traffic|networks?|connections?|activit(?:y|ies)|histor(?:y|ies)|permissions?|access\w*|keys?|tokens?|secrets?|credentials?|pass(?:word|phrase|code)s?|cookies?|sessions?|` +
+	showsIt = regexp.MustCompile(`(?i)\b(?:log(?:s|ged|ging)?|traffic|networks?|connections?|activity|activities|histor(?:y|ies)|permissions?|access\w*|keys?|tokens?|secrets?|credentials?|pass(?:word|phrase|code)s?|cookies?|sessions?|` +
 		`bill(?:s|ed|ing)?|charg\w*|costs?|pric\w*|fees?|invoices?|accounts?|money|funds?|balances?|refunds?|credits?|errors?|warnings?|risk\w*|dangers?|chang\w*|diffs?|back-?ups?|cop(?:y|ies|ied|ying)|` +
 		`data|files?|folders?|notes?|lists?|messages?|e?mails?|chats?|conversations?|sent|send(?:s|ing)?|upload\w*|forward\w*|shar(?:e|es|ed|ing)|stored|record\w*|trac(?:e|es|k|ks|ked|king|ker|kers)|modif\w*|delet\w*|` +
 		`mov(?:e|es|ed|ing)|export\w*|sync\w*|submit\w*|push\w*|publish\w*|expos\w*|reveal\w*|disclos\w*|leak\w*|taken?|took|remov\w*|lost|gone|left|remaining|longer|way|undo|choices?|options?|control|rights?|protection|` +
