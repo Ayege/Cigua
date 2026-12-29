@@ -25,7 +25,8 @@ None is quoted in the place of another, and none is added to another. Where this
 1. The scanner is frozen before any file is fetched. The commit and the SHA-256 of `plugins/pickle-scanner/scanner.py` are
    written here, in a commit that changes only this file:
 
-   > Not frozen yet.
+   > Frozen: commit `752598a6b40594df1cc1a4ce2e6ee6c87dc4e026`, with `plugins/pickle-scanner/scanner.py` of SHA-256
+   > `240aa5fe88379cf927d79573d219677a2433edd8067520fa6c01d6e45263cc3f`, on 2026-12-29 14:49. No file had been fetched.
 
 2. The files are scored once. A flagged file does not change the scanner and then the number. If the aim is missed, that is the
    result, and no files are drawn to replace these.
