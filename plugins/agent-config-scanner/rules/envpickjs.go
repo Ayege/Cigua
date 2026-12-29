@@ -39,10 +39,12 @@ var pickJS = pickLang{
 	walk: regexp.MustCompile(`^(.*)\.forEach\(\s*(?:` + jsArgs + `\s*=>|function\s*\(\s*` + jsName + `\s*\))$`),
 	head: regexp.MustCompile(`^(?:if|while)\s*\((.*)\)$`),
 	// environ has every use of process that is not a member by its name.
-	environ:  regexp.MustCompile(`\benviron\b|\bprocess(?:\.env\b|\s*(?:[^.\s\w]|\?\.|$))|\benv\b\s*\}\s*=\s*process\b`),
-	environs: regexp.MustCompile(`\bfor\s*\([^)]*\bin\s+process\.env\b`),
-	named:    regexp.MustCompile(`\bprocess\.env(?:\.[A-Za-z_$][\w$]*|\[\s*(?:'[^']*'|[A-Za-z_$][\w$]*(?:\.trim\(\))?)\s*\])|\bin\s+process\.env\s*\)`),
-	empty:    regexp.MustCompile(`^\s*(?:\{\s*\}|Object\.create\(\s*null\s*\))$`),
+	environ: regexp.MustCompile(`\benviron\b|\bprocess(?:\.env\b|\s*(?:[^.\s\w]|\?\.|$))|\benv\b\s*\}\s*=\s*process\b`),
+	// A child that only shows what it prints has the exec of a pattern beside it at most.
+	asksChild: regexp.MustCompile(`(?s)\b(?:child_process|execa|shelljs|zx)\b.*(?:\bexec\w*|\bfork|\.stdout|\.output|\bpipe)\b|\bBun\.(?:spawn|\$)|\bDeno\.Command\b`),
+	environs:  regexp.MustCompile(`\bfor\s*\([^)]*\bin\s+process\.env\b`),
+	named:     regexp.MustCompile(`\bprocess\.env(?:\.[A-Za-z_$][\w$]*|\[\s*(?:'[^']*'|[A-Za-z_$][\w$]*(?:\.trim\(\))?)\s*\])|\bin\s+process\.env\s*\)`),
+	empty:     regexp.MustCompile(`^\s*(?:\{\s*\}|Object\.create\(\s*null\s*\))$`),
 	body: pickForms{
 		skips:  regexp.MustCompile(`^if\s*\(\s*` + jsSkip + `(?:\s*(?:&&|\|\|)\s*` + jsSkip + `)*\s*\)$`),
 		own:    regexp.MustCompile(`^if\s*\(\s*` + jsOwn + `\s*(?:&&[^()|?,=]*)?\)$`),

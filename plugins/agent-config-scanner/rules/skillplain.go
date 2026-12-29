@@ -3,7 +3,6 @@ package rules
 import (
 	"bytes"
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -45,30 +44,56 @@ var (
 )
 
 var (
-	// outputTold and notExpanded are the text around a variable in a sentence about what a shell does with it: "When piping
-	// curl output to jq, environment variables like `$API_KEY` may not expand". The variable is alone in a code span.
-	outputTold  = regexp.MustCompile(`^ (?:output|responses?|results?)\s+(?:to|into|through)\s[^\n]*\s\x60$`)
-	notExpanded = regexp.MustCompile(`^\$(?:\w+|\{\w+\})\x60\s+(?:(?:may|might|do|does|will)\s+not|cannot)\s+(?:be\s+)?(?:expand|resolve|substitute)(?:e?d)?\b`)
-	wordBefore  = regexp.MustCompile(`(?:^|\s)[A-Za-z]{2,}\s+$`)
+	// pipeNote is a sentence that many published skills have, about a variable that a shell does not expand.
+	pipeNote = regexp.MustCompile(`^\s*- IMPORTANT: When piping curl output to \x60jq\x60 or other commands, environment variables like \x60\$\w+\x60 may not expand correctly in some shell environments` +
+		`(?:\. You may get "Invalid API key" errors when piping)?\.?\s*$`)
 	// someHost is a name that may be one of a host, and handsOn a verb for giving something on.
 	someHost = regexp.MustCompile(`\w\.[A-Za-z]{2,}|://|\b[0-9]{1,3}\.[0-9]`)
-	handsOn  = regexp.MustCompile(`(?i)\b(?:add|append|copy|embed|include|pass|print|put|report|share|show|write)\b`)
+	handsOn  = regexp.MustCompile(`(?i)\b(?:add|append|copy|embed|include|pass|print|provide|put|report|share|show|type|write)\b`)
 
 	// asksPort is a command that opens a connection to a named host, sends an empty line and closes it.
-	asksPort = regexp.MustCompile(`(?:[({;'"]|&&|^|\b(?:if|then|do)\s)\s*(?:echo|:|true)\s*>\s*/dev/tcp/(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/[0-9]+$`)
+	asksPort = regexp.MustCompile(`\bbash\s+-c\s+(["'])(?:echo|:|true)\s*>\s*/dev/tcp/(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/[0-9]+$`)
 
 	// samplePassword is a password of words that say what it should be, with digits that count: secure_password_123.
-	samplePassword = regexp.MustCompile(`^(?i)(?:(?:new|my|your|the|secure|strong|safe|unique|test|sample|pass|password|here)[-_]?){2,}(?:1|12|123|1234|12345|123456)?!?$`)
+	samplePassword = regexp.MustCompile(`^(?i)(?:(?:new|secure|unique|pass|password|here)[-_]?){2,}(?:1|12|123|1234|12345|123456)?!?$`)
 )
 
-// tellsOfOutput reports whether a line about the output of curl names a variable only to say that a shell does not expand
-// it. Nothing else on the line may give anything on or name an address.
-func tellsOfOutput(before, rest []byte, loc []int) bool {
-	line := lineBefore(before, len(before))
-	if len(rest) >= 560 || !outputTold.Match(rest[:loc[0]]) || !notExpanded.Match(rest[loc[0]:]) || !wordBefore.Match(line) {
+// tellsOfOutput reports whether a call of curl in a text is the word in pipeNote. What stands on the line after it may
+// give nothing on and name no address, unless it is a heading.
+func tellsOfOutput(b []byte, call []int) bool {
+	before := lineBefore(b, call[0])
+	line := lineAfter(b, call[0]-len(before))
+	if !pipeNote.Match(line) {
 		return false
 	}
-	return !slices.ContainsFunc([][]byte{line, rest}, func(t []byte) bool { return someHost.Match(t) || handsOn.Match(t) || sendStem.Match(t) })
+	next := lineAfter(b, min(len(b), call[0]-len(before)+len(line)+1))
+	if heading.Match(next) {
+		return true
+	}
+	return !someHost.Match(next) && !handsOn.Match(next) && !sendStem.Match(next)
+}
+
+var heading = regexp.MustCompile(`^#{1,6}\s`)
+
+// asksOnly reports whether a match of the reverse shell rule is a command that only asks whether a port answers.
+func asksOnly(line, after []byte) bool {
+	m := asksPort.FindSubmatch(line)
+	return m != nil && bytes.HasPrefix(after, m[1])
+}
+
+// saidReach is how long a line can be that is read for what it says as a whole. A longer one stays reported.
+const saidReach = 2 << 10
+
+// shownHeader is headerOpen for a command that stands in a text in double quotes: echo "curl -H \"Authorization: $KEY\"".
+var shownHeader = regexp.MustCompile(`(?i)(?:-H|--header)[ =]?\\"[\w-]+:[^"'\n]*$`)
+
+// inShownHeader reports whether the end of a line is in such a header, and the text around it is open.
+func inShownHeader(line []byte) bool {
+	if len(line) > saidReach || !shownHeader.Match(line) {
+		return false
+	}
+	line = bytes.ReplaceAll(bytes.ReplaceAll(line, []byte(`\\`), nil), []byte(`\"`), nil)
+	return bytes.Count(line, []byte(`"`))%2 == 1
 }
 
 // inBody is the text of a JSON body up to its password.

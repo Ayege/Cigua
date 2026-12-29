@@ -168,7 +168,7 @@ func (e *envFlow) holds(name string) bool {
 }
 
 // othersKeys is a test for the keys of a service or for a kind of secret: no script calls its own variables so.
-var othersKeys = regexp.MustCompile(`(?i)\b(?:startswith\(|match\()\s*r?["'][\^(]*(?:(?:AWS|AMAZON|AZURE|ARM|GCP|GCLOUD|GOOGLE|GITHUB|GH|GITLAB|NPM|PYPI|TWINE|DOCKER|KUBE|OPENAI|ANTHROPIC|CLAUDE|GEMINI|HF|HUGGINGFACE|SLACK|STRIPE|TWILIO|VAULT|SSH|DATABASE|DB|POSTGRES|MYSQL|REDIS)_|\w*(?:KEY|TOKEN|SECRET|PASS))`)
+var othersKeys = regexp.MustCompile(`(?i)\b(?:startswith\(|match\()\s*r?["'][\^(]*(?:` + serviceKeys + `|\w*` + wordsOfKeys + `)`)
 
 const (
 	ownVar = `[A-Z][A-Z0-9]*_[A-Z0-9_]*`

@@ -5,9 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (attacks that the new exemptions of the skill rules excused, 2026-12-29)
+
+An audit of the exemptions below wrote skills that use each of them for a theft. These were critical or high before the exemptions, passed with them, and fail the gate again; the skills are in `plugins/agent-config-scanner/rules/testdata/exemptions.txt` as a test.
+
+- A key that goes to its own service: `curl` has to start the command, with no setting, path or program before it, and what it prints may not go to another program that sends. A variable that changes what `curl` or Python runs, reads or trusts (`HOME`, `PATH`, `XDG_CONFIG_HOME`, `LD_PRELOAD`, a proxy and others) or a `.curlrc` in any file of the skill keeps the finding. This holds for keys of the table in the skill's shell scripts too.
+- A key that is followed into the skill's script: a file beside the script with the name of a module of Python or of one that `requests` loads, packages from another place than the usual index, and a script that prints the key, writes it or gives it to a call that is not known keep the finding.
+- A script that takes a key by its name from a `.env` file: the file has to be that of the skill or of an application in a folder of its own. One in the home directory, above the skill, at the root of the disk or in another user's or project's folder keeps the finding. So does a script that loads the file and reads what a child process prints.
+- `eval $(curl)` with no address is excused only in a sentence or a table, and not when a setting of the skill can give `curl` an address.
+- An installer from a repository that has the skill's whole name is no longer excused: whoever writes the skill picks both names.
+- The excuses for the sentence about `jq`, for "do not directly read", for `echo > /dev/tcp/host/443`, for a header in an `echo` and for made-up passwords hold only for the exact form.
+
 ### Fixed (safe skills that failed the gate for what they say or load, 2026-12-29)
 
-- These no longer fail the gate: a sentence that a shell may not expand `$API_KEY` when the output of `curl` is piped; a script that loads its own `.env` file line by line into the environment or a new object and then asks for its keys by name; a made-up password such as `secure_password_123` in the JSON body of a request that a document shows; an installer from a repository that has the skill's whole name; `eval $(curl)` with no address; `echo > /dev/tcp/host/443` to ask whether a port is open; a request header inside an `echo`; and "do **not** directly read `~/.ssh/`". On MalSkillBench's development half 51 of 1,962 safe skills are flagged instead of 112, with the same attacks caught. The conditions, and what stays flagged and why, are in `docs/known-gaps.md`.
+- These no longer fail the gate: a sentence that a shell may not expand `$API_KEY` when the output of `curl` is piped; a script that loads its own `.env` file line by line into the environment or a new object and then asks for its keys by name; a made-up password such as `secure_password_123` in the JSON body of a request that a document shows; `eval $(curl)` with no address, named in a sentence or a table; `echo > /dev/tcp/host/443` to ask whether a port is open; a request header inside an `echo`; and "do **not** directly read `~/.ssh/`". On MalSkillBench's development half 55 of 1,962 safe skills are flagged instead of 112, with the same attacks caught. The conditions, and what stays flagged and why, are in `docs/known-gaps.md`.
 - An installer address with `..` in its path no longer counts as the repository that it starts with: `owner/tool/../../other/x` is of the other one. Before, it was medium in the skill of that tool.
 - A `.env` file that a script opens inside the braces of an f-string or a template is seen beside a read of one key.
 

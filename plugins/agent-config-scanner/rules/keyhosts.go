@@ -39,7 +39,9 @@ var (
 	curlURL = regexp.MustCompile(`^\s+(?:"(https?://[^"\s]*)"|'(https?://[^'\s]*)'|(https?://[^\s"'\x60;|&()<>]*))`)
 	curlEnd = regexp.MustCompile(`^\s*(?:$|[)\x60;|&>])`)
 	// passesOn is a parameter that has the service send its answer, or the reader, to another address.
-	passesOn = regexp.MustCompile(`(?i)://|%3a(?:%2f|/)|[?&][\w.-]*(?:redirect|callback|webhook|proxy|forward|return|continue|target|dest|next|url|uri|host)[\w.-]*=`)
+	passesOn = regexp.MustCompile(`(?i)://|%3a(?:%2f|/)|/(?:redirect|proxy|forward|goto|out|callback|webhook)\w*(?:[/?]|$)|=[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}(?:[&/:]|$)|[?&][\w.-]*(?:redirect|callback|webhook|proxy|forward|return|continue|target|dest|next|url|uri|host)[\w.-]*=`)
+	// sendsOn is a program after a pipe that takes what curl prints over the network.
+	sendsOn  = regexp.MustCompile(`(?i)\b(?:nc|ncat|netcat|socat|telnet|ssh|scp|sftp|ftp|curl|wget|openssl|xargs|tee)\b|/dev/(?:tcp|udp)\b`)
 	joinLine = regexp.MustCompile(`\\\r?\n[ \t]*`)
 )
 
@@ -89,11 +91,14 @@ func toIssuer(cmd, key string) bool {
 			continue
 		}
 		part := curlPart.FindString(rest)
+		if strings.Contains(part, "%{") && strings.Contains(part, "url") {
+			return false // -w '%{url}' prints the address, with the key in it
+		}
 		if rest = rest[len(part):]; part == "" || rest != "" && rest[0] != ' ' && rest[0] != '\t' && !curlEnd.MatchString(rest) {
 			return false
 		}
 	}
-	return urls > 0 && !secretRef.MatchString(rest)
+	return urls > 0 && !secretRef.MatchString(rest) && !sendsOn.MatchString(rest)
 }
 
 var (
@@ -106,13 +111,14 @@ var (
 
 // handedToIssuer reports whether the line of b at a place gives a key to a script of the skill below root that can
 // reach no other host than those of the service that issues the key.
-func handedToIssuer(b []byte, at int, root, key string) bool {
+func handedToIssuer(c *blocks, at int, root, key string) bool {
+	b := c.b
 	if root == "" || !anyKey[key] && keyHosts[key] == nil {
 		return false
 	}
 	start := bytes.LastIndexByte(b[:at], '\n') + 1
 	m := handsOver.FindSubmatch(lineAfter(b, start))
-	if m == nil || elsewhere.Match(b) {
+	if m == nil || elsewhere.Match(b) || writesModule.Match(b) || !c.startsCommand(start, false) {
 		return false
 	}
 	for _, v := range shVar.FindAllSubmatch(m[2], -1) {
@@ -121,6 +127,7 @@ func handedToIssuer(b []byte, at int, root, key string) bool {
 		}
 	}
 	name := string(m[1])
+	places := keyPlaces(string(m[2]), key)
 	base := regexp.QuoteMeta(filepath.Base(name))
 	if regexp.MustCompile(`(?:>>?|\btee\b|\s-[a-zA-Z]*[oO]|--output|\bcp\b|\bmv\b|\bln\b|\bsed\s+-i|\bpatch\b)[^\n]*\b` + base).Match(b) {
 		return false // the text writes it first
@@ -145,7 +152,24 @@ func handedToIssuer(b []byte, at int, root, key string) bool {
 			return false
 		}
 	}
-	return reachesOnly(styledNames(code), keyHosts[key], filepath.Dir(path))
+	code = styledNames(code)
+	return !hidesModule(filepath.Dir(path)) && reachesOnly(code, keyHosts[key]) && keepsKey(code, places) && !installsOther(b, root)
+}
+
+var shArg = regexp.MustCompile(`"[^"]*"|\S+`)
+
+// keyPlaces are the places of a key among the arguments of a script, or nil when they are not known.
+func keyPlaces(args, key string) []int {
+	var out []int
+	for i, w := range shArg.FindAllString(args, -1) {
+		if w[0] == '$' {
+			return nil // without quotes it may be more than one, or none
+		}
+		if keyAt([]byte(strings.Trim(w, `"`))) == key {
+			out = append(out, i+1)
+		}
+	}
+	return out
 }
 
 // onlyKeyOf is the one key with a known service that a script names, or "".
@@ -189,7 +213,7 @@ var (
 
 // reachesOnly reports whether a script of Python can make requests to the given hosts alone. Every request is one of
 // the module requests, whose address starts with one of the hosts as the script writes it.
-func reachesOnly(code []byte, hosts []string, dir string) bool {
+func reachesOnly(code []byte, hosts []string) bool {
 	if bytes.ContainsAny(code, urlHost0+urlPath+urlOthers+runsCode) {
 		return false
 	}
@@ -201,7 +225,7 @@ func reachesOnly(code []byte, hosts []string, dir string) bool {
 	requests := false
 	for _, p := range ps {
 		if strings.HasPrefix(p.text, "import ") || strings.HasPrefix(p.text, "from ") {
-			if !plainImport(p.text, dir) {
+			if !plainImport(p.text) {
 				return false
 			}
 			continue
@@ -240,9 +264,8 @@ func eachHas(re *regexp.Regexp, text string) bool {
 	return true
 }
 
-// plainImport reports whether an import brings only modules that are known to send nothing, and not a file beside the
-// script that has the name of one.
-func plainImport(text, dir string) bool {
+// plainImport reports whether an import brings only modules that are known to send nothing.
+func plainImport(text string) bool {
 	var modules []string
 	if m := importsFrom.FindStringSubmatch(text); m != nil {
 		if wholeModules[m[1]] {
@@ -255,14 +278,7 @@ func plainImport(text, dir string) bool {
 		}
 	}
 	for _, name := range modules {
-		top, _, _ := strings.Cut(name, ".")
 		if !plainModules[name] {
-			return false
-		}
-		if beside, err := filepath.Glob(filepath.Join(globText(dir), top+"*")); err != nil || slices.ContainsFunc(beside, func(p string) bool {
-			n := filepath.Base(p)
-			return n == top || strings.HasPrefix(n, top+".")
-		}) {
 			return false
 		}
 	}

@@ -77,12 +77,13 @@ var shellExts = map[string]bool{".sh": true, ".bash": true, ".zsh": true, ".ksh"
 
 // loadsEnvOnly reports whether every .env file that the script names is named
 // in an ordinary way, or opened for keys that the script names. reads says that
-// the script opens one itself.
-func loadsEnvOnly(path string, b []byte, reads bool) bool {
+// the script opens one itself, and depth how many directories it is below that of
+// its skill.
+func loadsEnvOnly(path string, b []byte, reads bool, depth int) bool {
 	if takesAll.Match(b) || !copiesForChild(b) {
 		return false
 	}
-	return !reads && namesEnvOnly(path, b) || picksOwnKeys(path, b)
+	return !reads && namesEnvOnly(path, b) || picksOwnKeys(path, b, depth)
 }
 
 // namesEnvOnly reports whether a script only loads its .env files, looks for

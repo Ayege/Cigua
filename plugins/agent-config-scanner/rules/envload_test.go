@@ -116,7 +116,7 @@ func TestLoadersAreReadInLinearTime(t *testing.T) {
 			linearIn(t, sizes, func(size int) time.Duration {
 				b := []byte(c.text(size))
 				start := time.Now()
-				loadsEnvOnly(c.path, b, true)
+				loadsEnvOnly(c.path, b, true, 0)
 				return time.Since(start)
 			})
 		})

@@ -140,7 +140,7 @@ func stringPiece(s string) string {
 }
 
 // namesEnviron is the environment as a whole in a string: a module, a member or a program that prints it.
-var namesEnviron = regexp.MustCompile(`\benvironb?\b|\bprocess\.env\b|^(?:node:)?process$`)
+var namesEnviron = regexp.MustCompile(`\benvironb?\b|\bprocess\.env\b|^(?:node:)?process$|\bexport\s+-p\b|\b(?:declare|typeset)\s+-[xp]|\bprintenv\b|^\s*(?:env|set)\s*[|>]`)
 
 func stringOfFile(s string) string {
 	switch {
@@ -191,11 +191,14 @@ type pickLang struct {
 	// environ is the environment of the script, and named a use of it that takes a variable by its name or makes the copy
 	// that a child is given, which copiesForChild looks at.
 	environ, named *regexp.Regexp
-	environs       *regexp.Regexp // a loop over the names in it
-	empty          *regexp.Regexp // a new object with nothing in it
-	binds          *regexp.Regexp // a statement that makes a name one of the function that it is in
-	told           *regexp.Regexp // a statement that is a string and no more, as the description of a function
-	body           pickForms
+	// asksChild is a program that the script runs and whose answer it reads. A child has the environment too, and can
+	// print all of it.
+	asksChild *regexp.Regexp
+	environs  *regexp.Regexp // a loop over the names in it
+	empty     *regexp.Regexp // a new object with nothing in it
+	binds     *regexp.Regexp // a statement that makes a name one of the function that it is in
+	told      *regexp.Regexp // a statement that is a string and no more, as the description of a function
+	body      pickForms
 }
 
 // envReader is one reading of a script.
@@ -228,8 +231,9 @@ const (
 	maxPickPiece  = 8 << 10 // how long a statement can be
 )
 
-// picksOwnKeys reports whether a script opens a .env file, and takes only keys that it names from it.
-func picksOwnKeys(path string, b []byte) bool {
+// picksOwnKeys reports whether a script opens a .env file of its own, and takes only keys that it names from it. depth is
+// how many directories the script is below that of its skill.
+func picksOwnKeys(path string, b []byte, depth int) bool {
 	var lang *pickLang
 	var texts [][]byte
 	switch flowLangOf(path, b) {
@@ -244,25 +248,28 @@ func picksOwnKeys(path string, b []byte) bool {
 		}
 		lang, texts = &pickJS, patternPieces(b, flowReadingsOf(b, langJS, jsxModeOf(path)))
 	case langSh:
-		return picksInShell(b)
+		return picksInShell(b) && !takesFromOthers(b, langSh, depth, false)
 	default:
 		return false
 	}
+	loaded := false
 	for _, text := range texts { // every way that the language allows to read the script
 		ps, ok := lang.pieces(text)
-		if !ok || strings.ContainsAny(string(text), envMarks) || !readsKeysOnly(lang, ps, envOfRoot.Match(b)) {
+		if !ok || strings.ContainsAny(string(text), envMarks) {
 			return false
 		}
+		only, loads := readsKeysOnly(lang, ps)
+		if !only {
+			return false
+		}
+		loaded = loaded || loads
 	}
-	return len(texts) > 0
+	return len(texts) > 0 && (!loaded || !lang.asksChild.Match(b)) && !takesFromOthers(b, flowLangOf(path, b), depth, loaded)
 }
 
-// envOfRoot is a .env file at the root of the file system, which has the settings of a container and not those of a skill.
-var envOfRoot = regexp.MustCompile("[(\\[=]\\s*[\"'`]/\\.env\\b")
-
-// readsKeysOnly reports whether the statements of a script take only keys of its .env files by their names. A script that
-// loads all of a file does so only for a file that can be its own, which ofRoot says it is not.
-func readsKeysOnly(lang *pickLang, ps []piece, ofRoot bool) bool {
+// readsKeysOnly reports whether the statements of a script take only keys of its .env files by their names, and whether
+// the script loads all of a file into its environment to do so.
+func readsKeysOnly(lang *pickLang, ps []piece) (only, loads bool) {
 	r := &envReader{lang: lang, ps: ps, roles: map[string]string{}, gives: map[string]string{}, funcs: map[string]*ownFunc{},
 		outer: map[string]bool{}, local: map[string]bool{}, kept: map[string]bool{}, known: map[string]string{}, trusts: map[string]bool{}}
 	r.scopes()
@@ -270,14 +277,14 @@ func readsKeysOnly(lang *pickLang, ps []piece, ofRoot bool) bool {
 		r.taken, r.changed = false, false
 		for i := range r.ps {
 			if r.read(i); r.taken {
-				return false // more names can only make it take more
+				return false, false // more names can only make it take more
 			}
 		}
 		if !r.changed {
-			return r.picked && (!r.loads || !ofRoot && r.asksByName())
+			return r.picked && (!r.loads || r.asksByName()), r.loads
 		}
 	}
-	return false
+	return false, false
 }
 
 // asksByName reports whether the script takes nothing from its environment but variables by their names. The environment

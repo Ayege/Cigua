@@ -189,7 +189,12 @@ not.
    parameter such as `redirect_uri=` or a value with an address in it, and a
    second secret keep the finding. In a shell script of a skill, a key of the
    table passes only to its own hosts; for other names the older rule stays
-   (the first word of the name is the domain). The table:
+   (the first word of the name is the domain). `curl` has to start the
+   command (the line, a code span, `$(`, or what follows `;`, `&&` or `|`)
+   with nothing before it, and its output may not go to a program that sends
+   or be the address (`-w '%{url_effective}'`). A variable that changes what
+   `curl` runs, reads or trusts, or a `.curlrc`, in any file of the skill
+   keeps the finding (`steer.go`). The table:
 
    | Key | Hosts | Documentation of the service |
    |---|---|---|
@@ -214,7 +219,13 @@ not.
    the script sets it, with a host of the key. `API_KEY` says nothing of the
    service, so the script has to name one key of the table and no more. A
    module of the skill, a session, an address from outside or from a table of
-   functions, and any way to start a program keep the finding. It clears one
+   functions, and any way to start a program keep the finding. So do a file
+   beside the script that Python would load for a module of its own or of
+   `requests` (`idna.py`, `ssl.py`), packages installed from another place
+   than the usual index, and a script that lets the key out in another way:
+   the key is followed through its names, functions and classes
+   (`keyuse.go`), and a `print`, a `write` or a call that is not known ends
+   it. It clears one
    of the two; the other builds its address through a table of functions in a
    second module and stays flagged.
 4. **An approval that names the destination** (ADR-0083, proposed). For a
