@@ -336,6 +336,12 @@ func TestDecideNeedsCSRFOriginAndApprover(t *testing.T) {
 	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {tokA}}, evil); w.Code != http.StatusForbidden {
 		t.Fatalf("cross-origin: %d", w.Code)
 	}
+	// A sandboxed frame and a form of another site sent without a referrer
+	// both name their origin "null".
+	opaque := map[string]string{"X-User": "alice", "X-Groups": "sec", "Origin": "null"}
+	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {tokA}}, opaque); w.Code != http.StatusForbidden {
+		t.Fatalf("opaque origin: %d", w.Code)
+	}
 	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {s.csrf(user{Name: "bob"})}}, bob); w.Code != http.StatusForbidden {
 		t.Fatalf("non-approver: %d", w.Code)
 	}
@@ -514,5 +520,17 @@ func TestShortIsRuneSafe(t *testing.T) {
 	}
 	if got := short("ééééé", 3); got != "éé…" {
 		t.Fatalf("multi-byte: %q", got)
+	}
+}
+
+// A browser names the origin of a form post "null" when the page's referrer
+// policy is no-referrer, which the CSRF check refuses: the policy has to
+// leave the console's own forms their origin and send nothing to another site.
+func TestReferrerPolicyLeavesFormsTheirOrigin(t *testing.T) {
+	_, h := newServer(t, newFake(), Auth{LocalToken: "tok"})
+	for _, p := range []string{"/approvals", "/", "/?token=tok", "/static/console.css"} {
+		if got := do(h, "GET", p, nil, cookie).Header().Get("Referrer-Policy"); got != "same-origin" {
+			t.Errorf("%s: Referrer-Policy %q, want same-origin", p, got)
+		}
 	}
 }
