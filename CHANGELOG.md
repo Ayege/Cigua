@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a refused reply recorded one decision for several tool calls, 2026-12-30)
+
+- A request or reply with several tool calls from an identity no `AgentPolicy`
+  covers was refused with a decision for the first call only. Each call now has
+  its own `CG-AG-004` decision, so the decision log holds every call that was
+  asked for.
+
 ### Fixed (a flow hit offered a person a call the policy does not allow, 2026-12-30)
 
 - With `defaultAction: block`, a call no allow rule names was held for

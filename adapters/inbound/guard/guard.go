@@ -843,16 +843,18 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 	pol, ok := e.agentPolicy(m.Agent)
 	if !ok {
 		if e.RequireAgentPolicy && (e.HasAgentPolicies == nil || e.HasAgentPolicies()) {
-			server := p.calls[0].server
-			if server == "" {
-				server = m.Peer
+			// Each call gets its own decision, so the log holds every call
+			// that was asked for.
+			for i, c := range p.calls {
+				v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: cmp.Or(c.server, m.Peer), Tool: c.tool, Protocol: protocolOf(p.format),
+					Session: m.Session, SessionSource: m.SessionSource, UntrustedInputs: m.Untrusted})
+				e.observe(m.Route, protocolOf(p.format), domain.DirectionToolCall, v)
+				out.Verdicts = append(out.Verdicts, v)
+				if i == 0 {
+					out.Reasons = append(out.Reasons, v.Reasons...)
+				}
+				out.Action = domain.ActionBlock
 			}
-			v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: p.calls[0].tool, Protocol: protocolOf(p.format),
-				Session: m.Session, SessionSource: m.SessionSource, UntrustedInputs: m.Untrusted})
-			e.observe(m.Route, protocolOf(p.format), domain.DirectionToolCall, v)
-			out.Verdicts = append(out.Verdicts, v)
-			out.Reasons = append(out.Reasons, v.Reasons...)
-			out.Action = domain.ActionBlock
 		}
 		return
 	}
