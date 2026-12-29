@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the media e2e runs nightly, 2026-12-29)
+
+- `e2e.yml` has a `multimodal` job: `hack/e2e/phase15-multimodal.sh` with the doc, OCR and ASR extractors and the kind check of their NetworkPolicy. tesseract and espeak-ng are pinned to Ubuntu 24.04's versions; `hack/e2e/media-fetch.sh` gets the Tika jar and the speech model at the checksums the extractor Dockerfiles pin.
+- The spoken-injection sample is also made with espeak-ng, so the audio check runs on Linux. `P15_REQUIRE_AUDIO=1` makes a skipped audio check fail.
+- **The job has not run on a GitHub runner.**
+
 ### Changed (the chart refuses Istio ambient where any meshed pod would reach ext_proc, 2026-12-29)
 
 - With `networkPolicies.ambient=true`, the render fails when `guard.networkPolicy.scanAPIFrom` is empty or `metricsFromAnySource` is true: the guard's NetworkPolicy would admit HBONE from any pod, ext_proc (9002) included. The message says how to fix it.
