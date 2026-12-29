@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (roadmap: flow control has a release bar)
+
+- The first release is held for approval cards that explain a hold (B311), two bypass tests (B679, B680), a decision on tool definition drift (B697) and an incident-based measurement of protection and of the cost to ordinary work (B700), on the local reverse-proxy path first. The release gate is fixed in `docs/roadmap.md` before any tuning.
+
 ### Added (a second fresh set for the skill false-alarm count, written before any skill was read)
 
 - `hack/eval/malskillbench/PROTOCOL-skillhub.md` fixes how SkillHub (2,396 skills from 118 repositories, published with the Skill2Env paper, arXiv 2612.31936) is scanned once after the fix round 4 freeze: seen repositories and contents are removed first, every flagged skill is read and classed, and the rate is quoted as a lower bound because the set leaves out skills that need an account or a key.

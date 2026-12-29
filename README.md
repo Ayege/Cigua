@@ -402,6 +402,12 @@ Three priorities, in this order. Each is work on rules, judged by one frozen
 round on data nobody tuned on
 ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)).
 
+The runtime guard has its own bar for the first release: approval cards that
+show which untrusted content a held call's arguments came from, two bypass
+tests, and a measurement on incidents that cause a real side effect without the
+guard, on the local reverse-proxy path first
+([roadmap](docs/roadmap.md#release-bar-for-flow-control-in-the-first-release-2026-12-29)).
+
 1. **Instruction-only skill attacks.** Lead on catch rate here, without more
    false alarms on safe skills. The first round did that on one benchmark:
    237 of 472 caught, against 43, with 127 safe skills flagged against 121.
