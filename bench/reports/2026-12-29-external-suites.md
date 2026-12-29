@@ -151,7 +151,9 @@ upper bound is 8%.
 With ml-detectors and coraza-crs deployed, CG-DLP-001, CG-TOX-001,
 CG-GND-001 and CG-PI-003 were rated on the internal seed suite only and now
 read `below-target` on these sets, and so does CG-SQL-001. CG-CODE-001 was
-below target already and now says why on external sets.
+below target already and now says why on external sets. With 0.9.0 both stay
+`below-target`: CG-SQL-001 flags 2.5% of harmless SQL against a target of 2%,
+and CG-CODE-001 catches 71.6% of `patt-cmdi`.
 
 ## Limits
 
@@ -172,4 +174,5 @@ below target already and now says why on external sets.
   CG-GND-001 is pinned to ml-detectors at the default 200 ms (p95 113 ms on
   `halueval-qa`, where only the seed suite's 446 ms was known), and at 500 ms
   CG-DLP-001 is no longer pinned (884 ms on `nemotron-pii`, whose texts are
-  long), so every detector counts.
+  long), so every detector counts. The latency in the 0.9.0 scorecards was
+  measured on a loaded machine too.

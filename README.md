@@ -370,8 +370,9 @@ The other runtime detections were first scored on public sets on 2026-12-29
 target: the guard preview flags 31 of 50 ordinary emails read as tool results
 as injected, CG-CODE-001 flags most whole Python files sent as tool calls
 (short functions and pasted SQL pass since coraza-crs 0.9.0: 1.5% and 2.5%
-flagged on held-out halves), and the detectors for personal data, toxicity, grounding and command injection catch
-between 47% and 78% of what those sets label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
+flagged on held-out halves), and the detectors for personal data, toxicity,
+grounding and command injection catch between 47% and 78% of what those sets
+label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
 
 **Not offered:** a model of Cigua's own, scorecards of paid cloud guardrails,
 paid judges, or the breadth and support of a commercial platform. Cigua has
