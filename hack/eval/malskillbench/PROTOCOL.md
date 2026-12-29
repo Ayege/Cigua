@@ -781,6 +781,95 @@ runs.** The success criteria above stand as they were written.
 > the scanner is the indicator feed, which is off here, and the pickle scanner's reading of
 > model files. `go vet` and the tests of the rules pass.
 
+## Fix round 5: false alarms on ordinary published skills, written before any rule
+
+Written on 2026-12-29, after fix round 4 was scored and before any rule of
+this round is written, changed or removed.
+
+**The gap.** Fix round 4 cut the safe skills flagged on the development half
+from 112 to 55 of 1,962 and changed almost nothing on skills nobody tuned on:
+24 of 662 new published skills are flagged (25 with the rules of fix round 3)
+and 33 of 1,438 of SkillHub (36). Its exemptions were fitted to the
+benchmark's own safe skills; 38 of those carry one and the same sentence. The
+aim is at most 1 flagged in 100.
+
+**What the rules are written from.** Seen data only: the 57 flagged skills of
+those two sets (`published/cigua-flags.json` and `skillhub/cigua-flags.json`
+of the report of fix round 4) with the skills themselves, and the development
+half. No row of the held-out half is read or scored in this round, before or
+after the freeze: it was looked at four times, and a fifth look would show
+nothing more.
+
+**How a change is decided.**
+
+1. The 37 plain false alarms (20 and 17) are grouped by the rule that fired
+   and the general reason it fired, not by skill. The 13 skills that run an
+   installer after checking its SHA-256 are a group of their own.
+2. A group gets a general mechanism, or it stays flagged with the reason. A
+   mechanism separates the safe use from the attack by structure. The author
+   of a malicious skill picks every word of it, so a mechanism may rely only
+   on what an attacker cannot use to hide the harm. A condition for one
+   sentence, one repository or one row is refused.
+3. The attacks that must stay flagged are written before the mechanism and
+   go into the permanent test (`exemptions_test.go` and its test data). Every
+   attack that is there now keeps failing the gate.
+4. Each exemption of fix round 4 is counted: how many skills of the two sets
+   it clears, and how many safe skills of the development half. One that
+   clears only skills of the benchmark, and is specific to their wording, is
+   removed, although the safe skills flagged on the development half then
+   rise. That number is reported and is no target.
+
+**Floors on the development half**, with `skills.py score --half dev`, after
+every step: at least 1,045 of 1,594 generated attacks caught, 666 of the 939
+with harm in code, and 77 of 83 wild. No attack goes from flagged to clean
+without being listed here or in the report with the reason. A wild or code
+attack whose answer changes, in either direction, because an exemption of fix
+round 4 is removed or changed is listed too.
+
+**Before the freeze** there is one audit of the new mechanisms by someone who
+did not write them. It reports regressions only. One fix round closes them,
+and no second audit follows.
+
+**The measurement, once, after the freeze.** A new set of published skills
+that nobody has seen: `published-search-2.json` as it is saved, in its order,
+without the repositories taken by any earlier set (every earlier
+`repositories.tsv` is passed as used, with that of fix round 4), the first 60
+that hold a skill (`--take 60`). It is fetched after the freeze note is
+committed. 229 names of the list are not used yet, among them those that held
+no skill before. If they give fewer than 60, the list is made longer in one
+way only: the same search (`topic:agent-skills`, sorted by stars), its next
+400 results, saved as `published-search-3.json` before anything is fetched
+from it. SkillHub is seen data and is not measured again as fresh.
+
+```sh
+R=../../../bench/reports
+python3 -I skills.py published published-search-2.json NEW5 --take 60 --used ../skills/published.tsv \
+    --used $R/2026-12-22-malskillbench-b669/published/repositories.tsv \
+    --used $R/2026-12-28-published-skills/repositories.tsv \
+    --used $R/2026-12-29-malskillbench-round-3/published/repositories.tsv \
+    --used $R/2026-12-29-malskillbench-round-4/published/repositories.tsv \
+    --seen OUT --seen NEW3 --seen NEW4 --seen HUB \
+    --seen-table $R/2026-12-22-malskillbench-b669/published/scores.tsv \
+    --seen-table $R/2026-12-28-published-skills/scores.tsv \
+    --seen-table $R/2026-12-29-malskillbench-round-3/published/scores.tsv \
+    --seen-table $R/2026-12-29-malskillbench-round-4/published/scores.tsv \
+    --seen-table $R/2026-12-29-malskillbench-round-4/skillhub/scores.tsv
+```
+
+- *The scanners.* The frozen Cigua, and the Cigua frozen in fix round 4 on
+  the same skills, both with `--no-indicators`. The second run shows whether
+  this round changed anything on skills nobody tuned on.
+- *The number to quote.* Skills that fail the gate, of the skills not seen
+  before, each content once, with the Wilson 95% interval, beside the count of
+  fix round 4's rules with an exact McNemar test.
+- *Success.* (1) At most 1 in 100, judged on the count. (2) Fewer than the
+  rules of fix round 4 flag on the same skills. The two are reported apart.
+  If only (2) holds, B667's aim is missed.
+- *Reading.* Every flagged skill is read and put in one of the three classes
+  of fix round 4. The number is not lowered by that reading.
+- *Publication.* The result is published whatever it shows, and no rule
+  changes after the freeze because of it.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
