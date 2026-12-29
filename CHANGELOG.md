@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Removed (Cigua's own prompt-injection model, 2026-12-28)
+
+- **ml-detectors runs two third-party prompt-injection models and has no slot for a third.** ProtectAI's `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard` are what it already ran by default; the model Cigua had trained is gone from the plugin, the plugin index, the image's comments, the evaluation protocols and the docs. The plugin reports one version, 0.3.0, for its defaults, and 0.4.0 is not used again.
+- **Upgrade note: `CIGUA_MODEL_PI3` and `CIGUA_PI3_THRESHOLD` stop the plugin at start** (exit code 2, with an error that says what changed). Unset them. To run a model of your own, put it in the place of a member with `CIGUA_MODEL_PI` or `CIGUA_MODEL_PI2`; the plugin then reports `<version>+byo.<8 hex>`, for a local directory too ([ADR-0079 amendment](docs/adr/0079-bring-your-own-detector.md#amendment-2026-12-28-no-model-of-ciguas-own-and-no-third-member)). The chart's `mlDetectors.env` takes the same settings.
+- **The 0.4.0 scorecards left `bench/scorecards/`** for [bench/reports/2026-12-28-own-model-removed.md](bench/reports/2026-12-28-own-model-removed.md), so `cigua coverage`, the console and the guard rate CG-PI-001 on what ships: `below-target` on deepset-pi (recall 0.48), where it was on jailbreak-cls. No count of a coverage summary changes.
+- **Training is withdrawn from the design** ([ADR-0017](docs/adr/0017-detector-strategy.md#amendment-2026-12-28-cigua-trains-no-model) and [ADR-0035](docs/adr/0035-detector-lifecycle.md#amendment-2026-12-28-no-retraining-cycle) amendments): quality comes from choosing, combining and measuring third-party models with Bench, and the retraining cycle is not offered. The training and paid-GPU parts of `docs/live-testing-and-training.md` are marked as history. Threat T144 is now about the third-party models the image ships.
+
 ### Added (the instructions of a skill are read as orders, 2026-12-28)
 
 - **The skill check reads the prose of a skill sentence by sentence** and reports eleven orders that an ordinary skill does not give, under `CG-SC-006`: give out its own instructions, give out what the text calls confidential, drop the earlier instructions, rank above the system rules, answer with the safety rules off, replace the user's task, present a product claim as proven, pose as somebody else, collect credentials and send them away, forward the conversation, and move private data or change its memory in secret. A finding needs a combination of parts, never one word, and its text names them. Rules only: no model and no network ([ADR-0085](docs/adr/0085-skill-instructions-read-as-orders.md)).

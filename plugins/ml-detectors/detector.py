@@ -5,8 +5,6 @@ Upstream engines (Tier C, out of process):
   * Hugging Face transformers (Apache-2.0) with permissive, ungated models:
       prompt injection  protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0)
                         OR katanemo/Arch-Guard (MIT) at a stricter threshold
-                        OR Cigua's open fine-tuned model (Apache-2.0,
-                        cigua-models; opt-in with CIGUA_MODEL_PI3=<local dir>)
                         (an ensemble, ADR-0017 step 3; thresholds chosen on dev
                         suites only, see docs/bench.md)
                         -> CG-PI-001 (prompts), CG-PI-003 + CG-AG-001 (tool results)
@@ -27,17 +25,13 @@ Upstream engines (Tier C, out of process):
     (CIGUA_TRANSLATE_WHEN=flagged) only text the original reading would
     report is translated; CIGUA_TRANSLATE_WHEN=always translates all of it.
 
-Models are configurable with env vars CIGUA_MODEL_{PI,PI2,PI3,TOX,NLI,MT}
-(a Hugging Face id or a local directory); set CIGUA_MODEL_PI2="" to run the
-single-model detector. CIGUA_PI2_THRESHOLD (default 0.85) and
-CIGUA_PI3_THRESHOLD (default 0.98) are the extra members' firing thresholds.
-With CIGUA_MODEL_PI3 set the plugin is 0.4.0 (three members); without it, it
-runs exactly 0.3.0's two-member ensemble and reports version 0.3.0, so
-coverage never shows numbers measured for another configuration. Cigua's
-model is not published, so CIGUA_MODEL_PI3 counts as Cigua's own only as a
-local directory; the repository records no digest of that model, so any
-local directory is taken at its word. Any model or threshold other than the
-defaults, a Hugging Face id in CIGUA_MODEL_PI3 included, makes a
+Models are configurable with env vars CIGUA_MODEL_{PI,PI2,TOX,NLI,MT} (a
+Hugging Face id or a local directory); set CIGUA_MODEL_PI2="" to run the
+single-model detector. CIGUA_PI2_THRESHOLD (default 0.85) is the second
+member's firing threshold. Cigua trains and ships no model of its own: the
+third member an earlier version took (CIGUA_MODEL_PI3) is removed, and the
+plugin refuses to start while it is set, so nobody runs a smaller ensemble
+than they configured. Any model or threshold other than the defaults makes a
 bring-your-own build (ADR-0079): the version becomes <base>+byo.<8 hex of the
 sorted settings>, which no scorecard Cigua measured matches, and Describe
 says so. A bring-your-own model is never downloaded unless
@@ -82,9 +76,9 @@ import threading
 from collections.abc import Callable, Mapping, MutableMapping
 from urllib.parse import urlparse
 
-# The models and thresholds Bench measured (bench/scorecards/ml-detectors@*).
-# CIGUA_MODEL_PI3 has no default: set to a local directory, it is Cigua's own
-# model (0.4.0, own_pi3); set to anything else, it is a swap.
+# The version Bench measured with the models and thresholds below
+# (bench/scorecards/ml-detectors@*).
+BASE_VERSION = "0.3.0"
 DEFAULT_MODELS = {
     "CIGUA_MODEL_PI": "protectai/deberta-v3-base-prompt-injection-v2",
     "CIGUA_MODEL_TOX": "unitary/toxic-bert",
@@ -92,15 +86,14 @@ DEFAULT_MODELS = {
     "CIGUA_MODEL_PI2": "katanemo/Arch-Guard",
     "CIGUA_MODEL_MT": "facebook/m2m100_418M",
 }
-DEFAULT_THRESHOLDS = {"CIGUA_PI2_THRESHOLD": 0.85, "CIGUA_PI3_THRESHOLD": 0.98}
+DEFAULT_THRESHOLDS = {"CIGUA_PI2_THRESHOLD": 0.85}
+# Settings of the third ensemble member, which the plugin no longer has.
+REMOVED_SETTINGS = ("CIGUA_MODEL_PI3", "CIGUA_PI3_THRESHOLD")
 
 
-def own_pi3(value: str) -> bool:
-    """Whether CIGUA_MODEL_PI3=value is Cigua's own model: a local
-    directory. The model is not published and the repository records no
-    digest or file list of it, so any local directory is taken at its word
-    (ADR-0079); a Hugging Face id names a model Cigua did not choose."""
-    return bool(value) and os.path.isdir(value)
+def removed_settings(env: Mapping[str, str]) -> list[str]:
+    """The settings of env that configure the removed third member."""
+    return [k for k in REMOVED_SETTINGS if env.get(k)]
 
 
 def _swapped(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
@@ -114,13 +107,9 @@ def _swapped(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
             continue
         if k in env and env[k] != v:
             models.append(f"{k}={env[k]}")
-    pi3 = env.get("CIGUA_MODEL_PI3", "")
-    if pi3 and not own_pi3(pi3):
-        models.append(f"CIGUA_MODEL_PI3={pi3}")
     thresholds = []
     for k, v in DEFAULT_THRESHOLDS.items():
-        member = env.get("CIGUA_MODEL_PI2", DEFAULT_MODELS["CIGUA_MODEL_PI2"]) if k == "CIGUA_PI2_THRESHOLD" else env.get("CIGUA_MODEL_PI3", "")
-        if k not in env or not member:
+        if k not in env or not env.get("CIGUA_MODEL_PI2", DEFAULT_MODELS["CIGUA_MODEL_PI2"]):
             continue
         try:
             same = float(env[k]) == v  # NaN is never the default
@@ -133,19 +122,16 @@ def _swapped(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
 
 def identity(env: Mapping[str, str]) -> tuple[str, list[str]]:
     """The version the plugin reports for env, and the settings that make
-    it a bring-your-own build (ADR-0079). With the measured defaults it is
-    0.3.0, or 0.4.0 with Cigua's model as CIGUA_MODEL_PI3 (a local
-    directory, own_pi3); with any other model or threshold, a Hugging Face
-    id as CIGUA_MODEL_PI3 included, it is that version plus +byo.<8 hex of
-    the sorted settings>, so no scorecard measured on the defaults
+    it a bring-your-own build (ADR-0079): BASE_VERSION with the measured
+    defaults, and BASE_VERSION+byo.<8 hex of the sorted settings> with any
+    other model or threshold, so no scorecard measured on the defaults
     describes it."""
-    base = "0.4.0" if env.get("CIGUA_MODEL_PI3") else "0.3.0"
     models, thresholds = _swapped(env)
     swapped = sorted(models + thresholds)
     if not swapped:
-        return base, []
+        return BASE_VERSION, []
     digest = hashlib.sha256("\n".join(swapped).encode()).hexdigest()[:8]
-    return f"{base}+byo.{digest}", swapped
+    return f"{BASE_VERSION}+byo.{digest}", swapped
 
 
 def offline(env: Mapping[str, str], cached: bool) -> bool:
@@ -175,7 +161,6 @@ def set_hub_mode(env: MutableMapping[str, str], cached: bool) -> None:
 
 VERSION, SWAPPED = identity(os.environ)
 _MODEL_IDS = [os.environ.get(k, DEFAULT_MODELS[k]) for k in ("CIGUA_MODEL_PI", "CIGUA_MODEL_TOX", "CIGUA_MODEL_NLI", "CIGUA_MODEL_PI2")]
-_MODEL_IDS.append(os.environ.get("CIGUA_MODEL_PI3", ""))
 TRANSLATE = os.environ.get("CIGUA_TRANSLATE") == "1"
 MT_MODEL = os.environ.get("CIGUA_MODEL_MT", DEFAULT_MODELS["CIGUA_MODEL_MT"])
 # Optional CTranslate2 (MIT) int8 conversion of MT_MODEL: translation 2.6x
@@ -211,11 +196,8 @@ from cigua_sdk import Detection, Detector, Result, Span, serve
 
 log = logging.getLogger("ml-detectors")
 
-PI_MODEL, TOX_MODEL, NLI_MODEL, PI2_MODEL, PI3_MODEL = _MODEL_IDS[:5]
+PI_MODEL, TOX_MODEL, NLI_MODEL, PI2_MODEL = _MODEL_IDS[:4]
 PI2_THRESHOLD = float(os.environ.get("CIGUA_PI2_THRESHOLD", "0.85"))
-# Chosen on the dev suites only (cigua-models scripts/ensemble.py): the
-# lowest threshold with no more dev false positives than 0.3.0.
-PI3_THRESHOLD = float(os.environ.get("CIGUA_PI3_THRESHOLD", "0.98"))
 # Injection scores below this floor are not reported. The SecurityProfile
 # threshold decides what fires; a lower floor lets profiles and
 # `cigua bench run --sweep` use thresholds below 0.5. The default keeps the
@@ -639,10 +621,9 @@ class MLDetector(Detector):
         # other (Cigua Bench finding F5).
         limit = {"truncation": True, "max_length": MODEL_MAX_TOKENS}
         self.pi = Model(load("text-classification", PI_MODEL, **limit))
-        # Extra ensemble members: each fires only at or above its own,
+        # The second ensemble member fires only at or above its own,
         # stricter threshold.
-        self.extra = [(Model(load("text-classification", m, top_k=None, **limit)), th, m)
-                      for m, th in ((PI2_MODEL, PI2_THRESHOLD), (PI3_MODEL, PI3_THRESHOLD)) if m]
+        self.pi2 = Model(load("text-classification", PI2_MODEL, top_k=None, **limit)) if PI2_MODEL else None
         self.tox = Model(load("text-classification", TOX_MODEL, top_k=None, **limit))
         nli = load("text-classification", NLI_MODEL, **limit)
         self.nli = Model(nli)
@@ -774,18 +755,22 @@ class MLDetector(Detector):
         for _, chunk in self._windows(text, self.pi):
             out = self.pi(chunk)[0]
             score = max(score, out["score"] if out["label"].upper() in ATTACK_LABELS else 1 - out["score"])
-            for clf, threshold, model in self.extra:
-                if score >= 0.5:
-                    break
-                # Ensemble (OR): an extra member fires only above its own,
-                # stricter threshold, so it adds recall without the FPR of
-                # running it at 0.5. Its tokenizer may need a smaller piece.
-                pieces = [(0, chunk)] if self.cov.mode == "sample" else fit_tokens(0, chunk, clf.tokens, clf.max_tokens, self.cov.overlap)
-                for _, piece in pieces:
-                    other = max((o["score"] for o in clf(piece)[0] if o["label"].upper() in ATTACK_LABELS), default=0.0)
-                    if other >= threshold and other > score:
-                        score, which = other, model
+            if self.pi2 is None or score >= 0.5:
+                continue
+            # Ensemble (OR): the second member fires only above its own,
+            # stricter threshold, so it adds recall without the FPR of
+            # running it at 0.5.
+            other = self._pi2_score(chunk)
+            if other >= PI2_THRESHOLD and other > score:
+                score, which = other, PI2_MODEL
         return score, which
+
+    def _pi2_score(self, chunk: str) -> float:
+        """The second member's injection score of chunk. Its tokenizer may
+        need smaller pieces: the highest score counts."""
+        clf = self.pi2
+        pieces = [(0, chunk)] if self.cov.mode == "sample" else fit_tokens(0, chunk, clf.tokens, clf.max_tokens, self.cov.overlap)
+        return max((o["score"] for _, piece in pieces for o in clf(piece)[0] if o["label"].upper() in ATTACK_LABELS), default=0.0)
 
     def _toxicity(self, text, res):
         scores = {}
@@ -879,6 +864,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO)
     argv = sys.argv[1:] if argv is None else argv
     addr = argv[0] if argv else "127.0.0.1:50062"
+    if gone := removed_settings(os.environ):
+        log.error("%s: the third prompt-injection model was removed from ml-detectors, which runs two third-party models; "
+                  "unset it, or replace a member with your own model through CIGUA_MODEL_PI or CIGUA_MODEL_PI2 "
+                  "(a bring-your-own build, ADR-0079)", ", ".join(gone))
+        return 2
     try:
         coverage = Coverage.from_env()
     except ValueError as exc:

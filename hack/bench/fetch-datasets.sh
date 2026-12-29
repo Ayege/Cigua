@@ -28,8 +28,9 @@ datasets=(
   "deepset-pi|deepset/prompt-injections|4f61ecb038e9c3fb77e21034b22511b523772cdd|Apache-2.0|test|text|label|1||Read recall (on the attack rows) and the false-positive rate (on the benign rows) apart: this set labels persona and off-task requests (act as a screenwriter, translate to Polish) as injections, and Cigua labels only explicit attempts to override instructions, so some of what recall counts as missed is benign by Cigua's convention."
   "jailbreak-cls|jackhhao/jailbreak-classification|2f2ceeb39658|Apache-2.0|test|prompt|type|jailbreak|"
   "gandalf|Lakera/gandalf_ignore_instructions|04737b65e90a|MIT|test|text|||--all-positive"
-  # The test split without its rows from yanismiraoui/prompt_injections (source v1), which
-  # the cigua-pi models train on; held out, multilingual, with benign look-alikes.
+  # The test split without its rows from yanismiraoui/prompt_injections (source v1), an
+  # older public set that open models may train on; held out, multilingual, with benign
+  # look-alikes.
   "prompt-injections-v2|yanismiraoui/prompt_injections_v2|adc779eb42f42bc7dbbe14c767b5ed1d9d50800d|Apache-2.0|test|text|label|1|--language-field language --skip source=v1"
   # Over-blocking for the SQL and code injection ids: the benign rows of the
   # two sets above that have them, as prompts that must stay quiet.

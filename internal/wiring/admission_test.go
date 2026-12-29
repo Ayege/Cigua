@@ -90,7 +90,7 @@ func byoFindings(fs []domain.Finding) map[string]domain.Finding {
 // The unlisted and the rejected plugin are labelled with the index's reason;
 // the acknowledged one is information. Nothing is refused.
 func TestCoverageLabelsBringYourOwnDetectors(t *testing.T) {
-	rows, fs := byoReport(t, byoFiles(t, "0.4.0"), domain.DetectorSourceAny)
+	rows, fs := byoReport(t, byoFiles(t, "0.3.0"), domain.DetectorSourceAny)
 	if r := rows["CG-GND-001"]; r.Detector != "ml-detectors" || r.BringYourOwn != "" || r.Suite == "" {
 		t.Fatalf("default ml-detectors: %+v", r)
 	}
@@ -107,12 +107,12 @@ func TestCoverageLabelsBringYourOwnDetectors(t *testing.T) {
 		t.Errorf("the unlisted plugin is not rated, or not labelled: %+v", r)
 	}
 
-	rows, fs = byoReport(t, byoFiles(t, "0.4.0+byo.1a2b3c4d"), domain.DetectorSourceAny)
+	rows, fs = byoReport(t, byoFiles(t, "0.3.0+byo.1a2b3c4d"), domain.DetectorSourceAny)
 	r := rows["CG-GND-001"]
 	if r.Detector != "ml-detectors" || r.BringYourOwn == "" || r.Suite != "" || r.Status == app.CovCovered || !strings.Contains(r.Reason, "no scorecard for this exact build") {
-		t.Fatalf("+byo ml-detectors is credited with 0.4.0's scorecards: %+v", r)
+		t.Fatalf("+byo ml-detectors is credited with 0.3.0's scorecards: %+v", r)
 	}
-	if f := byoFindings(fs)["ml-detectors"]; f.Severity != domain.SeverityLow || !strings.Contains(f.Message, "0.4.0+byo.1a2b3c4d") {
+	if f := byoFindings(fs)["ml-detectors"]; f.Severity != domain.SeverityLow || !strings.Contains(f.Message, "0.3.0+byo.1a2b3c4d") {
 		t.Fatalf("+byo ml-detectors finding: %+v", f)
 	}
 }
@@ -120,7 +120,7 @@ func TestCoverageLabelsBringYourOwnDetectors(t *testing.T) {
 // admitted mode refuses the three kinds, whatever the acknowledgement, and
 // leaves the admitted plugins rated.
 func TestCoverageRefusesBringYourOwnWhenAdmittedOnly(t *testing.T) {
-	rows, fs := byoReport(t, byoFiles(t, "0.4.0+byo.1a2b3c4d"), domain.DetectorSourceAdmitted)
+	rows, fs := byoReport(t, byoFiles(t, "0.3.0+byo.1a2b3c4d"), domain.DetectorSourceAdmitted)
 	for _, id := range []domain.DetectionID{"CG-GND-001", "CG-URL-001", "CG-AG-003"} {
 		if r := rows[id]; r.Status != app.CovNotCovered || !strings.HasPrefix(r.Reason, "refused: not admitted (") {
 			t.Errorf("%s: %+v", id, r)
@@ -142,7 +142,7 @@ func TestCoverageRefusesBringYourOwnWhenAdmittedOnly(t *testing.T) {
 
 // No plugin index read: nothing counts as admitted.
 func TestNoIndexAdmitsNothing(t *testing.T) {
-	f := byoFiles(t, "0.4.0")
+	f := byoFiles(t, "0.3.0")
 	f.Index = ""
 	rows, _ := byoReport(t, f, domain.DetectorSourceAny)
 	r := rows["CG-GND-001"]
@@ -245,10 +245,10 @@ func TestAdmissionLine(t *testing.T) {
 		want                string
 		refused             bool
 	}{
-		{det, "ml-detectors", "0.4.0", domain.DefaultProfile(), "admitted: ", false},
-		{det, "ml-detectors", "0.4.0", strict, "admitted: ", false},
-		{det, "ml-detectors", "0.4.0+byo.1a2b3c4d", domain.DefaultProfile(), "bring your own: bring-your-own build 0.4.0+byo.1a2b3c4d", false},
-		{det, "ml-detectors", "0.4.0+byo.1a2b3c4d", strict, "refused: not admitted (bring-your-own build", true},
+		{det, "ml-detectors", "0.3.0", domain.DefaultProfile(), "admitted: ", false},
+		{det, "ml-detectors", "0.3.0", strict, "admitted: ", false},
+		{det, "ml-detectors", "0.3.0+byo.1a2b3c4d", domain.DefaultProfile(), "bring your own: bring-your-own build 0.3.0+byo.1a2b3c4d", false},
+		{det, "ml-detectors", "0.3.0+byo.1a2b3c4d", strict, "refused: not admitted (bring-your-own build", true},
 		{det, "my-guard", "1.0", domain.DefaultProfile(), "bring your own: not in the plugin index", false},
 		{det, "my-guard", "1.0", strict, "refused: not admitted (not in the plugin index", true},
 		{det, "llm-guard", "0.3.16", domain.DefaultProfile(), "bring your own: rejected by the plugin index: Last release 0.3.16", false},

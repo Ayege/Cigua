@@ -346,8 +346,12 @@ It deploys `cigua-ml-detectors` with its own service account and
 X.509-SVID, no egress, and registers it with the guard; a second
 `ml-detectors` in `guard.detectors` fails the render. The image
 (`plugins/ml-detectors/Dockerfile`) holds the four default models, pinned by
-revision and SHA-256, and downloads nothing when it runs. It reports 0.3.0:
-Cigua's own open model, which makes it 0.4.0, is not published.
+revision and SHA-256, and downloads nothing when it runs. The two
+prompt-injection models are third-party ones: Cigua trains and ships none.
+To run another, mount it and name it in `mlDetectors.env`
+([ADR-0079](adr/0079-bring-your-own-detector.md)); an environment that still
+sets `CIGUA_MODEL_PI3`, the removed third model, stops the plugin at start with
+an error that says so.
 
 - **Size.** The image is 7.5 GB. Each pod asks for 2 CPUs and 4 GiB and is
   limited to 6 GiB; one held 1.7 GiB at most over 32 requests sent one after
@@ -920,7 +924,7 @@ rewritten request carried it to the upstream (B466).
 
 ## Shadow detectors
 
-A candidate detector, such as a retrained model, can see real traffic
+A candidate detector, such as one with another model, can see real traffic
 without deciding anything ([ADR-0035](adr/0035-detector-lifecycle.md)):
 
 ```yaml

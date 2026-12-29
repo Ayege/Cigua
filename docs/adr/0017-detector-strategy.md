@@ -1,7 +1,9 @@
 # ADR-0017: Detector strategy: measured, published, and improvable
 
 - Status: Accepted (amends the "no detector models of our own" principle in
-  the maturity plan)
+  the maturity plan); item 4, the last step of item 3 and the training use in
+  item 5 withdrawn by the
+  [amendment of 2026-12-28](#amendment-2026-12-28-cigua-trains-no-model)
 - Date: 2026-12-02
 
 ## Context
@@ -98,3 +100,40 @@ Three choices for the prompt-injection model, accepted by the maintainer:
 - **Weights (B9).** Publish on Hugging Face Hub (safetensors and ONNX), signed
   with OpenSSF Model Signing, and mirror them as an OCI modelcar image. KitOps
   is CNCF Sandbox and below the maturity gate.
+
+## Amendment (2026-12-28): Cigua trains no model
+
+Decided by the maintainer. Cigua trains and ships no model of its own. Item 4
+of the decision (Cigua open models), the fine-tune at the end of item 3, the
+training use of field data in item 5 and the amendment of 2026-12-07 on base
+models and weights are withdrawn. The labeling convention of that amendment
+stays.
+
+- **What replaces it.** Detection quality comes from choosing, combining and
+  measuring third-party models with Bench: score open models whose licence
+  passes the admission bar, swap a member when a candidate beats it, and set
+  the ensemble's rule on development suites. Items 1, 2, 3 (without its last
+  step) and 6 are unchanged, and so is the rule that the core is model-neutral.
+- **What was removed.** The third member of ml-detectors' ensemble and its
+  version 0.4.0. The plugin runs ProtectAI's
+  `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard`; an
+  operator can put another model in the place of either
+  ([ADR-0079](0079-bring-your-own-detector.md)).
+- **Why.** Cigua has one maintainer and no training budget, and a model needs
+  both for as long as it ships: data governance, compute, a signed release and
+  a retraining cycle. The measurements did not justify that cost:
+
+  | Suite | Without the model | With it |
+  |---|---|---|
+  | deepset-pi, recall | 0.48 | 0.83 |
+  | gandalf, recall | 1.00 | 1.00 |
+  | jailbreak-cls, recall / false alarms | 0.99 / 1.6% | 1.00 / 1.6% |
+  | 168 short benign prompts flagged | 10.7% | 15.5% |
+  | 339 NotInject sentences flagged | 45.1% | 61.1% |
+
+  It raised recall clearly on one suite only, deepset-pi, whose labels count
+  persona and off-task requests that Cigua's convention does not call attacks,
+  and it made the ensemble's weak side, false alarms, worse. The
+  [scorecards](../../bench/reports/2026-12-28-own-model-removed.md) are kept.
+- **What it costs.** Recall on deepset-pi falls back to 0.48, and CG-PI-001
+  stays `below-target` until a third-party model or a better rule changes it.

@@ -9,6 +9,11 @@ All runs were on one Apple laptop CPU that other work was loading heavily.
 The scorecards keep the latency fields as the tool wrote them; they are not
 measurements of the detectors and are cited nowhere.
 
+Cigua's own model was removed after these runs, and ml-detectors no longer
+takes `CIGUA_MODEL_PI3`. The rows and commands of 0.4.0 below are the record of
+that configuration; its scorecards are
+[in their own folder](2026-12-28-own-model-removed.md).
+
 Fetch the suites with `make build && hack/bench/fetch-datasets.sh`.
 
 ## coraza-crs 0.7.0 on the external datasets

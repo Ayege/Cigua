@@ -582,7 +582,7 @@ alongside the phases above.
 | WP | Deliverable | Phase home |
 |---|---|---|
 | S.1 | Coverage honesty ([ADR-0018](adr/0018-coverage-honesty.md)): verdict provenance (`control`, measured recall and FPR); `cigua coverage`; posture `CG-POS-020` (detection-only critical id) and `CG-POS-021` (not covered or below target); `cigua ci --require-coverage`; console coverage view | 12 (data), 22 (console) |
-| S.2 | Detector strategy ([ADR-0017](adr/0017-detector-strategy.md)): external-suite scorecards published per release; `below-target` labels; the `cigua-models` project when no upstream meets a target | 9/10 (Bench), then separate repo |
+| S.2 | Detector strategy ([ADR-0017](adr/0017-detector-strategy.md)): external-suite scorecards published per release; `below-target` labels. The `cigua-models` project was dropped on 2026-12-28: Cigua trains no model | 9/10 (Bench) |
 | S.3 | Plugin lifecycle ([ADR-0019](adr/0019-plugin-lifecycle.md)): `tier` and `owner` in `plugins/index.yaml`; at most 2 supported plugins per category; deprecation triggers; automatic quarantine and a `degraded` runtime state | 10, 14 |
 | S.4 | Standards posture ([ADR-0020](adr/0020-standards-posture.md)): OCSF upstream proposal; contract framed as an interface; `cigua.` OTel attributes proposed upstream | 14 |
 | S.5 | Beachhead proof points ([strategy.md](strategy.md)): AgentDojo attack success with and without Cigua, and with flow control; public leaderboard page | 17 exit, 14 |

@@ -65,12 +65,13 @@ plugin: the image digest you deploy is what ties it to Cigua's build.
   ([ADR-0079](../docs/adr/0079-bring-your-own-detector.md)).
 
 **A model of your own in ml-detectors.** Any model or ensemble threshold other
-than the defaults makes the plugin report `<0.3.0 or 0.4.0>+byo.<8 hex of the
-sorted settings>` and say "bring your own" in Describe's `upstream`, so no
-scorecard measured on the default models counts for it. That includes a
-Hugging Face id in `CIGUA_MODEL_PI3`: the third member counts as Cigua's own
-model (0.4.0) only as a local directory, and since Cigua records no digest of
-that model, any local directory is taken at its word. A model other than the
+than the defaults makes the plugin report `<version>+byo.<8 hex of the sorted
+settings>` and say "bring your own" in Describe's `upstream`, so no
+scorecard measured on the default models counts for it. The two
+prompt-injection members are `CIGUA_MODEL_PI` and `CIGUA_MODEL_PI2`: put your
+model, a Hugging Face id or a local directory, in the place of either. Cigua
+trains and ships no model of its own, and the third member (`CIGUA_MODEL_PI3`)
+is removed: the plugin refuses to start while it is set. A model other than the
 defaults is never downloaded unless `CIGUA_ML_ALLOW_DOWNLOAD=1`: the plugin
 then sets `HF_HUB_OFFLINE=1` even over an inherited `HF_HUB_OFFLINE=0`, and a
 Hugging Face token in the environment is not a consent. For Prompt Guard 2
@@ -202,7 +203,7 @@ of it: measure it with `cigua bench` before you rely on it.
   scanner such as modelscan states its own.
 - Every plugin is measured by [Cigua Bench](../docs/bench.md); a release
   must not regress its committed scorecard (`cigua bench gate`).
-- A new version of a detector, for example a retrained model, runs first as
+- A new version of a detector, for example with another model, runs first as
   a shadow detector next to the live one (`shadow: true`,
   `replaces: <name>` in the plugins file). It decides nothing; the guard
   records where it would have decided differently

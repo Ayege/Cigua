@@ -1,6 +1,7 @@
 # ADR-0035: Detector lifecycle: feedback, scheduled checks, shadow mode, retraining
 
-- Status: Accepted
+- Status: Accepted; part 4 (the retraining cycle) withdrawn by the
+  [amendment of 2026-12-28](#amendment-2026-12-28-no-retraining-cycle)
 - Date: 2026-12-03
 - Deciders: Cigua maintainers
 - Related: ADR-0017 (detection quality order), ADR-0018 (coverage honesty),
@@ -296,3 +297,28 @@ score or no verdict records no sample, where 0/0 recorded NaN and made the
 Test: `hack/chart-prometheus-rule-test.sh` (the rule text; promtool is not
 run, B497).
 
+
+## Amendment (2026-12-28): no retraining cycle
+
+Decided by the maintainer: Cigua trains and ships no model of its own
+([ADR-0017](0017-detector-strategy.md#amendment-2026-12-28-cigua-trains-no-model)),
+so part 4 of the decision, the retraining cycle in `cigua-models`, is not
+offered. Why: one maintainer, no training budget, and the measurements. With
+the model, 15.5% of 168 short benign prompts and 61.1% of 339 NotInject
+sentences were flagged, against 10.7% and 45.1% without it, and recall rose
+clearly on deepset-pi only (0.48 to 0.83).
+
+Parts 1 to 3 stay and do not depend on training:
+
+- The loop is now: report, review, regression test, then a rule, a threshold
+  or another third-party model, gate, shadow, promote.
+- A reviewed case is still a test and never a training row, because nothing is
+  trained. T162's residual about a model trained around a bad case is gone; a
+  bad case still weakens the regression suite.
+- A shadow detector is the way to try another model, an operator's own
+  included, on real traffic before it decides anything.
+- The label audit "judged by retraining" of the amendment of 2026-12-10 is
+  dropped.
+- **Versions.** A change in which models ml-detectors loads, or in how it
+  combines them, is a new plugin version with its own scorecards, as before. A
+  version that named a removed configuration (0.4.0) is not used again.

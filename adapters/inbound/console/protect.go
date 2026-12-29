@@ -256,7 +256,7 @@ func decides(cat *domain.Catalog, snap Snapshot, rating *domain.Profile) func(st
 	}
 }
 
-// detectorName drops the version coverage rows carry ("ml-detectors@0.4.0").
+// detectorName drops the version coverage rows carry ("ml-detectors@0.3.0").
 func detectorName(d string) string {
 	name, _, _ := strings.Cut(d, "@")
 	return name

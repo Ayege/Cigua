@@ -29,7 +29,7 @@ before it merges.
 | [0014](0014-multimodal-extraction.md) | Multimodal extraction contract and extractor plugins | Accepted |
 | [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted (amended 2026-12-28: HTML that no extractor serves) |
 | [0016](0016-agent-information-flow-control.md) | Information-flow control for agents | Accepted (amended 2026-12-04, twice, and 2026-12-07, three times: provider-run tools, scoped egress entries, written locations) |
-| [0017](0017-detector-strategy.md) | Detector strategy: measured, published, improvable | Accepted |
+| [0017](0017-detector-strategy.md) | Detector strategy: measured, published, improvable (Cigua trains no model since 2026-12-28) | Accepted |
 | [0018](0018-coverage-honesty.md) | Coverage honesty: no silent gaps | Accepted |
 | [0019](0019-plugin-lifecycle.md) | Plugin lifecycle: support tiers, deprecation, quarantine | Accepted |
 | [0020](0020-standards-posture.md) | Standards posture: build on existing standards, contribute upstream | Accepted |
@@ -44,7 +44,7 @@ before it merges.
 | [0032](0032-translation-pass.md) | Translation pass for non-English prompts | Accepted |
 | [0033](0033-console-pages-and-api-tokens.md) | Console pages for stored data, and read-only API tokens | Accepted |
 | [0034](0034-documentation-site.md) | Documentation site built from docs/ with MkDocs | Accepted |
-| [0035](0035-detector-lifecycle.md) | Detector lifecycle: feedback, scheduled checks, shadow mode, retraining | Accepted |
+| [0035](0035-detector-lifecycle.md) | Detector lifecycle: feedback, scheduled checks, shadow mode (retraining withdrawn 2026-12-28) | Accepted |
 | [0036](0036-session-assessment.md) | Session assessment across turns | Accepted |
 | [0037](0037-vendor-integrations.md) | Vendor integrations (Phase 11) | Accepted |
 | [0038](0038-api-versions-and-compatibility.md) | API versions, compatibility and FIPS builds (Phase 14) | Accepted (amended 2026-12-08: refusal statuses by kind; 2026-12-10: strict FIPS mode, component versions in the matrix) |

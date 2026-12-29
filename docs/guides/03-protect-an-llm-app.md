@@ -407,7 +407,7 @@ Keep `toy-detector` running if you continue with
 
 These need more setup and are not covered by this guide's tests:
 
-- **Real detectors.** `plugins/ml-detectors` adds Prompt Guard, Presidio and
+- **Real detectors.** `plugins/ml-detectors` adds injection classifiers, Presidio and
   other models. `hack/demo/start-stack.sh` starts it with the guard; see
   [hack/demo](../../hack/demo).
 - **Production.** Deploy `cigua-guard` behind Envoy Gateway with the Helm

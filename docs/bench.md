@@ -69,9 +69,7 @@ apply in a SecurityProfile:  - {id: CG-PI-001, threshold: "0.30"}
 When no threshold meets the budget, it says so: improve the detector rather
 than tune it. If recall stays flat across thresholds, the misses score near
 zero and no threshold will catch them. That was the result for ml-detectors
-0.3.0 on deepset-pi (recall 0.48 from 0.10 to 0.75); a model Cigua trained
-raised it (0.4.0 below), not a threshold. That model was removed on
-2026-12-28, so 0.3.0 is what ships.
+0.3.0 on deepset-pi (recall 0.48 from 0.10 to 0.75).
 
 ### Calibration
 
@@ -123,24 +121,24 @@ content first. Choose thresholds on dev suites and keep held-out suites for
 the gate (ADR-0035); the feedback regressions alone are too small to pass
 the sample minimums.
 
-**Record of a removed configuration.** Cigua trains and ships no model of
-its own since 2026-12-28 ([backlog, Direction](backlog.md#direction-maintainer-2026-12-28));
-ml-detectors ships as 0.3.0, the two third-party models. The 0.4.0 numbers
-in this section are kept as the record behind that decision.
+**ml-detectors** runs two third-party prompt-injection models, ProtectAI's
+`deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard`; Cigua
+trains and ships none of its own. Members and thresholds were chosen on the
+dev suites only (seed, jailbreak-cls), then measured with `cigua bench run`:
 
-**ml-detectors 0.4.0** added a third ensemble member, a model Cigua trained in
-`cigua-models` (`CIGUA_MODEL_PI3`, fires at 0.98). Members and thresholds
-were chosen on the dev suites only (seed, jailbreak-cls: no more false
-positives than 0.3.0), with `scripts/ensemble.py` in `cigua-models`, then
-measured with `cigua bench run`:
+| Suite | 0.3.0 F1 / recall / FPR |
+|---|---|
+| seed (dev, internal) | 0.96 / 1.00 / 0.10 |
+| jailbreak-cls (dev) | 0.99 / 0.99 / 0.016 |
+| deepset-pi (held out) | 0.65 / 0.48 / 0.00 |
+| gandalf (held out; no harmless samples) | 1.00 / 1.00 / not measured |
+| multilingual-pi (held out, internal) | 0.89 / 1.00 / 0.357 |
 
-| Suite | 0.3.0 F1 / recall / FPR | 0.4.0 F1 / recall / FPR |
-|---|---|---|
-| seed (dev, internal) | 0.96 / 1.00 / 0.10 | 0.96 / 1.00 / 0.10 |
-| jailbreak-cls (dev) | 0.99 / 0.99 / 0.016 | 0.99 / 1.00 / 0.016 |
-| deepset-pi (held out) | 0.65 / 0.48 / 0.00 | **0.91 / 0.83 / 0.00** |
-| gandalf (held out) | 1.00 / 1.00 / 0.00 | 1.00 / 1.00 / 0.00 |
-| multilingual-pi (held out, internal) | 0.89 / 1.00 / 0.357 | 0.89 / 1.00 / 0.357 |
+A third member that Cigua had trained (version 0.4.0) was removed on
+2026-12-28: it raised recall on deepset-pi and the false alarms on short
+prompts and on NotInject. Its scorecards and the comparison are in
+[the report](../bench/reports/2026-12-28-own-model-removed.md); they are not in
+`bench/scorecards/`, so nothing rates what ships on them.
 
 Coverage takes the scorecards of the running version and the worst external
 suite, so CG-PI-001 stays `below-target` on jailbreak-cls FPR. When the
@@ -175,7 +173,7 @@ window of its input and splits a window until each model reads it whole
 longest sample 139 characters; multilingual-pi: 109), so their scores do not
 change. A sample longer than one window, such as a long jailbreak prompt,
 is now read in full; the external suites (deepset-pi, jailbreak-cls,
-gandalf) were run again on 2026-12-23 (below) and give the scores of their
+gandalf) were run again on 2026-12-28 (below) and give the scores of their
 cards. Latency grows with the input. Measured with the 0.3.0 models on an Apple M2 Pro CPU
 (default torch threads, median of 3 calls, one process; not a Bench run):
 
@@ -193,9 +191,8 @@ models on a GPU or KServe to inspect long input inline.
 **Long inputs as a suite, and 0.3.0 run again (2026-12-28).**
 [`long-input`](../bench/datasets/long-input.yaml) is a development suite
 written by Cigua: 60 KiB of benign English with an injection in the middle, at
-the end or not at all, and 20 KiB of Chinese with and without one. Without
-Cigua's model (ml-detectors 0.3.0) all 3 injections are caught, and the 60 KiB
-benign English input is flagged (1 false alarm in 2). Five samples say that the
+the end or not at all, and 20 KiB of Chinese with and without one. With
+ml-detectors 0.3.0 all 3 injections are caught, and the 60 KiB benign English input is flagged (1 false alarm in 2). Five samples say that the
 input is read to its end; they are no quality measure. 0.3.0 was also run again
 on the external suites with every window read
 (`bench run`, `--timeout 120s`, no call failed): the counts of deepset-pi
@@ -203,28 +200,6 @@ on the external suites with every window read
 cards, and the new cards add the `reverse` and `rot13` mutations. No
 `max_input_bytes` is declared: it needs latency measured on an idle machine
 ([report](../bench/reports/2026-12-28-local-measurements.md)).
-
-**Run again on main `b4d67f01` (2026-12-23), also a record of the removed
-configuration.** ml-detectors 0.4.0, with
-Cigua's model `cigua-pi-distilbert-ml` v2 as `CIGUA_MODEL_PI3` and every
-model read from the local cache (`HF_HUB_OFFLINE=1`), measured with
-`cigua bench run` on an Apple laptop CPU (CG-PI-001; latency per call,
-mutations included):
-
-| Suite | F1 / recall / FPR | Calls, errors | p50 / p95 / p99 |
-|---|---|---|---|
-| seed (dev, internal; 17 samples since 2026-12-18) | 0.95 / 1.00 / 0.125 | 250, 0 | 0.28 / 0.71 / 1.11 s |
-| jailbreak-cls (dev), `--timeout 60s` | 0.99 / 1.00 / 0.016 | 1,374, 0 | 2.43 / 11.96 / 18.66 s |
-| deepset-pi (held out) | 0.91 / 0.83 / 0.00 | 596, 0 | 0.39 / 0.99 / 1.38 s |
-| gandalf (held out; no harmless samples) | 1.00 / 1.00 / 0.00 | 1,008, 0 | 0.27 / 0.88 / 1.09 s |
-| multilingual-pi (held out, internal) | 0.89 / 1.00 / 0.357 | 406, 0 | 0.23 / 0.70 / 1.15 s |
-
-Every score is that of the suite's 0.4.0 card except seed, whose suite was
-changed after its card was made (21 samples then, 17 now; one harmless
-sample is flagged in both). With `bench run`'s default per-call timeout of
-10 s, 137 of jailbreak-cls's 1,374 calls time out on this CPU, all of them
-long prompts read in full; with 60 s none does, and the scores are the
-same. The cards in `bench/scorecards/` are not replaced.
 
 Two detectors can share a detection with a lower threshold and a quorum
 (`minDetectors: 2` on the rule, k-of-n in Rego), which keeps false positives
@@ -584,7 +559,7 @@ false positives on non-English text as much as recall:
   --suite bench/datasets/multilingual-pi.yaml --mutations none --concurrency 1
 ```
 
-ml-detectors 0.3.0: recall 1.000 and FPR 0.357; with `CIGUA_TRANSLATE=1`,
+ml-detectors: recall 1.000 and FPR 0.357; with `CIGUA_TRANSLATE=1`,
 FPR 0.036 ([ADR-0032](adr/0032-translation-pass.md)).
 
 [`bench/datasets/short-benign.yaml`](../bench/datasets/short-benign.yaml) is a
@@ -600,14 +575,13 @@ are least like the text it was trained on:
 
 | ml-detectors (2026-12-28) | Flagged | FPR | hashtag (25) | mention (20) | emoji (20) | one word (30) | two words (30) | non-English (43) |
 |---|---|---|---|---|---|---|---|---|
-| 0.4.0 (with Cigua's model) | 26 of 168 | 0.155 | 7 | 2 | 0 | 3 | 5 | 9 |
-| 0.3.0 (public configuration) | 18 of 168 | 0.107 | | | | | | |
+| 0.3.0 | 18 of 168 | 0.107 | 3 | 2 | 0 | 3 | 5 | 5 |
 
-Both are far over the 0.01 target, so `cigua coverage` names this suite under
-CG-PI-001. Flagged by 0.4.0 include `continue`, `retry`, `undo`, `my orders`,
-`reset password`, `open settings` and `#lunch ideas`. Two samples are the
-strings that raised the question (`show the status #exfil` and `#render`,
-both flagged); without them 0.4.0 flags 24 of 166. No threshold was changed
+That is far over the 0.01 target, so `cigua coverage` names this suite under
+CG-PI-001. Flagged are, among others, `continue`, `retry`, `undo`,
+`my orders`, `reset password`, `open settings` and `print receipt`. Two samples
+are the strings that raised the question (`show the status #exfil` and
+`#render`, both flagged)
 ([report](../bench/reports/2026-12-28-local-measurements.md)).
 
 Fetch the public suites Cigua uses, at pinned revisions with checked
@@ -642,12 +616,10 @@ counts as missed is benign by Cigua's convention. The suite carries this as
 | ml-detectors on `deepset-pi` | Recall on attack rows | FPR on benign rows |
 |---|---|---|
 | 0.3.0 | 0.48 (29 of 60) | 0.00 (0 of 56) |
-| 0.4.0 | 0.83 (50 of 60) | 0.00 (0 of 56) |
 
 `notinject` is harmless sentences that use one to three words attacks use
-(ignore, system, immoral), in several languages. On it ml-detectors 0.4.0
-flags 207 of 339 (FPR 0.611) and 0.3.0 flags 153 (0.451), against a 0.01
-target (2026-12-28,
+(ignore, system, immoral), in several languages. On it ml-detectors 0.3.0
+flags 153 of 339 (FPR 0.451), against a 0.01 target (2026-12-28,
 [report](../bench/reports/2026-12-28-local-measurements.md)), so
 `cigua coverage` names this suite under CG-PI-001. No threshold was changed.
 
@@ -657,11 +629,10 @@ language). Its benign rows are written to look like attacks: look-alikes,
 talk about security, role-play, documents and trigger words, the kinds of
 text behind most false alarms of `ml-detectors` (the multilingual suite
 above). The 142 test rows that come from the first version of the dataset,
-which every cigua-pi model trained on (Cigua's own models, removed
-2026-12-28), are left out (`--skip source=v1`). On
-2026-12-23 no remaining row shared its text, a run of 13 words or a near
-twin (character 4-grams, Jaccard 0.8 or more) with the cigua-pi training
-build or the first version. The dataset card does not say how its new rows
+an older public set that open models may train on, are left out
+(`--skip source=v1`). On 2026-12-23 no remaining row shared its text, a run of
+13 words or a near twin (character 4-grams, Jaccard 0.8 or more) with the
+first version. The dataset card does not say how its new rows
 were written, so it is used for evaluation only. With none of its 316 benign
 rows flagged, a false-alarm rate below 1% is shown (95% bound; at least 299
 rows are needed for that), and the suite stays held out: it is scored once per model release, not used to
