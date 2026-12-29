@@ -94,12 +94,13 @@ chart with `guard.flowStore.backend: jetstream`; the default stays memory.
    storage fault, an acknowledged write the store no longer holds, which the
    core already fails closed on through the store-error path. The memory
    store cannot lose a write, so the core has nothing to check.
-6. **Measured (amendment 4).** Laptop numbers are in
-   [operations](../operations.md#load-baseline). With one client, the store
-   adds 0.11 ms at p50 and 0.30 ms at p99 with one NATS replica, and 0.38 ms
-   and 0.79 ms with three. With sixteen clients on one laptop, throughput
-   falls by 62% (one replica) and 81% (three replicas), so memory stays the
-   default (B302).
+6. **Measured (amendment 4).** On one laptop, with one client, the store
+   added 0.11 ms at p50 and 0.30 ms at p99 with one NATS replica, and 0.38 ms
+   and 0.79 ms with three. With sixteen clients, throughput fell by 62% (one
+   replica) and 81% (three replicas), so memory stayed the default. Those
+   runs recorded every request into one key: amendment 9 and
+   [operations](../operations.md#load-baseline) have the measurement on
+   separate nodes.
 
 A2A bindings joined the store on 2026-12-10 in a third bucket,
 `<bucket>-a2a` ([ADR-0048 amendment](0048-a2a-ids-bound-to-identity.md#amendment-2026-12-10-scoped-listtasks-a-shared-store-declared-delegation-b227),
@@ -282,3 +283,42 @@ the replicas that wrote it restart; the replicas that did not lose their
 write counters read the loss. The same per-replica class remains in
 `MintCredential`'s per-agent mint rate (`ratePerMinute` of the broker), which
 lives in each broker replica's memory.
+
+## Amendment 9 (2026-12-29): a key is written once for the changes that wait on it (B302)
+
+The load generator of amendment 4 named its agents in an attribute the guard
+does not read, so every request of that measurement recorded into one key.
+At 16 clients on three nodes, 7 to 10% of the records into one key lost 32
+compare-and-swaps in a row and failed, and 32 to 44% at 64 clients. That is
+what a real agent without a session id does: all its requests share one key,
+and a failed record of untrusted content blocks the content.
+
+1. **One writer per key in a replica.** An update of a key that is being
+   written waits; all that waited are applied in turn to one read and written
+   once (`bucketKV.commit`). Each caller keeps its own result: the session
+   bound refuses exactly the sessions past it, and a failed read or write
+   fails every change that had no result of its own. The stores with a loop
+   of their own (A2A bindings, plans, reasoning items, session features) hold
+   the key while they run it. A caller whose deadline passes while it waits
+   leaves with nothing written; one already being written waits for that
+   write, so an operation can take up to two store timeouts.
+2. **Replicas back off.** Every compare-and-swap loop pauses a random time
+   after a lost swap, up to 100 µs and doubling to 20 ms, in place of reading
+   again at once.
+3. **Loss is judged on what the store holds.** A combined write checks the
+   write counter (amendment 3) against the value read, never against what
+   another waiting change is about to write.
+4. **Not built: skipping the read** when the replica holds the key's latest
+   revision. ext_proc cannot be pinned to a replica
+   ([operations](../operations.md#session-affinity-behind-envoy-ext_proc)), so
+   with N replicas the last writer of a session is this replica one time in N,
+   and a swap on a stale revision costs a round trip and then a read and a
+   write. That is two round trips on average with two replicas, as now, and
+   more with three. A swap on a remembered value would also overwrite, unread,
+   another replica's record if a stream that lost data gave it the same
+   sequence number, which the read detects today.
+5. **Measured** on separate nodes: [operations](../operations.md#load-baseline).
+   The store costs a quarter to two fifths of the throughput at 16 clients,
+   on a guard node that is CPU bound either way. Memory stays the default:
+   the chart does not ship a NATS server, so `jetstream` cannot be what a
+   default install runs.

@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the shared flow store under concurrent requests, backlog row B302 narrowed, 2026-12-29)
+
+- **Requests that record into one key no longer fail against each other.** With `guard.flowStore.backend: jetstream`, requests of one agent without a session id (or of one session) swapped the same key in turn, and one that lost 32 times in a row failed: at 16 clients 7 to 10% of records, at 64 clients 32 to 44%, each failing closed (untrusted content blocked). A replica now writes a key for one request at a time and applies all that wait in one write, and a lost swap waits before it tries again ([ADR-0041 amendment 9](docs/adr/0041-shared-flow-state.md#amendment-9-2026-12-29-a-key-is-written-once-for-the-changes-that-wait-on-it-b302)).
+- **The load generator's `-agents` named the agent in an attribute the guard does not read**, so every request went to one key and the published laptop numbers measured only that. `docs/operations.md` has new numbers from three separate nodes, and `hack/e2e/flow-load.sh` repeats them.
+
 ### Fixed (an order hidden in an MCP tool description could pass the guard, 2026-12-29)
 
 - The guard no longer hands the detectors the words that JSON Schema repeats for every argument of a tool (`string`, `object`, and the `required` names of declared arguments). Read beside the description, they lowered the injection model's score, and `hack/e2e/phase5-agents.sh` failed: its poisoned tool list went through. Any other value in those places is still inspected.

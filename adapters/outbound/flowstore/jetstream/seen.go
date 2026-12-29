@@ -77,7 +77,7 @@ func (s *SeenSessions) FirstSeen(ctx context.Context, agent, session string, now
 	}
 	sk, id := seenKeyID(s.keys.Current, agent, session)
 	val := binary.BigEndian.AppendUint64([]byte{recordVersion}, uint64(exp)) // #nosec G115 -- Unix nanoseconds
-	for range maxRetries {
+	for attempt := range maxRetries {
 		until, rev, present, err := s.seenUntil(ctx, sk)
 		if err != nil || until > t {
 			return false, err
@@ -92,6 +92,9 @@ func (s *SeenSessions) FirstSeen(ctx context.Context, agent, session string, now
 		}
 		if !conflict {
 			return true, nil
+		}
+		if err := backoff(ctx, attempt); err != nil {
+			return false, err
 		}
 	}
 	return false, fmt.Errorf("flow store: first-seen session: %d concurrent writes in a row", maxRetries)

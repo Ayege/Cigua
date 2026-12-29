@@ -419,6 +419,7 @@ type bucketKV struct {
 	// ownTTL: the bucket has no bucket TTL, so every record carries its
 	// own (the session bucket); reserve writes its index with one.
 	ownTTL bool
+	queues keyQueues
 }
 
 // tagLen is the length of a record's MAC.
@@ -530,7 +531,8 @@ func unlessConflict(err error) error {
 // update applies fn to key's current value (nil and false when absent) and
 // writes what fn returns with compare-and-swap on the revision read, so a
 // concurrent write from another replica is merged, never overwritten. fn may
-// run more than once; a nil value writes nothing.
+// run more than once; a nil value writes nothing. Updates of one key made at
+// once share a read and a write (commit).
 func (b *bucketKV) update(ctx context.Context, key string, fn func(cur []byte, ok bool) ([]byte, error)) error {
 	return b.updateUntil(ctx, key, 0, func(cur []byte, ok bool) ([]byte, int64, error) {
 		next, err := fn(cur, ok)
@@ -542,24 +544,5 @@ func (b *bucketKV) update(ctx context.Context, key string, fn func(cur []byte, o
 // (Unix nanoseconds; 0: as long as the bucket keeps it): NATS removes it
 // then, a per-message TTL from now.
 func (b *bucketKV) updateUntil(ctx context.Context, key string, now int64, fn func(cur []byte, ok bool) ([]byte, int64, error)) error {
-	for range maxRetries {
-		cur, rev, ok, err := b.get(ctx, key)
-		if err != nil {
-			return err
-		}
-		next, until, err := fn(cur, ok)
-		if err != nil || next == nil {
-			return err
-		}
-		var conflict bool
-		if until > 0 {
-			conflict, err = b.putTTL(ctx, key, next, rev, ok, max(time.Duration(until-now), time.Second))
-		} else {
-			conflict, err = b.put(ctx, key, next, rev, ok)
-		}
-		if !conflict {
-			return err
-		}
-	}
-	return fmt.Errorf("flow store: key %s: %d concurrent writes in a row", key, maxRetries)
+	return b.submit(ctx, key, &change{apply: fn, now: now})
 }

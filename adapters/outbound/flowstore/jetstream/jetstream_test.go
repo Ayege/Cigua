@@ -600,3 +600,129 @@ func TestA2ACreationTimeIsShared(t *testing.T) {
 		}
 	}
 }
+
+// One session under load: an agent that sends no session id has one, and
+// every request it makes records into it. All records are kept and none
+// fails, and a replica writes the key once for the records that waited on
+// it, not once per record.
+func TestBusySessionRecords(t *testing.T) {
+	bucket := freshBucket()
+	a := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	b := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	ctx := context.Background()
+	const writers, each = 64, 10
+	var wg sync.WaitGroup
+	errs := make(chan error, writers*each)
+	for w := range writers {
+		store := a
+		if w%2 == 1 {
+			store = b
+		}
+		wg.Go(func() {
+			for i := range each {
+				rec := domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{vh(w*each + i)}}
+				if err := store.Record(ctx, sess, rec, t0, 30*time.Minute); err != nil {
+					errs <- err
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	if n := len(errs); n > 0 {
+		t.Fatalf("%d of %d records failed, first: %v", n, writers*each, <-errs)
+	}
+	var all []domain.ValueHash
+	for i := range writers * each {
+		all = append(all, vh(i))
+	}
+	for name, s := range map[string]*Provenance{"a": a, "b": b} {
+		v, err := s.Lookup(ctx, sess, all, t0)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(v.Labels) != len(all) {
+			t.Fatalf("replica %s sees %d of %d values", name, len(v.Labels), len(all))
+		}
+	}
+	info, err := rawKV(t, bucket).Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := a.b.js.Stream(ctx, "KV_"+info.Bucket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	si, err := stream.Info(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := si.State.LastSeq; got > writers*each/4 {
+		t.Errorf("%d records made %d writes, want the waiting ones merged", writers*each, got)
+	}
+}
+
+// Changes to one key that are written together each keep their own result:
+// the session bound refuses exactly the sessions past it, and the others are
+// counted.
+func TestBusyIndexKeepsItsBound(t *testing.T) {
+	const bound, sessions = 20, 64
+	bucket := freshBucket()
+	s := replica(t, bucket, Keys{Current: key1}, bound, 0, 0).Provenance
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	var kept, refused atomic.Int64
+	for i := range sessions {
+		wg.Go(func() {
+			key := domain.ProvenanceKey{Agent: "spiffe://x/a", Session: fmt.Sprintf("s%d", i)}
+			err := s.Record(ctx, key, domain.ProvenanceRecord{Label: domain.LabelUntrusted}, t0, 30*time.Minute)
+			switch {
+			case err == nil:
+				kept.Add(1)
+			case errors.Is(err, ports.ErrCapacity):
+				refused.Add(1)
+			default:
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if kept.Load() != bound || refused.Load() != sessions-bound {
+		t.Fatalf("%d sessions counted and %d refused, want %d and %d", kept.Load(), refused.Load(), bound, sessions-bound)
+	}
+}
+
+// A caller that gives up while its change waits for the key leaves nothing
+// written and does not hold up the writer.
+func TestAWaitingChangeCanBeWithdrawn(t *testing.T) {
+	bucket := freshBucket()
+	b := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance.b
+	ctx := context.Background()
+	started, release, first := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	var once sync.Once
+	go func() {
+		first <- b.update(ctx, "k", func([]byte, bool) ([]byte, error) {
+			once.Do(func() { close(started) })
+			<-release
+			return []byte("first"), nil
+		})
+	}()
+	<-started
+	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	err := b.update(short, "k", func([]byte, bool) ([]byte, error) {
+		t.Error("the withdrawn change was applied")
+		return []byte("second"), nil
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a change that waited past its deadline returned %v", err)
+	}
+	close(release)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	val, _, ok, err := b.get(ctx, "k")
+	if err != nil || !ok || string(val) != "first" {
+		t.Fatalf("the key holds %q %v %v", val, ok, err)
+	}
+}

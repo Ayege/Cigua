@@ -220,29 +220,52 @@ What this means:
   profile's finance-topic guardrail matching the filler text, not
   infrastructure errors. The generator now uses neutral text.
 
-**Shared flow store (ADR-0041 amendment 4).** Measured on 2026-12-07 on
-the same laptop with `hack/load -scan -agents 500` against `cigua-guard`
-(built-in detectors only, no plugins), 30 s per row after a 5 s warm-up.
-Every inspection records its values once, so each row adds one leader
-read and one compare-and-swap write per request. NATS 2.15.3 runs in
-process (`go run ./hack/natsdev`, `-cluster 3` for three replicas) on the
-same machine. All responses were 200.
+**Shared flow store on separate nodes (ADR-0041 amendment 9).** Measured
+on 2026-12-29 with `hack/e2e/flow-load.sh` on EKS 1.37: three m7i-flex.large
+nodes (2 vCPU, 8 GB), one per Availability Zone of us-east-2. The guard has
+one node, the NATS server that leads the flow bucket a second, the load
+generator the third. One guard replica with built-in detectors only, Scan
+API, 30 s per row after a 5 s warm-up, NATS 2.15.4 from its chart with file
+storage in an emptyDir; with three copies the other two servers are on the
+guard's and the generator's nodes. Every inspection records its values once.
+"500 agents" spreads the requests over 500 flow-state keys; "one agent" has
+every request record into the same key, the worst case, which an agent
+without session ids reaches.
 
-| Flow store | Clients | Throughput | p50 | p99 | Added p50 | Added p99 |
-|---|---|---|---|---|---|---|
-| memory | 1 | 3,610 req/s | 0.22 ms | 0.70 ms | | |
-| jetstream, 1 replica | 1 | 2,476 req/s | 0.33 ms | 1.00 ms | 0.11 ms | 0.30 ms |
-| jetstream, 3 replicas | 1 | 1,463 req/s | 0.60 ms | 1.49 ms | 0.38 ms | 0.79 ms |
-| memory | 16 | 9,991 req/s | 1.43 ms | 4.26 ms | | |
-| jetstream, 1 replica | 16 | 3,749 req/s | 3.10 ms | 17.9 ms | 1.67 ms | 13.6 ms |
-| jetstream, 3 replicas | 16 | 1,873 req/s | 6.29 ms | 26.8 ms | 4.86 ms | 22.5 ms |
+| Flow store | Clients | 500 agents: req/s, p50, p99 | One agent: req/s, p50, p99 |
+|---|---|---|---|
+| memory | 1 | 677, 1.41 ms, 2.24 ms | 675, 1.40 ms, 2.27 ms |
+| jetstream, 1 copy | 1 | 286, 3.44 ms, 4.41 ms | 285, 3.46 ms, 4.58 ms |
+| jetstream, 3 copies | 1 | 267, 3.64 ms, 4.79 ms | 269, 3.62 ms, 4.85 ms |
+| memory | 16 | 4,796, 2.41 ms, 15.7 ms | 4,800, 2.40 ms, 15.6 ms |
+| jetstream, 1 copy | 16 | 3,526, 3.83 ms, 10.5 ms | 3,264, 4.57 ms, 10.0 ms |
+| jetstream, 3 copies | 16 | 2,980, 4.65 ms, 11.9 ms | 3,115, 4.42 ms, 10.7 ms |
+| memory | 64 | 4,687, 5.28 ms, 185 ms | 4,728, 5.08 ms, 207 ms |
+| jetstream, 1 copy | 64 | 3,896, 14.6 ms, 34.0 ms | 4,690, 11.7 ms, 28.3 ms |
+| jetstream, 3 copies | 64 | 3,452, 16.7 ms, 37.5 ms | 4,331, 12.8 ms, 30.0 ms |
 
-One client sees well under a millisecond added, within the SLO. Under load
-on one machine, throughput falls by 62% (one replica) and 81% (three
-replicas), and p99 rises to 18 to 27 ms. The guard, three NATS servers and
-the load generator share 10 cores here, so this overstates the cost on
-separate nodes; measure on your own before you size (B302). The default
-stays memory.
+What this means:
+- **The store adds about 2 ms per request** between zones (one leader read
+  and one compare-and-swap write). A single client therefore gets 40% of the
+  memory store's throughput; concurrent clients hide most of it.
+- **At 16 clients the shared store costs a quarter to two fifths of the
+  throughput** (500 agents: 26% with one copy, 38% with three), and 17 to
+  26% at 64 clients. The guard's node was CPU bound in every row from 16
+  clients up, so give guards more CPU or more replicas before NATS. The
+  memory store's longer tail at 64 clients was not looked into.
+- A key is written by one request of a replica at a time, and the records
+  that wait on it go in one write. Before that, 16 clients of one agent got
+  660 inspections/s with three copies, and 10% of their records failed (44%
+  at 64 clients), each of them failing closed.
+- The few failures left in the measured rows were the requests the generator
+  cancelled when a row ended: `cigua_flow_store_errors_total` did not move
+  during a run.
+
+The default stays memory: the chart ships no NATS. An earlier table here
+(2026-12-07, one laptop) put the cost at 62 to 81%. Its generator named the
+agent in an attribute the guard does not read, so it measured one key, and
+the failed records it caused answered HTTP 200 and were not seen. Watch
+`cigua_flow_store_errors_total` when you measure your own.
 
 ### Large documents
 

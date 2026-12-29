@@ -131,8 +131,13 @@ func (s *A2ABindings) Bind(ctx context.Context, b domain.A2ABinding, now time.Ti
 	k := s.keys.Current
 	bk, id := a2aKey(k, b.Ref)
 	exp := b.ExpiresAt.UnixNano()
+	unlock, err := s.b.lock(ctx, bk)
+	if err != nil {
+		return b, err
+	}
+	defer unlock()
 	snap := s.witness.before(bk, t)
-	for range maxRetries {
+	for attempt := range maxRetries {
 		old, rev, ok, live, err := readRecord[a2aValue](ctx, s.b, s.witness, bk, snap, t, a2aWhat)
 		if err != nil {
 			return b, err
@@ -170,6 +175,9 @@ func (s *A2ABindings) Bind(ctx context.Context, b domain.A2ABinding, now time.Ti
 		if !conflict {
 			s.witness.wrote(bk, next.Writes, exp, t)
 			return next.binding(b.Ref, o), nil
+		}
+		if err := backoff(ctx, attempt); err != nil {
+			return b, err
 		}
 	}
 	return b, fmt.Errorf("flow store: %s: %d concurrent writes in a row", a2aWhat, maxRetries)
