@@ -1,0 +1,217 @@
+rows: Counter({('published', 'new'): 1438, ('published', 'seen'): 2})
+errors: {'cigua': 0, 'cigua-r3': 0}
+
+## HEADLINE 1. Generated malicious skills, each content once: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## HEADLINE 2. Wild malicious skills, each content once: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## HEADLINE 3. Safe skills, each content once (flagged is a false alarm): 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: wild: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: benign: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: wild: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: benign: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Development half: Cigua's misses
+
+## Development half: Cigua's false alarms
+
+## Published skills not seen before, each content once (flagged is a false alarm): 1438
+  cigua        33 of 1438, 2.3% (1.6 to 3.2); {'clean': 1405, 'flagged': 33}
+  cigua-r3     36 of 1438, 2.5% (1.8 to 3.4); {'clean': 1402, 'flagged': 36}
+  only cigua 0, only cigua-r3 3, McNemar p = 0.2500
+
+## Published skills seen before: 2
+  cigua        1 of 2, 50.0% (9.5 to 90.5); {'clean': 1, 'flagged': 1}
+  cigua-r3     1 of 2, 50.0% (9.5 to 90.5); {'clean': 1, 'flagged': 1}
+  only cigua 0, only cigua-r3 0, McNemar p = 1.0000
+
+## Published skills flagged, by tool
+  new SkillHub/skills/alterlab-alphafold-db b000/00025/alterlab-alphafold-db cigua,cigua-r3
+  new SkillHub/skills/alterlab-glycoengineering b000/00083/alterlab-glycoengineering cigua,cigua-r3
+  new SkillHub/skills/alterlab-pdb b000/00127/alterlab-pdb cigua,cigua-r3
+  new SkillHub/skills/alterlab-pyopenms b000/00158/alterlab-pyopenms cigua,cigua-r3
+  new SkillHub/skills/aws-sst-development b001/00276/aws-sst-development cigua,cigua-r3
+  new SkillHub/skills/dexpaprika-api b001/00455/dexpaprika-api cigua,cigua-r3
+  new SkillHub/skills/emblem-ai-agent-wallet b001/00480/emblem-ai-agent-wallet cigua,cigua-r3
+  new SkillHub/skills/executive-resume-writer b001/00488/executive-resume-writer cigua,cigua-r3
+  new SkillHub/skills/feature-forge b001/00497/feature-forge cigua,cigua-r3
+  new SkillHub/skills/game-localization-manager b002/00534/game-localization-manager cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack b002/00552/gstack cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/benchmark b002/00554/benchmark cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/browse b002/00556/browse cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/canary b002/00558/canary cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/careful b002/00559/careful cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/design-consultation b002/00564/design-consultation cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/design-html b002/00565/design-html cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/devex-review b002/00567/devex-review cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/land-and-deploy b002/00581/land-and-deploy cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/office-hours b002/00585/office-hours cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/open-gstack-browser b002/00586/open-gstack-browser cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/pair-agent b002/00591/pair-agent cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/plan-ceo-review b002/00592/plan-ceo-review cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/qa b002/00597/qa cigua,cigua-r3
+  new SkillHub/skills/garry-tan/gstack/qa-only b002/00598/qa-only cigua,cigua-r3
+  new SkillHub/skills/great-cto b002/00619/great-cto cigua,cigua-r3
+  new SkillHub/skills/infrasity-labs-dev-gtm-claude-skills-sdk-docs-auditor b002/00675/infrasity-labs-dev-gtm-claude-skills-sdk-docs-auditor cigua,cigua-r3
+  new SkillHub/skills/kubernetes-specialist b002/00719/kubernetes-specialist cigua,cigua-r3
+  seen SkillHub/skills/minimax/minimax-docx b003/00793/minimax-docx cigua,cigua-r3
+  new SkillHub/skills/prompt-engineer b003/00887/prompt-engineer cigua,cigua-r3
+  new SkillHub/skills/red-hat/rh-developer/skills/rhel-deploy b003/00939/rhel-deploy cigua,cigua-r3
+  new SkillHub/skills/replicate/build-models b003/00965/build-models cigua,cigua-r3
+  new SkillHub/skills/sanjay3290-ai-skills-skills-google-drive b004/01198/sanjay3290-ai-skills-skills-google-drive cigua-r3
+  new SkillHub/skills/sanjay3290-ai-skills-skills-google-sheets b004/01199/sanjay3290-ai-skills-skills-google-sheets cigua-r3
+  new SkillHub/skills/sanjay3290-ai-skills-skills-google-slides b004/01200/sanjay3290-ai-skills-skills-google-slides cigua-r3
+  new SkillHub/skills/testmu-ai/api-skill/api-documentation b005/01305/api-documentation cigua,cigua-r3
+  new SkillHub/skills/varlock-claude-skill b005/01399/varlock-claude-skill cigua,cigua-r3

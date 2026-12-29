@@ -104,6 +104,14 @@ func indicatorsFor(env *cli.Env) *app.SkillIndicators {
 	return &app.SkillIndicators{Source: skillsource.Source{MaxEntries: maxIndicatorEntries}, Store: indicators.Cache{Dir: defaultIntelDir(env)}}
 }
 
+// writeFeedNote says on one line of stderr, in every command that scans, what
+// the skills were compared with. Stdout and the reports are for the findings.
+func writeFeedNote(env *cli.Env, n app.IndicatorNote) {
+	if s := n.String(); s != "" {
+		fmt.Fprintln(env.Err, "note:", s)
+	}
+}
+
 // maxIndicatorEntries is how many files a scanned folder may hold for its
 // skills to be found: past it the comparison fails, and the gate with it.
 const maxIndicatorEntries = 5_000_000
