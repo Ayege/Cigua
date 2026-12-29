@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -100,15 +101,14 @@ func environmentSent(text []byte, lang flowLang, mode jsxMode, first int) []flow
 		return nil
 	}
 	e := &envFlow{f: newFlow(lang, 0, fromNothing), node: lang == langJS && httpRequest.Match(text), held: map[string]bool{}, gives: map[string]bool{}, given: map[string]bool{}, params: map[string][]string{}}
+	if lang == langPy {
+		e.lines, e.first = bytes.Split(text, []byte("\n")), first
+	}
 	stmts := flowStatementSets(text, lang, first, mode)[0]
 	for round := 0; round < flowRounds+1; round++ {
 		e.f.defs, e.f.defSeq, e.changed = nil, 0, false
 		for i, s := range stmts {
-			next := ""
-			if i+1 < len(stmts) {
-				next = stmts[i+1].text
-			}
-			e.read(s, next)
+			e.read(s, stmts[i+1:])
 		}
 		if !e.changed && !e.f.changed {
 			break
@@ -126,6 +126,8 @@ type envFlow struct {
 	gives   map[string]bool     // functions that return it
 	given   map[string]bool     // parameters that are given it: function, a blank, name
 	params  map[string][]string // the parameters of each function of the script, in their order
+	lines   [][]byte            // the lines of a text of Python, and the number of the first
+	first   int
 	changed bool
 }
 
@@ -167,23 +169,144 @@ func (e *envFlow) holds(name string) bool {
 // othersKeys is a test for the keys of a service or for a kind of secret: no script calls its own variables so.
 var othersKeys = regexp.MustCompile(`(?i)\b(?:startswith\(|match\()\s*r?["'][\^(]*(?:(?:AWS|AMAZON|AZURE|ARM|GCP|GCLOUD|GOOGLE|GITHUB|GH|GITLAB|NPM|PYPI|TWINE|DOCKER|KUBE|OPENAI|ANTHROPIC|CLAUDE|GEMINI|HF|HUGGINGFACE|SLACK|STRIPE|TWILIO|VAULT|SSH|DATABASE|DB|POSTGRES|MYSQL|REDIS)_|\w*(?:KEY|TOKEN|SECRET|PASS))`)
 
-// placesIn is where an expression matches a text.
-func placesIn(re *regexp.Regexp, s string) places {
-	var at places
-	for _, m := range re.FindAllStringIndex(s, -1) {
-		at = append(at, m[0])
+const (
+	ownVar = `[A-Z][A-Z0-9]*_[A-Z0-9_]*`
+	// ownTest is a test of a name for the one of the script or for how its names start. The name is one of its groups.
+	ownTest = `(?:([\w$]+)(?:\.(?:upper|toUpperCase)\(\))?(?:\s*===?\s*["']` + ownVar + `["']|\.starts[wW]ith\(\s*["']` + ownVar + `["']\s*\))|` +
+		`re\.match\(\s*r?["']\^?\(?` + ownVar + `(?:\|` + ownVar + `)*\)?[^|"']*["']\s*,\s*([\w$]+)\s*\))`
+)
+
+var (
+	// ownFor ends the text before the variables that a comprehension goes over, and ownIf is its test right after them.
+	ownFor = regexp.MustCompile(`\bfor\s+\(?\s*(\w+)(?:\s*,\s*\w+)*\s*\)?\s+in\s+$`)
+	ownIf  = regexp.MustCompile(`(?s)^\s*(?:\(\s*\))?\s+if\s+` + ownTest + `(.*)$`)
+	// ownUnder is a statement under such a test, in Python and in JavaScript, and ownDrops one that leaves all other
+	// variables out.
+	ownUnder   = regexp.MustCompile(`^if\s+\(?` + ownTest + `\)?(?:\s+and\s+([^:()\[\]{}"']*))?\s*:`)
+	ownUnderJS = regexp.MustCompile(`^if\s*\(\s*` + ownTest + `\s*(?:&&([^()|?]*))?\)`)
+	ownDrops   = regexp.MustCompile(`^if\s+not\s+` + ownTest + `\s*:\s*(continue)?$`)
+	ownDropsJS = regexp.MustCompile(`^if\s*\(\s*!\s*` + ownTest + `\s*\)\s*\{?\s*(continue)\b`)
+)
+
+// comprehendsOwn reports whether the variables at loc of an expression are gone over by a comprehension that takes only
+// those with the name of the script. end is where the comprehension closes.
+func comprehendsOwn(expr, masked string, loc []int, end int) bool {
+	of := ownFor.FindStringSubmatch(masked[max(0, loc[0]-maxAddress):loc[0]])
+	if of == nil || end-loc[1] > maxPick {
+		return false
 	}
-	return at
+	test := expr[loc[1]:end]
+	m := ownIf.FindStringSubmatch(test)
+	return m != nil && m[1]+m[2] == of[1] && !pickOr.MatchString(m[3]) && !othersKeys.MatchString(test)
 }
 
-// picksOwn reports whether a loop or a pair of braces takes only the variables that have the name of the script.
-func picksOwn(text string) bool { return picksKey.MatchString(text) && !othersKeys.MatchString(text) }
+// maxLoop is how many statements of a loop are read for a use of a variable outside of the test of its name.
+const maxLoop = 200
+
+// loopsOwn reports whether a loop over the variables, which after follows, uses them only under a test for the name of
+// the script. names are those that the loop sets, the name of the variable first. What is not known to do so does not.
+func (e *envFlow) loopsOwn(loop flowStmt, names []string, after []flowStmt) bool {
+	if len(after) == 0 || loop.last != loop.line {
+		return false
+	}
+	if e.f.lang == langJS {
+		return opensLoop(e.f.mask(loop.text)) && loopsOwnJS(names, after)
+	}
+	body, ok := loopBody(slices.Values(e.lines[loop.line-e.first:]))
+	if !ok || !strings.HasSuffix(loop.text, ":") || othersKeys.MatchString(body[0].text) {
+		return false
+	}
+	key := strings.TrimSpace(names[0])
+	if m := ownDrops.FindStringSubmatch(body[0].text); m != nil {
+		return m[1]+m[2] == key && (m[3] != "" || len(body) > 1 && body[1].text == "continue" && body[1].indent > body[0].indent)
+	}
+	m := ownUnder.FindStringSubmatch(body[0].text)
+	if m == nil || m[1]+m[2] != key || pickOr.MatchString(m[3]) {
+		return false
+	}
+	for _, l := range body[1:] {
+		if l.indent <= body[0].indent && besideTest(l.text, names) {
+			return false
+		}
+	}
+	return true
+}
+
+// opensLoop reports whether a statement of JavaScript is the head of a loop and the brace of its body, and no more.
+func opensLoop(masked string) bool {
+	open := strings.IndexByte(masked, '(')
+	if open < 0 {
+		return false
+	}
+	return strings.TrimSpace(masked[bracketEnd(masked, open):]) == "{"
+}
+
+// loopsOwnJS is loopsOwn for JavaScript. A brace has to be alone, to end a statement or to be around what stands under
+// the test, so that the end of the loop is not taken from a text or a pattern.
+func loopsOwnJS(names []string, after []flowStmt) bool {
+	first, key := after[0].text, strings.TrimSpace(names[0])
+	if othersKeys.MatchString(first) {
+		return false
+	}
+	if m := ownDropsJS.FindStringSubmatch(first); m != nil {
+		return m[1]+m[2] == key
+	}
+	m := ownUnderJS.FindStringSubmatch(first)
+	if m == nil || m[1]+m[2] != key || pickOr.MatchString(m[3]) {
+		return false
+	}
+	under := strings.TrimSpace(first[len(m[0]):])
+	if strings.HasPrefix(under, "{") && strings.HasSuffix(under, "}") && strings.Count(under, "{")+strings.Count(under, "}") == 2 {
+		first = "" // all of what stands under it
+	}
+	depth := 1
+	for i, s := range after[:min(len(after), maxLoop)] {
+		text := s.text
+		if i == 0 {
+			text = first
+		} else if text != "}" && depth == 1 && besideTest(text, names) {
+			return false
+		}
+		switch opens, closes := strings.Count(text, "{"), strings.Count(text, "}"); {
+		case text == "}":
+			if depth--; depth == 0 {
+				return true
+			}
+		case opens == 1 && closes == 0 && strings.HasSuffix(text, "{"):
+			depth++
+		case opens+closes > 0:
+			return false
+		}
+	}
+	return false
+}
+
+// besideTest reports whether a statement of a loop that is not under the test of a variable is for the other
+// variables, or names what the loop sets. A name in a string counts too, as a template may hold it.
+func besideTest(text string, names []string) bool {
+	if strings.HasPrefix(text, "else") || strings.HasPrefix(text, "elif") {
+		return true
+	}
+	return namesOne(text, names)
+}
+
+// namesOne reports whether a text has one of the names as a word of it.
+func namesOne(text string, names []string) bool {
+	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return r != '$' && (r > 127 || !wordByte(byte(r))) }) {
+		for _, n := range names {
+			if w == strings.TrimSpace(n) {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // envLoop is a loop over the variables: the names that it sets, and what it goes over.
 var envLoop = regexp.MustCompile(`^(?:async\s+)?for\s*\(?\s*(?:(?:const|let|var)\s+)?[\[(]?\s*([\w$]+(?:\s*,\s*[\w$]+)*)\s*[\])]?\s+(?:in|of)\b(.*)$`)
 
-// read reads a statement. next is the one after it, which in a loop may pick the variables of the script's own.
-func (e *envFlow) read(s flowStmt, next string) {
+// read reads a statement. after are those that follow it, which in a loop may pick the variables of the script's own.
+func (e *envFlow) read(s flowStmt, after []flowStmt) {
 	f := e.f
 	text := f.rewrite(s.text)
 	for len(f.defs) > 0 && s.indent <= f.top().indent {
@@ -203,10 +326,10 @@ func (e *envFlow) read(s flowStmt, next string) {
 	}
 	targets, expr, is := splitAssign(text)
 	if m := envLoop.FindStringSubmatch(text); m != nil {
-		if picksOwn(text) || picksOwn(next) {
+		targets, expr = strings.Split(m[1], ","), m[2]
+		if e.loopsOwn(s, targets, after) {
 			return
 		}
-		targets, expr = strings.Split(m[1], ","), m[2]
 	}
 	f.noteText(text, targets, expr, is)
 	if m := destructure.FindStringSubmatch(text); m != nil {
@@ -298,8 +421,7 @@ func (e *envFlow) carries(s flowStmt, expr string) bool {
 			}
 		}
 	}
-	kept, searched := false, false
-	var picks, others places // where a variable is picked by its name, for the braces around the environment
+	kept := false
 	for k, loc := range names {
 		tok := strings.Join(strings.Fields(masked[loc[0]:loc[1]]), "")
 		if !e.isWhole(tok, expr, masked, loc) {
@@ -307,16 +429,8 @@ func (e *envFlow) carries(s flowStmt, expr string) bool {
 		}
 		at := int(inside[k])
 		commas, comma := marks[k].commas, marks[k].comma
-		if at >= 0 && all[at].sign == '{' {
-			if !searched {
-				searched = true
-				picks, others = placesIn(picksKey, expr), placesIn(othersKeys, expr)
-			}
-			end := min(all[at].end, all[at].at+maxPick)
-			own := picks.in(all[at].at, end) && !others.in(all[at].at, end)
-			if own {
-				continue // only the variables of its own name
-			}
+		if at >= 0 && all[at].sign == '{' && comprehendsOwn(expr, masked, loc, all[at].end) {
+			continue // only the variables of its own name
 		}
 		for steps := 0; ; steps++ {
 			if at < 0 {

@@ -111,6 +111,24 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 			t.Fatalf("expired labels still live agent-wide: %+v", v)
 		}
 	})
+	t.Run("the mark of a flagged session is the session's alone and expires", func(t *testing.T) {
+		s := mk(10, 10)
+		rec(t, s, a, domain.LabelUntrusted, t0)
+		rec(t, s, a, domain.LabelFlagged, t0.Add(10*time.Minute))
+		if v := look(t, s, a, t0.Add(10*time.Minute)); v.Live != domain.LabelUntrusted|domain.LabelFlagged || v.AgentLive != domain.LabelUntrusted {
+			t.Fatalf("the flagged session: %+v", v)
+		}
+		other := domain.ProvenanceKey{Agent: a.Agent, Session: "s2"}
+		if v := look(t, s, other, t0.Add(10*time.Minute)); v.Live != 0 || v.AgentLive != domain.LabelUntrusted {
+			t.Fatalf("another session of the agent: %+v", v)
+		}
+		if v := look(t, s, a, t0.Add(35*time.Minute)); v.Live != domain.LabelFlagged {
+			t.Fatalf("the mark lives ttl after its own record: %+v", v)
+		}
+		if v := look(t, s, a, t0.Add(41*time.Minute)); v.Live != 0 {
+			t.Fatalf("the mark outlived its TTL: %+v", v)
+		}
+	})
 	t.Run("a client-named parent counts only where the caller was recorded", func(t *testing.T) {
 		// In a gateway or key session the flow tracker reads a parent
 		// the client named through this port, and counts it only when the

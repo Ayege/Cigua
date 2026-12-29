@@ -31,5 +31,5 @@ How the tapes record:
   `pkill -f 'detector.py 127.0.0.1:50072|coraza-detector|mockllm|mockmcp|cigua guard --local'`.
 
 The console images (`docs/assets/console-*.png`) come from the console
-guide instead: `SCREENSHOTS=1 hack/docs/guides/07-console.sh` (see
+guide instead: `hack/console-shots.sh` (see
 [docs/console.md](../../docs/console.md)).

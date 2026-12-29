@@ -66,16 +66,19 @@ func TestDetectReportsCoverageGaps(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
 		reply       *pluginv1.DetectResponse
+		checked     []domain.DetectionID
 		unchecked   []domain.DetectionID
 		uninspected []domain.Uninspected
 	}{
-		{"no list: every declared id", &pluginv1.DetectResponse{}, nil, nil},
-		{"a declared id missing", &pluginv1.DetectResponse{CheckedIds: []string{"CG-DLP-001"}}, []domain.DetectionID{"CG-PI-001"}, nil},
-		{"a detection counts as checked", &pluginv1.DetectResponse{CheckedIds: []string{"CG-DLP-001"}, Detections: []*pluginv1.Detection{det("CG-PI-001")}}, nil, nil},
+		{"no list: every declared id", &pluginv1.DetectResponse{}, []domain.DetectionID{"CG-DLP-001", "CG-PI-001"}, nil, nil},
+		{"a declared id missing", &pluginv1.DetectResponse{CheckedIds: []string{"CG-DLP-001"}}, []domain.DetectionID{"CG-DLP-001"}, []domain.DetectionID{"CG-PI-001"}, nil},
+		{"a detection does not make its id checked", &pluginv1.DetectResponse{CheckedIds: []string{"CG-DLP-001"}, Detections: []*pluginv1.Detection{det("CG-PI-001")}},
+			[]domain.DetectionID{"CG-DLP-001"}, []domain.DetectionID{"CG-PI-001"}, nil},
+		{"a detection and no list, as an older plugin replies", &pluginv1.DetectResponse{Detections: []*pluginv1.Detection{det("CG-PI-001")}}, []domain.DetectionID{"CG-DLP-001", "CG-PI-001"}, nil, nil},
 		{"skipped range", &pluginv1.DetectResponse{Uninspected: &pluginv1.Uninspected{Spans: []*pluginv1.Span{{Start: 2, End: 5}}, Reason: "sampled"}},
-			nil, []domain.Uninspected{{Span: domain.Span{Start: 2, End: 5}, Reason: "sampled"}}},
+			[]domain.DetectionID{"CG-DLP-001", "CG-PI-001"}, nil, []domain.Uninspected{{Span: domain.Span{Start: 2, End: 5}, Reason: "sampled"}}},
 		{"no range is all of it, reason capped", &pluginv1.DetectResponse{Uninspected: &pluginv1.Uninspected{Reason: long}},
-			nil, []domain.Uninspected{{Span: domain.Span{Start: 0, End: 13}, Reason: long[:512]}}},
+			[]domain.DetectionID{"CG-DLP-001", "CG-PI-001"}, nil, []domain.Uninspected{{Span: domain.Span{Start: 0, End: 13}, Reason: long[:512]}}},
 	} {
 		srv.answer(tt.reply, nil)
 		res, err := g.Detect(context.Background(), "r", body)
@@ -83,8 +86,8 @@ func TestDetectReportsCoverageGaps(t *testing.T) {
 			t.Errorf("%s: refused: %v", tt.name, err)
 			continue
 		}
-		if !slices.Equal(res.Unchecked, tt.unchecked) || !reflect.DeepEqual(res.Uninspected, tt.uninspected) {
-			t.Errorf("%s: unchecked %v uninspected %+v, want %v %+v", tt.name, res.Unchecked, res.Uninspected, tt.unchecked, tt.uninspected)
+		if !slices.Equal(res.Checked, tt.checked) || !slices.Equal(res.Unchecked, tt.unchecked) || !reflect.DeepEqual(res.Uninspected, tt.uninspected) {
+			t.Errorf("%s: checked %v unchecked %v uninspected %+v, want %v %v %+v", tt.name, res.Checked, res.Unchecked, res.Uninspected, tt.checked, tt.unchecked, tt.uninspected)
 		}
 	}
 	if !srv.last.GetReadsCoverage() {

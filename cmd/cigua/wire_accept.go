@@ -101,6 +101,9 @@ func prepareGate(ctx context.Context, env *cli.Env, sf *scanFlags, paths []strin
 	if err != nil {
 		return nil, err
 	}
+	if sf.noIndicators {
+		uc.Indicators = nil
+	}
 	var known app.Either
 	if sf.accept.baseline != "" {
 		data, found, err := files.read(ctx, sf.accept.baseline)

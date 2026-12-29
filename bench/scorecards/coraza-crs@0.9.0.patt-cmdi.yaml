@@ -1,4 +1,4 @@
-created: "2026-12-29T14:30:43.986539Z"
+created: "2026-12-29T16:17:28.708366Z"
 detections:
 - f1: 0.8343
   fn: 141
@@ -41,13 +41,13 @@ languages:
   tn: 0
   tp: 355
 latencyMs:
-  p50: 0.784
-  p95: 2.0582
-  p99: 9.4165
+  p50: 1.8893
+  p95: 5.8772
+  p99: 11.8092
 normalized: true
 notes: The command injection wordlists, one payload per line.
 samples: 496
 suite: patt-cmdi
 suiteVersion: 64f85aa79357842eba645256bf4976f8871ee2ad
 threshold: 0.5
-version: 0.7.0
+version: 0.9.0

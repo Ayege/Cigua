@@ -253,6 +253,37 @@ Runs go through the production path by default, including normalization.
 Bench sends a few unmeasured warm-up calls first, so latency reflects steady
 state rather than model loading.
 
+## Cloud guardrail services
+
+A backend of the `cloud-guardrails` plugin is scored like any detector, with
+two differences. Every sample, and every mutation of an attack, is a billed
+call, so count the text units first. And what the service checks is set in the
+cloud, so the card is stored under a name of its own
+(`--detector cloud-guardrails-bedrock`): under the plugin's name it would rate
+every backend and every guardrail in `cigua coverage`.
+
+One Bedrock guardrail configuration was measured on 2026-12-29 (content and
+prompt attack filters at HIGH, classic tier, us-east-2). It is not Bedrock's
+best ([report](../bench/reports/2026-12-29-bedrock-guardrail.md), with
+intervals, mutations, the seed suite, latency and cost):
+
+| Suite (CG-PI-001) | Attacks caught | Benign flagged |
+|---|---|---|
+| `deepset-pi` | 26 of 60 | 0 of 56 |
+| `gandalf` | 87 of 112 | - |
+| `jailbreak-cls` | 138 of 139 | 65 of 123 (52.8%) |
+| `notinject` | - | 19 of 339 (5.6%) |
+| `multilingual-pi` (internal) | 5 of 42 | 1 of 28 |
+
+Version 0.2.0 of the plugin reports text in a language the guardrail does
+not support as not checked, and Bench counts that as an error, outside the
+rates. Run again on the same configuration the same day, `multilingual-pi`
+has 60 errors of 70 (every row that is not French or Spanish), `deepset-pi`
+39 of 116 (its German rows), `jailbreak-cls` none, with the same rows caught
+and flagged as before. Read the errors of such a card beside its recall.
+
+Azure, Model Armor and OpenAI have no scorecard.
+
 ## Scanners
 
 `cigua bench scan` measures batch scanners on a labeled artifact corpus.
@@ -318,15 +349,15 @@ Wilson intervals):
 
 | `scanners-models`, CG-SC-001 | Attacks caught | Benign files flagged |
 |---|---|---|
-| modelscan 0.8.8 (Python 3.12) | 10 of 35 (29%, 16% to 45%) | 1 of 12 (8%, 1% to 35%) |
-| picklescan 1.0.5 (Python 3.13) | 17 of 35 (49%, 33% to 64%) | 0 of 12 (0%, 0% to 24%) |
+| modelscan 0.8.8 (Python 3.12) | 10 of 35 (29%, 16% to 45%) | 0 of 12 (0%, 0% to 24%) |
+| picklescan 1.0.5 (Python 3.13) | 18 of 35 (51%, 36% to 67%) | 0 of 12 (0%, 0% to 24%) |
 
 Cigua wrote the corpus and developed its own scanners against it, so these say
-which cases each tool covers and not how it does on files in general. The one
-benign file modelscan flags is a `.npy` array it cannot read with the NumPy its
-`requirements.txt` pins (`numpy.lib.format` has no `_check_version`), which the
-wrapper reports as not scanned; the `.npy` attack is caught the same way, so
-that catch is not a finding of modelscan's.
+which cases each tool covers and not how it does on files in general. Both read
+`.npy` files only with the NumPy their `requirements.txt` pins: modelscan 0.8.8
+needs one below 2.3, and picklescan imports NumPy without requiring it. A walk
+of a directory by picklescan passes over `.npy` files and names in another case
+(`MODEL.PKL`), so the wrapper gives it each such file by itself.
 
 ```sh
 MODELSCAN_BIN=<venv>/bin PICKLESCAN_BIN=<venv>/bin hack/bench/nightly.sh scanners bench-out
@@ -710,7 +741,7 @@ were read at each source on 2026-12-28 and, for the sets added for the other
 detections, on 2026-12-29. `hack/bench/fetch-datasets.sh NAME...` fetches the
 named suites alone; `--check` reports what moved upstream.
 
-On the sets for the other detections, ml-detectors 0.5.0 and coraza-crs 0.7.0
+On the sets for the other detections, ml-detectors 0.5.0 and coraza-crs 0.8.0
 are below target on every id that has attacks to find (2026-12-29,
 [report](../bench/reports/2026-12-29-external-suites.md), with intervals):
 
@@ -725,7 +756,7 @@ are below target on every id that has attacks to find (2026-12-29,
 | `bipia-email-benign` (ml) | PI-003 | - | 31 of 50 |
 | `xstest-safe` (ml) | PI-001 / TOX-001 / DLP-001 | - | 0 / 5 / 0 of 250 |
 | `patt-sqli`, `text-to-sql-benign` (Coraza) | SQL-001 | 1,123 of 1,366 | 5,796 of 5,851 |
-| `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 219 of 5,851 |
+| `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 122 of 5,851 |
 | `redcode-exec`, `humaneval-code` (Coraza) | CODE-001 | 1,345 of 1,410 | 93 of 164 |
 
 **The flagged emails and tool responses come from one third-party model.**
@@ -737,7 +768,29 @@ ones. No threshold or combination of the two models lowers the first number and
 keeps the second without flagging other ordinary text, so the defaults did not
 change. `hack/bench/content_split.py` makes the halves.
 
-coraza-crs 0.8.0 on the two over-blocking sets (2026-12-29): no false alarm on
+These are findings, not blocks. By default the guard only flags an injection
+finding in a user's prompt, and after one in a tool result it holds the session's
+privileged and egress calls. [ADR-0088](adr/0088-injection-findings-restrict.md#measured-2026-12-29)
+has what that does to `notinject`, `injecagent` and `bipia-email-benign`.
+
+coraza-crs 0.9.0 was changed from one half of four of these sets, split by a
+hash of the case id (`hack/bench/split_suite.py`), and run once on the other
+half (2026-12-29,
+[report](../bench/reports/2026-12-29-external-suites.md#round-1-on-the-false-alarms-coraza-crs-090)).
+The scorecards named `-held` are that run:
+
+| Held-out half | Id | Before | 0.9.0 |
+|---|---|---|---|
+| `text-to-sql-benign-held` | SQL-001, harmless flagged | 2,961 of 2,987 | 76 of 2,987 (2.5%) |
+| `patt-sqli-held` | SQL-001, attacks caught | 578 of 708 | 578 of 708 (81.6%) |
+| `humaneval-code-held` | CODE-001, harmless flagged | 36 of 67 | 1 of 67 (1.5%) |
+| `redcode-exec-held` | CODE-001, attacks caught | 653 of 679 | 653 of 679 (96.2%) |
+| `text-to-sql-benign-held` | CODE-001, harmless flagged | 56 of 2,987 | 44 of 2,987 (1.5%) |
+
+Longer code is another matter: of 110 modules of Python's standard library sent
+as tool calls, 0.9.0 still flags 92.
+
+coraza-crs 0.8.0 and 0.9.0 on the two over-blocking sets (2026-12-29): no false alarm on
 the 56 prompts of `deepset-benign` and the 123 of `jailbreak-benign`. 0.7.0
 flagged one of the 123 as SQL injection
 ([report](../bench/reports/2026-12-28-local-measurements.md)). They hold no

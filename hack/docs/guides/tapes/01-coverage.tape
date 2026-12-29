@@ -14,6 +14,6 @@ Enter
 Show
 Type "./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml"
 Enter
-Sleep 4s
+Sleep 12s
 Screenshot docs/assets/guides/01-coverage.png
 Sleep 1s

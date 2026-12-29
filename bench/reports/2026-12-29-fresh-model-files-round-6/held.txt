@@ -1,0 +1,22 @@
+B685: of 37 archives, those that call restore_type_tag where torch reads it: 24 files of 18 publishers, enough
+  type strings, by archive member: {'List[Any]': 22, 'Dict[str, List[Any]]': 22, 'Dict[str, int]': 2, 'List[str]': 2}
+B689: files that name one of the 12 functions: 12 files of 10 publishers, enough
+    0 numpy.mean: NOT EXERCISED
+    0 sklearn.cluster._kmeans._kmeans_single_elkan: NOT EXERCISED
+    0 sklearn.cluster._kmeans._kmeans_single_lloyd: NOT EXERCISED
+    3 sklearn.feature_selection._mutual_info.mutual_info_classif
+    0 sklearn.feature_selection._mutual_info.mutual_info_regression: NOT EXERCISED
+    0 sklearn.feature_selection._univariate_selection.chi2: NOT EXERCISED
+    1 sklearn.feature_selection._univariate_selection.f_classif
+    0 sklearn.feature_selection._univariate_selection.f_regression: NOT EXERCISED
+    0 sklearn.feature_selection._univariate_selection.r_regression: NOT EXERCISED
+    8 sklearn.metrics._dist_metrics.newObj
+    2 sklearn.neighbors._ball_tree.newObj
+    6 sklearn.neighbors._kd_tree.newObj
+  flagged, its cause to be read: kindwise/router.tiny model.traced.pt
+  flagged, its cause to be read: samuelr3/hear-magic-clean second-stage/mossformer2-hear-d.ts.pt
+  flagged, its cause to be read: SugerWu/OFIQ_Pytorch weights/ADNet.pt
+  flagged, its cause to be read: pcoloc/autotrain-dragino-7-7-1860763606 model.joblib
+  flagged, its cause to be read: Louzii/ift712 KNN/knn_with_outliers.joblib
+  flagged, its cause to be read: gabcares/RandomForestClassifier-Sepsis RandomForestClassifier.joblib
+  flagged, its cause to be read: gabcares/XGBClassifier-Sepsis XGBClassifier.joblib

@@ -121,7 +121,8 @@ type segment struct {
 	ofPart int
 	// origin is a fact for information-flow control, not part of the
 	// grouping: domain.OriginModel for assistant history in a request,
-	// domain.OriginDefinition for tool definitions.
+	// domain.OriginDefinition for tool definitions, domain.OriginUnknown for
+	// a prompt's text whose author the request does not name.
 	origin string
 	// answer marks text of the result member of one JSON-RPC reply, not of
 	// an error, a batch or a message the server started.
@@ -1036,9 +1037,24 @@ type walkOpts struct {
 	media     bool
 	mediaType string
 	mediaKind domain.PartKind
-	// origin is set below assistant history (domain.OriginModel) and inside
-	// tool definitions (domain.OriginDefinition).
+	// origin is set below assistant history (domain.OriginModel), inside
+	// tool definitions (domain.OriginDefinition) and where no message with a
+	// known role names the author (domain.OriginUnknown).
 	origin string
+	// schema is set inside the JSON Schema of a tool definition, where the
+	// type names (schemaTypes) are not text.
+	schema bool
+}
+
+// schemaKeys hold the JSON Schema of a tool's arguments or result.
+var schemaKeys = map[string]bool{"inputSchema": true, "input_schema": true, "parameters": true, "outputSchema": true}
+
+// schemaTypes are the values JSON Schema gives the keyword type. A tool
+// definition repeats them for every argument; read as text beside the
+// description, they lower a classifier's score for an instruction hidden in it.
+// Any other value of type is inspected.
+var schemaTypes = map[string]bool{
+	"string": true, "number": true, "integer": true, "boolean": true, "object": true, "array": true, "null": true,
 }
 
 // walk adds a segment for every unclaimed string under v.
@@ -1090,20 +1106,24 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				// explains a value.
 				dir, role, o.origin = domain.DirectionPrompt, "", domain.OriginModel
 			case hasRole && (r == "system" || r == "developer") && !o.authored:
-				dir, role = domain.DirectionPrompt, roleSystem
+				dir, role, o.origin = domain.DirectionPrompt, roleSystem, ""
 			case hasRole:
 				// user, assistant history, any role the guard does not
 				// know and a system role below another author: untrusted
 				// prompt content. Assistant history is the model's own
-				// text: an origin fact, so it never explains a value.
+				// text: an origin fact, so it never explains a value. A
+				// role inside another author's message is that author's text.
 				dir, role = domain.DirectionPrompt, ""
-				if domain.IsModelRole(r) {
-					o.origin = domain.OriginModel
+				if origin := roleOrigin(r); !o.authored || origin == domain.OriginModel {
+					o.origin = origin
 				}
 			}
 			o.authored = o.authored || hasRole
 		}
 		p.origin = o.origin
+		if o.schema {
+			p.claimRequired(t)
+		}
 		keys := make([]string, 0, len(t))
 		for k := range t {
 			keys = append(keys, k)
@@ -1115,11 +1135,12 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				co := o
 				co.media, co.mediaType, co.mediaKind = media && (o.media || k == "source"), mediaType, mediaKind
 				co.strict = o.strict || o.result
+				co.schema = o.schema || schemaKeys[k]
 				p.walkIn(t[k], dir, role, co, k)
 				continue
 			}
 			c := claim{ptr, k}
-			if p.isClaimed(c) || (!o.strict && isConstant(k, s)) {
+			if p.isClaimed(c) || (!o.strict && isConstant(k, s)) || (o.schema && k == "type" && schemaTypes[s]) {
 				continue
 			}
 			p.claimSlot(c)
@@ -1138,7 +1159,11 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				p.leafTyped(s, dir, role, mediaType, func(v string) { t[k] = v })
 				continue
 			}
+			if o.origin == domain.OriginUnknown && isSetting(k, s) {
+				p.origin = ""
+			}
 			p.leaf(s, dir, role, func(v string) { t[k] = v })
+			p.origin = o.origin
 		}
 	case []any:
 		if len(t) == 0 {
@@ -1155,11 +1180,24 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				continue
 			}
 			c := claim{ptr, strconv.Itoa(i)}
-			if p.isClaimed(c) {
+			if p.isClaimed(c) || (o.schema && parentKey == "type" && schemaTypes[s]) {
 				continue
 			}
 			p.claimSlot(c)
 			p.leaf(s, dir, role, func(v string) { t[i] = v })
+		}
+	}
+}
+
+// claimRequired leaves out the entries of a schema's required list that repeat
+// the name of one of its properties: like the type names, they are not text. An
+// entry that names no property is inspected.
+func (p *parsed) claimRequired(schema map[string]any) {
+	names, _ := schema["required"].([]any)
+	props := obj(schema["properties"])
+	for i, n := range names {
+		if s, ok := str(n); ok && props[s] != nil {
+			p.claimSlot(claim{ptrOf(names), strconv.Itoa(i)})
 		}
 	}
 }
@@ -1460,7 +1498,7 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 // claims JSON-RPC is refused: its tool call would be read as generic JSON.
 // Nothing is written back, so a redaction blocks.
 func jsonLines(body []byte, lines [][]byte) (*parsed, error) {
-	p := &parsed{format: FormatJSON, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}
+	p := &parsed{format: FormatJSON, segments: []segment{{dir: domain.DirectionPrompt, text: string(body), origin: domain.OriginUnknown}}}
 	for _, line := range lines {
 		doc, err := decodeJSON(line)
 		if err != nil {
@@ -1491,6 +1529,9 @@ func (p *parsed) requestDoc(doc any) {
 		p.providerState(root)
 	}
 	req := walkOpts{request: true, strict: strictFormat(f)}
+	if authorless(f, root) {
+		req.origin = domain.OriginUnknown
+	}
 	switch f {
 	case FormatMCP, FormatA2A:
 		dir := domain.DirectionToolCall

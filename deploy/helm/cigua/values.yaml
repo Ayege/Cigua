@@ -608,6 +608,8 @@ mlDetectors:
   resources: {requests: {cpu: "2", memory: 5Gi}, limits: {memory: 8Gi}}
 
 defaultProfile:
+  # false: apply your own SecurityProfile named as guard.defaultProfile; the
+  # guard pods do not start until it exists.
   create: true
   spec:
     defaultAction: block
@@ -618,6 +620,16 @@ defaultProfile:
     # only detectors Cigua admits decide, and the ids only a refused one
     # checks take the failure mode.
     detectors: {source: any}
+    injection:
+      # Who writes the prompts (ADR-0088). trusted: people you know, such as
+      # your own staff; a prompt injection or jailbreak in their prompt is only
+      # flagged. untrusted: strangers, such as the users of a public chatbot;
+      # it blocks. SET untrusted FOR A PUBLIC-FACING APPLICATION.
+      userPrompts: trusted
+      # A finding in a tool result, a page or a document. restrict: holds the
+      # session's privileged and egress calls, or blocks when no AgentPolicy
+      # can hold one. block: always blocks.
+      untrustedContent: restrict
     detections:
       - {id: CG-DLP-001, action: redact, threshold: "0.6"}
 

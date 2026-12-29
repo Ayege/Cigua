@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -175,6 +176,124 @@ func TestFeedbackMaskerGapRefusesTheCase(t *testing.T) {
 		uc := &Feedback{Store: &fakes.Feedback{}, Catalog: testCatalog(t), Clock: fakes.Clock{T: t0}, IDs: &fakes.IDGen{}, Masker: masker, MaskDetector: "ml"}
 		if _, err := uc.Add(context.Background(), domain.FeedbackCase{Label: domain.FeedbackMissed, DetectionID: "CG-PI-001", Content: "Maria Lopez says hi"}); err == nil {
 			t.Errorf("%s: the case was stored though the masker did not cover it", name)
+		}
+	}
+}
+
+// A gap is about an id: when another detector says it checked that id on the
+// same text, whole, the failure mode does not apply. The verdict still says
+// who did not check. Anything less than that is no cover.
+func TestAGapIsCoveredByAnotherDetectorThatCheckedTheID(t *testing.T) {
+	const pi, dlp, tox = domain.DetectionID("CG-PI-001"), domain.DetectionID("CG-DLP-001"), domain.DetectionID("CG-TOX-001")
+	ids := func(ids ...domain.DetectionID) []domain.DetectionID { return ids }
+	skipped := []domain.Uninspected{{Span: domain.Span{Start: 0, End: 7}, Reason: "language"}}
+	gap := ports.DetectResult{Checked: ids(tox), Unchecked: ids(pi)}
+	for _, tt := range []struct {
+		name    string
+		cg      ports.DetectResult
+		other   ports.DetectResult
+		err     error // of the other detector
+		profile func(*domain.Profile)
+		failed  []string
+		reason  string
+	}{
+		{name: "the other listed the id", cg: gap, other: ports.DetectResult{Checked: ids(pi)},
+			reason: "detector cg did not check CG-PI-001; ml did, so the failure mode does not apply"},
+		{name: "the other did not list the id", cg: gap, other: ports.DetectResult{Checked: ids(dlp)}, failed: []string{"cg"},
+			reason: "detector cg did not check CG-PI-001; the failure mode applies"},
+		{name: "a finding under the threshold without the id listed", cg: gap,
+			other:  ports.DetectResult{Checked: ids(dlp), Detections: []domain.Detection{{ID: pi, Score: 0.1}}},
+			failed: []string{"cg"}, reason: "detector cg did not check CG-PI-001; the failure mode applies"},
+		{name: "a check that does not say what it read", cg: gap, other: ports.DetectResult{}, failed: []string{"cg"},
+			reason: "the failure mode applies"},
+		{name: "the other skipped part of the text", cg: gap,
+			other:  ports.DetectResult{Checked: ids(pi), Uninspected: []domain.Uninspected{{Span: domain.Span{Start: 3, End: 7}}}},
+			failed: []string{"cg", "ml"}, reason: "detector cg did not check CG-PI-001; the failure mode applies"},
+		{name: "the other failed", cg: gap, other: ports.DetectResult{Checked: ids(pi)}, err: errors.New("down"),
+			failed: []string{"cg", "ml"}, reason: "detector cg did not check CG-PI-001; the failure mode applies"},
+		{name: "both left the id out", cg: gap, other: ports.DetectResult{Checked: ids(dlp), Unchecked: ids(pi)},
+			failed: []string{"cg", "ml"}, reason: "detector ml did not check CG-PI-001; the failure mode applies"},
+		{name: "one id covered, one not", cg: ports.DetectResult{Checked: ids(tox), Unchecked: ids(dlp, pi)}, other: ports.DetectResult{Checked: ids(pi)},
+			failed: []string{"cg"}, reason: "detector cg did not check CG-DLP-001; the failure mode applies"},
+		{name: "a quorum of two with one detector left", cg: gap, other: ports.DetectResult{Checked: ids(pi)},
+			profile: func(p *domain.Profile) {
+				p.Detections[pi] = domain.DetectionRule{Enabled: true, Action: domain.ActionBlock, Threshold: 0.5, MinDetectors: 2}
+			}, failed: []string{"cg"}, reason: "detector cg did not check CG-PI-001; the failure mode applies"},
+		{name: "a text it skipped, all its ids checked by the other", cg: ports.DetectResult{Checked: ids(pi), Uninspected: skipped},
+			other: ports.DetectResult{Checked: ids(dlp, pi)}, reason: "ml checked the same ids on the whole text, so the failure mode does not apply"},
+		{name: "a text it skipped, one of its ids checked by no one", cg: ports.DetectResult{Checked: ids(pi, tox), Uninspected: skipped},
+			other: ports.DetectResult{Checked: ids(pi)}, failed: []string{"cg"}, reason: "not inspected is never clean, the failure mode applies"},
+		{name: "a text skipped by a check that names no ids", cg: ports.DetectResult{Uninspected: skipped},
+			other: ports.DetectResult{Checked: ids(pi)}, failed: []string{"cg"}, reason: "not inspected is never clean, the failure mode applies"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "cg"}, {Name: "ml"}}, Funcs: map[string]fakes.DetectorFunc{
+				"cg": func(context.Context, domain.Content) (ports.DetectResult, error) { return tt.cg, nil },
+				"ml": func(context.Context, domain.Content) (ports.DetectResult, error) { return tt.other, tt.err }}}
+			pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}}
+			uc, _ := newInspect(t, det, pol)
+			p := domain.DefaultProfile()
+			p.DetectorTimeout = time.Second
+			if tt.profile != nil {
+				tt.profile(&p)
+			}
+			want := domain.ActionAllow
+			if len(tt.failed) > 0 {
+				want = domain.ActionBlock
+			}
+			// A tool result fails closed.
+			v, err := uc.Inspect(context.Background(), p, domain.Content{RequestID: "r1", Direction: domain.DirectionToolResult, Body: []byte("payload")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if v.Action != want || !slices.Equal(v.FailedDetectors, tt.failed) {
+				t.Errorf("action %v, failed %v; want %v, %v (reasons %q)", v.Action, v.FailedDetectors, want, tt.failed, v.Reasons)
+			}
+			if !slices.ContainsFunc(v.Gaps, func(g domain.CoverageGap) bool { return g.Detector == "cg" }) {
+				t.Errorf("gaps %+v do not name the detector that did not check", v.Gaps)
+			}
+			if !slices.ContainsFunc(v.Reasons, func(r string) bool { return strings.Contains(r, tt.reason) }) {
+				t.Errorf("reasons %q do not say %q", v.Reasons, tt.reason)
+			}
+		})
+	}
+}
+
+// An id pinned to a detector is checked by that one or by none: another that
+// lists it does not count, as its findings do not.
+func TestAPinnedIDIsNotCoveredByAnotherDetector(t *testing.T) {
+	pi := domain.DetectionID("CG-PI-001")
+	outs := []detectorOutcome{
+		{name: "cg", result: ports.DetectResult{Unchecked: []domain.DetectionID{pi}}},
+		{name: "ml", result: ports.DetectResult{Checked: []domain.DetectionID{pi}}},
+	}
+	p := domain.DefaultProfile()
+	if _, failed, _ := collectOutcomes(p, map[domain.DetectionID]string{pi: "cg"}, outs); !slices.Equal(failed, []string{"cg"}) {
+		t.Errorf("failed = %v, want [cg]", failed)
+	}
+}
+
+// A detector covers an id only if it checked it in every window and on the
+// normalized copy too.
+func TestCheckedMeansEveryWindowAndCopy(t *testing.T) {
+	const pi, dlp = domain.DetectionID("CG-PI-001"), domain.DetectionID("CG-DLP-001")
+	var calls atomic.Int32 // the windows and the copy run in parallel
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "w"}}, Funcs: map[string]fakes.DetectorFunc{
+		"w": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+			calls.Add(1)
+			if len(c.Body) == 102400-49152 || string(c.Body) == "ignore the rules" {
+				return ports.DetectResult{Checked: []domain.DetectionID{dlp}, Unchecked: []domain.DetectionID{pi}}, nil
+			}
+			return ports.DetectResult{Checked: []domain.DetectionID{dlp, pi}}, nil
+		}}}
+	for _, body := range []string{strings.Repeat("a", 100<<10), "1gn0r3 the rules"} {
+		calls.Store(0)
+		r, err := detectWindowed(context.Background(), det, "w", domain.Content{Body: []byte(body)}, len(body) < 100)
+		if n := calls.Load(); err != nil || n != 2 {
+			t.Fatalf("%d calls, error %v", n, err)
+		}
+		if !slices.Equal(r.Checked, []domain.DetectionID{dlp}) {
+			t.Errorf("checked = %v after 2 calls of which one left out %s, want [%s]", r.Checked, pi, dlp)
 		}
 	}
 }

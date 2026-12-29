@@ -306,3 +306,24 @@ checked against a live Envoy.
 
 Under AgentPolicy `a2aBinding: session` (ADR-0048 amendment 2) A2A ids use
 the verified session too.
+
+### Checked against live gateways (2026-12-29)
+
+A probe ext_proc server logged what arrived. Kubernetes 1.37.0 for Envoy
+Gateway.
+
+| Attribute | Standalone Envoy 1.40.2 | Envoy Gateway v1.10.1 (Envoy 1.40.2) |
+|---|---|---|
+| `connection.id` | a number, the same for every request of one connection | the same |
+| `source.address` | a string, `ip:port` (the port is part of it) | the same |
+| `source.port` | a number | the same |
+| `xds.node` | the whole Node message as protobuf text, 82,235 bytes on every request; it names the instance only with `--service-node`, and without it two replicas of one build send the same string | refused: an `EnvoyExtensionPolicy` takes `connection.`, `source.`, `destination.`, `request.`, `response.`, `upstream.` and `xds.route_` attributes only |
+
+So the design does not hold as written: the Envoy instance cannot come from
+`xds.node`. Envoy Gateway does start Envoy with
+`--service-node $(ENVOY_POD_NAME)`, but no policy can ask for it. Without an
+instance, two gateway replicas give one id to two connections when both have
+the same `connection.id` and the same client address and port. The source is
+not built. Open choice: take the instance from the address of the ext_proc
+gRPC peer (the Envoy pod, seen by the guard itself, no attribute), or accept
+that collision.

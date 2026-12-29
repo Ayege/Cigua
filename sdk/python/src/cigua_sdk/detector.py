@@ -148,9 +148,11 @@ class Result:
     """A detector's answer.
 
     ``checked_ids``: the declared ids this call evaluated, when some could
-    not be (a backend that failed); empty means all of them. ``uninspected``:
-    content the call could not read. The guard applies the failure mode to
-    both. A guard that predates them (it does not set
+    not be (a backend that failed); empty means all of them. List an id you
+    report a detection for too, when its check read the content: the guard goes
+    by the list. ``uninspected``: content the call could not read. The guard
+    applies the failure mode to both, unless other detectors checked the same
+    ids. A guard that predates them (it does not set
     ``DetectRequest.reads_coverage``) gets an error instead: RESOURCE_EXHAUSTED
     for content not inspected, INTERNAL for ids not checked when nothing was
     found.

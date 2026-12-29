@@ -36,6 +36,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/plugins/agent-config-scanner/rules"
 )
 
 // GuardOptions configure the runtime guard.
@@ -159,6 +160,10 @@ type GuardOptions struct {
 	// with the deployment's key, so the core hashes without a key of its
 	// own.
 	FlowStores *FlowStores
+	// NoResponseInspection says that the adapter in front of the guard passes
+	// replies unread, tool calls in them included: a finding in untrusted
+	// content then blocks, since no held call could stop it (ADR-0088).
+	NoResponseInspection bool
 	// MaxRequestBytes is the largest request the guard inspects, as
 	// received or decoded (default guard.DefaultMaxRequestBytes).
 	MaxRequestBytes int64
@@ -379,6 +384,7 @@ func (g *Guard) Reload() (bool, error) {
 	g.selection(sn) // resolve `detector: auto` now, and say what it chose
 	g.Engine.Budget.SetLimits(sn.budget)
 	g.Engine.Requests.SetLimits(sn.requests)
+	g.injectionNotes(sn)
 	return true, nil
 }
 
@@ -770,6 +776,10 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		// The owner's AgentPolicy may list delegates (ADR-0048 amendment 3).
 		a2a.Policy = g.agentPolicy
 	}
+	if !o.NoResponseInspection {
+		inspect.AgentPolicy = g.agentPolicy
+	}
+	g.injectionNotes(sn)
 	// Policy bundles: a refused reload counts, and every load reports its
 	// unsigned directories as coverage gaps (ADR-0045, ADR-0018).
 	pol.onLoad = func(bs []opa.Bundle) {
@@ -851,7 +861,8 @@ func (g *Guard) PolicyGrants() map[string]string {
 
 // BuiltinDetectors returns the built-in rules: exfiltration URLs
 // (CG-EXF-001), system-prompt leaks (CG-SPL-001), dangerous commands
-// (CG-CODE-001, CG-AG-006) and package installs (CG-CODE-002/003/004)
+// (CG-CODE-001, CG-AG-006), orders in tool descriptions (CG-PI-003, the rules
+// of the agent-config scanner) and package installs (CG-CODE-002/003/004)
 // checked against the AI package watchlist and, when intelDir is set, the
 // local threat-intel cache and registry-name snapshots.
 func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
@@ -863,7 +874,7 @@ func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
 		go func() { _ = names.Load() }() // in the background: startup does not wait for millions of names
 		pg.Names = names
 	}
-	return &app.BuiltinDetectors{Packages: pg}
+	return &app.BuiltinDetectors{Packages: pg, ToolOrder: func(text string) string { return rules.ToolOrder([]byte(text)) }}
 }
 
 // guardPublishers are where findings and decisions go: the bus (Sink), a

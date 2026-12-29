@@ -63,11 +63,12 @@ Next: [install Cigua properly](install.md), then
 ## How good is it?
 
 Cigua is scored beside other open-source scanners on files it was not tuned
-on, and the losses are published too. As of 2026-12-28:
+on, and the losses are published too. As of 2026-12-29:
 
 - **Model files.** Cigua catches about as many malicious model repositories
-  as modelscan (52 of 56, against 55) and more than picklescan (44). It
-  raises more false alarms than either: 1.2% of new safe files, against 0.2%.
+  as modelscan (52 of 56 new ones, against 55, then 28 of 28 each) and more
+  than picklescan (44 and 25). It raises more false alarms than either: 0.4%
+  of the newest safe files, against 0.1% and none.
 - **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
   descriptions, with far fewer false alarms on genuine servers. Both miss
   attacks that are worded freely.

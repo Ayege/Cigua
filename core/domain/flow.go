@@ -45,6 +45,10 @@ const (
 	ProvUser      Provenance = "user"      // authenticated principal input
 	ProvModel     Provenance = "model"     // model output and assistant history: never explains a value
 	ProvUntrusted Provenance = "untrusted" // tool results, retrieval, files, other agents, extracted media
+	// ProvUnknown is a prompt that holds text whose author the request does not
+	// say. Flow control reads it as user input; a prompt-injection finding in it
+	// counts as one in untrusted content (ADR-0088).
+	ProvUnknown Provenance = "unknown"
 )
 
 // Flow match modes (ADR-0016 amendment, ADR-0040).
@@ -73,7 +77,7 @@ const (
 // mean.
 type Origin struct {
 	Start, End int
-	Kind       string // OriginModel or OriginDefinition
+	Kind       string // OriginModel, OriginDefinition or OriginUnknown
 }
 
 // modelRoles are the roles of model-written history across APIs (OpenAI,
@@ -94,6 +98,9 @@ const (
 	// Its values taint arguments (tool poisoning) but reading it does not
 	// make the session untrusted: every request with tools carries one.
 	OriginDefinition = "definition"
+	// OriginUnknown is prompt text whose author the request does not say: a
+	// body in no known format, or a role the guard does not know.
+	OriginUnknown = "unknown"
 )
 
 // ProvenanceKey names one agent session's flow state.
@@ -114,6 +121,10 @@ const (
 	LabelExplains
 	// LabelDefinition: seen in a tool definition.
 	LabelDefinition
+	// LabelFlagged marks a session that read content a detector reported as a
+	// prompt injection (ADR-0088). It carries no values, is always recorded
+	// after LabelUntrusted, and is not agent-wide (ProvenanceView.AgentLive).
+	LabelFlagged
 )
 
 // ProvenanceRecord is the values seen in one piece of content, under one
@@ -134,7 +145,7 @@ type ProvenanceView struct {
 	// labels. A hash never seen is absent.
 	Labels map[ValueHash]ProvenanceLabel
 	// AgentLive has the labels live in any session of the key's agent, this
-	// one included: a session the store has never seen (Live 0) still learns
+	// one included, but for LabelFlagged: a session the store has never seen (Live 0) still learns
 	// that its agent read untrusted content elsewhere (ADR-0044).
 	AgentLive ProvenanceLabel
 }

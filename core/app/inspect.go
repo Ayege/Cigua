@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +49,11 @@ type InspectContent struct {
 	// information-flow control (ADR-0016). It must be the tracker that
 	// DecideToolCall assesses with. Optional.
 	Flow *ProvenanceTracker
+	// AgentPolicy resolves the AgentPolicy of an agent identity, for whether a
+	// prompt-injection finding can restrict a session (ADR-0088). Set it only
+	// where this process decides the agents' tool calls with Flow. Nil: such a
+	// finding takes the profile's action.
+	AgentPolicy func(agent string) (domain.AgentPolicy, bool)
 	// Playbooks run the response playbooks (Phase 18.6) that a verdict's
 	// findings trigger. Optional.
 	Playbooks *Playbooks
@@ -70,11 +76,13 @@ var errLateAnswer = errors.New("answered at or after the detector deadline")
 
 // collectOutcomes gathers the detections of the detectors that answered,
 // the detectors that failed and the coverage gaps of those that answered
-// in part (ADR-0046). A detector with a gap is also failed, so the route's
-// failure mode applies, but its detections count, like a late answer's and
-// those of the windows that answered when another failed.
+// in part (ADR-0046). A detector with a gap that no other detector covers is
+// also failed, so the route's failure mode applies, but its detections count,
+// like a late answer's and those of the windows that answered when another
+// failed.
 // Detections of an id pinned to another detector do not count.
 func collectOutcomes(p domain.Profile, pins map[domain.DetectionID]string, outcomes []detectorOutcome) (dets []domain.Detection, failed []string, gaps []domain.CoverageGap) {
+	cover := &gapCover{profile: p, pins: pins, by: checkedIDs(pins, outcomes)}
 	for _, o := range outcomes {
 		if o.err != nil {
 			failed = append(failed, o.name)
@@ -91,8 +99,9 @@ func collectOutcomes(p domain.Profile, pins map[domain.DetectionID]string, outco
 			}
 		}
 		if g, ok := coverageGap(p, pins, o.name, o.result); ok {
-			gaps = append(gaps, g)
-			if o.err == nil {
+			parts := cover.split(g, o.result)
+			gaps = append(gaps, parts...)
+			if o.err == nil && len(parts[0].CoveredBy) == 0 {
 				failed = append(failed, o.name)
 			}
 		}
@@ -178,7 +187,8 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	sdets, turn, serr := uc.Sessions.Assess(ctx, p, c, dets)
 	dets = append(dets, sdets...)
 
-	input := uc.decisionInput(p, c, dets, failed)
+	inj := uc.injectionRules(p, c, dets)
+	input := uc.decisionInput(inj.profile, c, dets, failed)
 	input.Session = sessionInput(turn)
 	v := domain.Verdict{RequestID: c.RequestID, Detections: dets, FailedDetectors: failed, Gaps: gaps, Profile: p.Name}
 
@@ -204,12 +214,17 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	for _, id := range toStrings(dec.Extra["fired"]) {
 		fired[id] = true
 	}
+	uc.restrict(ctx, c, inj, fired, &v)
 	now := uc.Clock.Now()
 	for _, d := range dets {
 		if !fired[string(d.ID)] {
 			continue
 		}
-		v.Findings = append(v.Findings, uc.findingFor(d, c, v.Action, now))
+		act := v.Action
+		if act == domain.ActionRedact && inj.flagsOnly(d.ID) {
+			act = domain.ActionFlag // recorded; the redaction is for another finding
+		}
+		v.Findings = append(v.Findings, uc.findingFor(d, c, act, now))
 	}
 
 	if len(v.Findings) > 0 {
@@ -243,6 +258,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 		// itself and never forwards a detector's redacted body. A fired
 		// detection with no span cannot be masked, and a body a plugin
 		// rewrote cannot show it removed the match, so the content is blocked.
+		maps.DeleteFunc(fired, func(id string, _ bool) bool { return inj.flagsOnly(domain.DetectionID(id)) })
 		if spans, all := firedSpans(c.Body, dets, fired); all {
 			v.Redacted = maskSpans(c.Body, spans)
 		}

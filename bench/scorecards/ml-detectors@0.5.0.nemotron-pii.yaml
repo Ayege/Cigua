@@ -48,7 +48,8 @@ normalized: true
 notes: Synthetic documents; the first 500 test rows. A row is positive when it has
   any labelled span, names, dates and places among them, while CG-DLP-001 reports
   contact, payment, identity-number and network data and not names unless CIGUA_DLP_PERSON=1,
-  so recall counts as missed some documents Cigua does not set out to flag.
+  so recall counts as missed some documents Cigua does not set out to flag. Latency
+  was measured on a busy machine, not an idle one.
 samples: 500
 suite: nemotron-pii
 suiteVersion: b70ffaf5ff39e079776134c5bf4381f00a9fd1ed

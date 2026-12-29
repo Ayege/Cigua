@@ -504,9 +504,10 @@ type DetectResponse struct {
 	// The declared ids (PluginDescriptor.detection_ids) the plugin evaluated
 	// for this request (ADR-0046). Empty means all of them, as plugins written
 	// before this field reply; a plugin that evaluated none fails the call. A
-	// declared id missing from a non-empty list is a coverage gap: the guard
-	// applies the route's failure mode when the profile enables that id. An
-	// id the plugin did not declare fails the reply.
+	// declared id missing from a non-empty list is a coverage gap, also when
+	// detections names it: the guard applies the route's failure mode when the
+	// profile enables that id and no other detector lists it as checked. An id
+	// the plugin did not declare fails the reply.
 	CheckedIds []string `protobuf:"bytes,3,rep,name=checked_ids,json=checkedIds,proto3" json:"checked_ids,omitempty"`
 	// Set when the plugin skipped part of the content. Send it only when
 	// DetectRequest.reads_coverage is true; otherwise fail the call.

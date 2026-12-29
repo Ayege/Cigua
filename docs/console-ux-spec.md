@@ -101,7 +101,7 @@ Design these once. Every page in section 6 is built from them.
 | Source warnings | "**A data source is unavailable.** MESSAGE [Check settings]", `role="alert"`, one per failing source |
 | Content | The page |
 
-Narrow screens (under 1000 px): the sidebar moves above the page and its
+Narrow screens (900 px or less): the sidebar moves above the page and its
 links fold behind a "Menu" toggle (a checkbox and label, so no script); KPI
 rows wrap to two columns; tables scroll sideways inside their own focusable
 region.
@@ -438,6 +438,7 @@ Edge cases:
 | **Lead** | "This tool is classed **privileged** by its agent policy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back." |
 | **Primary CTA** | "Approve this call once" |
 | **Secondary CTA** | "Back, approve nothing" (a link to Approvals) |
+| **Keyboard** | Enter in the reason field does nothing: the form's first button is a disabled, hidden one |
 | **States** | Expired or decided meanwhile: there is no confirm page; the click goes straight to the guard, and the flash says what happened |
 
 ### 6.3 Alerts `/alerts`
@@ -1031,7 +1032,7 @@ when a same-site referrer exists.
 | 6 | "Did you mean" for unknown query fields | Findings, Activity | Built |
 | 7 | Cap attention lines at ten | Overview | Dropped: the list has at most nine lines |
 | 8 | Stale intel cache warning | Threat intel | Built (over 7 days) |
-| 9 | Collapsible navigation on small screens | Shell | Built (under 1000 px, the existing breakpoint) |
+| 9 | Collapsible navigation on small screens | Shell | Built (900 px or less) |
 | 10 | Shared-name handling in global search | Search | Built |
 | 11 | Protection settings and risks per AgentPolicy | Agents, Agent policy | Built (2026-12-07): Protection card, risks with a severity word, the field that fixes each and a command card; the same core review as `cigua coverage` (`CG-POS-028`) |
 | 12 | Route risks from the core review | Routes, Route | Built (2026-12-07): route and profile risks from `app.ReviewRoute` and `app.ReviewProfile`, each with its fix command |
@@ -1047,5 +1048,5 @@ when a same-site referrer exists.
 | 22 | Deployment trust card (guard edge mTLS, signed policy, plugin mTLS, flow store) | Settings or Overview | Built (2026-12-28) on Settings, from `GET /v1/status` (ADR-0074), with the replica count from Prometheus |
 
 One proposal is still open on the 401 and 404 pages: a "Go back" link when a
-same-site referrer exists. The console sends `Referrer-Policy: no-referrer`,
-so it would need another way to know the previous page.
+same-site referrer exists. The console sends `Referrer-Policy: same-origin`,
+so its own pages send one.

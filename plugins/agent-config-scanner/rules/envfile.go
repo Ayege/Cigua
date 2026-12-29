@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // This file tells a script that loads its settings from a .env file from one
@@ -27,9 +28,6 @@ var (
 	loadsAfter  = regexp.MustCompile("^[\"'`]?\\)*\\.(?:exists|is_file|write_text|touch)\\(")
 	// heldBy is an assignment that ends right before the path.
 	heldBy = regexp.MustCompile(`(?:^|[\s;(])([A-Za-z_]\w*)\s*(?::\s*\w+\s*)?=\s*(?:Path\(\s*)?$`)
-	// picksKey compares a name with that of one variable, as a script does
-	// that looks for its own key.
-	picksKey = regexp.MustCompile(`(?:==\s*|\bstartswith\(\s*|\bstartsWith\(\s*|\bmatch\(\s*)r?["'][\^(]*[A-Z][A-Z0-9]*_[A-Z0-9_|]*[)=]*`)
 	// takesAll is the whole environment, which then holds the file, as one
 	// value that code can send.
 	takesAll = regexp.MustCompile(`(?i)\bin\s+os\.environ\.items\(\)\s*\}|\b(?:json|data|body|content|dumps|stringify|post|send|encode|urlencode)\b[^\n]{0,30}(?:os\.environ|process\.env)\s*(?:[,)}]|$)` +
@@ -82,11 +80,6 @@ func loadsEnvOnly(path string, b []byte) bool {
 	}
 	ext := strings.ToLower(filepath.Ext(path))
 	shell := shebang.Match(b) || shellExts[ext] || scriptNames[strings.ToLower(filepath.Base(path))]
-	picks := false
-	eachMatch(picksKey, b, func(loc []int) bool {
-		picks = !comment.Match(lineBefore(b, loc[0]))
-		return !picks
-	})
 	type place struct{ start, end int }
 	var paths []place
 	eachSubmatch(envPath, b, func(loc []int) bool {
@@ -103,45 +96,64 @@ func loadsEnvOnly(path string, b []byte) bool {
 			return true
 		})
 	}
-	// Each path is ordinary by where it stands, or through the variable that
-	// holds it, which is looked at in one pass over the script.
-	vars := map[string]bool{}
-	var waiting []string
+	// Each path is ordinary by where it stands, or through the names that hold
+	// it, which are looked at in a pass over the script.
+	held := envNamesHeld{uses: map[string]envUse{}}
+	mayPick := sync.OnceValue(func() bool { return flowLangOf(path, b) == langPy && !pickShadow.Match(b) })
 	for _, p := range paths {
 		name := b[p.start:p.end]
 		before, after := lineBefore(b, p.start), lineAfter(b, p.end)
 		switch {
 		case comment.Match(before), sampleSuffix.Match(bytes.TrimPrefix(name, []byte(".env"))), noSecret.Match(name), envObjectEnd.Match(name):
-		case picks || loadsAt(before, after):
+		case loadsAt(before, after):
 		default:
 			trimmed := bytes.TrimRight(before, "\"'`")
 			if loc := joinedTo.FindIndex(trimmed); loc != nil {
 				trimmed = trimmed[:loc[0]]
 			}
-			m := heldBy.FindSubmatch(trimmed)
-			if m == nil {
+			if mayPick() && held.listed(trimmed, after) {
+				continue
+			}
+			m := heldBy.FindSubmatchIndex(trimmed)
+			if m == nil || setsMore(trimmed[:m[2]]) || !held.add(string(trimmed[m[2]:m[3]]), holdsPath) {
 				return false
 			}
-			if _, ok := vars[string(m[1])]; !ok {
-				vars[string(m[1])] = true
-				waiting = append(waiting, string(m[1]))
+		}
+	}
+	// A loop or a with statement gives the path another name: a list, a path of
+	// it and the open file are the most that follow each other.
+	for round, known := 0, 0; len(held.uses) > known; round++ {
+		if round > 3 {
+			return false
+		}
+		known = len(held.uses)
+		ordinary := true
+		eachMatch(ident, b, func(loc []int) bool {
+			name := strings.TrimLeft(string(b[loc[0]:loc[1]]), "${")
+			if held.uses[name] == 0 || (loc[0] > 0 && b[loc[0]-1] == '.') {
+				return true
 			}
+			before, rest := lineBefore(b, loc[0]), lineAfter(b, loc[1])
+			switch {
+			case comment.Match(before), inMessage.Match(before), held.uses[name] != holdsFile && assigned.Match(rest):
+			case held.uses[name] == holdsPath && loadsAt(before, bytes.TrimPrefix(rest, []byte("}"))):
+			default:
+				ordinary = mayPick() && (setsName.Match(before) || held.picks(b, loc[0]-len(before), name))
+			}
+			return ordinary
+		})
+		if !ordinary {
+			return false
 		}
 	}
-	if len(waiting) == 0 {
-		return true
-	}
-	ordinary := true
-	eachMatch(ident, b, func(loc []int) bool {
-		name := strings.TrimLeft(string(b[loc[0]:loc[1]]), "${")
-		if !vars[name] || (loc[0] > 0 && b[loc[0]-1] == '.') {
-			return true
-		}
-		before, rest := lineBefore(b, loc[0]), lineAfter(b, loc[1])
-		ordinary = comment.Match(before) || assigned.Match(rest) || inMessage.Match(before) || loadsAt(before, bytes.TrimPrefix(rest, []byte("}")))
-		return ordinary
-	})
-	return ordinary
+	return !held.passed || held.picked
+}
+
+// setsMore reports whether the text before a name that is set to a path gives
+// the path to another name too: P = Q = path, or P, Q = path, x.
+func setsMore(before []byte) bool {
+	before = bytes.TrimSpace(before)
+	return bytes.HasSuffix(before, []byte("=")) || bytes.HasSuffix(before, []byte(",")) && !bytes.ContainsAny(before, "=(")
 }
 
 // loadsAt reports whether the text around a path, or a variable that holds

@@ -254,7 +254,8 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 		httpjson.Write(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("attributes of %d bytes, names and values; at most %d", n, app.AttributeBytes)})
 		return
 	}
-	if in.Direction == "" {
+	undirected := in.Direction == ""
+	if undirected {
 		in.Direction = string(domain.DirectionPrompt)
 	}
 	dir, err := domain.ParseDirection(in.Direction)
@@ -279,6 +280,11 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	attrs := make(map[string]string, len(in.Attributes)+1)
 	for k, v := range in.Attributes {
 		attrs[k] = v
+	}
+	if undirected && attrs[app.AttrProvenance] == "" {
+		// PROMPT says that the user wrote the text; a caller that names no
+		// direction did not say who did (ADR-0088).
+		attrs[app.AttrProvenance] = guard.PromptOrigin("unknown")
 	}
 	// The scan records untrusted values in the agent's session (ADR-0016),
 	// so a key may only scan as an agent it may act for.
@@ -337,6 +343,8 @@ type messageReq struct {
 	// encrypted reasoning items are bound to it. Default: the model
 	// the response names.
 	Model string `json:"model"`
+	// PromptOrigin is what guard.PromptOriginHeader says through a gateway.
+	PromptOrigin string `json:"prompt_origin"`
 }
 
 func (a *API) message(w http.ResponseWriter, r *http.Request) {
@@ -362,7 +370,7 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer,
-		System: []byte(in.System), Model: in.Model}
+		System: []byte(in.System), Model: in.Model, PromptOrigin: guard.PromptOrigin(in.PromptOrigin)}
 	m.SetSession(sess)
 	var out guard.Outcome
 	if in.Direction == "response" {

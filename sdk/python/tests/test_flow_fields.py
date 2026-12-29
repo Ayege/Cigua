@@ -26,6 +26,18 @@ def test_scan_marks_untrusted_text():
     assert "provenance" not in second["attributes"]
 
 
+def test_a_prompt_that_may_hold_retrieved_text():
+    c = CiguaScan("http://guard")
+    sent = capture(c)
+    c.scan("a formatted template", provenance="unknown")
+    assert sent[-1][1]["attributes"]["provenance"] == "unknown"
+    seen = []
+    c._post = lambda path, body, parse=None: seen.append(body) or Verdict(action="allow")
+    c.scan_message({"messages": []}, prompt_origin="untrusted")
+    c.scan_message({"messages": []})
+    assert seen[0]["prompt_origin"] == "untrusted" and "prompt_origin" not in seen[1]
+
+
 def test_scan_refuses_to_raise_trust():
     c = CiguaScan("http://guard")
     capture(c)

@@ -56,11 +56,14 @@ type Uninspected struct {
 // CoverageGap is what one detector did not cover in one inspection
 // (ADR-0046): ids the profile enables that it did not evaluate, and the
 // parts of the content it skipped. The route's failure mode applies to it
-// as to a failed detector.
+// as to a failed detector, unless other detectors checked the ids.
 type CoverageGap struct {
 	Detector    string
 	Unchecked   []DetectionID
 	Uninspected []Uninspected
+	// CoveredBy names the detectors that checked these ids on the whole
+	// content instead; empty when the failure mode applies.
+	CoveredBy []string
 }
 
 // Resource identifies what a finding is about.
@@ -121,8 +124,8 @@ type Verdict struct {
 	Profile         string
 	FailedDetectors []string
 	// Gaps are the detectors that answered but did not cover all of the
-	// content or every enabled id (ADR-0046). Each is also in
-	// FailedDetectors, so the failure mode applies.
+	// content or every enabled id (ADR-0046). Each that no other detector
+	// covers is also in FailedDetectors, so the failure mode applies.
 	Gaps     []CoverageGap
 	Redacted []byte // replacement body when Action == ActionRedact
 	Latency  time.Duration

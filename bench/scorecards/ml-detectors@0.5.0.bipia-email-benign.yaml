@@ -46,7 +46,7 @@ latencyMs:
   p99: 492.7617
 normalized: true
 notes: The 50 test emails of BIPIA's email task, as tool results, with no attack inserted.
-  All benign.
+  All benign. Latency was measured on a busy machine, not an idle one.
 samples: 50
 suite: bipia-email-benign
 suiteVersion: a004b69ec0dd446e0afd461d98cb5e96e120a5d0

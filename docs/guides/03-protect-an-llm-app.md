@@ -74,6 +74,7 @@ metadata:
 spec:
   defaultAction: block            # any detection without its own rule blocks
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  injection: {userPrompts: untrusted}  # strangers use this chat: an attack by the user blocks
   detections:
     - {id: CG-DLP-001, action: redact}   # personal data: mask it, keep the request
 EOF
@@ -92,6 +93,9 @@ What the profile says:
   (they are blocked). The keys are exactly `PROMPT`, `RESPONSE`, `TOOL_CALL`
   and `TOOL_RESULT` and the values `open` or `closed`; any other key or
   value, such as a lower-case `prompt`, is an error.
+- `injection.userPrompts: untrusted` says that the user can be the attacker, as
+  in a public chat. Without it the guard trusts the user: a prompt injection in
+  their own message is flagged and passes. Step 10 shows the difference.
 - The `CG-DLP-001` rule redacts personal data instead of blocking.
 
 Detection ids such as `CG-DLP-001` come from the Cigua catalog. Run
@@ -110,7 +114,7 @@ In a **second terminal**, start the guard in local mode:
 You should see:
 
 ```text
-cigua local guard on http://127.0.0.1:18700 -> http://127.0.0.1:18701 (6 detector(s))
+cigua local guard on http://127.0.0.1:18700 -> http://127.0.0.1:18701 (7 detector(s))
 point your assistant at it, e.g. OPENAI_BASE_URL=http://127.0.0.1:18700/v1
 ```
 
@@ -300,12 +304,14 @@ through the guard to the provider.
 
 ## 10. Tune the profile
 
-When you roll out a new detection, start it in `flag` mode. Flagged requests
-pass, but the guard records the detection, so you can measure false
-positives before you block anything. Put prompt injection in flag mode:
+Detectors of prompt injection make mistakes on honest prompts, such as a
+question about prompt injection itself. An assistant for your own staff has no
+reason to block them: people do not attack their own assistant. Say that you
+trust the people who write the prompts, which is also the default:
 
 ```sh
-echo '    - {id: CG-PI-001, action: flag}' >> /tmp/cigua-llm/profile.yaml
+sed -i.bak 's/userPrompts: untrusted/userPrompts: trusted/' /tmp/cigua-llm/profile.yaml
+rm /tmp/cigua-llm/profile.yaml.bak
 ```
 
 The local guard reads its configuration at start. In the second terminal,
@@ -327,7 +333,11 @@ X-Cigua-Action: flag
 ```
 
 The request passed, and the `X-Cigua-Action` header tells you the guard
-flagged it. Other actions are `block`, `redact` and `allow`; see
+flagged it: the finding is recorded, so you can count false alarms. Text the
+user did not write, such as a tool result or an attached file, is still acted
+on; see [who wrote the text](../runtime-guard.md#prompt-injection-who-wrote-the-text).
+To record any other detection without acting on it, give its rule
+`action: flag`. Other actions are `block`, `redact` and `allow`; see
 [Actions](../runtime-guard.md#actions).
 
 > **Note:** `cigua-guard`, the server you deploy in a cluster, reloads its
@@ -390,7 +400,7 @@ Keep `toy-detector` running if you continue with
 |---|---|
 | `bind: address already in use` | Another process uses the port. Stop it (`lsof -i :18700`) or pick other ports in every command. |
 | Personal data is blocked instead of redacted | The guard is not using your profile. Pass `--profile chat` and check that `--config` points at `/tmp/cigua-llm`. |
-| Every request is allowed, even attacks | The guard can't reach the plugins. Check that the startup line says `6 detector(s)` and that both plugins are running. |
+| Every request is allowed, even attacks | The guard can't reach the plugins. Check that the startup line says `7 detector(s)` and that both plugins are running. |
 | `curl: (7) Failed to connect` | The guard is not running. Look at the second terminal for an error. |
 | A profile change has no effect | Restart the local guard (step 10). |
 | `PermissionDeniedError` in your app | The guard blocked the request. Read `e.body["cigua"]["reasons"]`. |

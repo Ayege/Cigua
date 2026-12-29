@@ -162,6 +162,7 @@ type FlowInput struct {
 	Match              string   `json:"match"`
 	Class              string   `json:"class"`
 	Untrusted          bool     `json:"untrusted"`
+	Flagged            bool     `json:"flagged"` // the session read content flagged as a prompt injection
 	TaintedName        bool     `json:"tainted_name"`
 	TaintedArgs        []string `json:"tainted_args"`
 	UnexplainedArgs    []string `json:"unexplained_args"`
@@ -486,7 +487,7 @@ func newAgentPolicyInput(ap domain.AgentPolicy) AgentPolicyInput {
 }
 
 func newFlowInput(mode string, f FlowFacts) FlowInput {
-	return FlowInput{Mode: mode, Match: f.Match, Class: string(f.Class), Untrusted: f.Untrusted, TaintedName: f.TaintedName,
+	return FlowInput{Mode: mode, Match: f.Match, Class: string(f.Class), Untrusted: f.Untrusted, Flagged: f.Flagged, TaintedName: f.TaintedName,
 		TaintedArgs: list(f.TaintedArgs), UnexplainedArgs: list(f.UnexplainedArgs), UnexplainedNumbers: list(f.UnexplainedNumbers),
 		UnsourcedIDs: list(f.UnsourcedIDs),
 		Destinations: list(f.Destinations), OffAllowlist: list(f.OffAllowlist), Saturated: f.Saturated, StoreError: f.StoreError,

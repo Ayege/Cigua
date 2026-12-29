@@ -9,6 +9,8 @@ metadata:
 spec:
   defaultAction: block
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  detections:
+    - {id: CG-DLP-001, action: redact}
 ---
 apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
