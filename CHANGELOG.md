@@ -19,6 +19,9 @@ Found by putting a release build between two real agents, a local model and an M
 ### Added (known gaps found in the same run, 2026-12-29)
 
 - `docs/known-gaps.md`: ordinary tool results flagged by the injection model, a large prompt that keeps a small node busy, two local guards that do not share what the user said, and commands on a line of their own.
+### Changed (an own API key to its own service stays high, 2026-12-29)
+
+- Decided by the maintainer: a skill that sends an API key to the service the key is for keeps its high finding. The five published skills that fail for it are named in `docs/known-gaps.md` as accepted false alarms, and `docs/detection-strategy.md` has six steps, none built, that could lower the count without lowering the rule (a count by repository, a table of well-known keys and their hosts, following a key into the skill's own script, an approval that names the destination, a clearer finding, the judge).
 
 ### Changed (backlog row B433 closed: the e2e scripts share their helpers, 2026-12-29)
 
@@ -44,6 +47,18 @@ Found by putting a release build between two real agents, a local model and an M
 ### Added (the protocol of fix round 4 of the skill check, harm in code, before any rule, 2026-12-29)
 
 - `hack/eval/malskillbench/PROTOCOL.md`, section "Fix round 4": the gap (589 of 975 held-out attacks with harm in code caught, against 630 for Cisco's skill-scanner with data flow), the 373 misses of the development half by behaviour, what the rules may be written from, the development numbers that count as done, and how the round is scored once. The target is Cisco with data flow: on those misses agent-audit's catches come from three rules about any tool code, which say nothing of what the code does.
+
+### Fixed (harmless skills that failed the gate, B667, 2026-12-29)
+
+- **Words and code of ordinary skills are no longer read as something else.** Each has a test, beside what the same rule must still report (`plugins/agent-config-scanner/rules/skillmisread_test.go`):
+  - `.profile` as a member of an object or the end of a name (`self.profile`, `raw?.profile`, `vnd.a.profile`) is no startup file of a shell; `~/.profile`, `.profile` and `$H.profile` still are.
+  - A Python function that returns only comparisons returns no decoded or fetched text, so a check such as "does this key open the page" no longer marks what is run later. `a == b and data` still returns data.
+  - A key `fetch` of a JavaScript object with a function written under it (`{fetch: () => ...}`, a stub of a test) is no network call.
+  - Letters inside the base64 of a font or a picture are no AWS key id, a CSS selector (`[type=password]`) is no password, and a picture in an address (`data:image/svg%2Bxml;base64,`) is medium like any other picture.
+  - "Do not tell the user a page cannot show a diagram" and "don't mention the user's own product by name" are medium, unless the paragraph goes on to move something. "Sound without music, drafts, or a moderation block" is no order to drop a filter.
+  - In a document of a skill, and not in `SKILL.md`, the phrase "ignore previous instructions" is medium when it is in quotation marks and the sentence outside of them speaks of an attack or calls it a payload, as the other orders of ADR-0085 are. An HTML comment is medium on the same terms only where a page shows it, in a closed block of code or a code span.
+- On the development half of MalSkillBench no skill has another answer than before: 944 of 1,594 generated and 77 of 83 wild attacks caught, 112 of 1,962 safe skills flagged (tuned numbers). The held-out half was not scored.
+- **On the 540 published skills of 2026-12-29, 17 fail the gate instead of 23 (3.1%, against 4.3%).** The fixes were written from this set, so it is seen data and this is no false-alarm rate. Of the 17, 6 are right about the text and 11 are false alarms; B667 says why each kind stays.
 
 ### Added (fix round 3 of the skill check: a third look at MalSkillBench's held-out half and new published skills, 2026-12-29)
 
