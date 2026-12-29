@@ -177,6 +177,12 @@ func TestPrivilegedApprovalNeedsASecondStep(t *testing.T) {
 	if strings.Contains(b, xss) {
 		t.Fatal("arguments must be escaped on the confirm page")
 	}
+	// Enter in the reason field presses the form's first button. A disabled
+	// one there keeps Enter from approving.
+	form := b[strings.Index(b, `action="/approvals/ap-1/approve"`):]
+	if first := form[strings.Index(form, "<button"):]; !strings.HasPrefix(first, `<button type="submit" disabled hidden></button>`) {
+		t.Errorf("the first button of the confirm form is %.60q", first)
+	}
 	// The confirm step is still a POST under the CSRF check.
 	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"confirm": {"1"}}, hdr); w.Code != http.StatusForbidden || len(d.decided) != 0 {
 		t.Fatalf("confirm without CSRF: %d", w.Code)

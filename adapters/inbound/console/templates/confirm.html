@@ -10,6 +10,8 @@
   <pre aria-labelledby="args-h" tabindex="0">{{json $a.Arguments}}</pre>
   <form method="post" action="/approvals/{{$a.ID}}/approve" class="decide">
     <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm" value="1">{{if $c.Watch}}<input type="hidden" name="watch" value="1">{{end}}
+    {{/* Enter in the reason field presses the first button. It is disabled, so Enter approves nothing. */}}
+    <button type="submit" disabled hidden></button>
     <label class="sr" for="reason">Reason (recorded with your name)</label>
     <input id="reason" type="text" name="reason" maxlength="500" value="{{$c.Reason}}" placeholder="Reason (recorded with your name)" autocomplete="off">
     <button class="ok">Approve this call once</button>
