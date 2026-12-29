@@ -138,6 +138,10 @@ type Meta struct {
 	// guard did not read because no authenticated gateway set them
 	// (ADR-0042, ADR-0043). Decisions record them; nothing matches them.
 	Untrusted []string
+	// PromptOrigin is what the caller says of the text of its prompt
+	// (PromptOrigin of the PromptOriginHeader lines): "untrusted", "unknown",
+	// or "" when it says nothing.
+	PromptOrigin string
 	// Model is the model the request named (Outcome.Model of the request):
 	// the encrypted reasoning items of the reply are bound to it, not to the
 	// dated name a reply may give. Empty: the reply's model.
@@ -296,6 +300,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	}
 	rt := e.routeOf(m)
 	f, p, err := readRequest(m.Path, m.ContentType, rt.jsonRPC(), body)
+	p.nameNoAuthor()
 	out := Outcome{Format: f, Decoded: decoded}
 	if err != nil {
 		// A body the guard cannot read the way the upstream will (malformed
@@ -709,6 +714,9 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 			// The text of parts: core derives the multimodal ids
 			// (CG-PI-004/005, CG-DLP-003) from the kind and hidden ranges.
 			attrs[app.AttrPartKind] = source
+		}
+		if m.PromptOrigin != "" && d == domain.DirectionPrompt && role == "" {
+			attrs[app.AttrProvenance] = m.PromptOrigin
 		}
 		// Provenance (ADR-0016) is decided and recorded by InspectContent
 		// from the direction, protocol, role and part kind given here.
