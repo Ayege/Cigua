@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (direction: a supply-chain scanner for AI agents, no model of Cigua's own, three priorities, 2026-12-28)
+
+- **Decided by the maintainer:** Cigua is released as an open-source supply-chain scanner for AI agents (skills, agent and MCP configuration, model files) with a CI gate; the runtime guard, flow control, the console and the operator are previews.
+- **Cigua trains and ships no model of its own.** The prompt-injection model of `cigua-models` leaves the plugin, the index, the chart and the docs in a following change; `ml-detectors` keeps its two third-party models, and bring-your-own models stay.
+- **Three priorities order the work:** instruction-only skill attacks (roadmap B688), the wild-attack gap with false alarms kept lowest, and short-prompt false alarms in the guard. The backlog has a Direction section and the roadmap a Priorities section that say so, with the measured weak spots and the plan for each.
+- **Backlog rows closed as not offered:** B2, B3, B4, B5, B262 and B281 (model training), B9 (publishing the weights) and B10 (the retraining cycle's gate). B7 and B8 are restated for the two third-party models, and roadmap row B632 is now about scoring and swapping open models, not training one.
+
 ### Changed (ADR-0084 accepted, the design rules list `FindingImporter`, and the model repository's training fixes are committed, 2026-12-28)
 
 - **ADR-0084 is accepted** by the maintainer: zstd OCI layers are decoded with one package of `klauspost/compress`.

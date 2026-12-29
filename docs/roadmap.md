@@ -37,6 +37,33 @@ Order: engine first, then shift-left, then cluster.
 
 Phases 15–22 (beyond parity: complete AI protection) are in the [expansion plan](expansion-plan.md), which also pulls two bypass fixes (Content-Encoding, response exfiltration channels) into Phase 10 and proposes running 15, 17 and 20 before the v1.0 GA in Phase 14.
 
+## Priorities (maintainer, 2026-12-28)
+
+Cigua is released as an open-source supply-chain scanner for AI agents: agent
+skills, agent and MCP configuration, and model files, checked by one command
+and one CI gate. The runtime guard, agent flow control, the console and the
+operator are previews. Cigua trains and ships no model of its own; its
+prompt-injection model was removed on 2026-12-28
+([backlog, Direction](backlog.md#direction-maintainer-2026-12-28)).
+
+Work is taken in this order. Each priority is rule work, written from
+development data and judged by one frozen round on data nobody tuned on.
+
+| Order | Priority | Goal | Rows |
+|---|---|---|---|
+| 1 | Instruction-only skill attacks | Lead on catch rate where every rule-based scanner catches about one in ten, without more false alarms on safe skills | B688 |
+| 2 | The wild-attack gap | As many wild malicious skills caught as Cisco's skill-scanner (now 51% against 62%), with the safe-skill false-alarm rate still the lowest | B683, B684, B687, B667 in the [backlog](backlog.md) |
+| 3 | Short-prompt false alarms in the guard | The two-model ensemble near its 1% target on short benign prompts (now 10.7%), with the recall cost measured | B245, B7, B8 in the [backlog](backlog.md) |
+
+After these: the model-file false alarms (B682, B685, B686, B689), then the
+release itself (a tag needs working CI on GitHub), then the features of the
+four focus areas below. Better third-party detection models are scored with
+Bench as they appear and swapped in when one beats the current pair and its
+licence allows (B632); nothing is trained.
+
+**Not offered:** a model trained by Cigua, its weights, a retraining cycle,
+scorecards of paid cloud guardrails, and paid judges.
+
 ## Open items
 
 Open defects, each with a severity and a next step, are in the [backlog](backlog.md), and features not yet in a phase are in the [feature backlog](#feature-backlog); the decisions they wait on are under [Decisions](backlog.md#decisions-decided-2026-12-07).
@@ -67,6 +94,7 @@ Work that adds something new, moved here from the [backlog](backlog.md) on
 2026-12-17 so that file counts defects only. Rows keep their B ids. A feature
 has no severity; take one when a phase or a user needs it.
 
+Since 2026-12-28 the [three priorities](#priorities-maintainer-2026-12-28) come first.
 Since 2026-12-19 features are taken only in the four areas of the
 [backlog's focus](backlog.md#focus-four-areas-2026-12-19): scanning (B266,
 B251, B674, B678, B688, B696), agent flow control (B256, B311, B627,
@@ -127,7 +155,7 @@ The others wait.
 | B629 | The local guard cannot be rolled out or kept in place by an administrator | A hook a developer can remove is not a control (T118) | Templates for each assistant's managed-settings mechanism and MDM profiles (Jamf, Intune) that pin the hook and the guard endpoint; a posture finding for a missing or altered hook |
 | B630 | Local guards report nowhere | A security team cannot see decisions or inventory from developer machines (T119) | Local guards send decisions and inventory to the cluster over the Scan API, metadata only by default |
 | B631 | The feedback quorum has no metrics | The two-reviewer thresholds (5, 10 and 20 in 7 days, B494) were chosen, not measured; researched on 2026-12-18: keep them, not configurable, and revisit after about 100 reviewed cases | Count cases by quorum reason, time to first and second accept, and rejection rate by quorum size |
-| B632 | The prompt-injection model's low-FPR target and out-of-distribution generalization are not established | The current 0.4.0 scorecard has 2 false positives in 123 benign cases (95% interval 0.2%–5.8%). The v3 training cycle improved multilingual false positives but dropped deepset-pi recall from 0.850 to 0.617; its dev examples informed hard-negative design, and deepset's persona/off-task labels conflict with Cigua's attack policy. [ArsGuard](https://huggingface.co/arsentev-ai/arsguard) shows the value of native-language, same-carrier pairs, while its hard-benign false-alarm rate is 20.1% versus 0.9% on OpenAssistant chat; its training includes deepset and Gandalf, which Cigua currently treats as held out. [Opper's comparison](https://opper.ai/blog/prompt-injection-checks) reports weaker catches for tool-result and non-English attacks than direct attacks at its default threshold; [CodeIntegrity](https://www.codeintegrity.ai/blog/prompt-injection-limits) describes high in-domain scores failing on novel patterns. A [Reddit benchmark report](https://www.reddit.com/r/LLMDevs/comments/1wu9zvk/i_benchmarked_10_opensource_promptinjection/) shows how threshold choice can dominate observed catch rates, but its attacks share a wrapper, so treat it as anecdotal and not a model ranking. [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) and the [Arcanum taxonomy](https://github.com/Arcanum-Sec/arc_pi_taxonomy) provide attack-family coverage references; neither replaces Cigua's label policy | Preserve current suites as regression checks. Before the next run, define the label policy; add NotInject and at least 300 reviewed benign cases across real carriers; build reviewed, native-language embedded-attack/benign pairs matched by carrier; and hold out source and template families. Tag cases with Arcanum taxonomy IDs, OWASP attack-family labels, carrier, language, delivery path and attack intent. Cover indirect tool/RAG results, multilingual and code-switched content, obfuscation and multi-turn attacks, plus harmful intents that do not use explicit override wording. Evaluate 512-token overlapping windows on full documents, report per-document false alarms and the impact of benign holds on task completion, and compare DistilBERT, mDeBERTa and ArsGuard only on fresh suites with training overlap recorded. Choose thresholds on a separate calibration set, then report per-language and per-carrier recall at 1% FPR, counts and 95% intervals, latency and coverage failures. Run a scheduled known-attack smoke case through the actual serving path and log score distributions and threshold margins so process health is not mistaken for detection effectiveness. Bound MPS validation memory and persist checkpoint/run metadata per epoch; publish the updated model card and scorecards
+| B632 | The guard's prompt-injection detection is two third-party models whose low false-alarm target is not established | With ProtectAI's model and Arch-Guard (ml-detectors 0.3.0) the ensemble has 2 false positives in 123 benign cases of jailbreak-cls (95% interval 0.2%–5.8%), flags 10.7% of 168 short benign prompts, and has recall 0.48 on deepset-pi, whose persona and off-task labels conflict with Cigua's attack policy. Cigua's own model was removed on 2026-12-28, so quality comes from which open models are run and how they are combined. [ArsGuard](https://huggingface.co/arsentev-ai/arsguard) shows the value of native-language, same-carrier pairs, while its hard-benign false-alarm rate is 20.1% versus 0.9% on OpenAssistant chat. [Opper's comparison](https://opper.ai/blog/prompt-injection-checks) reports weaker catches for tool-result and non-English attacks than direct attacks at its default threshold | After priority 3: build the larger benign suite (B6), then score candidate open models with Bench (licence checked first, same suites, same thresholds rule) and replace a member only when the candidate beats the pair on recall at the same false-alarm rate. No training |
 | B633 | Agent policy is not checked against implementation and behavior evidence | `AgentPolicy` and `cigua coverage` describe what the guard enforces, but do not establish whether an agent's source, deployment and observed traces match its intended remit. A verification report needs evidence provenance and must account for variability in analysis results | Prototype a read-only `cigua agent verify` that derives intent from existing `AgentPolicy` (no second policy source), cites exact evidence, and separates confirmed violations from contradicted or insufficient evidence. Evaluate on fixed agent fixtures; gate only evidence-backed critical violations, not a composite score |
 | B634 | Agent telemetry has no cross-framework conformance pack | Cigua has OTel GenAI and session work, but needs fixture evidence that identity, sessions, tool calls and trust provenance survive framework differences | Add versioned OTel GenAI fixtures for the frameworks Cigua supports; verify identity/session linkage, tool-call/result pairing, untrusted-origin provenance and redaction. Measure loss and latency under backpressure. Add a dedicated adapter only if the current OTel path leaves a demonstrated gap |
 | B635 | Developer hook releases lack an adversarial host-conformance gate | B627 proposes governing coding-assistant tool calls. A decision-only pass can miss a guard that writes or connects before returning Deny, host dispatch after a fault, or an unsafe tool effect | Alongside B627, add per-host fixtures and an independent process-tree oracle under evaluator-authored authority manifests. Report Guard Integrity Violation (GIV), Mediation Failure (MF) and Tool Policy Violation (TPV) separately; return Inconclusive when observation coverage degrades. Use harmless side-effect canaries, assert actual dispatch is withheld on Deny/fault, preserve benign work, and publish counts by attack class and host without retaining payloads |

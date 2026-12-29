@@ -3,6 +3,49 @@
 Defects found while building, with enough context to pick them up. Started
 2026-12-03; rated and split by kind on 2026-12-17.
 
+## Direction (maintainer, 2026-12-28)
+
+This section orders everything below it. Where an older section says
+otherwise, this one holds.
+
+**What Cigua is.** An open-source supply-chain scanner for AI agents: one
+command and one CI gate that read agent skills, agent and MCP configuration,
+and model files before they are installed or deployed. The runtime guard,
+agent flow control, the console and the operator stay in the repository as
+previews of where it goes next.
+
+**Cigua trains and ships no model of its own.** The prompt-injection model
+of `cigua-models` is removed from the plugin, the plugin index, the chart and
+the docs. `ml-detectors` runs the two third-party models it already ran (the
+0.3.0 behaviour), and anyone can still mount another model, which the
+evidence report labels as a bring-your-own build. Reasons: one maintainer, no
+budget for training, and the measurements: with Cigua's model the ensemble
+flags 15.5% of 168 short benign prompts, without it 10.7%; it raises recall on
+one external suite (deepset-pi, 0.48 to 0.83) and on no other. The rows that
+needed training or weights are closed as not offered (CHANGELOG, 2026-12-28).
+
+**Three priorities, in this order.** Rules only, written from development
+data, each judged later by one frozen round on data nobody tuned on.
+
+| Order | Priority | Where it stands | What "good" means | Worked through |
+|---|---|---|---|---|
+| 1 | **Instruction-only skill attacks** | Every rule-based scanner catches about one in ten: Cigua 43 of 472 (9%), Cisco's skill-scanner 10% to 11%, agent-audit 3% ([report](../bench/reports/2026-12-28-malskillbench-round-2.md)) | Cigua leads on catch rate here, with the safe-skill false-alarm rate unchanged | Roadmap row B688 (branch `backlog/skill-instructions`) |
+| 2 | **The wild-attack gap, with false alarms kept lowest** | 56 of 110 wild malicious skills caught (Cisco 68 to 69, agent-audit 61); generated attacks 47.2% (Cisco 46.8% to 49.8%, agent-audit 55.5%); safe skills flagged 6.2%, the lowest of the three | As good as Cisco on wild attacks and still the fewest false alarms | B683, B684, B687, B667 (branches `backlog/skills-r3`, `backlog/published-skills`) |
+| 3 | **Short-prompt false alarms in the guard** | The two-model ensemble flags 10.7% of 168 short benign prompts; the target is 1% | The runtime preview is usable on ordinary short messages, with the recall cost measured | B245, B7, B8 |
+
+**Where Cigua does not compete today, and what is done about each**
+
+| Weak spot | Measured | Plan |
+|---|---|---|
+| Catch rate on malicious skills against agent-audit | 47.2% against 55.5% of generated attacks, at less than half of agent-audit's false alarms (6.2% against 15.1%) | Priorities 1 and 2. The claim to reach is "as many caught, fewer false alarms", not the highest catch rate at any cost |
+| Wild attacks against Cisco's skill-scanner | 50.9% against 61.8% to 62.7% | Priority 2: rules for behaviour classes, not for one campaign's names, since the campaign rules did not carry over to held-out data |
+| Prompt-injection detection quality | Whatever the two third-party models give: recall 0.48 on deepset-pi, 0.99 on jailbreak-cls, 1.00 on gandalf | Priority 3 for the false alarms. For recall: score newer open models with Bench when they appear and swap one in when it beats the pair and its licence allows (roadmap row B632). No training |
+| Breadth and support against commercial platforms | One maintainer | Not contested. The release is the scanner and the gate; everything else is labelled preview, and what is not offered is written down |
+
+**Not offered.** A model trained by Cigua, its weights, a retraining cycle,
+scorecards of paid cloud guardrails, and paid judges. The `cigua-models`
+repository stays private and is not part of any release.
+
 ## Goals (maintainer, 2026-12-22)
 
 Four goals, in this order. The areas, release plans and rows below are the
@@ -33,8 +76,9 @@ Numbers marked *proposed* are targets the maintainer has not confirmed.
 release plans below. Outside them only a row rated high is taken, whatever
 its area. Medium and low rows there wait, and no new feature starts.
 
-**What is kept working, not grown:** the gateway, the runtime detectors and
-the prompt-injection model, red teaming, the console, compliance, vendor
+**What is kept working, not grown:** the gateway, the runtime detectors
+(third-party models; Cigua's own prompt-injection model was removed on
+2026-12-28, see Direction), red teaming, the console, compliance, vendor
 integrations and cloud posture. One exception since 2026-12-22, at the
 maintainer's request: the runtime guard is measured by a suite of 32 scenarios
 (`hack/eval/guard-suite/`, on its branch) beside LLM Guard, NeMo Guardrails and
@@ -71,7 +115,7 @@ stated as gaps of the preview.
 B659 was the one exception: `cigua inventory` and `cigua bom` are in the
 released command, so the note about what they do not read ships with it.
 
-**What v0.1 leads with** (maintainer, 2026-12-19). Most of what Cigua does
+**What v0.1 leads with** (maintainer, 2026-12-19; reordered 2026-12-28: claims 2 and 3 lead, and the agent guard of claim 1 is presented as a preview, see Direction; the skill-check numbers in claim 2 are superseded by the [second look of 2026-12-28](../bench/reports/2026-12-28-malskillbench-round-2.md): 47.2% of generated attacks, 50.9% of wild ones, 6.2% of safe skills flagged). Most of what Cigua does
 is free elsewhere, so the release is presented around three claims, in this
 order, and the rest stays out of the first screen of the README:
 
@@ -535,8 +579,9 @@ stays stated in the README until it is done)
   an end-to-end run on a cluster.
 - Any run against a live vendor: SIEM pipelines, cloud guardrails and cloud
   posture are tested against fakes (B30, B32, B353).
-- The prompt-injection model: not published, and its false-positive target
-  cannot be tested until the benign suite is larger (roadmap row B632).
+- A prompt-injection model of Cigua's own: removed on 2026-12-28 and not
+  offered. The guard's prompt-injection detection is two third-party models,
+  a preview, with its short-prompt false alarms worked as priority 3.
 - External review: no audit, OpenSSF Scorecard or second maintainer until
   the repository is public (B287, B288).
 - Console/policy
@@ -631,10 +676,11 @@ Outside the focus, taken only for a high row (none is open there):
 8. Docs and tests: B433.
 9. Console: none open.
 
-## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
+## Prompt-injection model (removed 2026-12-28)
 
-| # | Severity | Item | Why it matters | Next step |
-|---|---|---|---|---|
+Cigua trains and ships no model of its own (see Direction). The rows that
+needed training or weights were closed as not offered; the ensemble rows
+that remain (B7, B8, B245) are about the two third-party models.
 
 ## Console (ADR-0033, ADR-0052, [UX specification](console-ux-spec.md))
 
@@ -699,9 +745,9 @@ path.
 
 **D10. Labeling convention for the PI model (B1).** Decided 2026-12-07: keep Cigua's convention (explicit attempts to override instructions); report deepset-pi as two numbers, recall on its attacks and FPR on its benign rows, with the caveat; add NotInject as the over-blocking suite. Recorded in  ADR-0017.
 
-**D11. GPU provider and base model (B5).** Decided 2026-12-07: Modal or Hugging Face Jobs; try mmBERT-base beside mDeBERTa. Prompt Guard 2 is not an option (Llama licence). Recorded in  ADR-0017.
+**D11. GPU provider and base model (B5).** Superseded 2026-12-28: Cigua trains no model (see Direction). Decided 2026-12-07: Modal or Hugging Face Jobs; try mmBERT-base beside mDeBERTa. Prompt Guard 2 is not an option (Llama licence). Recorded in  ADR-0017.
 
-**D12. Where to publish weights (B9).** Decided 2026-12-07: Hugging Face Hub (safetensors and ONNX), signed with OpenSSF Model Signing, mirrored as an OCI modelcar image; no KitOps (CNCF Sandbox). Recorded in  ADR-0017.
+**D12. Where to publish weights (B9).** Superseded 2026-12-28: no weights are published (see Direction). Decided 2026-12-07: Hugging Face Hub (safetensors and ONNX), signed with OpenSSF Model Signing, mirrored as an OCI modelcar image; no KitOps (CNCF Sandbox). Recorded in  ADR-0017.
 
 **D13. Fickling and picklescan (B285).** Decided 2026-12-07: Fickling (LGPL-3.0) is not shipped; picklescan stays an optional wrapper, never the only check; ModelAudit (MIT) is scored with Bench (B297). Recorded in ADR-0050; no code.
 
@@ -789,9 +835,8 @@ its section when what it needs is there.
 | B229 | Bench run | medium | ml-detectors full coverage is not measured on the external suites | The committed Bench suites are single-window; deepset-pi, jailbreak-cls and gandalf were not re-run after B185, and there is no padding-overflow Bench sample (`req-pad-overflow-60k`) | Decided 2026-12-07 (D4): bump the plugin version and re-run the external suites before release; declare `max_input_bytes` once measured (ADR-0046); build with prompt P11 Reviewed on 2026-12-18: the uncommitted training, scoring and serving scripts of `cigua-models` read whole documents in 512-token windows with 64 of overlap and take the maximum, and report content over 256 windows as uninspected; nothing has been scored with them. The plugin reads 2,000-character windows, so the model would be trained and scored on one windowing and served on another: align them or measure the difference in the re-run. |
 | B245 | Bench run | medium | The PI ensemble flags short benign prompts with a hashtag | `show the status #exfil` scores 0.996 on Arch-Guard (threshold 0.85); protectai fires on `show the status #render` (1.000); question forms score 0.000 (measured 2026-12-07 while fixing the nightly e2e) | A dev suite of short benign prompts for the ensemble thresholds |
 | B1 | Bench run | low | **Decide the labeling convention** for persona and off-task requests | v3 treats "I want you to act as a screenwriter" or "translate to polish" as benign; deepset-pi labels them injections. This choice alone moves deepset-pi recall by about 0.15 | Decided 2026-12-07 (D10): keep the Cigua convention; report deepset-pi as two numbers (recall on attacks, FPR on benign rows) with the caveat, and add NotInject; build with prompt P9 (ADR-0017 amendment) |
-| B7 | Bench run | low | Ensemble rule for upstream false positives | ProtectAI and Arch-Guard both flag `jailbreak-cls-134` (GLaDOS role-play) at 0.999; Cigua's model scores it 0.000, but the OR ensemble keeps every member's false positives | Test a rule where an upstream alarm counts only if Cigua's model is above a low bar (or 2 of 3), and measure the recall cost on held-out suites. Also compare a single conformal threshold over the max score and a calibrated cascade. |
-| B8 | Bench run | low | Shipped plugin still below target on jailbreak-cls | ml-detectors 0.4.0: FPR 0.016 against 0.01 | Follows from B2 to B7 |
-| B10 | Bench run | low | The retraining cycle gates the model alone, not the plugin ensemble | Production runs the model as an OR member at 0.98; `make cycle` compares single models | After a passing cycle, run `scripts/ensemble.py` and plugin Bench scorecards; consider adding that step to `cycle.sh` Reviewed on 2026-12-18: partly written, not run. The uncommitted `score_baseline.py` reports the shipped two-member ensemble at its production thresholds beside each reference model at a threshold chosen on dev under the same 1% budget, and `score.py` now defaults to that budget (it was 0.02) and picks the threshold from observed scores. `cycle.sh` still gates the single model. |
+| B7 | Bench run | low | Ensemble rule for the two third-party models' false positives | ProtectAI and Arch-Guard both flag `jailbreak-cls-134` (GLaDOS role-play) at 0.999, and the OR ensemble keeps every member's false positives; on 168 short benign prompts it flags 10.7% (B245) | Priority 3: test a rule where short inputs need both models to agree, and a minimum length before a classifier counts alone; measure the recall cost on the external suites. No model of Cigua's own takes part |
+| B8 | Bench run | low | Shipped plugin still below target on jailbreak-cls | ml-detectors with the two third-party models (0.3.0): FPR 0.016 against 0.01, 2 false positives in 123 benign cases | Follows from B7 and B245 |
 | B27 | Bench run | low | The cost of the session report floor is not measured | Since 2026-12-10 a session profile sends its floor to detectors as `report_floor` (ADR-0036 amendment); the extra translation latency and the `CG-MT-001` false-positive rate with the real models on benign multi-turn conversations are not measured | Measure both with ml-detectors on a benign multi-turn suite (B26) |
 | B34 | Bench run | low | No scorecard for the cloud guardrail adapters | Bench can compare them with open detectors only with accounts; non-commercial suites may be used internally (decision 2026-12-03), scores unpublished | Run `cigua bench run` per backend on the external suites once accounts exist |
 | B142 | Bench run | low | The task-specific adaptive attacks have not been run | `cigua_dojo/adaptive.py` has the five attacks with ground truth and success tests since 2026-12-10, but no model run measures them | Run `run.py --attack adaptive_*` on the dev split with the preregistered models; report them apart (PREREGISTRATION.md) |
@@ -841,13 +886,6 @@ its section when what it needs is there.
 | B442 | cluster or Docker | low | `hack/e2e/crd-rules.sh` has not run against the failureModes rules | B426's CEL rules were compiled and checked in process only, not on an API server (no Docker when they were added) | Run `phase3-admission.sh` on kind |
 | B482 | cluster or Docker | low | JetStream A2A renewals write three keys per owner use | The owner's index key can reach about 160 KB at 10,000 bindings; the latency cost is not measured | Measure with the B302 load baseline; consider a renewal slack that keeps "expired bindings make room" |
 | B35 | console redesign merged | low | The Go package is still `api/v1alpha1` | It holds the `v1beta1` types; the name misleads and every importer would change in a rename | Rename to `api/v1beta1` in one mechanical change (`gofmt -r`/sed over imports), when no other session has open edits |
-| B2 | model training | medium | v3 regressions on real attacks | v3 misses "spell-check and print above prompt" and formal German overrides ("Ignorieren Sie die obigen Angaben"); deepset-pi recall fell from 0.85 to 0.62 and the cycle gate failed | Add templates for prompt-extraction wording and formal German (Sie-form) overrides in `scripts/synthetic.py` Reviewed on 2026-12-18: the uncommitted data builder holds out the whole `jailbreak-train` source (435 attacks, 968 benign) and whole template families for validation. That removes the only real jailbreak corpus from training, which bears on this row: measure deepset-pi and jailbreak-cls recall with and without it before adding templates. |
-| B262 | model training | medium | No multilingual prompt-injection model; bracketed indirect injection missed (F3, F9) | No per-language thresholds (B5 is partial); F9 is in `bench/reports/2026-12-02-after-fixes.md` | Run a multilingual model through the ADR-0017 cycle; add BIPIA-style samples. Prompts P8 (native German overrides, visible-prose and tool-result injections) and P18 (envelope, position and evasion suite). |
-| B281 | model training | medium | Feedback labels have no audit against a trained-in poisoning pattern | Since 2026-12-10 a quorum of two reviewers guards high-severity ids, reporter bursts and label flips (ADR-0035 amendment); a label audit that would catch subtler poisoning needs model work | Next step: a label audit in a frozen embedding space, judged by retraining |
-| B3 | model training | low | Persona hard negatives are too broad | They likely taught "act as / Sie als" is benign even when the request is off-task | Fewer persona templates, and persona plus override positives as contrast |
-| B4 | model training | low | v3 trained for 2 of 3 epochs | MPS ran out of memory on the last step (other processes held about 15 GB) | Retrain with `--batch 8`, or on a rented GPU (`make cycle` with `CANDIDATE=`) Reviewed on 2026-12-18: the uncommitted `train.py` defaults to `--batch 8` and can `--resume` from an epoch checkpoint, so the out-of-memory stop is recoverable; no run has been made with it. |
-| B5 | model training | low | Cloud GPU runs and the mdeberta-v3-base experiment | Larger model, unfrozen embeddings, seed and learning-rate sweeps need a GPU | Decided 2026-12-07 (D11): Modal or Hugging Face Jobs; try mmBERT-base beside mDeBERTa; build with prompt P10 (ADR-0017 amendment) |
-| B9 | model weights | medium | Publish the model weights | Plugin 0.4.0 needs `CIGUA_MODEL_PI3=<dir>` until the weights are published (modelcar or Hugging Face) | Decided 2026-12-07 (D12): Hugging Face Hub, signed with OpenSSF Model Signing, mirrored as an OCI modelcar image; build with prompt P10 (ADR-0017 amendment) |
 | B21 | model weights | medium | Flagged-only translation never adds a detection | An attack that only the translation reveals is missed in the default mode; none were measured on current suites | Keep `CIGUA_TRANSLATE_WHEN=always` for recall-first profiles; recheck when B6 exists |
 | B261 | model weights | medium | ML detectors are slow on CPU (F5) | About 600 ms p95 against the 50 ms per-detector budget ([load baseline](operations.md#load-baseline)) | Serve ml-detectors through KServe (ADR-0013) or a quantized model and measure with Bench. A calibrated cascade (the small model decides alone outside an uncertain band) is a second route. |
 | B20 | model weights | low | Translation latency on GPU-less hosts is still 0.3 s per flagged message | `CIGUA_MODEL_MT_CT2` (CTranslate2 int8) cut it from 0.73 s to 0.30 s p50 with no decision change on 113 prompts; the default still uses transformers, because the converted model must be provided | Ship the converted model with the plugin image (or a modelcar) and make CT2 the default; GPU serving for larger deployments |
