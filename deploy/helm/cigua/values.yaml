@@ -175,6 +175,15 @@ guard:
   # overwrites the header on every request. Never x-cigua-session, which
   # clients set themselves.
   sessionHeader: ""
+  # One session per downstream connection of the gateway, where no signed
+  # claim or sessionHeader gave one (-session-from-connection, ADR-0044
+  # amendment 4). Off by default: an agent that reconnects starts a new
+  # session, so use it only where the agent does not control its
+  # connections, and prefer signed session claims (sessionKeysSecret). The
+  # gateway's ext_proc filter must send the request attributes
+  # connection.id, source.address and source.port, and the guard must
+  # authenticate the gateway (extprocTLS).
+  sessionFromConnection: false
   # Secret holding session keys, one key per entry (key name = key id, value
   # = at least 32 random bytes), mounted for -session-keys (ADR-0044). The
   # guard verifies the session claims an SDK hook signs for AgentPolicies

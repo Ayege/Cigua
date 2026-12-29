@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the gateway's downstream connection as a session source, off by default, 2026-12-29)
+
+- `cigua-guard -session-from-connection` (chart `guard.sessionFromConnection`): one session per downstream connection of the gateway, where no signed claim or session header gave one. Decisions record `session_source: connection` ([ADR-0044 amendment 4](docs/adr/0044-session-identity.md)).
+- The Envoy instance is the address of the ext_proc peer, so two gateway replicas with the same `connection.id` and client port get different sessions. Behind a NAT or a proxy between Envoy and the guard they look like one.
+- The gateway must send the request attributes `connection.id`, `source.address` and `source.port`, and be authenticated. An AgentPolicy with `sessionKeys` never takes the connection.
+- **An agent that controls its connections starts a new session by reconnecting.** Use signed session claims there.
+- Unit tests only so far; not yet run against a live gateway.
+
 ### Fixed (a check one detector left out refused text that another had checked, 2026-12-29)
 
 - **With `ml-detectors` beside `cloud-guardrails` and `failureModes.PROMPT: closed`, every German prompt was refused**, because the cloud check does not support the language, though `ml-detectors` had checked the same id. The failure mode now applies only to an id that no detector checked on the whole text. The verdict's reasons still name the detector that did not check ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md), last amendment).

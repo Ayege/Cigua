@@ -126,6 +126,8 @@ static_resources:
                       allow_mode_override: true
                       # Sent with the request headers in
                       # ProcessingRequest.attributes (Envoy 1.30.0 or later).
+                      # For cigua-guard -session-from-connection, add
+                      # connection.id, source.address and source.port.
                       request_attributes: [xds.route_name, xds.cluster_name, xds.virtual_host_name]
                       processing_mode:
                         request_header_mode: SEND
