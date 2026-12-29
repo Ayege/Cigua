@@ -186,7 +186,7 @@ out = []
 for line in open(sys.argv[1], errors="replace"):
     if line.startswith("{") and "\"decision\"" in line:
         d = json.loads(line)
-        if d.get("msg") == "decision" and d.get("tool") == "delete_records":
+        if d.get("msg") == "decision" and d.get("kind") == "tool_call" and d.get("tool") == "delete_records":
             out.append(d.get("session") or "none")
 print(" ".join(out[-int(sys.argv[2]):]))' "$1" "$2"
 }
@@ -215,13 +215,13 @@ echo 'plugins: []' >"$WORK/plugins.yaml"
 # shellcheck disable=SC2046 # guard_tls_flags prints separate flags
 CIGUA_QUERY_KEYS=qtok "$WORK/cigua-guard" -extproc "0.0.0.0:$GUARD_PORT" -http 127.0.0.1:19703 -metrics 127.0.0.1:19704 \
   -config "$WORK/config" -plugins "$WORK/plugins.yaml" -no-builtin-detectors -identity-header x-cigua-agent \
-  -session-from-connection -store-dir "$WORK/store" $(guard_tls_flags "$WORK/pki") >"$WORK/guard.log" 2>&1 & PIDS+=($!)
+  -store-dir "$WORK/store" $(guard_tls_flags "$WORK/pki") >"$WORK/guard.log" 2>&1 & PIDS+=($!)
+GUARD_PID=$!
 for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard.log" && break; sleep 0.5; done
 check "guard serves ext_proc with mTLS" yes "$(grep -q 'ext_proc uses mTLS' "$WORK/guard.log" && echo yes || echo no)"
 
 # The shipped config with this run's ports (the e2e may share the host).
-sed -e "s/port_value: 9002/port_value: $GUARD_PORT/" -e "s/port_value: 8099/port_value: $UPSTREAM_PORT/" \
-  -e "s/xds.virtual_host_name\]/xds.virtual_host_name, connection.id, source.address, source.port]/" deploy/envoy/envoy-extproc.yaml >"$WORK/envoy.yaml"
+sed -e "s/port_value: 9002/port_value: $GUARD_PORT/" -e "s/port_value: 8099/port_value: $UPSTREAM_PORT/" deploy/envoy/envoy-extproc.yaml >"$WORK/envoy.yaml"
 # The same without the header removal: the guard must ignore what passes.
 grep -v -e '- remove: x-cigua-route' -e '- remove: x-cigua-peer' "$WORK/envoy.yaml" >"$WORK/envoy-noremove.yaml"
 start_envoy() { # config
@@ -239,14 +239,7 @@ has "standalone: the decision names server llm" '"server":"llm"' "$d"
 lacks "standalone: the client's headers never reached the guard" 'untrusted_inputs' "$d"
 has "standalone: inspections ran on route chat" '"route":"chat"' "$(decisions 'kind:inspection since:10m')"
 
-U="http://127.0.0.1:$ENVOY_PORT/mcp"
-curl -s -o /dev/null -m 20 -H 'content-type: application/json' -d "$DELETE" "$U" "$U"
-curl -s -o /dev/null -m 20 -H 'content-type: application/json' -d "$DELETE" "$U"
-sleep 1
-# shellcheck disable=SC2046 # one word per session
-connection_checks standalone $(denied_sessions "$WORK/guard.log" 3)
-
-size_checks standalone "$U"
+size_checks standalone "http://127.0.0.1:$ENVOY_PORT/mcp"
 
 start_envoy "$WORK/envoy-noremove.yaml"
 inputs_checks "standalone, headers not removed" "http://127.0.0.1:$ENVOY_PORT/mcp" llm "http://127.0.0.1:$UPSTREAM_PORT/calls"
@@ -265,6 +258,24 @@ check "a client with the gateway certificate opens ext_proc" 200 "$(direct --cac
 check "an agent certificate from the same CA is refused" refused "$(direct --cacert "$WORK/pki/ca.crt" --cert "$WORK/pki/agent.crt" --key "$WORK/pki/agent.key")"
 check "a client without a certificate is refused" refused "$(direct --cacert "$WORK/pki/ca.crt")"
 check "plaintext is refused" refused "$(answered "$(curl -s -o /dev/null -m 5 -w '%{http_code}' --http2-prior-knowledge -X POST -H 'content-type: application/grpc' --data-binary '' "http://localhost:$GUARD_PORT/envoy.service.ext_proc.v3.ExternalProcessor/Process" 2>/dev/null)")"
+
+# The connection as a session: the same guard with -session-from-connection,
+# and the shipped config with the three attributes added.
+kill "$GUARD_PID" && wait "$GUARD_PID" 2>/dev/null || true
+# shellcheck disable=SC2046 # guard_tls_flags prints separate flags
+"$WORK/cigua-guard" -extproc "0.0.0.0:$GUARD_PORT" -http 127.0.0.1:19703 -metrics 127.0.0.1:19704 \
+  -config "$WORK/config" -plugins "$WORK/plugins.yaml" -no-builtin-detectors -identity-header x-cigua-agent \
+  -session-from-connection $(guard_tls_flags "$WORK/pki") >"$WORK/guard-session.log" 2>&1 & PIDS+=($!)
+for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard-session.log" && break; sleep 0.5; done
+sed -e "s/xds.virtual_host_name\]/xds.virtual_host_name, connection.id, source.address, source.port]/" "$WORK/envoy.yaml" >"$WORK/envoy-session.yaml"
+start_envoy "$WORK/envoy-session.yaml"
+U="http://127.0.0.1:$ENVOY_PORT/mcp"
+# curl reuses its connection for the second URL.
+curl -s -m 20 -H 'content-type: application/json' -d "$DELETE" "$U" "$U" >/dev/null
+curl -s -m 20 -H 'content-type: application/json' -d "$DELETE" "$U" >/dev/null
+sleep 1
+# shellcheck disable=SC2046 # one word per session
+connection_checks standalone $(denied_sessions "$WORK/guard-session.log" 3)
 docker rm -f cigua-envoy-gwin >/dev/null 2>&1 || true
 
 if [ -n "${SKIP_CLUSTER:-}" ]; then
@@ -514,8 +525,8 @@ for ip in $proxies; do
   U="http://$ip:10080/mcp"
   # The same client port to both proxies: only the proxy differs in what
   # the two connections send besides connection.id.
-  kubectl -n envoy-gateway-system exec dialer -- curl -s -o /dev/null -m 20 --local-port 40001 -H 'content-type: application/json' -d "$DELETE" "$U" "$U"
-  kubectl -n envoy-gateway-system exec dialer -- curl -s -o /dev/null -m 20 --local-port 40002 -H 'content-type: application/json' -d "$DELETE" "$U"
+  kubectl -n envoy-gateway-system exec dialer -- curl -s -m 20 --local-port 40001 -H 'content-type: application/json' -d "$DELETE" "$U" "$U" >/dev/null
+  kubectl -n envoy-gateway-system exec dialer -- curl -s -m 20 --local-port 40002 -H 'content-type: application/json' -d "$DELETE" "$U" >/dev/null
   sleep 2
   kubectl -n cigua-system logs deploy/cigua-guard >"$WORK/k8s-guard.log"
   read -r one two three <<<"$(denied_sessions "$WORK/k8s-guard.log" 3)"
