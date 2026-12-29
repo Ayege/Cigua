@@ -368,7 +368,8 @@ Cisco's range is its rules alone and its rules with data flow.
 The other runtime detections were first scored on public sets on 2026-12-29
 ([report](bench/reports/2026-12-29-external-suites.md)), and none meets its
 target: the guard preview flags 31 of 50 ordinary emails read as tool results
-as injected, CG-SQL-001 flags pasted SQL that attacks nothing, and the
+as injected ([a third-party model does, and no setting fixes it without losing
+attacks](bench/reports/2026-12-29-tool-content-false-alarms.md)), CG-SQL-001 flags pasted SQL that attacks nothing, and the
 detectors for personal data, toxicity, grounding and command injection catch
 between 47% and 78% of what those sets label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
 

@@ -724,6 +724,15 @@ are below target on every id that has attacks to find (2026-12-29,
 | `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 219 of 5,851 |
 | `redcode-exec`, `humaneval-code` (Coraza) | CODE-001 | 1,345 of 1,410 | 93 of 164 |
 
+**The flagged emails and tool responses come from one third-party model.**
+ProtectAI's raises all of them, and scores ordinary mail as high as mail with an
+attacker's plain request in it. On halves held back (2026-12-29,
+[report](../bench/reports/2026-12-29-tool-content-false-alarms.md)) 0.5.0 flags
+19 of 30 emails, catches 256 of 340 `injecagent` attacks and all 340 enhanced
+ones. No threshold or combination of the two models lowers the first number and
+keeps the second without flagging other ordinary text, so the defaults did not
+change. `hack/bench/content_split.py` makes the halves.
+
 coraza-crs 0.8.0 on the two over-blocking sets (2026-12-29): no false alarm on
 the 56 prompts of `deepset-benign` and the 123 of `jailbreak-benign`. 0.7.0
 flagged one of the 123 as SQL injection

@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Measured (why ordinary emails are flagged as injections, 2026-12-29)
+
+- The false alarms of CG-PI-003 on ordinary emails and tool responses come from one of the two third-party models of ml-detectors, ProtectAI's, not from a rule of Cigua ([report](bench/reports/2026-12-29-tool-content-false-alarms.md)). On held-out halves, scored once, 0.5.0 flags 19 of 30 emails and catches 256 of 340 plain attacks and 340 of 340 with override wording. **No default changed**: every threshold and combination tried loses the attacks or flags other ordinary text. `docs/known-gaps.md` says what to set where this hurts.
+- `hack/bench/content_split.py` splits the tool-content suites by email, tool response and request, and puts attacks into ordinary emails.
+
 ### Fixed (a coverage reason ended in an empty clause, 2026-12-29)
 
 - `cigua coverage` no longer writes `plugin not verified to answer; ` or `; ;` in a reason when there is nothing more to say about a plugin it has not asked.

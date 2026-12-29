@@ -269,6 +269,10 @@ tool results and tool-call arguments. `CIGUA_PI_AGREE_BYTES=0` turns it off; any
 value but the defaults makes a `+byo` build, since no scorecard describes it.
 What the rule gains and what it lets through is
 [measured](../bench/reports/2026-12-28-short-input-rule.md).
+A large value (`262144`, the longest input read) asks for both models always.
+On tool results that ends most false alarms on ordinary mail and leaves only
+attacks with override wording caught; plain requests pass
+([measured](../bench/reports/2026-12-29-tool-content-false-alarms.md)).
 `ml-detectors` reads all of its input by default (B185, SEC-26). Every
 model sees overlapping windows of `CIGUA_WINDOW_CHARS` (default 2,000)
 characters with `CIGUA_WINDOW_OVERLAP_CHARS` (default 200) of overlap over
