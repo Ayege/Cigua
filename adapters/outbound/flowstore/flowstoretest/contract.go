@@ -51,6 +51,42 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 		return v
 	}
 
+	t.Run("a value keeps the source it was first seen in, and a mark says where it was", func(t *testing.T) {
+		s := mk(10, 10)
+		first := domain.ContentSource{Kind: domain.SourceToolResult, Tool: "fetch_page", CallID: "call_1", Time: t0}
+		later := domain.ContentSource{Kind: domain.SourceToolResult, Tool: "read_mail", CallID: "call_2", Time: t0.Add(time.Minute)}
+		mark := domain.ContentSource{Kind: domain.SourceToolResult, CallID: "call_2", Finding: "CG-PI-003", Time: t0.Add(time.Minute)}
+		record := func(l domain.ProvenanceLabel, src domain.ContentSource, hs ...domain.ValueHash) {
+			t.Helper()
+			r := domain.ProvenanceRecord{Label: l, Values: hs, Sources: []domain.SourcedValues{{Source: src, Values: hs}}}
+			if err := s.Record(ctx, a, r, src.Time, ttl); err != nil {
+				t.Fatalf("Record: %v", err)
+			}
+		}
+		record(domain.LabelUntrusted, first, h(1))
+		record(domain.LabelUntrusted, first, h(1)) // the history sent again
+		record(domain.LabelUntrusted, later, h(1), h(2))
+		record(domain.LabelFlagged, mark)
+		v := look(t, s, a, t0.Add(2*time.Minute), h(1), h(2), h(3))
+		if got := v.Sources[h(1)]; got.CallID != "call_1" || got.Order != 1 || !got.Time.Equal(t0) {
+			t.Fatalf("source of 1 = %+v", got)
+		}
+		if got := v.Sources[h(2)]; got.CallID != "call_2" || got.Order != 2 {
+			t.Fatalf("source of 2 = %+v", got)
+		}
+		if _, ok := v.Sources[h(3)]; ok {
+			t.Fatal("a value never seen has a source")
+		}
+		if len(v.Flagged) != 1 || v.Flagged[0].Finding != "CG-PI-003" || v.Flagged[0].CallID != "call_2" {
+			t.Fatalf("flagged = %+v", v.Flagged)
+		}
+		if got := look(t, s, domain.ProvenanceKey{Agent: a.Agent, Session: "other"}, t0, h(1)); len(got.Sources) != 0 || len(got.Flagged) != 0 {
+			t.Fatalf("another session sees %+v", got)
+		}
+		if got := look(t, s, a, t0.Add(2*ttl), h(1)); len(got.Sources) != 0 || len(got.Flagged) != 0 {
+			t.Fatalf("an expired session keeps %+v", got)
+		}
+	})
 	t.Run("an unknown session is empty", func(t *testing.T) {
 		v := look(t, mk(10, 10), a, t0, h(1))
 		if v.Live != 0 || v.Saturated != 0 || len(v.Labels) != 0 {
