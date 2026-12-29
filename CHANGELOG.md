@@ -5,11 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
-### Added (wild skill test, set 1 gathered in part and not scored, 2026-12-29)
+### Added (wild skill test, set 1 scored, 2026-12-29)
 
-- `hack/eval/wildskills/`: `gather.py` (digests and repeats) and `campaigns/` (campaign links), with tests; the protocol fixes the near-copy measure for campaigns before the set was fetched.
-- `set1/gathered.tsv`: Datadog's 204 entries at `c8768edd`; 46 repeat MalSkillBench, a tuning set or an earlier entry, 158 are left. `set1/labels.tsv`: 39 of them are confirmed by hand.
-- **No catch rate is measured.** The hand check of the other entries is unfinished, so nothing was scanned and set 1 is still unseen by the frozen scanner.
+- [bench/reports/2026-12-29-wild-skills-set-1.md](bench/reports/2026-12-29-wild-skills-set-1.md): the skill check frozen at `b5c44b88` scored one time on Datadog's malicious skills. **11 of 69 unseen skills caught (15.9%)**, 5 of 62 of seen campaigns; all 39 skills of one install-this-first campaign are missed.
+- On the same unseen skills Cisco's skill-scanner catches 21 (22 with data flow), agent-audit 18 and SkillSpector 21 at its gate (38 on any high finding): Cigua is behind each.
+- The protocol changed before any scan: Datadog's label confirms a skill in place of a hand check, tests are left out by name, and addresses link campaigns by a fixed rule. The near-copy measure was fixed before the set was fetched.
+- `hack/eval/wildskills/`: `gather.py`, `campaigns/` and `runset.py` (unpack, layout, a run that refuses a machine with a network, findings without their text), with tests.
 
 ### Added (fix round 4 of the skill check is scored, 2026-12-29)
 
