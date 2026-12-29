@@ -560,7 +560,12 @@ payload from the detectors (threat T100, [ADR-0012](adr/0012-expansion-security-
   accepts a gRPC message as large as the larger of the request and reply
   limits plus 1 MiB, since Envoy sends a buffered body in one message;
   gRPC's 4 MiB default refused a larger body and Envoy failed closed with
-  500 (B434).
+  500 (B434). A request of exactly 32 MiB passes both shipped gateways
+  (`hack/e2e/gateway-inputs.sh`). The limit is about size, not time: a tool
+  argument that is itself tens of MiB of text can take the guard longer than
+  the gateways' 30-second `messageTimeout`, or a detector longer than its
+  deadline. The call is then refused (504, or a block that says oversized
+  content fails closed), never passed unread.
 - Every `Content-Encoding` line is read. Repeated lines are one list joined
   with commas (RFC 9110 §5.3, 2022-06), as the upstream reads them, so
   `gzip` on one line and `br` on the next is a stacked coding and is

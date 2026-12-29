@@ -353,8 +353,9 @@ leave generic JSON APIs working.
   guard's limits, now reach the guard instead of failing with 413 or 500;
   a standalone Envoy older than 1.36.0 refuses the config. Test:
   `TestServerOptionsTakeAWholeBufferedBody`,
-  `hack/chart-request-limit-test.sh`; a 32 MiB request through both
-  gateways on kind is not run yet.
+  `hack/chart-request-limit-test.sh`, and a request of exactly 32 MiB
+  through both gateways in `hack/e2e/gateway-inputs.sh` (passed on
+  2026-12-28, Envoy 1.40.2 and Envoy Gateway v1.10.0).
 - **§1, constants in streams (B61).** The B61 fix left streams out: the
   stream reader skipped a short single token under a structural key in
   every event, so `data: {"status":"AKIA..."}` on an unknown JSON API was

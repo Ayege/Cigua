@@ -47,3 +47,13 @@ spec:
       failOpen: false
       messageTimeout: 30s
       processingMode: {request: {body: Buffered, attributes: [xds.route_name]}, response: {body: Buffered}}
+---
+# The chart's guard.maxRequestBytes, as in deploy/gateway/envoy-gateway.
+# Without it Envoy refuses a request past its 32 KiB connection buffer with
+# 413 before the guard sees it.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata: {name: cigua-request-limit, namespace: cigua-system}
+spec:
+  targetRefs: [{group: gateway.networking.k8s.io, kind: HTTPRoute, name: chat}]
+  requestBuffer: {limit: 33554432, mode: LimitOnly}
