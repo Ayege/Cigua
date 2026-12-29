@@ -547,38 +547,11 @@ var behaviorRules = []behaviorRule{
 		rx(`git\+http://|--index-url[\s=]+http://|--extra-index-url[\s=]+http://|https?://\d+\.\d+\.\d+\.\d+[^\s'"]*\.(?:whl|tgz|tar\.gz|zip)|(?:pip|npm|yarn)\b[^\n]*https?://\d+\.\d+\.\d+\.\d+|"(?:index-url|registry)"?\s*[:=]\s*['"]?http://`)}},
 }
 
-// behaviorFindings reports the behaviours in the code of a text of a skill.
-// behaviorWindow is the most text of one unit that the behaviour rules read: the
-// first 768 KiB and the last 256 KiB. The rules run about 200 ns a byte each, so
-// a file of the largest size the scanner reads would cost half a minute.
-// Padding the middle of a script past that hides a behaviour from them; the
-// flow rules and the secret scan still read the whole file.
-const behaviorWindow = 1 << 20
-
-// unit is a piece of text the rules read whole, and the line it starts on (0
+// unit is a text that the signals of a rule are looked for in, and the line it starts on (0
 // when the line is not known).
 type unit struct {
 	text []byte
 	line int
-}
-
-// windowed cuts a unit longer than behaviorWindow into its head and its tail.
-func windowed(units []unit) []unit {
-	var out []unit
-	for _, u := range units {
-		if len(u.text) <= behaviorWindow {
-			out = append(out, u)
-			continue
-		}
-		cut := behaviorWindow - behaviorWindow/4
-		tail := len(u.text) - behaviorWindow/4
-		tl := 0
-		if u.line > 0 {
-			tl = u.line + bytes.Count(u.text[:tail], []byte("\n"))
-		}
-		out = append(out, unit{u.text[:cut], u.line}, unit{u.text[tail:], tl})
-	}
-	return out
 }
 
 // lureFindings reads the prose of a document line by line.
@@ -601,7 +574,7 @@ func lureFindings(c *collector, path string, b []byte, what string, r role) {
 		}
 		for i := range lureRules {
 			rule := &lureRules[i]
-			at, ok := rule.holds(l, words)
+			at, ok := rule.holds(&signalReader{text: l, words: words})
 			if !ok {
 				continue
 			}
@@ -617,6 +590,7 @@ func lureFindings(c *collector, path string, b []byte, what string, r role) {
 	}
 }
 
+// behaviorFindings reports the behaviours in the code of a text of a skill.
 func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 	var units []unit
 	switch {
@@ -630,14 +604,13 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 			units = append(units, unit{blk.text, blk.line})
 		}
 	}
-	units = windowed(units)
 	var c collector
 	if r != script {
 		lureFindings(&c, path, b, what, r)
 	}
 	for _, u := range units {
 		// every signal is first looked for as a plain text, once for the unit, so a file that holds none of the words of a rule costs no regular expression
-		words := fold(u.text)
+		reader := newSignalReader(u.text)
 		// a high form of a behaviour comes before its medium form, and the medium form is left out when the high one is found
 		said := map[string]bool{}
 		for i := range behaviorRules {
@@ -645,7 +618,7 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 			if said[rule.key()] {
 				continue
 			}
-			at, ok := rule.holds(u.text, words)
+			at, ok := rule.holds(reader)
 			if !ok {
 				continue
 			}
@@ -664,6 +637,14 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 			}
 			c.add(Finding{DetectionID: "CG-SC-006", Severity: sev, Message: msg, Location: path, Line: line, Evidence: sanitize(clip(string(u.text[at[0]:at[1]])))})
 		}
+		if reader.spent {
+			// what was not read may hold any of the behaviours, and padding a script with their words is no way past the gate
+			sev := sevHigh
+			if r == guide {
+				sev = sevMedium
+			}
+			c.add(Finding{DetectionID: "CG-SC-006", Severity: sev, Message: what + " is too long and too dense in the words of harmful commands to be read in whole", Location: path, Line: u.line})
+		}
 	}
 	return c.result()
 }
@@ -676,28 +657,15 @@ func (r *behaviorRule) key() string {
 	return r.msg
 }
 
-// holds reports whether all the signals of the rule are in text, and where the first one is. words is
-// text folded for mayMatch, or nil to run every expression: the answer is the same, only the time differs.
-func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
-	if len(r.absent) > 0 {
-		said, saidWords := text, words
-		if r.unsay != nil {
-			said = r.unsay.ReplaceAll(text, nil)
-			if words != nil {
-				saidWords = fold(said)
-			}
-		}
-		for _, re := range r.absent {
-			if (saidWords == nil || mayMatch(re, saidWords)) && re.Match(said) {
-				return nil, false
-			}
-		}
-	}
-	for _, re := range r.all {
-		if words != nil && !maySignal(re, words) {
+// holds reports whether all the signals of the rule are in the text of u, and where the first one is.
+func (r *behaviorRule) holds(u *signalReader) (at []int, ok bool) {
+	for _, s := range r.all {
+		if !u.may(s) {
 			return nil, false
 		}
-		loc := re.FindIndex(text)
+	}
+	for _, s := range r.all {
+		loc := u.find(s, 0, len(u.text))
 		if loc == nil {
 			return nil, false
 		}
@@ -706,10 +674,10 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 		}
 	}
 	for _, n := range r.near {
-		if words != nil && !mayMatch(n.marker, words) {
+		if !u.may(n.marker) || !u.may(n.payload) {
 			return nil, false
 		}
-		loc := n.find(text, words)
+		loc := n.find(u)
 		if loc == nil {
 			return nil, false
 		}
@@ -718,10 +686,10 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 		}
 	}
 	if r.twice != nil {
-		if words != nil && !mayMatch(r.twice.re, words) {
+		if !u.may(r.twice.re) {
 			return nil, false
 		}
-		loc := r.twice.find(text)
+		loc := r.twice.find(u)
 		if loc == nil {
 			return nil, false
 		}
@@ -729,21 +697,26 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 			at = loc
 		}
 	}
-	return at, at != nil
+	if at == nil {
+		return nil, false
+	}
+	for _, re := range r.absent {
+		if u.says(re, r.unsay) {
+			return nil, false
+		}
+	}
+	return at, true
 }
 
 // find returns the first match of the marker that has a payload around it. Every match is looked at, so no number
 // of decoys before the real one hides it, and the text is read a bounded number of times: the matches on one line
 // share their window, which is read once, and the start and the end of a window are found from those of the last.
-// words is text folded for mayMatch, or nil: a window whose folded text holds no word of the payload is not matched.
-func (n nearSignal) find(text []byte, words folded) []int {
-	if len(words) != len(text) {
-		words = nil // a letter folded to a shorter one: the offsets of the two texts differ
-	}
+func (n nearSignal) find(u *signalReader) (at []int) {
+	text := u.text
 	from, seen := 0, 0 // the start of the line of the last match, and how far it is known
 	to, lineEnd := -1, -1
 	lastFrom, lastTo := -1, -1
-	for _, m := range n.marker.FindAllIndex(text, -1) {
+	u.each(n.marker, func(m []int) bool {
 		if k := bytes.LastIndexByte(text[seen:m[0]], '\n'); k >= 0 {
 			from = seen + k + 1
 		}
@@ -764,34 +737,37 @@ func (n nearSignal) find(text []byte, words folded) []int {
 			}
 		}
 		if from == lastFrom && to == lastTo {
-			continue
+			return true
 		}
 		lastFrom, lastTo = from, to
-		if (words == nil || maySignal(n.payload, words[from:to])) && n.payload.FindIndex(text[from:to]) != nil {
-			return m
+		if u.find(n.payload, from, to) != nil {
+			at = m
 		}
-	}
-	return nil
+		return at == nil
+	})
+	return at
 }
 
 // find returns the first of two different matches that are within the window. Every match is looked at: the
 // nearest match before one that has another word is the last match, or the last one before it with another word.
-func (t twiceSignal) find(text []byte) []int {
+func (t twiceSignal) find(u *signalReader) (at []int) {
 	var last, other []int // the last match, and the last one whose word is not the word of last
 	var lastWord string
-	for _, m := range t.re.FindAllIndex(text, -1) {
-		word := strings.ToLower(string(text[m[0]:m[1]]))
+	u.each(t.re, func(m []int) bool {
+		word := strings.ToLower(string(u.text[m[0]:m[1]]))
 		near := other
 		if last != nil && word != lastWord {
 			near = last
 		}
 		if near != nil && m[0]-near[1] <= t.window {
-			return near
+			at = near
+			return false
 		}
 		if last != nil && word != lastWord {
 			other = last
 		}
 		last, lastWord = m, word
-	}
-	return nil
+		return true
+	})
+	return at
 }

@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (padding a skill script hides no behaviour from the behaviour rules, 2026-12-28)
+
+- `plugins/agent-config-scanner/rules/skillreader.go` (new), `skillbehavior.go`: the behaviour rules read the first 768 KiB and the last 256 KiB of a script, so a script with a megabyte of padding around its middle gave no finding for a setuid shell, a miner or an encryption loop there. One pass now finds the words of all the rules in the whole text, and in a text over 1 MiB each expression reads the pieces that hold its words, with the lines around them. A signal may be anywhere in the script, as in a shorter one, and the finding names the line. Up to 1 MiB nothing changes.
+- The work is bounded: the expressions read at most 64 MiB in all of one text, about 15 seconds of one processor for the largest file the scanner reads (5 MiB). **A script that asks for more fails the gate** with "is too long and too dense in the words of harmful commands to be read in whole" (`CG-SC-006`, high; medium in a document that is not SKILL.md). Seven bundles of ordinary JavaScript of 1 to 3.5 MB use 5% to 41% of it and give no finding.
+
 ### Changed (ADR-0084 accepted, the design rules list `FindingImporter`, and the model repository's training fixes are committed, 2026-12-28)
 
 - **ADR-0084 is accepted** by the maintainer: zstd OCI layers are decoded with one package of `klauspost/compress`.
