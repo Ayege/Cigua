@@ -72,7 +72,8 @@ var pyCalls, pyPackages = func() (calls, packages map[string]pyKind) {
 	pyTable(kNet, "asyncio.open_connection asyncio.start_server asyncio.open_unix_connection logging.handlers.HTTPHandler logging.handlers.SMTPHandler "+
 		"logging.handlers.SocketHandler logging.handlers.DatagramHandler logging.handlers.SysLogHandler multiprocessing.connection.Client "+
 		"multiprocessing.connection.Listener", calls)
-	pyTable(kNone, "gc.collect gc.enable gc.disable gc.isenabled gc.freeze gc.unfreeze gc.get_count gc.get_stats gc.get_threshold gc.set_threshold "+
+	pyTable(kNone, "requests.structures.CaseInsensitiveDict requests.exceptions requests.auth.HTTPBasicAuth requests.auth.HTTPDigestAuth "+
+		"requests.auth.AuthBase urllib3.util.retry.Retry urllib3.Retry gc.collect gc.enable gc.disable gc.isenabled gc.freeze gc.unfreeze gc.get_count gc.get_stats gc.get_threshold gc.set_threshold "+
 		"importlib.machinery.PathFinder.find_spec importlib.machinery.PathFinder().find_spec imp.reload", calls)
 	pyTable(kClosed, "ctypes cffi gc pip ensurepip code codeop runpy imp zipimport bdb pdb importlib.machinery importlib.abc", packages)
 	pyTable(kSpy, "psutil pynput keyboard mouse pyautogui winreg _winreg win32api win32con win32gui win32process win32service win32clipboard win32crypt "+
@@ -548,6 +549,12 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 		"urllib.parse.urljoin", "urllib.parse.urlunparse", "urllib.parse.urlunsplit":
 		if !a.spoken() {
 			return pyUnknown(yOutside | a.taint()) // the parts of what the caller gave
+		}
+	case "struct.unpack", "struct.unpack_from", "struct.iter_unpack":
+		// The format says how long the parts are, not what is in them.
+		data := a.arg(1, "buffer")
+		if out := pyUnknown(yOutside | data.deep()); !data.spoken() && a.more.empty() {
+			return pyBoxOf(&pyBox{any: out})
 		}
 	case "string.Template":
 		return pyUnknown(yOutside | yBuilt)
@@ -1260,7 +1267,20 @@ func (r *pyRun) network(ref, last string, a pyCall) pyVal {
 	for _, k := range pySorted(a.kw) {
 		r.hand(a.kw[k], pyUnknown(yNet|yOutside))
 	}
-	return r.object(ref, t)
+	for _, s := range a.all().spokenTexts().texts {
+		r.asked |= pyGiven(s) &^ yWord
+	}
+	r.prepares = r.prepares || last == "Request" || last == "PreparedRequest" || strings.HasPrefix(last, "prepare")
+	return r.object(ref, t|r.echo(last))
+}
+
+// echo is the taint of an attribute of an answer that is not the word of the
+// other end but what was asked for.
+func (r *pyRun) echo(name string) pyTaint {
+	if r.prepares || name == "url" || name == "request" || name == "history" || name == "geturl" || name == "path_url" || name == "full_url" {
+		return r.asked
+	}
+	return 0
 }
 
 // addressed judges where a call goes.

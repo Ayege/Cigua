@@ -42,6 +42,7 @@ type pyReading struct {
 	unread  []string
 	acts    []string
 	runs    bool // it has a statement that is no bare value: 1 or 1 is one
+	spent   int  // of the budget (pyBudget)
 }
 
 // harmless reports a program the reader followed to its end and found nothing
@@ -103,6 +104,8 @@ type pyRun struct {
 	options    *pyBox          // what the options of its command line may hold by themselves, by name
 	handedOn   map[string]bool // the texts looked at when a package got them
 	reclassed  bool            // it makes classes by a call, or changes what they are made from
+	asked      pyTaint         // what the program sent over the network and can get back from the object it sent it with (echo)
+	prepares   bool            // it makes requests by hand
 	alone      bool            // reading functions with arguments of nobody in the program
 	last       bool            // the second reading: every name the program defines is known
 }
@@ -151,7 +154,7 @@ func readPython(src string) pyReading {
 	if r.left <= 0 {
 		r.unread["too much to follow"] = true
 	}
-	return pyReading{runs: pyRuns(body), harms: pySorted(r.harms), unread: pySorted(r.unread), acts: pySorted(r.acts)}
+	return pyReading{spent: pyBudget(len(src)) - r.left, runs: pyRuns(body), harms: pySorted(r.harms), unread: pySorted(r.unread), acts: pySorted(r.acts)}
 }
 
 // revisions says how far the containers of the program have changed.
@@ -1577,6 +1580,7 @@ func (r *pyRun) plainCall(ref string) bool {
 				l = root + l[i:]
 			}
 		}
+		l = strings.ReplaceAll(l, "download", "") // no load
 		plain = !slices.ContainsFunc(pyTurns, func(s string) bool { return strings.Contains(l, s) })
 		r.plainCalls[ref] = plain
 	}

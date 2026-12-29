@@ -597,6 +597,10 @@ func (r *pyRun) attr(v pyVal, name string, sc *pyScope) pyVal {
 		if ref == pyParsed {
 			got = r.option(name)
 		}
+		if strings.Contains(ref, "()") && pyKindOf(ref) == kNet {
+			got.t |= r.echo(name)
+			got.unk = got.unk || r.echo(name) != 0
+		}
 		if root, _, _ := strings.Cut(ref, "."); pyQuietPackages[root] && strings.Contains(ref, "()") {
 			// A pattern, the name of a thread or of a logger.
 			for _, s := range r.toldTo(ref).texts {
@@ -1163,7 +1167,9 @@ func (r *pyRun) send(recv pyVal, name string, a pyCall, sc *pyScope, own []*pyCl
 			rest.pos = a.pos[1:]
 			return out.join(rest.all()).join(r.itemOf(recv, a.pos[0])).join(pyUnknown(yOutside | recv.t | a.pos[0].t))
 		}
-		out = out.join(r.opaque(pyVal{t: recv.t}, name, a))
+		if !talks(recv) { // what a connection gives is the answer, not what was asked
+			out = out.join(r.opaque(pyVal{t: recv.t}, name, a))
+		}
 	}
 	if out.empty() {
 		return pyUnknown(yOutside | recv.t | a.taint())
