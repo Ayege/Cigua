@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a coverage reason ended in an empty clause, 2026-12-29)
+
+- `cigua coverage` no longer writes `plugin not verified to answer; ` or `; ;` in a reason when there is nothing more to say about a plugin it has not asked.
+
 ### Added (backlog row B259 narrowed: a scheduled Bench workflow and scores for the upstream wrappers, 2026-12-29)
 
 - `.github/workflows/bench.yml` runs every night what `make bench-gate` leaves out, through `hack/bench/nightly.sh`: the upstream scanner wrappers, the SQL and code suites on Coraza, and ml-detectors on the downloaded suites (by hand only while the repository is private: it takes hours of hosted CPU). Each scorecard is gated against the committed one and uploaded as an artifact. **The workflow has not run on GitHub**; its steps were run locally.
