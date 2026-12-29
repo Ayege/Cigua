@@ -156,6 +156,30 @@ type SecurityProfileSpec struct {
 	Session *SessionSpec `json:"session,omitempty"`
 	// Detectors says which detector plugins decide (ADR-0079).
 	Detectors *DetectorsSpec `json:"detectors,omitempty"`
+	// Injection says what a prompt-injection finding does, by who wrote the
+	// text (ADR-0088). It covers the prompt-injection ids but CG-PI-006, and
+	// CG-AG-001, where defaultAction would do more than flag; a detection
+	// rule that names an action keeps it.
+	Injection *InjectionSpec `json:"injection,omitempty"`
+}
+
+// InjectionSpec says what a prompt-injection finding does.
+type InjectionSpec struct {
+	// UserPrompts trusted (default) records a finding in what the user wrote
+	// and does nothing else: users do not attack their own assistant.
+	// UserPrompts untrusted is for an application that strangers use: a
+	// finding anywhere in a prompt takes defaultAction.
+	// +kubebuilder:validation:Enum=trusted;untrusted
+	UserPrompts string `json:"userPrompts,omitempty"`
+	// UntrustedContent restrict (default) lets text the user did not write
+	// (tool results, files, retrieved text, other agents, text of unknown
+	// origin) pass with a finding, and flow control then holds every
+	// privileged or egress call of the session. Where nothing could hold a
+	// call (no session id, no AgentPolicy with toolClasses that enforces
+	// flows) the finding takes defaultAction. UntrustedContent block always
+	// takes defaultAction.
+	// +kubebuilder:validation:Enum=restrict;block
+	UntrustedContent string `json:"untrustedContent,omitempty"`
 }
 
 // DetectorsSpec says which detectors a profile lets decide.

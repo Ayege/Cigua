@@ -554,6 +554,17 @@ spec:
                       - egress
                       - privileged
                       type: string
+                    programArguments:
+                      description: |-
+                        ProgramArguments names the arguments that hold a program the tool
+                        runs, beside the usual names (code, source, cell_source). What a
+                        Python program in them does is judged, not its form (ADR-0089).
+                      items:
+                        maxLength: 256
+                        minLength: 1
+                        type: string
+                      maxItems: 16
+                      type: array
                     server:
                       maxLength: 2048
                       type: string
@@ -1127,6 +1138,17 @@ spec:
                       - egress
                       - privileged
                       type: string
+                    programArguments:
+                      description: |-
+                        ProgramArguments names the arguments that hold a program the tool
+                        runs, beside the usual names (code, source, cell_source). What a
+                        Python program in them does is judged, not its form (ADR-0089).
+                      items:
+                        maxLength: 256
+                        minLength: 1
+                        type: string
+                      maxItems: 16
+                      type: array
                     server:
                       maxLength: 2048
                       type: string

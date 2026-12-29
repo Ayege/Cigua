@@ -50,14 +50,15 @@ type rule struct {
 var rules = []rule{
 	{prefixes: []string{"docs/backlog.md", "hack/backlog/"}, cmd: []string{"make", "backlog-check"}},
 	{prefixes: []string{"policies/"}, cmd: []string{"make", "policy-test"}},
-	{prefixes: []string{"actions/", ".github/workflows/", "hack/release-check.sh", "hack/release-check-test.sh", "hack/release-image.sh", "hack/intel-workflow-test.sh", "hack/ci-changes.sh", "hack/ci-changes-test.sh", "hack/lib/", "hack/e2e-lib-test.sh", "hack/e2e/", "hack/compat-pins-test.sh"}, cmd: []string{"make", "actions-test"}},
+	{prefixes: []string{"actions/", ".github/workflows/", "hack/release-check.sh", "hack/release-check-test.sh", "hack/release-image.sh", "hack/intel-workflow-test.sh", "hack/skill-feed-workflow-test.sh", "hack/ci-changes.sh", "hack/ci-changes-test.sh", "hack/lib/", "hack/e2e-lib-test.sh", "hack/e2e/", "hack/compat-pins-test.sh"}, cmd: []string{"make", "actions-test"}},
 	{prefixes: []string{"go.mod", "deploy/helm/", "plugins/index.yaml", "hack/maturity-gate/"}, cmd: []string{"make", "maturity-gate"}},
 	{prefixes: []string{"cmd/", "api/", "catalog/", "contracts/", "deploy/helm/", "internal/wiring/", "adapters/inbound/", "hack/refgen/", "hack/sdkgen/", "docs/reference/", "sdk/"},
 		cmd: []string{"make", "reference-check", "sdk-check"}},
 	{prefixes: []string{"sdk/python/"}, cmd: []string{"uv", "run", "pytest", "-q", "tests"}, dir: "sdk/python"},
 	{prefixes: []string{"plugins/pickle-scanner/"}, cmd: []string{"python3", "-m", "unittest", "plugins/pickle-scanner/test_scanner.py"}},
-	{prefixes: []string{"hack/bench/fetch-datasets.sh", "hack/bench/dataset_rows.py", "hack/bench/test_dataset_rows.py", "hack/bench/nightly.sh"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_dataset_rows.py"}},
+	{prefixes: []string{"hack/bench/fetch-datasets.sh", "hack/bench/dataset_rows.py", "hack/bench/seen-payloads.txt", "hack/bench/test_dataset_rows.py", "hack/bench/nightly.sh"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_dataset_rows.py"}},
 	{prefixes: []string{"hack/bench/split_suite.py", "hack/bench/test_split_suite.py"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_split_suite.py"}},
+	{prefixes: []string{"hack/bench/pypi_files.py", "hack/bench/pypi-wheels.txt", "hack/bench/program_calls.py", "hack/bench/test_programs.py"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_programs.py"}},
 	{prefixes: []string{"bench/reports/", "docs/assets/charts/"}, cmd: []string{"go", "run", "./hack/benchcharts", "-check"}},
 	{prefixes: docsTestPaths, cmd: []string{"make", "docs-test"}},
 }

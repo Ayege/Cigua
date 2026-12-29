@@ -360,8 +360,8 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 // worseHidden reports whether the decoded text sends a secret in a way that
 // the line as written does not show.
 func worseHidden(text, line []byte) bool {
-	_, hidden := sendsSecret(text, guide)
-	_, shown := sendsSecret(line, guide)
+	_, hidden := sendsSecret(text, guide, "")
+	_, shown := sendsSecret(line, guide, "")
 	return hidden > sentOrdinary && hidden > shown
 }
 

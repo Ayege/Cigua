@@ -13,7 +13,7 @@ speeds and carry different risks.
 
 | | Threat data | Detection logic |
 |---|---|---|
-| **What** | Advisories for AI packages and MCP servers; registry name lists | Detector plugins, rules, scanners, attack probes, the AI package watchlist |
+| **What** | Advisories for AI packages and MCP servers; registry name lists; indicators of known malicious skills (built, no feed published yet) | Detector plugins, rules, scanners, attack probes, the AI package watchlist |
 | **Changes** | Daily | Weekly to monthly |
 | **How it reaches you** | `cigua intel sync` writes a local cache. No Cigua upgrade | A new Cigua or plugin release, after a quality gate |
 | **Example** | A new malicious release of `litellm` is reported on Monday. Your next sync knows about it | The OWASP Core Rule Set adds a SQL-injection rule. A Cigua release ships it once Bench shows no loss in quality |
@@ -29,20 +29,24 @@ flowchart LR
   subgraph sources["Public sources"]
     OSV["OSV.dev<br/>GitHub advisories · PyPA · npm · CVE<br/>OpenSSF malicious packages"]
     REG["Registry name lists<br/>PyPI Simple API · npm"]
+    FEED["Skill indicator feed, signed<br/>(none published yet)"]
   end
   SYNC["cigua intel sync<br/>(daily, or on demand)"]
-  CACHE[("Local cache<br/>advisories.json · names/")]
+  CACHE[("Local cache<br/>advisories.json · names/<br/>skill-indicators.json")]
   subgraph uses["Read offline by"]
     POS["cigua posture · scan action<br/>CG-POS-012 / 013"]
     GRD["guard (local and in-cluster)<br/>CG-CODE-002 / 004"]
     INV["inventory · AI-BOM"]
+    SCN["cigua scan · cigua ci<br/>CG-SC-016"]
   end
   OSV --> SYNC
   REG --> SYNC
+  FEED -->|"signature checked"| SYNC
   SYNC --> CACHE
   CACHE --> POS
   CACHE --> GRD
   CACHE --> INV
+  CACHE --> SCN
 ```
 
 ### Sources
@@ -56,6 +60,10 @@ flowchart LR
   API and the npm `all-the-package-names` package. They are downloaded only
   when you ask for them (`--names`), because they are large: about 40 MB and
   25 MB.
+
+- **The skill indicator feed**: digests, near-copy signatures and addresses of
+  known malicious skills, with `--indicators`. See
+  [Known malicious skills](#known-malicious-skills).
 
 You can point each source at a mirror (`--osv-url`, `--pypi-names-url`,
 `--npm-names-url`) or give Cigua a name list you produce yourself
@@ -90,6 +98,8 @@ your code, prompts or traffic leaves your network.
 - `advisories.json` holds the advisories, written atomically, so a reader
   never sees half a file.
 - `names/` holds the registry name snapshots.
+- `skill-indicators.json` holds the last good skill indicator feed, who signed
+  it, and the newest version seen from each signer.
 - Later syncs download only new or changed records. A daily sync takes
   seconds.
 - `--report FILE` writes what is new as Markdown, for a ticket or a channel.
@@ -159,10 +169,67 @@ How the guard keeps current:
 - It never looks a package up in a registry on the request path. That would
   add latency and leak the package names your users install.
 
+## Known malicious skills
+
+> **No feed is published yet.** The format, the checks and the matching are
+> built and tested with made-up skills. The first real indicators wait until
+> the [wild-skill test](../hack/eval/wildskills/PROTOCOL.md) is scored without
+> them, so nobody can say yet how much this catches. You can build and sign a
+> feed of your own today.
+
+Malicious skills in the wild are mostly copies of each other. A feed of
+indicators finds a copy, a slightly changed copy, and code that contacts an
+address of a known campaign. It says nothing of a new campaign: that is the
+work of the rules ([ADR-0086](adr/0086-skill-indicator-feed.md)).
+
+Every match is `CG-SC-016` and names the campaign and the source:
+
+| What matched | Severity |
+|---|---|
+| The whole skill, or one of its files (SHA-256 after line endings and trailing spaces are evened out) | Critical |
+| A text file with almost the same wording | High |
+| An address of the campaign, in code that opens a connection. An address that is only mentioned is not reported | High |
+
+`cigua scan` and `cigua ci` compare with the cached feed, offline. They print one line
+that says which feed was used. With no feed, or one past its last day, the line
+says that the skills were checked by the rules alone, and the gate is not
+affected. `--no-indicators` leaves the comparison out.
+
+### Which feed is accepted
+
+`cigua intel sync --indicators` fetches the feed and its signature. It refuses
+a feed that is not signed by the expected signer, or that is expired, dated in the
+future, older than the last one, changed under the same version number, or
+suddenly more than a fifth smaller. Then it exits with `2` and the last good
+feed stays.
+
+| Whose feed | Flags | Needs |
+|---|---|---|
+| The project's (the default) | `--indicators` | `cosign` 3.1.6 or later on PATH |
+| A fork's, or an organisation's, signed by its own workflow | `--indicators-url`, `--indicators-identity`, `--indicators-issuer` | The same |
+| Your own, signed with a key | `--indicators-url`, `--indicators-key` | A key from `cigua keygen` |
+
+### Your own feed
+
+```sh
+go run ./hack/skill-feed record -campaign internal-0001 -date 2026-12-29 \
+  -source "security team" -source-url https://git.example.org/security/reports \
+  -licence computed-by-cigua -own SKILL.md -o records/internal-0001.json path/to/bad-skill
+go run ./hack/skill-feed build -records records -benign path/to/good-skills -o feed.json
+cigua keygen --out feed
+go run ./hack/skill-feed sign -key feed.key feed.json
+cigua intel sync --no-watchlist --indicators --indicators-url feed.json --indicators-key feed.pub
+```
+
+A record holds digests and no text of the skill. `-own` is for files the
+campaign wrote itself. `-benign` leaves out, and names, whatever a harmless
+skill has too. The cache holds one feed, so add your records to the project's
+in one build if you want both.
+
 ## Keeping the cache fresh
 
 A cache is only as current as its last sync. `cigua intel list` shows the
-last sync time.
+last sync time, and the skill indicator feed when there is one.
 
 | Where Cigua runs | What refreshes it |
 |---|---|

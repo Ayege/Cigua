@@ -69,6 +69,9 @@ detections:
   # A program that a coding-assistant hook runs and the scan does not read.
   # It says what was not checked, as CG-SC-011 does for model files, and never that something is wrong.
   - {id: CG-SC-015, title: Coding-assistant hook program that the scan did not read, category: supply_chain, severity: low, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026], owasp_agentic: [ASI04]}
+  # A skill that a published report already calls malicious, or a near copy of one, or code that
+  # uses its address (ADR-0086). The severity is the match's: critical for an exact copy, else high.
+  - {id: CG-SC-016, title: Known malicious skill, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026], owasp_agentic: [ASI04], atlas: [AML.T0110]}
   # --- M6 Posture -----------------------------------------------------------
   - {id: CG-POS-001, title: Model endpoint exposed without authentication, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM10:2025], owasp_llm_2026: [LLM06:2026], atlas: [AML.T0132]}
   - {id: CG-POS-002, title: MCP server over plaintext HTTP, category: posture, severity: medium, ocsf_class: 2003, owasp_agentic: [ASI07]}

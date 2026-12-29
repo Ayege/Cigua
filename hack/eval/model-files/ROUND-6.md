@@ -27,7 +27,9 @@ None is quoted in the place of another, and none is added to another.
 1. The scanner is frozen before any file is fetched. The commit and the SHA-256 of `plugins/pickle-scanner/scanner.py`
    are written here, in a commit that changes only this file:
 
-   > Frozen: (to be written)
+   > Frozen: commit `b45109de2c03a2fbd18228a1c3969a4f80d1e8fd` (`main`), with `plugins/pickle-scanner/scanner.py` of SHA-256
+   > `53acc13bef6ee4e3ca7bf19f346a118a983196bfd344aeb183c51d4fb15d37ad`, on 2026-12-29 07:26. No file had been fetched.
+   > `generate.py check` passes. The scanners are those of round 5's installation, and all of them ran on six made-up files first.
 
    `hack/safelist/generate.py check` passes at that commit. Later commits of this round change only
    `hack/eval/model-files/` and documents.

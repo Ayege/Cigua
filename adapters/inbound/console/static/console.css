@@ -72,6 +72,7 @@ p code.cmd,.ag code.cmd{white-space:normal;overflow-wrap:anywhere}
 .side-foot a{justify-content:flex-start}
 .side-foot .ver{padding:0 8px;font-size:12px;color:var(--text-3)}
 .navt,.navl{display:none}
+button[hidden]{display:none}
 
 /* ---------- top bar ---------- */
 .main-col{min-width:0;display:flex;flex-direction:column}
@@ -413,6 +414,11 @@ a.big:hover .unit,a.big:hover{text-decoration:underline;text-decoration-thicknes
 .left-time .t{font-size:26px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}
 .left-time .l{font-size:12.5px;color:var(--text-3)}
 .appr.urgent .left-time .t{color:var(--bad)}
+/* Names and arguments come from the agent: a long unbroken one wraps. */
+.appr-body,.approval{min-width:0;overflow-wrap:anywhere}
+.approval .ah>h2{min-width:0}
+.approval .ah>.small{flex:none}
+.approval .ah .pill{white-space:normal;border-radius:var(--r)}
 .appr h3{font-size:16px;line-height:24px;font-weight:600}
 .appr .meta-line{display:flex;flex-wrap:wrap;gap:8px 16px;margin:4px 0 12px;color:var(--text-2);font-size:13px}
 .appr pre{max-height:16rem;margin:0 0 12px}
@@ -440,7 +446,7 @@ a.big:hover .unit,a.big:hover{text-decoration:underline;text-decoration-thicknes
 a.kpi.link:hover{border-color:var(--line-strong)}
 .grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
-.ag{margin:4px 0}.ag .muted{display:inline-block;min-width:96px}
+.ag{margin:4px 0;overflow-wrap:anywhere}.ag .muted{display:inline-block;min-width:96px}
 .ag>ul.plain{margin:2px 0 0}
 .ag>ul.plain li,details.small>ul.plain li{padding:2px 0;border-bottom:0}
 .foot{margin:12px 0 0}
@@ -498,16 +504,17 @@ details>summary{cursor:pointer;color:var(--text-2);margin:8px 0}
   .span-8,.span-7{grid-column:span 12}
   .span-6,.span-5,.span-4,.span-3{grid-column:span 6}
   .col-side{grid-column:span 12;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
-  .split{grid-template-columns:1fr}
+  .split{grid-template-columns:minmax(0,1fr)}
   .drawer{position:fixed;top:0;right:0;bottom:0;width:min(480px,100%);max-height:none;border-radius:0;z-index:40}
 }
 @media (max-width:1100px){
   .span-8,.span-7,.span-6,.span-5,.span-4,.span-3{grid-column:span 12}
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .grid2,.search-grid{grid-template-columns:1fr}
+  .grid2,.search-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:900px){
-  .shell{grid-template-columns:1fr}
+  /* The page's row takes the spare height, not the folded navigation's. */
+  .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
   .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px 16px;border-right:0;border-bottom:1px solid var(--line)}
   .brand{padding:0}
   .navt{display:block;position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
@@ -519,19 +526,18 @@ details>summary{cursor:pointer;color:var(--text-2);margin:8px 0}
   .nav,.side-foot{flex-basis:100%;margin-top:8px}
   .topbar{padding:12px 16px;position:static}
   main{padding:16px 16px 48px}
-  .rules{grid-template-columns:1fr}
-  .appr{grid-template-columns:1fr;gap:12px}
-  .attn li{grid-template-columns:1fr}
-  .col-side,.panel-row{grid-template-columns:1fr}
+  .rules{grid-template-columns:minmax(0,1fr)}
+  .appr{grid-template-columns:minmax(0,1fr);gap:12px}
+  .attn li{grid-template-columns:minmax(0,1fr)}
+  .col-side,.panel-row{grid-template-columns:minmax(0,1fr)}
   .attn li .btn{justify-self:start}
-  .tip-text{right:auto;left:0}
 }
 @media (max-width:600px){
-  .kpis{grid-template-columns:1fr}
+  .kpis{grid-template-columns:minmax(0,1fr)}
   .who-name{display:none}
   .fbar-search{max-width:none}
   .count-line{margin-left:0}
-  .facts{grid-template-columns:1fr}
+  .facts{grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media print{

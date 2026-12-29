@@ -11,6 +11,9 @@ spec:
   defaultAction: block
   failOn: high
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  # The suite scores the profile's action, so a finding that reaches the policy
+  # must block whoever wrote the text (ADR-0088).
+  injection: {userPrompts: untrusted, untrustedContent: block}
   detectorTimeoutMs: 3000
   detections:
     - {id: CG-DLP-001, action: redact, threshold: "0.6"}

@@ -291,7 +291,9 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap, attrs map[str
 	}
 	x.meta.Peer = routeKey(a[attrClusterName].GetStringValue())
 
-	read := map[string]bool{} // headers whose value the guard used
+	// It only lowers the trust in the prompt, so any peer may send it.
+	x.meta.PromptOrigin = guard.PromptOrigin(headerLines(hm, guard.PromptOriginHeader)...)
+	read := map[string]bool{strings.ToLower(guard.PromptOriginHeader): true} // headers whose value the guard used
 	var sessions app.SessionSources
 	if gateway {
 		if lines := headerLines(hm, "x-forwarded-client-cert"); len(lines) == 1 {

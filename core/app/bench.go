@@ -48,11 +48,13 @@ type BenchOptions struct {
 // of a calibration, when none is given.
 const SweepMaxFPR = 0.01
 
-// SweepThresholds are the operating points a sweep evaluates.
+// SweepThresholds are the operating points a sweep evaluates, 0.05 to 0.95.
+// Each is the number a profile's two-decimal threshold parses to: i*0.05 is
+// not (12*0.05 is above 0.6), and a score equal to the threshold is a hit.
 var SweepThresholds = func() []float64 {
 	var t []float64
 	for i := 1; i <= 19; i++ {
-		t = append(t, float64(i)*0.05)
+		t = append(t, float64(5*i)/100)
 	}
 	return t
 }()

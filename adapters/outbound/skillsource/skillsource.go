@@ -367,7 +367,23 @@ func (Source) Fold(name string) string { return norm.NFC.String(name) }
 // system records of a change) and the file with other bytes (Sum). A file that was swapped or rewritten after the
 // listing, also to the same size, is not the one that the scanners were
 // given, and is not sent.
-func (Source) Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error) {
+func (src Source) Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error) {
+	b, err := src.Raw(ctx, s, f, maxBytes)
+	if err != nil {
+		return nil, err
+	}
+	if utf16BOM(b) {
+		return decodeUTF16(b), nil
+	}
+	// Text that is not UTF-8 past the start that was sniffed would be sent as
+	// the replacement character, three bytes for each one it had: each run of
+	// such bytes becomes one "?", which is never longer.
+	return bytes.ToValidUTF8(b, []byte("?")), nil
+}
+
+// Raw is Read without the step to UTF-8: the bytes as they are on the disk,
+// which a digest is taken of. It refuses what Read refuses.
+func (Source) Raw(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -424,13 +440,7 @@ func (Source) Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, m
 	if f.Sum != "" && sumOf(b) != f.Sum {
 		return nil, ports.ErrSkillFileChanged
 	}
-	if utf16BOM(b) {
-		return decodeUTF16(b), nil
-	}
-	// Text that is not UTF-8 past the start that was sniffed would be sent as
-	// the replacement character, three bytes for each one it had: each run of
-	// such bytes becomes one "?", which is never longer.
-	return bytes.ToValidUTF8(b, []byte("?")), nil
+	return b, nil
 }
 
 // decodeUTF16 turns UTF-16 text with a byte order mark into UTF-8.

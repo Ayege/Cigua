@@ -44,6 +44,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   skilljudge (the opt-in LLM judge of skills: the Messages API without an SDK,
   the rubric, prices and the spending ledger; `ports.SkillJudge`, ADR-0077),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
+  indicators (the feed of known malicious skills: its one byte form, the
+  signature check with cosign or a key, and the cache; `ports.IndicatorSource`
+  and `ports.IndicatorStore`, ADR-0086),
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
   OCI registries and https, behind `ports.ArtifactFetcher`, with OCI tar
   layers such as modelcars and KitOps ModelKits unpacked (gzip, and zstd

@@ -307,6 +307,13 @@ search, hosted MCP, code interpreter), the built-in computer and shell tools,
 handoffs and `Agent.as_tool` do not run tool guardrails: use the gateway for
 those.
 
+Text the user did not write must not pass as theirs, because by default a
+prompt-injection finding in a user's prompt is only flagged (ADR-0088). Scan
+retrieved text by itself with `scan(text, "PROMPT", provenance="untrusted")`, or
+say that a prompt has such text in it: `provenance="unknown"` for `scan`,
+`prompt_origin="unknown"` for `scan_message`. The LangChain, LlamaIndex and
+Semantic Kernel hooks do so for prompts they get already formatted.
+
 The model calls of the other frameworks are sent whole too, converted to the
 provider format the guard reads, so images, audio and files in their messages
 are inspected and tool messages count as tool results: LangChain chat models

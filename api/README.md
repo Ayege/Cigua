@@ -16,7 +16,8 @@ writes from these types: [custom resources](../docs/reference/crds.md)
 
 CRD types for `cigua.dev/v1beta1` (kubebuilder markers): `CiguaPlugin`, `SecurityProfile`, `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`, `SkillTrust`, `AgentQuarantine` (kill switch), `ResponsePlaybook` (Phase 18.6: quarantine and ticket on a detection, dry run until `enforce`, bounded and rate limited; `playbook_types.go`). A `CiguaPlugin` Detector may run in shadow mode (`shadow`, `replaces`; ADR-0035) and declares its size budget with `maxInputBytes` (a timeout on larger content never degrades it, B181).
 - `agent_types.go`: Phase 17 types: tool classes (with `writesTo`, the
-  arguments a tool writes to, ADR-0016 amendment 5), information-flow control
+  arguments a tool writes to, ADR-0016 amendment 5, and `programArguments`, the
+  arguments that hold a program it runs, ADR-0089), information-flow control
   (`flow.mode`, `flow.match: taint|explained`, `flow.trustedValues`,
   `flow.egressDestinations` with plain host entries and entries scoped to a
   path and query, amendment 4;

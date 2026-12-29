@@ -637,7 +637,7 @@ func joiner(lang flowLang, depth int, prev, next string, continued bool) string 
 	if (lang != langSh && lang != langPS) || depth == 0 || continued {
 		return " "
 	}
-	for _, op := range []string{"{", "(", ";", "|", "&&", "||", "&", "then", "do", "else", ","} {
+	for _, op := range []string{"{", "(", ";", "|", "&&", "||", "&", wordThen, "do", wordElse, ","} {
 		if strings.HasSuffix(prev, op) {
 			return " "
 		}

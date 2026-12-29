@@ -3,8 +3,10 @@ package app_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -294,6 +296,23 @@ func TestBenchSweep(t *testing.T) {
 		app.BenchOptions{Raw: true, Sweep: true, MaxFPR: 0.34})
 	if r := sc.Sweeps[0].Recommended; r.Recall != 1 || r.FP != 1 {
 		t.Fatalf("loose budget recommended = %+v", r)
+	}
+}
+
+// TestSweepPointsAreTheThresholdsAProfileNames: a profile's threshold is the
+// parsed decimal ("0.60"), and a score equal to it is a hit. A sweep point must
+// be that same number, or a detector that answers 0.6 counts as a miss at the
+// point reported as 0.60 and calibration recommends a threshold that still
+// blocks the benign text.
+func TestSweepPointsAreTheThresholdsAProfileNames(t *testing.T) {
+	for i, got := range app.SweepThresholds {
+		want, err := strconv.ParseFloat(fmt.Sprintf("%.2f", float64(5*(i+1))/100), 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("point %d is %v, a profile's %.2f is %v", i, got, want, want)
+		}
 	}
 }
 

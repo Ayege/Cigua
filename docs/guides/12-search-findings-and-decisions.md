@@ -51,6 +51,7 @@ metadata:
 spec:
   defaultAction: block
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  injection: {userPrompts: untrusted}   # customers write the prompts
   detections:
     - {id: CG-DLP-001, action: redact}
 ---

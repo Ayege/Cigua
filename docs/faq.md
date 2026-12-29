@@ -53,7 +53,8 @@ Context Protocol (MCP), Agent2Agent (A2A), Agent Skills and `AGENTS.md`.
 No. Inspection happens in your environment, by detectors you run. No content
 leaves your network unless a profile explicitly enables it. The only outbound
 calls are the threat-intel sync, which sends package names and versions to
-OSV.dev when you run it ([how Cigua stays current](threat-intel.md)), and
+OSV.dev when you run it and downloads lists and feeds you ask for
+([how Cigua stays current](threat-intel.md)), and
 whatever upstream LLM you already call.
 
 ### Is it free? Is there a paid version I'll be pushed to?

@@ -24,8 +24,8 @@
     <div class="ag"><span class="muted">containment</span> {{if eq $pr.Containment "enforced"}}enforced <span class="muted small">kills violating processes, applies the NetworkPolicy</span>{{else if $pr.Containment}}<span class="warnc">detect only</span> <span class="muted small">alerts, stops nothing</span>{{else}}<span class="muted">none</span>{{end}}</div>
     <h3>Tool classes</h3>
     {{if $pr.ToolClasses}}<div class="tw" {{template "tw" "Tool classes"}}><table><caption class="sr">Tool classes, first match wins</caption>
-    <thead><tr><th scope="col">Tool</th><th scope="col">Class</th><th scope="col">Writes to</th></tr></thead><tbody>
-    {{range $pr.ToolClasses}}<tr><td><code>{{if .Server}}{{.Server}}{{else}}*{{end}}/{{.Tool}}</code></td><td>{{classLabel .Class}}</td><td>{{range .WritesTo}}<code>{{.}}</code> {{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
+    <thead><tr><th scope="col">Tool</th><th scope="col">Class</th><th scope="col">Writes to</th><th scope="col">Programs in</th></tr></thead><tbody>
+    {{range $pr.ToolClasses}}<tr><td><code>{{if .Server}}{{.Server}}{{else}}*{{end}}/{{.Tool}}</code></td><td>{{classLabel .Class}}</td><td>{{range .WritesTo}}<code>{{.}}</code> {{else}}<span class="muted">–</span>{{end}}</td><td>{{range .ProgramArguments}}<code>{{.}}</code> {{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
     </tbody></table></div>{{end}}
     <p class="foot small muted">The first entry that matches a tool sets its class; a tool no entry matches counts as privileged, and a provider-run (hosted) tool as egress.</p>
   </div>
