@@ -244,11 +244,10 @@ profile's enabled rules, so a rule with `threshold: 0.3` can fire (B504). A
 detector that reports from a floor and does not read `report_floor` should say
 so in its index entry (`reportsFrom`, `readsReportFloor`): the protection
 review then flags thresholds below it.
-The translation pass is on by default (`CIGUA_TRANSLATE=0` turns it off, and
-it is off beside an injection model of your own): text in one other language is
+`CIGUA_TRANSLATE=1` turns on the translation pass: text in one other language is
 translated to English (`facebook/m2m100_418M`, MIT; language ID by lingua,
 Apache-2.0) and the injection classifiers score the translation. It cuts false
-positives on non-English text. What Arch-Guard reports on the original stands:
+positives on non-English text and loses some attacks with them. What Arch-Guard reports on the original stands:
 such a message is not translated. A translation gets at most half of the time
 the guard still waits (`detectorTimeoutMs`); if it does not fit, the original
 reading stands, so on a slow CPU a short timeout brings the false alarms back,

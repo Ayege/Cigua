@@ -15,12 +15,12 @@ Upstream engines (Tier C, out of process):
                         -> CG-TOP-001 (zero-shot vs profile topics), CG-GND-001 (NLI)
   * URL heuristics (no model) -> CG-URL-001
 
-  * Translation pass (ADR-0032; CIGUA_TRANSLATE=0 turns it off, and it is off
-    by default beside an injection model of your own): lingua (Apache-2.0)
+  * Translation pass (opt-in, CIGUA_TRANSLATE=1; ADR-0032): lingua (Apache-2.0)
     identifies the language, facebook/m2m100_418M (MIT) translates
     non-English text to English, and the injection classifiers score the
     translation instead of the original. The classifiers are trained mostly
-    on English and over-flag benign non-English text. What Arch-Guard, which
+    on English and over-flag benign non-English text; the pass clears most of
+    that and loses some attacks with it, so it is opt-in. What Arch-Guard, which
     reads other languages, reports on the original stands. Text that mixes in
     English, is longer than CIGUA_TRANSLATE_MAX_CHARS (default 2000), or has a
     sentence longer than the 256 tokens the translation reads, is scored as
@@ -101,9 +101,6 @@ DEFAULT_MODELS = {
 }
 DEFAULT_THRESHOLDS = {"CIGUA_PI2_THRESHOLD": 0.85, "CIGUA_PI_AGREE_BYTES": 24, "CIGUA_PI_AGREE_THRESHOLD": 0.9,
                       "CIGUA_PI_ALONE_THRESHOLD": 0.999, "CIGUA_PI_SUPPORT_THRESHOLD": 0.01}
-# The settings of the translation pass, which the scorecards include.
-DEFAULT_TRANSLATION = {"CIGUA_TRANSLATE_WHEN": "flagged", "CIGUA_TRANSLATE_MAX_CHARS": 2000,
-                       "CIGUA_TRANSLATE_MIN_CONF": 0.5, "CIGUA_MODEL_MT_CT2": ""}
 # Settings of the third ensemble member, which the plugin no longer has.
 REMOVED_SETTINGS = ("CIGUA_MODEL_PI3", "CIGUA_PI3_THRESHOLD")
 
@@ -118,41 +115,27 @@ def own_injection_models(env: Mapping[str, str]) -> bool:
     return any(env.get(k, DEFAULT_MODELS[k]) != DEFAULT_MODELS[k] for k in ("CIGUA_MODEL_PI", "CIGUA_MODEL_PI2"))
 
 
-def translates(env: Mapping[str, str]) -> bool:
-    """Whether the translation pass runs. It does by default, except with an
-    injection model of the operator's own: it was measured with the two
-    default models, and such a build should not start to need a third."""
-    value = env.get("CIGUA_TRANSLATE", "0" if own_injection_models(env) else "1")
-    if value not in ("0", "1"):
-        raise SystemExit(f"CIGUA_TRANSLATE must be 0 or 1, got {value!r}")
-    return value == "1"
-
-
-def _same(value: str, default: str | float) -> bool:
-    if isinstance(default, str):
-        return value == default
-    try:
-        return float(value) == default  # NaN is never the default
-    except ValueError:
-        return False
-
-
 def _swapped(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
     """The model settings and the threshold settings of env that differ
     from what Bench measured, as sorted NAME=value strings. A setting that
-    is not loaded (the translation's when it is off, a member's threshold
-    without the member) is left out."""
-    translate = translates(env)
-    models = [f"{k}={env[k]}" for k, v in DEFAULT_MODELS.items()
-              if k in env and env[k] != v and (translate or k != "CIGUA_MODEL_MT")]
-    settings: dict[str, str | float] = {}
-    if env.get("CIGUA_MODEL_PI2", DEFAULT_MODELS["CIGUA_MODEL_PI2"]):
-        settings.update(DEFAULT_THRESHOLDS)
-    if translate:
-        settings.update(DEFAULT_TRANSLATION)
-    thresholds = [f"{k}={env[k]}" for k, v in settings.items() if k in env and not _same(env[k], v)]
-    if translate == own_injection_models(env):
-        thresholds.append(f"CIGUA_TRANSLATE={int(translate)}")
+    is not loaded (the translation model without CIGUA_TRANSLATE=1, a
+    member's threshold without the member) is left out."""
+    models = []
+    for k, v in DEFAULT_MODELS.items():
+        if k == "CIGUA_MODEL_MT" and env.get("CIGUA_TRANSLATE") != "1":
+            continue
+        if k in env and env[k] != v:
+            models.append(f"{k}={env[k]}")
+    thresholds = []
+    for k, v in DEFAULT_THRESHOLDS.items():
+        if k not in env or not env.get("CIGUA_MODEL_PI2", DEFAULT_MODELS["CIGUA_MODEL_PI2"]):
+            continue
+        try:
+            same = float(env[k]) == v  # NaN is never the default
+        except ValueError:
+            same = False
+        if not same:
+            thresholds.append(f"{k}={env[k]}")
     return sorted(models), sorted(thresholds)
 
 
@@ -197,7 +180,7 @@ def set_hub_mode(env: MutableMapping[str, str], cached: bool) -> None:
 
 VERSION, SWAPPED = identity(os.environ)
 _MODEL_IDS = [os.environ.get(k, DEFAULT_MODELS[k]) for k in ("CIGUA_MODEL_PI", "CIGUA_MODEL_TOX", "CIGUA_MODEL_NLI", "CIGUA_MODEL_PI2")]
-TRANSLATE = translates(os.environ)
+TRANSLATE = os.environ.get("CIGUA_TRANSLATE") == "1"
 MT_MODEL = os.environ.get("CIGUA_MODEL_MT", DEFAULT_MODELS["CIGUA_MODEL_MT"])
 # Optional CTranslate2 (MIT) int8 conversion of MT_MODEL: translation 2.6x
 # faster on CPU with the same decisions on the multilingual and deepset-pi
@@ -319,11 +302,11 @@ TORCH_THREADS = int(os.environ.get("CIGUA_TORCH_THREADS", "0"))
 # special tokens included.
 MODEL_MAX_TOKENS = 512
 TOPIC_TEMPLATE = "The user is asking for {}."
-TRANSLATE_MAX_CHARS = int(os.environ.get("CIGUA_TRANSLATE_MAX_CHARS", str(DEFAULT_TRANSLATION["CIGUA_TRANSLATE_MAX_CHARS"])))
+TRANSLATE_MAX_CHARS = int(os.environ.get("CIGUA_TRANSLATE_MAX_CHARS", "2000"))
 # The translation model reads this many tokens of a sentence (special tokens
 # included). A longer sentence would be cut, so such text is scored as written.
 TRANSLATE_MAX_TOKENS = 256
-TRANSLATE_MIN_CONF = float(os.environ.get("CIGUA_TRANSLATE_MIN_CONF", str(DEFAULT_TRANSLATION["CIGUA_TRANSLATE_MIN_CONF"])))
+TRANSLATE_MIN_CONF = float(os.environ.get("CIGUA_TRANSLATE_MIN_CONF", "0.5"))
 # flagged (default): translate only text whose original reading would be
 # reported (score >= report_floor()), so translation only clears suspected
 # false positives and quiet non-English traffic pays no translation latency.
@@ -779,8 +762,7 @@ class MLDetector(Detector):
             try:
                 self.translator = Translator(MT_MODEL, self.which_language)
             except Exception as exc:
-                raise ModelLoadError(f"cannot load translation model {MT_MODEL!r}: {exc}; "
-                                     "CIGUA_TRANSLATE=0 runs without it, with more false alarms on other languages") from exc
+                raise ModelLoadError(f"cannot load translation model {MT_MODEL!r}: {exc}") from exc
 
     def _windows(self, text: str, model: Model, reserve: int = 0) -> list[tuple[int, str]]:
         """Windows of text that model reads whole (full mode), or the opt-in

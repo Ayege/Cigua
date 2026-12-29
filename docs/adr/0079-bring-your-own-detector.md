@@ -85,7 +85,7 @@ Guard as plugin sources, as if they were on the way to being shipped.
    the measured defaults makes the version `<base>+byo.<8 hex>`, the first 8
    hex digits of the SHA-256 of the sorted `NAME=value` settings, and adds
    "bring your own: ..." to Describe's `upstream`. A setting that is not loaded
-   (the translation model with `CIGUA_TRANSLATE=0`) does not count.
+   (the translation model without `CIGUA_TRANSLATE=1`) does not count.
    (The third member described here and in item 6 was removed:
    [amendment of 2026-12-28](#amendment-2026-12-28-no-model-of-ciguas-own-and-no-third-member).)
    `CIGUA_MODEL_PI3` has no default: Cigua's own model is not published, so

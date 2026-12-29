@@ -26,7 +26,6 @@ from cigua_sdk import Request, Span
 from cigua_sdk.detector import _Servicer
 from cigua.plugin.v1 import plugin_pb2 as pb
 
-d.TRANSLATE = False  # no translation model here: a test that needs one sets det.translator
 MAX = 512  # what the stub models read, special tokens included
 
 
@@ -878,12 +877,8 @@ def test_default_models_keep_the_measured_identity():
     assert d.identity({}) == (d.BASE_VERSION, [])
     # The defaults written out, or a threshold written another way, are the defaults.
     env = {"CIGUA_MODEL_PI": "protectai/deberta-v3-base-prompt-injection-v2", "CIGUA_MODEL_PI2": "katanemo/Arch-Guard",
-           "CIGUA_PI2_THRESHOLD": "0.850", "CIGUA_TRANSLATE": "1", "CIGUA_TRANSLATE_WHEN": "flagged",
-           "CIGUA_TRANSLATE_MAX_CHARS": "2000", "CIGUA_TRANSLATE_MIN_CONF": "0.50", "CIGUA_MODEL_MT_CT2": ""}
+           "CIGUA_PI2_THRESHOLD": "0.850", "CIGUA_MODEL_MT": "other/mt"}  # MT is not loaded without CIGUA_TRANSLATE=1
     assert d.identity(env) == (d.BASE_VERSION, [])
-    # What is not loaded does not count.
-    off = {"CIGUA_TRANSLATE": "0"}
-    assert d.identity({**off, "CIGUA_MODEL_MT": "x/mt", "CIGUA_TRANSLATE_WHEN": "always"}) == d.identity(off)
 
 
 @pytest.mark.parametrize("env", [
@@ -899,12 +894,7 @@ def test_default_models_keep_the_measured_identity():
     {"CIGUA_PI_ALONE_THRESHOLD": "0.5"},
     {"CIGUA_PI_SUPPORT_THRESHOLD": "0"},
     {"CIGUA_MODEL_PI2": "/models/mine"},  # a local directory is a swap like any other
-    {"CIGUA_MODEL_MT": "x/mt"},
-    {"CIGUA_TRANSLATE": "0"},  # the scorecards are measured with the translation
-    {"CIGUA_TRANSLATE_WHEN": "always"},
-    {"CIGUA_TRANSLATE_MAX_CHARS": "500"},
-    {"CIGUA_TRANSLATE_MIN_CONF": "nan"},
-    {"CIGUA_MODEL_MT_CT2": "/models/m2m-int8"},
+    {"CIGUA_TRANSLATE": "1", "CIGUA_MODEL_MT": "x/mt"},
 ])
 def test_a_swapped_setting_is_a_bring_your_own_build(env):
     version, swapped = d.identity(env)
@@ -914,33 +904,12 @@ def test_a_swapped_setting_is_a_bring_your_own_build(env):
     assert d.identity({**env, "CIGUA_MODEL_TOX": "y/other"})[0] != version
 
 
-@pytest.mark.parametrize("env,want", [
-    ({}, True),
-    ({"CIGUA_TRANSLATE": "1"}, True),
-    ({"CIGUA_TRANSLATE": "0"}, False),
-    ({"CIGUA_MODEL_TOX": "x/y"}, True),
-    # Measured with the two default models. A build that works offline with a
-    # model of its own does not start to need a translation model.
-    ({"CIGUA_MODEL_PI": "x/y"}, False),
-    ({"CIGUA_MODEL_PI2": ""}, False),
-    ({"CIGUA_MODEL_PI2": "x/y", "CIGUA_TRANSLATE": "1"}, True),
-])
-def test_translation_is_on_unless_the_injection_models_are_your_own(env, want):
-    assert d.translates(env) is want
-
-
-@pytest.mark.parametrize("value", ["", "true", "off", "2"])
-def test_a_translation_setting_that_is_neither_is_refused(value):
-    with pytest.raises(SystemExit, match="CIGUA_TRANSLATE"):
-        d.translates({"CIGUA_TRANSLATE": value})
-
-
-def test_a_missing_translation_model_says_what_to_do(monkeypatch):
+def test_a_missing_translation_model_stops_the_start(monkeypatch):
     def gone(*a):
         raise OSError("not in the cache")
     monkeypatch.setattr(d, "Translator", gone)
     monkeypatch.setattr(d, "TRANSLATE", True)
-    with pytest.raises(d.ModelLoadError, match="CIGUA_TRANSLATE=0"):
+    with pytest.raises(d.ModelLoadError, match="translation model"):
         make()
 
 

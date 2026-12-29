@@ -129,37 +129,32 @@ both engines). float32 CTranslate2 is not faster (664 ms); int16 is not
 available on ARM. T149 is unchanged: a mistranslation can still hide an
 attack, and int8 can mistranslate differently.
 
-## Amendment (2026-12-29): on by default, bounded, and Arch-Guard's hit stands
+## Amendment (2026-12-29): bounded, Arch-Guard's hit stands, and still opt-in
 
-ml-detectors 0.6.0 translates by default; `CIGUA_TRANSLATE=0` turns it off, and
-that is a bring-your-own build (ADR-0079), because the scorecards are measured
-with it. Beside an injection model of the operator's own it stays off unless it
-is set to 1: it was measured with the two default models, and a build that
-starts offline today should not start to need a third.
+ml-detectors 0.6.0 was to translate by default. It does not: scored once on
+halves held back, the pass takes the harmless prompts flagged in
+`multilingual-pi` from 6 to 0 of 14 with all 22 attacks caught, and loses 2 of
+the 30 attacks caught in 35 Japanese tool results. That is 5.7 points of recall,
+over the 5 the
+[protocol](../../bench/reports/2026-12-29-external-suites/PROTOCOL-fp-round-1-content.md)
+allowed. It is also slow on long text: 3.4 s in the middle and 41 s at the 95th
+percentile on Chinese tool results, on 2 CPUs.
 
-What made it opt-in was its latency and T149. Three changes answer them:
+Who turns it on (`CIGUA_TRANSLATE=1`) gets three changes:
 
 1. **A hit of Arch-Guard on the original stands, and is not translated.** That
    model reads other languages; the false alarms come from ProtectAI's. So a
-   mistranslation can only clear what ProtectAI's model alone reported, and most
-   non-English attacks are answered without a translation.
+   mistranslation can only clear what ProtectAI's model alone reported.
 2. **A translation gets at most half of the time the guard still waits** for the
    call (`cigua_sdk.time_left()`), waiting for the translator included. If it
    does not fit, it is dropped and the original reading stands. Under
    `failureModes.PROMPT: open` a detector that is late lets the prompt pass, so
-   without this bound a slow translation would have been a way through.
+   without this bound a slow translation was a way through.
 3. **One language is meant strictly.** Text with any sentence that reads as
    another language is scored as written. The looser check translated
    deepset-pi-114, a German attack with a sentence in another language, and lost
    it.
 
-A flagged prompt takes about 0.7 s more, on the default profile's own
-`detectorTimeoutMs` of 1,000 often more than there is; the false alarm then
-stays. The chart raises that value to 20,000 with `mlDetectors` on. The weights
-add 1.9 GB to the image and to the memory of a pod.
-
-CTranslate2 stays opt-in, and is now a bring-your-own build too: int8 translates
-differently, and the scorecards do not describe it.
-
-The [measurements](../../bench/reports/2026-12-29-prompt-false-alarms.md) hold
-the recall by language, the held-out halves and what is still lost.
+The loss is in tool results, and prompts gain. Translating prompts only is the
+next thing to try, on data nobody has looked at
+([measurements](../../bench/reports/2026-12-29-prompt-false-alarms.md)).

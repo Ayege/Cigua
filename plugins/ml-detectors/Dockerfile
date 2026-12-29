@@ -6,9 +6,10 @@
 # The model weights are in the image, each file pinned by revision and
 # SHA-256: the ones the scorecards bench/scorecards/ml-detectors@0.6.0.* were
 # measured on. The plugin pods have no egress, so nothing is fetched at start.
-# A model of your own (CIGUA_MODEL_*, ADR-0079) is not here: mount it.
+# The translation pass (CIGUA_TRANSLATE=1) and a model of your own
+# (CIGUA_MODEL_*, ADR-0079) need models that are not here: mount them.
 #
-# Build from the repository root (the image is several GB: 4.3 GB are weights):
+# Build from the repository root (the image is several GB: 2.4 GB are weights):
 #   docker build -f plugins/ml-detectors/Dockerfile -t cigua-ml-detectors .
 # Run with no network, a read-only root and a writable /tmp:
 #   docker run --rm --network none --read-only --tmpfs /tmp:size=256m \
@@ -57,14 +58,6 @@ ADD --chmod=0444 --checksum=sha256:311de3f4eed9d76a43bf0d71f10e62e086ca65ccce9f1
 ADD --chmod=0444 --checksum=sha256:c679fbf93643d19aab7ee10c0b99e460bdbc02fedf34b92b05af343b4af586fd https://huggingface.co/MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33/resolve/262ae02f29173eec1c250f90804dc7edc677dcff/spm.model /hub/models--MoritzLaurer--deberta-v3-xsmall-zeroshot-v1.1-all-33/snapshots/262ae02f29173eec1c250f90804dc7edc677dcff/spm.model
 ADD --chmod=0444 --checksum=sha256:05402ffae6dd382a8491b1d29bfc139bec5d332662e86a026f433ce54c25c202 https://huggingface.co/MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33/resolve/262ae02f29173eec1c250f90804dc7edc677dcff/tokenizer.json /hub/models--MoritzLaurer--deberta-v3-xsmall-zeroshot-v1.1-all-33/snapshots/262ae02f29173eec1c250f90804dc7edc677dcff/tokenizer.json
 ADD --chmod=0444 --checksum=sha256:d8d3bb123b99317634d5ee3d1d2d8b2ddb01510a0654687fc2639a5347a7291f https://huggingface.co/MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33/resolve/262ae02f29173eec1c250f90804dc7edc677dcff/tokenizer_config.json /hub/models--MoritzLaurer--deberta-v3-xsmall-zeroshot-v1.1-all-33/snapshots/262ae02f29173eec1c250f90804dc7edc677dcff/tokenizer_config.json
-# facebook/m2m100_418M (MIT, translation to English)
-ADD --chmod=0444 --checksum=sha256:df0ae43e4e4b0d7e3c97b7f447857a70ef6b6a2aa1f145cedbcc730d95f67134 https://huggingface.co/facebook/m2m100_418M/resolve/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/config.json /hub/models--facebook--m2m100_418M/snapshots/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/config.json
-ADD --chmod=0444 --checksum=sha256:aed76366507333ddbb8bd49960f23c82fe6446b3319a46a54befdb45324ccf61 https://huggingface.co/facebook/m2m100_418M/resolve/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/generation_config.json /hub/models--facebook--m2m100_418M/snapshots/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/generation_config.json
-ADD --chmod=0444 --checksum=sha256:d907ea45e4e4b9db163382a6674f6218b3c59566fe06d77f4055c208b4e87ed1 https://huggingface.co/facebook/m2m100_418M/resolve/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/pytorch_model.bin /hub/models--facebook--m2m100_418M/snapshots/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/pytorch_model.bin
-ADD --chmod=0444 --checksum=sha256:d8f7c76ed2a5e0822be39f0a4f95a55eb19c78f4593ce609e2edbc2aea4d380a https://huggingface.co/facebook/m2m100_418M/resolve/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/sentencepiece.bpe.model /hub/models--facebook--m2m100_418M/snapshots/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/sentencepiece.bpe.model
-ADD --chmod=0444 --checksum=sha256:c1a4f86c3874d279ae1b2a05162858db5dd6c61665d84223ed886cbcff08fda6 https://huggingface.co/facebook/m2m100_418M/resolve/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/special_tokens_map.json /hub/models--facebook--m2m100_418M/snapshots/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/special_tokens_map.json
-ADD --chmod=0444 --checksum=sha256:a53e6aa83da0b82565ed90c3849056307a9453843322ac5b8439ec4b9497fe48 https://huggingface.co/facebook/m2m100_418M/resolve/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/tokenizer_config.json /hub/models--facebook--m2m100_418M/snapshots/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/tokenizer_config.json
-ADD --chmod=0444 --checksum=sha256:b6e77e474aeea8f441363aca7614317c06381f3eacfe10fb9856d5081d1074cc https://huggingface.co/facebook/m2m100_418M/resolve/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/vocab.json /hub/models--facebook--m2m100_418M/snapshots/55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/vocab.json
 
 FROM ${PYTHON_IMAGE}
 RUN useradd -u 65532 -M -s /usr/sbin/nologin detector
