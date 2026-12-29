@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README follows the third skill round, 2026-12-29)
+
+- `README.md`: the summary under "Where Cigua stands" and the priorities under "What comes next" follow the [third look](bench/reports/2026-12-29-malskillbench-round-3.md): ahead on attacks written only as instructions (237 of 472) and on generated attacks as a whole, behind where the harm is in code and on wild attacks, the fewest false alarms but the aim of 1 in 100 on published skills still missed. They said level or behind on generated attacks and nine in ten instruction attacks missed.
+
 ### Added (the protocol of fix round 4 of the skill check, harm in code, before any rule, 2026-12-29)
 
 - `hack/eval/malskillbench/PROTOCOL.md`, section "Fix round 4": the gap (589 of 975 held-out attacks with harm in code caught, against 630 for Cisco's skill-scanner with data flow), the 373 misses of the development half by behaviour, what the rules may be written from, the development numbers that count as done, and how the round is scored once. The target is Cisco with data flow: on those misses agent-audit's catches come from three rules about any tool code, which say nothing of what the code does.

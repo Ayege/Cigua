@@ -197,7 +197,7 @@ on, and the losses are published too.
   read by hand. The two skill benchmarks come with their own labels.
 - The "best other scanner" column gives that scanner's best setting on each
   row.
-- Numbers are as of 2026-12-28. A fix still in progress counts only once it
+- Numbers are as of 2026-12-29. A fix still in progress counts only once it
   is scored.
 
 ### Model files
@@ -342,17 +342,23 @@ Cisco's range is its rules alone and its rules with data flow.
 | Wild attacks caught | 55.5% | **61.8% to 62.7%** | 55.5% |
 | Instruction-only attacks caught | **50%** | 10% to 11% | 3% |
 
-- **Ahead:** the fewest false alarms of the three, here and on 744 published
-  skills that were fetched after the scanner was frozen, where 11 failed the
-  gate and none was an attack
-  ([report](bench/reports/2026-12-28-published-skills.md)). Not everywhere:
-  on MaliciousSkillBench, Cigua flagged more harmless skills than Cisco's
-  scanner ([results](#agent-skills)).
-- **Level:** with Cisco's rules on generated attacks.
-- **Behind:** agent-audit on generated attacks, and Cisco on wild ones.
-  agent-audit caught more wild ones too, within chance.
-- **Weak everywhere:** attacks written only as instructions. None of the
-  three reads meaning, and all of them miss about nine in ten or more.
+- **Ahead on false alarms:** the fewest of the three, here and on two sets of
+  published skills fetched after the scanner was frozen. Of 540 new ones, 23
+  failed the gate, and of 744 before them, 11; none was an attack. Cigua's
+  own aim of 1 in 100 is still missed. Not everywhere: on
+  MaliciousSkillBench, measured with earlier rules, Cigua flagged more
+  harmless skills than Cisco's scanner ([results](#agent-skills)).
+- **Ahead on attacks written only as instructions:** half are caught, where
+  the other two catch about one in ten or less. Cigua reads a skill's prose
+  sentence by sentence for orders an ordinary skill does not give
+  ([ADR-0085](docs/adr/0085-skill-instructions-read-as-orders.md)). The
+  rules were written from the other half of the same benchmark, so expect
+  less on skills from another source. NVIDIA's SkillSpector catches a third
+  when every high finding counts ([results](#agent-skills)).
+- **Ahead on generated attacks** as a whole, by that gain alone.
+- **Behind where the harm is in code:** agent-audit catches 79%, Cigua 60%.
+- **Behind on wild attacks:** Cisco catches 69 of 110 and Cigua 61, level
+  with agent-audit. The difference is within chance.
 - **Prompt injection, in the guard preview:** detection is as good as the
   third-party models it runs. Cigua trains and ships no model of its own.
   The `ml-detectors` plugin runs ProtectAI's
@@ -380,9 +386,14 @@ round on data nobody tuned on
 ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)).
 
 1. **Instruction-only skill attacks.** Lead on catch rate here, without more
-   false alarms on safe skills.
-2. **Wild attacks.** Catch as many as Cisco's skill-scanner, and still flag
-   the fewest safe skills.
+   false alarms on safe skills. The first round did that on one benchmark:
+   237 of 472 caught, against 43, with 127 safe skills flagged against 121.
+   It still has to hold on skills from another source, and two of the six
+   kinds of instruction attack stay under a third.
+2. **Wild attacks and harm in code.** Catch as many wild attacks as Cisco's
+   skill-scanner (61 of 110 now, against 69), and still flag the fewest safe
+   skills. Harm in code did not move in the last round (589 of 975), and the
+   next round of rules is aimed at it.
 3. **Short-prompt false alarms in the guard.** Both models must now agree on
    inputs of up to 24 bytes: 6.5% of 108 short benign prompts it was not tuned
    on are flagged, against 28.7% before, and 35 of 45 attacks that short are
