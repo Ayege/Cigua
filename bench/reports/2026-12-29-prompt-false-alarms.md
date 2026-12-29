@@ -150,7 +150,7 @@ CoCoNot, none of them read; LLMail-Inject and BrowseSafe-Bench; and
 - **`multilingual-pi` is small**: 14 harmless prompts in a half. It was written by
   Cigua, and the translation pass was chosen on it once before.
 - **zh-ipi-bench and the Japanese probes are each one author's templates.** The
-  550 Chinese and English attacks are 32 goals in many copies, so the intervals
+  550 Chinese and English attacks are half of 32 goals in many copies, so the intervals
   are too narrow.
 - The runs allowed 160 seconds a call. A guard waits 1 to 20 seconds, so more
   translations are dropped there and the text keeps its flag: on Chinese tool
