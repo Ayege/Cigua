@@ -520,6 +520,9 @@ func (r *pyRun) pathCall(ref string, a pyCall) (pyVal, bool) {
 			v.refs = []string{pyPath}
 			return v, true
 		}
+		if a.more.empty() {
+			return r.joinPath(a.pos), true
+		}
 		return r.joinPath(append(slices.Clone(a.pos), a.more)), true
 	}
 	if strings.HasPrefix(ref, "tempfile.") {

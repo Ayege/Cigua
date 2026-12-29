@@ -261,6 +261,9 @@ func pyConcat(a, b pyVal) pyVal {
 	x, y := a.written(), b.written()
 	if len(x)*len(y) > maxPyPairs && len(x)*len(y) > max(len(x), len(y)) {
 		out.unk, out.t = true, out.t|yBuilt
+		if all := pyPaired(x, y, func(s, u string) string { return s + u }); all != nil {
+			out.t = a.t | b.t | pyAnyOf(all)
+		}
 		return out
 	}
 	for _, s := range x {
@@ -276,6 +279,21 @@ func pyConcat(a, b pyVal) pyVal {
 			if j := s + u; !slices.Contains(out.texts, j) {
 				out.texts = append(out.texts, j)
 			}
+		}
+	}
+	return out
+}
+
+// pyPaired are the texts of two values put together, every one with every one.
+// nil when a text is long.
+func pyPaired(x, y []string, f func(s, u string) string) []string {
+	out := make([]string, 0, len(x)*len(y))
+	for _, s := range x {
+		for _, u := range y {
+			if len(s)+len(u) > 256 || strings.Contains(s+u, hiddenAny) {
+				return nil
+			}
+			out = append(out, f(s, u))
 		}
 	}
 	return out
@@ -506,7 +524,7 @@ func (r *pyRun) comprehension(e *pyExpr, sc *pyScope) pyVal {
 		if i > 0 {
 			src = r.eval(c.iter, in)
 		}
-		r.assign(c.target, src.elem(), in)
+		r.assign(c.target, r.each(src), in)
 		for _, x := range c.conds {
 			r.eval(x, in)
 		}
@@ -545,11 +563,14 @@ func (r *pyRun) attr(v pyVal, name string, sc *pyScope) pyVal {
 	if name == "__name__" || name == "__doc__" || name == "__module__" || name == "__qualname__" {
 		return v.called(name)
 	}
-	if name == "__dict__" {
+	if name == pyNameVars {
+		if v.has(pyParsed) {
+			return pyBoxOf(r.options)
+		}
 		// The names of a module or an object, by text.
 		out := v
 		out.bound = nil
-		return out.join(pyRef("vars()"))
+		return out.join(pyRef(pyVars))
 	}
 	switch {
 	case pyInnerNames[name] || name == "__self__" && len(v.refs) > 0:
@@ -561,12 +582,21 @@ func (r *pyRun) attr(v pyVal, name string, sc *pyScope) pyVal {
 	case name == "__func__" || name == "__wrapped__":
 		return v
 	}
+	if len(v.refs) == 1 && v.refs[0] == pyParsed && len(v.insts) == 0 {
+		return r.option(name)
+	}
+	if (name == "_defaults" || name == "defaults") && r.parses(v) != "" {
+		return pyBoxOf(r.options)
+	}
 	var out pyVal
 	for _, ref := range v.refs {
-		got := r.tells(ref, r.attrOf(ref, name))
+		got := r.tells(ref, r.member(ref, name))
+		if ref == pyParsed {
+			got = r.option(name)
+		}
 		if root, _, _ := strings.Cut(ref, "."); pyQuietPackages[root] && strings.Contains(ref, "()") {
 			// A pattern, the name of a thread or of a logger.
-			for _, s := range r.told[root].texts {
+			for _, s := range r.toldTo(ref).texts {
 				got.t |= pyGiven(s)
 			}
 		}
@@ -636,14 +666,14 @@ func (r *pyRun) index(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 	if v.has("sys.modules") {
 		out = out.join(r.importByName(key))
 	}
-	if v.has(pyNamespace) || v.has("vars()") {
+	if v.has(pyNamespace) || v.has(pyVars) {
 		if k, ok := key.one(); !ok {
 			out = out.join(r.anyName(v, key))
 		} else if v.has(pyNamespace) {
 			out = out.join(r.lookup(k, sc))
 		} else {
 			w := v
-			w.refs = slices.DeleteFunc(slices.Clone(v.refs), func(s string) bool { return s == "vars()" })
+			w.refs = slices.DeleteFunc(slices.Clone(v.refs), func(s string) bool { return s == pyVars })
 			out = out.join(r.attr(w, k, sc))
 		}
 	}
@@ -658,6 +688,8 @@ func (r *pyRun) index(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 	}
 	for _, b := range v.boxes {
 		switch {
+		case isNum && b == r.argv:
+			out = out.join(b.itemFrom(n))
 		case isNum && b.exact && int(n) < len(b.items) && int(n) >= -len(b.items) && len(b.keys) == 0:
 			out = out.join(b.items[(int(n)+len(b.items))%len(b.items)])
 		case known && !isNum && b.keys != nil:
@@ -683,7 +715,7 @@ func (r *pyRun) index(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 		out = out.join(pyUnknown(v.t | key.t | yHidden))
 	}
 	if v.unk || len(v.insts) > 0 {
-		out = out.join(r.fields["[]"]).join(pyUnknown(v.t | yOutside | v.picked(known)))
+		out = out.join(r.itemOf(v, key)).join(pyUnknown(v.t | yOutside | v.picked(known)))
 	}
 	for _, ref := range v.refs {
 		if strings.HasSuffix(ref, "()") {
@@ -699,11 +731,47 @@ func (r *pyRun) index(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 	return out
 }
 
+// The values the program puts into containers it does not know, for all of them
+// together: under a key, under any, and all of both.
+const (
+	pyAnyKey  = "[?]"
+	pyAnyItem = "[]"
+)
+
+// item is base[key] = v for a container the reader does not know.
+func (r *pyRun) item(base, key, v pyVal) {
+	r.field(pyAnyItem, v)
+	name := pyAnyKey
+	if k, ok := key.one(); ok && !key.num && len(base.refs)+len(base.insts) == 0 {
+		name = "[" + lowerASCII(k) + "]"
+	}
+	r.field(name, v)
+}
+
+// itemOf is what the program put under key in a container that may be base.
+func (r *pyRun) itemOf(base, key pyVal) pyVal {
+	if k, ok := key.one(); ok && !key.num && len(base.refs)+len(base.insts) == 0 {
+		return r.fields["["+lowerASCII(k)+"]"].join(r.fields[pyAnyKey])
+	}
+	return r.fields[pyAnyItem]
+}
+
+// each is what a loop over v gives.
+func (r *pyRun) each(v pyVal) pyVal {
+	if v.unk && !r.alone {
+		return v.elem().join(r.fields[pyAnyItem])
+	}
+	return v.elem()
+}
+
 // picked is the taint of a part the program picks: a part of what whoever
 // wrote the program knows may spell anything.
 func (v pyVal) picked(known bool) pyTaint {
 	if known && v.t&yHere != 0 && !v.has(pyEnviron) {
 		return yHidden
+	}
+	if v.t&yWord != 0 && v.unk {
+		return yBuilt // the words may read as others when they are cut
 	}
 	return 0
 }
@@ -713,6 +781,22 @@ func (r *pyRun) slice(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 	for i, x := range []*pyExpr{e.a, e.b, e.c} {
 		at[i] = r.eval(x, sc)
 	}
+	if len(v.texts) > 1 && len(v.texts) <= maxPyTexts && !v.num {
+		// Each of the texts it may be, and what is not known.
+		var out pyVal
+		for _, s := range v.texts {
+			out = out.join(r.sliced(pyVal{texts: []string{s}, raw: v.raw, t: v.t}, e, at))
+		}
+		if rest := v; v.unk || len(v.boxes) > 0 {
+			rest.texts = nil
+			out = out.join(r.sliced(rest, e, at))
+		}
+		return out
+	}
+	return r.sliced(v, e, at)
+}
+
+func (r *pyRun) sliced(v pyVal, e *pyExpr, at [3]pyVal) pyVal {
 	s, ok := v.one()
 	c := []rune(s)
 	bound := func(i, missing int) int {
@@ -746,7 +830,7 @@ func (r *pyRun) slice(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 			ok = false
 		}
 		if ok {
-			return pyVal{texts: []string{string(out)}, raw: v.raw}
+			return pyVal{texts: []string{string(out)}, raw: v.raw, t: v.t}
 		}
 	}
 	if len(v.texts) > 0 {
@@ -755,6 +839,9 @@ func (r *pyRun) slice(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 	var out pyVal
 	if len(v.boxes) > 0 {
 		out = pyBoxOf(&pyBox{any: v.elem()})
+	}
+	if n, ok := at[0].number(); ok && e.c == nil && len(v.boxes) == 1 && v.boxes[0] == r.argv && !v.unk {
+		out = pyBoxOf(&pyBox{any: r.argv.itemFrom(n)}) // sys.argv[1:]
 	}
 	if v.unk || out.empty() {
 		out = out.join(pyUnknown(v.t | yOutside | v.picked(true)))
@@ -803,9 +890,15 @@ func (r *pyRun) call(e *pyExpr, sc *pyScope) pyVal {
 		}
 	}
 	if name != "" {
+		if x := e.a.a; x.op == xCall && x.a.op == xName && x.a.s == pyNameSuper && r.within != nil && !r.reclassed {
+			if self, own, ok := r.above(name); ok {
+				recv.insts = self
+				return r.send(recv, name, a, sc, own, true)
+			}
+		}
 		return r.method(recv, name, a, sc)
 	}
-	if e.a.op == xName && e.a.s == "super" {
+	if e.a.op == xName && e.a.s == pyNameSuper {
 		return r.super(sc)
 	}
 	if f.has("builtins.locals") || f.has("builtins.globals") || f.has("builtins.vars") && len(a.pos) == 0 {
@@ -826,6 +919,9 @@ func (r *pyRun) super(sc *pyScope) pyVal {
 					out.refs = append(out.refs, ref+"()")
 				}
 			}
+			if m := r.parses(pyVal{insts: []*pyClass{c}}); m != "" {
+				out.refs = append(out.refs, m+".()")
+			}
 			if len(b.classes) > 0 && !b.unk && len(out.refs) == 0 {
 				out.unk = false
 			}
@@ -835,8 +931,46 @@ func (r *pyRun) super(sc *pyScope) pyVal {
 	return out
 }
 
+// above finds the methods super().name may reach from the method being read:
+// those of the classes its own is made from, and of what stands beside it in a
+// class made from both. self is what the object may be.
+func (r *pyRun) above(name string) (self []*pyClass, own []*pyClosure, ok bool) {
+	var c *pyClass
+	for i := len(r.within) - 1; i >= 0 && c == nil; i-- {
+		c = r.within[i].class
+	}
+	if c == nil {
+		return nil, nil, false
+	}
+	self = []*pyClass{c}
+	reach := r.kin(self)
+	for d := range r.bases {
+		if kin := r.kin([]*pyClass{d}); d != c && slices.Contains(kin, c) {
+			self = append(self, d)
+			reach = append(reach, kin...)
+		}
+	}
+	for _, d := range reach {
+		if b := r.bases[d]; b.unk || b.many || b.lost || len(b.boxes)+len(b.insts)+len(b.fns)+len(b.bound) > 0 {
+			return nil, nil, false // made from a class the reader does not know
+		}
+	}
+	for _, m := range r.methods[name] {
+		if slices.Contains(reach, m.fn.class) && !slices.Contains(self, m.fn.class) {
+			own = append(own, m)
+		}
+	}
+	return self, own, true
+}
+
 // method is recv.name(a).
 func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
+	return r.send(recv, name, a, sc, nil, false)
+}
+
+// send is recv.name(a). The methods of the program it may reach are own when
+// they are known (above).
+func (r *pyRun) send(recv pyVal, name string, a pyCall, sc *pyScope, own []*pyClosure, known bool) pyVal {
 	if !r.spend(2) || r.depth > maxPyDepth {
 		return pyUnknown(yOutside)
 	}
@@ -870,7 +1004,13 @@ func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			return r.invoke(pyVal{refs: x.refs, fns: x.fns}, a, sc)
 		}
 	}
-	if recv.has(pyEnviron) || recv.has(pyNamespace) || recv.has("vars()") || recv.has("sys.modules") {
+	if pyDescribes[name] {
+		r.describes(name, a, sc)
+	}
+	if module := r.parses(recv); module != "" && strings.HasPrefix(name, "parse_") && strings.HasSuffix(name, "_args") && len(r.special(recv, name)) == 0 {
+		return r.parsed(module, name, a)
+	}
+	if recv.has(pyEnviron) || recv.has(pyNamespace) || recv.has(pyVars) || recv.has("sys.modules") {
 		return r.mapping(recv, name, a, sc)
 	}
 	if recv.has(pyPath) && len(recv.texts)+btoi(recv.unk) > 0 {
@@ -879,6 +1019,13 @@ func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		}
 	}
 	for _, ref := range recv.refs {
+		if ref == pyParsed {
+			out = out.join(r.invoke(r.option(name), a, sc))
+			continue
+		}
+		if f := r.fields[ref+"."+name]; !f.empty() && !strings.Contains(ref, "()") {
+			out = out.join(r.invoke(f, a, sc)) // the program put it there
+		}
 		f := r.attrOf(ref, name)
 		if len(f.refs) == 0 {
 			out = out.join(f)
@@ -912,7 +1059,9 @@ func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
 	if len(recv.insts)+len(recv.classes) > 0 || recv.unk {
 		self := recv
 		found := r.methodsOf(pyVal{unk: recv.unk, insts: append(slices.Clip(recv.insts), recv.classes...)}, name)
-		if len(recv.insts)+len(recv.classes) == 0 && r.plain(a) {
+		if known {
+			found = own
+		} else if len(recv.insts)+len(recv.classes) == 0 && r.plain(a) {
 			// Read with arguments nobody knows in any case.
 			for _, m := range found {
 				out = out.join(r.gave[m.fn])
@@ -933,7 +1082,7 @@ func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		if f, ok := r.fields[name]; ok && !r.calling[name] {
 			// A field may hold a method of its own name.
 			r.calling[name] = true
-			out = out.join(r.invoke(f, a, sc))
+			out = out.join(r.once(f, a, sc))
 			delete(r.calling, name)
 		}
 		for _, c := range recv.insts {
@@ -953,6 +1102,9 @@ func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		if pyTextChanges[name] && len(recv.refs) == 0 && recv.t&yHere == 0 {
 			// Text from outside, changed: what is put in is not the whole.
 			got := pyUnknown(yOutside | recv.t | a.taint())
+			if recv.t&yWord != 0 && (len(a.pos)+len(a.kw) > 0 || !a.more.empty()) && name != pyNameEncode && name != "decode" && name != "join" {
+				got.t |= yBuilt // cut where the program says
+			}
 			if name == "split" || name == "rsplit" || name == pyNameSplitLines || name == "partition" || name == "rpartition" {
 				return out.join(pyBoxOf(&pyBox{any: got}))
 			}
@@ -961,6 +1113,50 @@ func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			}
 			return out.join(got)
 		}
+		switch name {
+		case pyNameSetDefault, "put", "__setitem__":
+			rest := a
+			rest.pos = a.pos[min(1, len(a.pos)):]
+			r.item(recv, a.arg(0), rest.all())
+			if name == "put" && !r.alone {
+				r.item(recv, pyVal{}, a.arg(0)) // into a queue
+			}
+		case "update":
+			for _, k := range pySorted(a.kw) {
+				r.item(recv, pyText(k), a.kw[k])
+			}
+			for _, b := range a.arg(0).boxes {
+				for _, k := range pySorted(b.keys) {
+					r.item(recv, pyText(k), b.keys[k])
+				}
+				if rest := b.any.join((&pyBox{items: b.items}).all()); !rest.empty() {
+					r.item(recv, pyVal{}, rest.join(rest.elem()))
+				}
+			}
+		case "append", "appendleft", "add", "put_nowait", "push", "insert", "extend", "extendleft":
+			// What a caller outside the program hands in, only it knows: there
+			// the lists of all functions would run into one.
+			if !r.alone {
+				r.item(recv, pyVal{}, a.all().join(a.all().elem()))
+			}
+		case "popleft", "get_nowait":
+			out = out.join(r.fields[pyAnyItem])
+		case "pop", "get":
+			if len(a.pos) == 0 {
+				out = out.join(r.fields[pyAnyItem])
+			}
+		case "values", "items", "popitem":
+			if len(a.pos) == 0 {
+				out = out.join(pyBoxOf(&pyBox{any: pyList(pyUnknown(yOutside|recv.t), r.fields[pyAnyItem]).join(r.fields[pyAnyItem])}))
+			}
+		}
+		if pyLooksUp[name] && len(recv.refs)+len(recv.bound) == 0 && recv.t&yHere == 0 && len(a.pos) > 0 && !a.all().powerful() {
+			// By a key, like x[key]: what it gives is what the caller put there,
+			// or what the program gives besides.
+			rest := a
+			rest.pos = a.pos[1:]
+			return out.join(rest.all()).join(r.itemOf(recv, a.pos[0])).join(pyUnknown(yOutside | recv.t | a.pos[0].t))
+		}
 		out = out.join(r.opaque(pyVal{t: recv.t}, name, a))
 	}
 	if out.empty() {
@@ -968,6 +1164,9 @@ func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
 	}
 	return out
 }
+
+// pyLooksUp are the methods that take a key and give what is under it.
+var pyLooksUp = words("get pop setdefault getlist get_all getheader get_header getfirst")
 
 // pyTextChanges are the methods of a text that give a text made of it.
 var pyTextChanges = words("strip lstrip rstrip lower upper title capitalize casefold split rsplit splitlines partition rpartition replace encode decode join " +
@@ -1018,7 +1217,7 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			}
 		default:
 			w := v
-			w.refs = slices.DeleteFunc(slices.Clone(v.refs), func(s string) bool { return s == "vars()" })
+			w.refs = slices.DeleteFunc(slices.Clone(v.refs), func(s string) bool { return s == pyVars })
 			out = r.attr(w, k, sc)
 		}
 		if len(a.pos) > 1 {
@@ -1026,7 +1225,27 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		}
 		return out.join(pyUnknown(yOutside))
 	case "update", "__setitem__":
-		if !v.has(pyEnviron) && !v.has("vars()") {
+		if v.has(pyVars) {
+			if name != "update" {
+				r.setattr(pyCall{pos: []pyVal{v, a.arg(0), a.arg(1)}})
+				return pyVal{}
+			}
+			named := false
+			for _, b := range a.arg(0).boxes {
+				for _, k := range pySorted(b.keys) {
+					r.setattr(pyCall{pos: []pyVal{v, pyText(k), b.keys[k]}})
+				}
+				named = b.any.empty() && len(b.items) == 0
+			}
+			for _, k := range pySorted(a.kw) {
+				r.setattr(pyCall{pos: []pyVal{v, pyText(k), a.kw[k]}})
+			}
+			if rest := a.arg(0).elem().join(a.more); !named && !rest.empty() {
+				r.setattr(pyCall{pos: []pyVal{v, pyUnknown(yOutside), rest.join(rest.elem())}})
+			}
+			return pyVal{}
+		}
+		if !v.has(pyEnviron) && !v.has(pyVars) {
 			if a.all().powerful() {
 				r.lose("a system function under a name not known")
 			}
@@ -1066,7 +1285,7 @@ func (r *pyRun) anyName(v, key pyVal) pyVal {
 		return pyUnknown(yOutside)
 	}
 	o := v
-	o.refs = slices.DeleteFunc(slices.Clone(v.refs), func(s string) bool { return s == "vars()" })
+	o.refs = slices.DeleteFunc(slices.Clone(v.refs), func(s string) bool { return s == pyVars })
 	return r.getattr(pyCall{pos: []pyVal{o, key}}, r.globals)
 }
 
@@ -1086,6 +1305,9 @@ func (r *pyRun) boxMethod(b *pyBox, name string, a pyCall, sc *pyScope) pyVal {
 		b.put(first, r.maybe > 0)
 		return pyVal{}
 	case "insert":
+		if b == r.argv {
+			b.blend()
+		}
 		b.exact = false
 		b.put(a.arg(1), true)
 		return pyVal{}
@@ -1137,6 +1359,9 @@ func (r *pyRun) boxMethod(b *pyBox, name string, a pyCall, sc *pyScope) pyVal {
 	case "sort", pyNameReverse, "remove", "clear", "discard":
 		if b.exact {
 			b.any, b.exact = b.all().join(pyVal{t: yBuilt}), false
+		}
+		if b == r.argv {
+			b.blend()
 		}
 		b.grew(b.any)
 		r.callback(a.arg(-1, "key"), b.all())
@@ -1273,8 +1498,16 @@ func (r *pyRun) textMethod(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 	case "join":
 		return r.joinText(v, a.arg(0))
 	case pyNameFormat, "format_map":
-		if s, ok := v.one(); ok && name == pyNameFormat {
-			return r.format(s, a)
+		if len(v.texts) > 0 && !v.unk && len(v.texts) <= maxPyPairs && name == pyNameFormat {
+			var out pyVal
+			for _, s := range v.texts {
+				if strings.Contains(s, hiddenAny) {
+					return hidden()
+				}
+				out = out.join(r.format(s, a))
+			}
+			out.t |= v.t
+			return out
 		}
 		return pyUnknown(v.t | a.taint() | yHidden)
 	case "split", "rsplit", pyNameSplitLines, "partition", "rpartition":
@@ -1361,6 +1594,7 @@ func (r *pyRun) joinPath(parts []pyVal) pyVal {
 	out := pyVal{texts: []string{""}}
 	for i, p := range parts {
 		next := pyVal{t: out.t | p.t}
+		var rest []string
 		for _, a := range out.written() {
 			for _, b := range p.written() {
 				switch {
@@ -1370,10 +1604,18 @@ func (r *pyRun) joinPath(parts []pyVal) pyVal {
 				default:
 					b = a + "/" + b
 				}
-				if len(next.texts) < maxPyTexts && len(b) < 1<<12 && !slices.Contains(next.texts, b) {
+				if slices.Contains(next.texts, b) {
+					continue
+				}
+				if len(next.texts) < maxPyTexts && len(b) < 1<<12 {
 					next.texts = append(next.texts, b)
+				} else {
+					rest = append(rest, b)
 				}
 			}
+		}
+		if len(rest) > 0 {
+			next.unk, next.t = true, next.t|pyAnyOf(rest)
 		}
 		if len(next.texts) == 0 {
 			next.unk = true

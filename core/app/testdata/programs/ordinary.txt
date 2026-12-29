@@ -218,3 +218,97 @@ assert area(("rect", 2, 3)) == 6
 größe = 3
 def прибыль(x): return x * größe
 print(прибыль(2))
+-- a tool with options --
+"""Counts the words of the files it is given."""
+import argparse
+import sys
+from pathlib import Path
+
+
+def count(path, encoding):
+    return len(Path(path).read_text(encoding=encoding).split())
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="count", description=__doc__)
+    parser.add_argument("files", nargs="+", help="files to read")
+    parser.add_argument("--encoding", default="utf-8")
+    parser.add_argument("-o", "--output", default="counts.txt")
+    args = parser.parse_args(argv)
+    with open(args.output, "w") as out:
+        for name in args.files:
+            print(name, count(name, args.encoding), file=out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+-- arguments by hand --
+import sys
+
+if len(sys.argv) != 3:
+    sys.exit("usage: copy FROM TO")
+source, target = sys.argv[1:]
+with open(source) as f, open(target, "w") as g:
+    g.write(f.read())
+-- options the old way --
+from optparse import OptionParser
+
+parser = OptionParser(usage="%prog [options] file")
+parser.add_option("-n", "--lines", type="int", default=10, help="how many lines")
+options, names = parser.parse_args()
+for name in names:
+    with open(name) as f:
+        for line in list(f)[: options.lines]:
+            print(line, end="")
+-- classes and super --
+class Store:
+    def __init__(self, path):
+        self.path = path
+
+    def load(self):
+        with open(self.path) as f:
+            return f.read()
+
+
+class Cached(Store):
+    def __init__(self, path, size=100):
+        super().__init__(path)
+        self.size = size
+        self.kept = None
+
+    def load(self):
+        if self.kept is None:
+            self.kept = super().load()
+        return self.kept[: self.size]
+
+
+print(Cached("notes.txt").load())
+-- a dictionary from a file --
+import json
+
+with open("settings.json") as f:
+    settings = json.load(f)
+settings.setdefault("output", "report.txt")
+names = settings.get("names", [])
+names.append("last.txt")
+with open(settings["output"], "w") as out:
+    for name in names:
+        with open(name) as f:
+            out.write(f.read())
+-- tables of words --
+KINDS = {}
+for word in ("red", "green", "blue", "round", "square", "small", "large"):
+    KINDS[word] = word.upper()
+WEIGHTS = {k: [i * 0.5 for i in range(40)] for k in KINDS}
+
+
+def weigh(kind, row):
+    total = 0
+    for k, column in WEIGHTS.items():
+        if k == kind or KINDS.get(k, "") == kind:
+            total += sum(a * b for a, b in zip(row, column))
+    return total
+
+
+print(weigh("red", [1, 2, 3]))

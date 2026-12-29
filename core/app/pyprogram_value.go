@@ -89,6 +89,7 @@ type pyBox struct {
 	cost   int      // the work of making it, not yet charged (charge)
 	in     []*pyBox // the containers it is in
 	whole  *pyVal   // all, until something is put in
+	merged []pyMerge
 }
 
 type pyScope struct {
@@ -152,7 +153,7 @@ func (v pyVal) join(o pyVal) pyVal {
 	out.t |= o.t
 	var ok bool
 	if out.texts, ok = pyAdd(v.texts, o.texts, maxPyTexts); !ok {
-		out.texts, out.unk, out.t = nil, true, out.t|yBuilt
+		out.texts, out.unk, out.t = nil, true, out.t|pyAnyOf(v.texts)|pyAnyOf(o.texts)
 	}
 	out.num = (len(v.texts) == 0 || v.num) && (len(o.texts) == 0 || o.num) && len(out.texts) > 0
 	out.raw = v.raw || o.raw
@@ -160,7 +161,10 @@ func (v pyVal) join(o pyVal) pyVal {
 	if out.refs, ok = pyAdd(v.refs, o.refs, maxPyRefs); !ok {
 		out.unk = true
 		for _, s := range o.refs {
-			out.lost = out.lost || !slices.Contains(out.refs, s) && pyKindOf(s) != kNone
+			if !slices.Contains(out.refs, s) {
+				out.lost = out.lost || pyKindOf(s) != kNone
+				out.t |= yBuilt // what it was told is not asked
+			}
 		}
 	}
 	for _, f := range o.fns {
@@ -204,11 +208,41 @@ func (v pyVal) sameAs(o pyVal) bool {
 		slices.Equal(v.boxes, o.boxes)
 }
 
+// pyMerge is a container made of others, to be used again as long as none of
+// them changed.
+type pyMerge struct {
+	from []*pyBox
+	box  *pyBox
+	revs map[*pyBox]int
+}
+
+func (m pyMerge) current() bool {
+	for b, rev := range m.revs {
+		if b.rev != rev {
+			return false
+		}
+	}
+	return true
+}
+
 // pyMerged is one container that may hold all that several do, at any depth:
 // what is in it may be itself.
 func pyMerged(boxes []*pyBox) *pyBox {
+	from, first := boxes, boxes[0]
+	for _, m := range first.merged {
+		if slices.Equal(m.from, from) && m.current() {
+			return m.box
+		}
+	}
 	out := &pyBox{}
 	seen := map[*pyBox]bool{}
+	defer func() {
+		m := pyMerge{from: from, box: out, revs: map[*pyBox]int{}}
+		for b := range seen {
+			m.revs[b] = b.rev
+		}
+		first.merged = append(first.merged[max(0, len(first.merged)-3):], m)
+	}()
 	add := func(v pyVal) {
 		boxes = append(boxes, v.boxes...)
 		v.boxes = nil
@@ -319,7 +353,7 @@ func (s pySum) with(o pySum) pySum {
 }
 
 func (v pyVal) sum(inside bool) pySum {
-	out := pySum{t: v.t, spoken: (!v.num || inside) && slices.ContainsFunc(v.texts, pySays) || v.num && slices.ContainsFunc(v.texts, func(s string) bool { return len(s) > 5 }) || v.t&(yHidden|yBuilt|yDecoded|yWord) != 0, power: v.lost}
+	out := pySum{t: v.t, spoken: (!v.num || inside) && slices.ContainsFunc(v.texts, pySays) || v.num && slices.ContainsFunc(v.texts, pySpells) || v.t&(yHidden|yBuilt|yDecoded|yWord) != 0, power: v.lost}
 	for _, s := range v.refs {
 		out.power = out.power || pyPowers[s]
 		if s == pyEnviron {
@@ -449,10 +483,27 @@ func (v pyVal) carried() pyVal {
 
 // partTaint is the taint of a part of the texts of a value.
 func (v pyVal) partTaint() pyTaint {
-	if slices.ContainsFunc(v.texts, func(s string) bool { return !pyWordOnly(s) }) {
-		return yBuilt
+	out := yWord
+	for _, s := range v.texts {
+		switch {
+		case pyWordOnly(s):
+		case strings.ContainsAny(s, `/\~:%`+unknownMarks) || strings.Contains(s, ".."):
+			return yBuilt
+		default:
+			out |= yName
+		}
 	}
-	return yWord
+	return out
+}
+
+// pySpells reports a number that can spell a text: a long one, but for the
+// round ones that are sizes and times.
+func pySpells(s string) bool {
+	if len(s) < 6 {
+		return false
+	}
+	n, err := strconv.ParseInt(s, 0, 64)
+	return err != nil || n%1000 != 0 && n%1024 != 0
 }
 
 // pySays reports a text the program wrote something in: a letter, a digit or
@@ -474,9 +525,16 @@ func pyGiven(s string) pyTaint {
 	if at, _ := pyPlaceOf(s); at != atFree {
 		return yBuilt
 	}
+	if strings.ContainsAny(s, "/~") {
+		// A place of the system among the words can be cut out.
+		for _, w := range strings.FieldsFunc(s, func(c rune) bool { return c <= ' ' || strings.ContainsRune("'\"`()[]<>=,;|", c) }) {
+			if _, q := pyPlaceOf(w); (w[0] == '/' || w[0] == '~') && (credentialFile(q) || credentialDir(q) || isAccountFile(q) || pySystemDir(q)) {
+				return yBuilt
+			}
+		}
+	}
 	out, run := yWord, 0
-	for i := range len(s) {
-		c := s[i]
+	for i, c := range s {
 		if c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z' {
 			if run++; run > maxPyWord {
 				return yBuilt
@@ -487,9 +545,50 @@ func pyGiven(s string) pyTaint {
 			continue
 		}
 		run = 0
-		if strings.IndexByte(" _-.,:;%'()!?/*\"\n"+outsideAny, c) < 0 {
+		if !strings.ContainsRune(" _-.,:;%'()!?/*\"\n–—‘’“”…•→"+outsideAny, c) && !pyApart(s, i) {
 			return yBuilt
 		}
+	}
+	return out
+}
+
+// pyApart reports a sign of a text that stands between words and not in one: a
+// bracket around a word, an operator with space around it. What takes such
+// signs out leaves the words as they read. A tag in the middle of a word, an
+// escape or the end of a coded text is something else.
+func pyApart(s string, i int) bool {
+	word := func(i int) bool {
+		if i < 0 || i >= len(s) {
+			return false
+		}
+		c := s[i]
+		return c >= '0' && c <= '9' || c|0x20 >= 'a' && c|0x20 <= 'z' || c >= utf8.RuneSelf || c == '/' || c == '~'
+	}
+	before, after := word(i-1), word(i+1)
+	switch s[i] {
+	case '[', ']', '<', '>', '`', '#', '@', '\t', '\r':
+		return !before || !after
+	case '{':
+		return !before && i > 0 && s[i-1] != '}'
+	case '}':
+		return !after && i+1 < len(s) && s[i+1] != '{'
+	case '|':
+		return !before && !after && !strings.Contains(s, "||")
+	case '=', '+', '&':
+		return !before && !after && i+1 < len(s)
+	}
+	return false
+}
+
+// pyAnyOf is the taint of a value that is one of more texts than are kept.
+// A lone sign that starts a place or climbs out of one says nothing by itself.
+func pyAnyOf(texts []string) pyTaint {
+	var out pyTaint
+	for _, s := range texts {
+		if len(s) < 3 && strings.ContainsAny(s, `/\~.`+unknownMarks) || !pySays(s) && strings.ContainsAny(s, `/\~`) {
+			return yBuilt
+		}
+		out |= pyGiven(s)
 	}
 	return out
 }
@@ -524,7 +623,7 @@ func (v pyVal) widest() pyVal {
 // elem is anything a container holds, or a character of a text.
 func (v pyVal) elem() pyVal {
 	out := pyVal{unk: v.unk, t: v.t, lost: v.lost, many: v.many}
-	if len(v.texts) > 0 {
+	if len(v.texts) > 0 && !v.num {
 		out.unk, out.t = true, out.t|v.partTaint()
 	}
 	for _, b := range v.boxes {
@@ -622,7 +721,7 @@ func (v pyVal) sig(b *strings.Builder, depth int) {
 	}
 	for _, x := range v.bound {
 		b.WriteString("." + x.name)
-		if depth < 3 && b.Len() < 1<<12 {
+		if depth < 8 && b.Len() < 1<<14 {
 			x.self.sig(b, depth+1)
 		} else {
 			fmt.Fprintf(b, "%p", x.self)

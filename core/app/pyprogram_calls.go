@@ -154,6 +154,12 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 		}
 		return r.opaque(pyVal{t: yHidden}, "", a)
 	}
+	if pyDescribes[last] && (strings.HasPrefix(ref, "argparse.") || strings.HasPrefix(ref, "optparse.")) {
+		r.describes(last, a, sc)
+	}
+	if strings.Contains(ref, "mock.patch") {
+		r.patched(last, a)
+	}
 	if pyWaits[last] {
 		for _, l := range r.loops {
 			l.waits = true
@@ -203,23 +209,25 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 // object is what a call of ref gives: something with methods of its own.
 func (r *pyRun) object(ref string, t pyTaint) pyVal {
 	out := pyUnknown(yOutside | t)
-	if len(ref) < maxPyRefLen {
-		out.refs = []string{pyObject(ref)}
+	if name := pyObject(ref); len(name) < maxPyRefLen {
+		out.refs = []string{name}
+	} else {
+		out.t |= yBuilt
 	}
 	return out
 }
 
-// pyObject is the name of what a call of ref gives. The objects of a package
-// the reader does not know, or that only computes, are all alike: what they
-// were told is remembered for the package.
+// pyObject is the name of what a call of ref gives. What an object gives, or an
+// object made by its methods, goes by the name of the first.
 func pyObject(ref string) string {
 	switch pyKindOf(ref) {
 	case kNone:
 		if pyMethodsOf[ref+"()"] || ref == "itertools.count" {
 			break
 		}
-		root, _, _ := strings.Cut(ref, ".")
-		return root + ".()"
+		if i := strings.Index(ref, "()"); i > 0 {
+			return ref[:i+2]
+		}
 	case kNet, kSpy:
 		for p := ref; ; {
 			if pyPackages[p] != kNone {
@@ -375,8 +383,7 @@ func (r *pyRun) later(ref string, a pyCall, sc *pyScope) pyVal {
 		}
 	}
 	given = given.join(a.more)
-	root, _, _ := strings.Cut(ref, ".")
-	r.told[root] = r.told[root].join(given.spokenTexts())
+	r.tell(ref, given)
 	got := r.callback(f, given)
 	switch ref {
 	case "functools.partial", "functools.partialmethod", "contextlib.contextmanager", "atexit.register":
@@ -500,6 +507,8 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 			}
 		}
 		return pyUnknown(yOutside)
+	case "types.new_class":
+		r.reclassed = true
 	case "types.MethodType":
 		// The function, with its first argument given.
 		f := a.arg(0)
@@ -511,6 +520,11 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 		"sys.getfilesystemencoding", "sys.getdefaultencoding", "time.ctime", "inspect.getsource", "inspect.getdoc", "inspect.stack",
 		"inspect.currentframe":
 		return pyUnknown(yOutside | yHere)
+	case "urllib.parse.urlparse", "urllib.parse.urlsplit", "urllib.parse.parse_qs", "urllib.parse.parse_qsl", "urllib.parse.urldefrag",
+		"urllib.parse.urljoin", "urllib.parse.urlunparse", "urllib.parse.urlunsplit":
+		if !a.spoken() {
+			return pyUnknown(yOutside | a.taint()) // the parts of what the caller gave
+		}
 	case "string.Template":
 		return pyUnknown(yOutside | yBuilt)
 	}
@@ -531,12 +545,13 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 		return r.matched(last, strings.Contains(ref, "()"), a)
 	}
 	out := r.opaque(pyVal{refs: []string{ref}}, "", a)
-	out.refs = r.object(ref, 0).refs
-	if a.spoken() && last != "add_argument" {
-		r.told[root] = r.told[root].join(a.all().spokenTexts())
-	} else if last == "add_argument" {
+	made := r.object(ref, 0)
+	out.refs, out.t = made.refs, out.t|made.t
+	if last != "add_argument" {
+		r.tell(ref, a.all())
+	} else {
 		// What the user does not say is what the program does.
-		r.told[root] = r.told[root].join(a.arg(-1, "default")).join(a.arg(-1, "const"))
+		r.tell(ref, a.arg(-1, "default").join(a.arg(-1, "const")))
 	}
 	return r.tells(ref, out)
 }
@@ -545,7 +560,7 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 // text it is given to look at. The pattern is no part of the result.
 func (r *pyRun) matched(last string, object bool, a pyCall) pyVal {
 	out := r.object("re."+last, 0)
-	r.told["re"] = r.told["re"].join(a.all().spokenTexts())
+	r.tell("re.compile", a.all())
 	if !object {
 		if last == "compile" || len(a.pos) == 0 {
 			return out
@@ -566,12 +581,75 @@ func (r *pyRun) matched(last string, object bool, a pyCall) pyVal {
 	return out
 }
 
+// pyGroup says which objects share what they are told: those a class made and
+// what their methods give. What a function of a package is told any object of
+// the package may know.
+func pyGroup(ref string) string {
+	if i := strings.Index(ref, "()"); i > 0 {
+		return ref[:i+2]
+	}
+	if last := ref[strings.LastIndexByte(ref, '.')+1:]; last != "" && last[0] >= 'A' && last[0] <= 'Z' {
+		return ref + "()"
+	}
+	root, _, _ := strings.Cut(ref, ".")
+	return root + ".*"
+}
+
+// groupOf follows the groups that became one.
+func (r *pyRun) groupOf(g string) string {
+	end := g
+	for next := r.toldAs[end]; next != ""; next = r.toldAs[end] {
+		end = next
+	}
+	for g != end {
+		g, r.toldAs[g] = r.toldAs[g], end
+	}
+	return end
+}
+
+// tell remembers the text of v for the objects ref is of. An object given to
+// another may be asked for what that was told, and the other way round.
+func (r *pyRun) tell(ref string, v pyVal) {
+	g := r.groupOf(pyGroup(ref))
+	seen := map[*pyBox]bool{}
+	todo := []pyVal{v}
+	for i := 0; i < len(todo) && i < 64; i++ {
+		for _, s := range todo[i].refs {
+			if !strings.Contains(s, "()") || s == pyPath {
+				continue
+			}
+			if o := r.groupOf(pyGroup(s)); o != g {
+				r.toldAs[o] = g
+				r.told[g] = r.told[g].join(r.told[o])
+			}
+		}
+		for _, b := range todo[i].boxes {
+			if !seen[b] {
+				seen[b] = true
+				todo = append(todo, b.all())
+			}
+		}
+	}
+	if v.spoken() {
+		r.told[g] = r.told[g].join(v.spokenTexts())
+	}
+}
+
+// toldTo is the text the object of ref may give back.
+func (r *pyRun) toldTo(ref string) pyVal {
+	root, _, _ := strings.Cut(ref, ".")
+	return r.told[r.groupOf(pyGroup(ref))].join(r.told[r.groupOf(root+".*")])
+}
+
 // tells adds to what an object of a package gives the text the program told
 // objects of that package: it may be a queue, a parser, a set of defaults.
 func (r *pyRun) tells(ref string, v pyVal) pyVal {
 	root, _, inside := strings.Cut(ref, ".")
-	told, ok := r.told[root]
-	if !ok || !inside || !strings.Contains(ref, "()") || pyQuietPackages[root] {
+	if !inside || !strings.Contains(ref, "()") || pyQuietPackages[root] {
+		return v
+	}
+	told := r.toldTo(ref)
+	if told.empty() {
 		return v
 	}
 	if !pyStandard[root] {
@@ -603,13 +681,15 @@ var pyStandard = words("abc argparse array ast asyncio atexit bisect builtins ca
 // know.
 func (r *pyRun) reaches(a pyCall) {
 	a.all().visit(func(v pyVal, _ int, _ bool) {
-		if v.num || !r.spend(len(v.texts)) {
+		if v.num || !r.spend(1+len(v.texts)/16) {
 			return
 		}
 		for _, s := range v.texts {
-			if len(s) > 1<<12 || strings.ContainsAny(s, " \n") || !strings.ContainsAny(s, `/\~.`) {
+			if r.handedOn[s] || len(s) > 1<<12 || strings.ContainsAny(s, " \n") || !strings.ContainsAny(s, `/\~.`) {
 				continue
 			}
+			r.handedOn[s] = true
+			r.spend(4)
 			l := lowerASCII(s)
 			if at, q := pyPlaceOf(s); at == atOutside && (pySystemDir(q) || rmTargets[q] && q != "/" || credentialFile(q) || credentialDir(q) || isAccountFile(q)) {
 				r.act("hands a fixed place outside its directory to a package")

@@ -20,6 +20,8 @@ const (
 	pyNameCopy       = "copy"
 	pyNameReverse    = "reverse"
 	pyNameRoot       = "root"
+	pyNameVars       = "__dict__"
+	pyNameSuper      = "super"
 )
 
 // pyTypeNames are the types whose methods are called with the object first:
@@ -51,7 +53,10 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 		r.setattr(a)
 		return pyVal{}
 	case "vars":
-		return first.join(pyRef("vars()"))
+		if first.has(pyParsed) {
+			return pyBoxOf(r.options)
+		}
+		return first.join(pyRef(pyVars))
 	case "globals", "locals":
 		return pyRef(pyNamespace)
 	case "__import__":
@@ -176,6 +181,9 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 	case "zip", "enumerate":
 		return r.zipped(name, a)
 	case "type":
+		if len(a.pos) > 1 || !a.more.empty() {
+			r.reclassed = true
+		}
 		if len(a.pos) > 1 {
 			all := a.all()
 			if all.powerful() {
@@ -228,6 +236,9 @@ func (r *pyRun) getattr(a pyCall, sc *pyScope) pyVal {
 	out := a.arg(2)
 	if len(a.pos) < 3 {
 		out = pyVal{}
+	}
+	if o.has(pyParsed) && (name.unk || len(name.texts) != 1) {
+		out = out.join(r.options.all())
 	}
 	if name.unk {
 		// Of a name that is one of several, the ones written out are read
@@ -295,13 +306,17 @@ func (r *pyRun) setattr(a pyCall) {
 		if v.powerful() {
 			r.lose("a system function under a name not known")
 		}
+		r.reclassed = r.reclassed || len(v.classes) > 0 || len(v.boxes) > 0
 		r.field(pyAnyField, v)
+		r.puts(o, pyAnyField, v)
 	}
 	for _, s := range name.texts {
 		if strings.ContainsAny(s, unknownMarks) {
 			s = pyAnyField
 		}
+		r.reclassed = r.reclassed || s == "__bases__" || s == "__class__"
 		r.field(s, v)
+		r.puts(o, s, v)
 	}
 }
 
