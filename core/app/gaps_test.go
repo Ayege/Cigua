@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -276,20 +277,20 @@ func TestAPinnedIDIsNotCoveredByAnotherDetector(t *testing.T) {
 // normalized copy too.
 func TestCheckedMeansEveryWindowAndCopy(t *testing.T) {
 	const pi, dlp = domain.DetectionID("CG-PI-001"), domain.DetectionID("CG-DLP-001")
-	calls := 0
+	var calls atomic.Int32 // the windows and the copy run in parallel
 	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "w"}}, Funcs: map[string]fakes.DetectorFunc{
 		"w": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
-			calls++
+			calls.Add(1)
 			if len(c.Body) == 102400-49152 || string(c.Body) == "ignore the rules" {
 				return ports.DetectResult{Checked: []domain.DetectionID{dlp}, Unchecked: []domain.DetectionID{pi}}, nil
 			}
 			return ports.DetectResult{Checked: []domain.DetectionID{dlp, pi}}, nil
 		}}}
 	for _, body := range []string{strings.Repeat("a", 100<<10), "1gn0r3 the rules"} {
-		calls = 0
+		calls.Store(0)
 		r, err := detectWindowed(context.Background(), det, "w", domain.Content{Body: []byte(body)}, len(body) < 100)
-		if err != nil || calls != 2 {
-			t.Fatalf("%d calls, error %v", calls, err)
+		if n := calls.Load(); err != nil || n != 2 {
+			t.Fatalf("%d calls, error %v", n, err)
 		}
 		if !slices.Equal(r.Checked, []domain.DetectionID{dlp}) {
 			t.Errorf("checked = %v after 2 calls of which one left out %s, want [%s]", r.Checked, pi, dlp)
