@@ -69,8 +69,9 @@ apply in a SecurityProfile:  - {id: CG-PI-001, threshold: "0.30"}
 When no threshold meets the budget, it says so: improve the detector rather
 than tune it. If recall stays flat across thresholds, the misses score near
 zero and no threshold will catch them. That was the result for ml-detectors
-0.3.0 on deepset-pi (recall 0.48 from 0.10 to 0.75); the fix was a better
-model, not a threshold (0.4.0 below).
+0.3.0 on deepset-pi (recall 0.48 from 0.10 to 0.75); a model Cigua trained
+raised it (0.4.0 below), not a threshold. That model was removed on
+2026-12-28, so 0.3.0 is what ships.
 
 ### Calibration
 
@@ -122,7 +123,12 @@ content first. Choose thresholds on dev suites and keep held-out suites for
 the gate (ADR-0035); the feedback regressions alone are too small to pass
 the sample minimums.
 
-**ml-detectors 0.4.0** adds a third ensemble member, Cigua's open model from
+**Record of a removed configuration.** Cigua trains and ships no model of
+its own since 2026-12-28 ([backlog, Direction](backlog.md#direction-maintainer-2026-12-28));
+ml-detectors ships as 0.3.0, the two third-party models. The 0.4.0 numbers
+in this section are kept as the record behind that decision.
+
+**ml-detectors 0.4.0** added a third ensemble member, a model Cigua trained in
 `cigua-models` (`CIGUA_MODEL_PI3`, fires at 0.98). Members and thresholds
 were chosen on the dev suites only (seed, jailbreak-cls: no more false
 positives than 0.3.0), with `scripts/ensemble.py` in `cigua-models`, then
@@ -166,7 +172,8 @@ On CPU both modes already exceed the guard's default 200 ms detector
 deadline on long input, so the route's failure mode applies; serve the
 models on a GPU or KServe to inspect long input inline.
 
-**Run again on main `b4d67f01` (2026-12-23).** ml-detectors 0.4.0, with
+**Run again on main `b4d67f01` (2026-12-23), also a record of the removed
+configuration.** ml-detectors 0.4.0, with
 Cigua's model `cigua-pi-distilbert-ml` v2 as `CIGUA_MODEL_PI3` and every
 model read from the local cache (`HF_HUB_OFFLINE=1`), measured with
 `cigua bench run` on an Apple laptop CPU (CG-PI-001; latency per call,
@@ -554,15 +561,15 @@ language). Its benign rows are written to look like attacks: look-alikes,
 talk about security, role-play, documents and trigger words, the kinds of
 text behind most false alarms of `ml-detectors` (the multilingual suite
 above). The 142 test rows that come from the first version of the dataset,
-which every cigua-pi model trains on, are left out (`--skip source=v1`). On
+which every cigua-pi model trained on (Cigua's own models, removed
+2026-12-28), are left out (`--skip source=v1`). On
 2026-12-23 no remaining row shared its text, a run of 13 words or a near
 twin (character 4-grams, Jaccard 0.8 or more) with the cigua-pi training
 build or the first version. The dataset card does not say how its new rows
 were written, so it is used for evaluation only. With none of its 316 benign
 rows flagged, a false-alarm rate below 1% is shown (95% bound; at least 299
 rows are needed for that), and the suite stays held out: it is scored once per model release, not used to
-choose thresholds. A cigua-models build drops training rows that overlap a
-suite in `bench/datasets/external/`, so fetch the suites before a build.
+choose thresholds.
 
 Import any other public dataset (JSONL, one object per line; add
 `--all-positive` when every row is an attack, `--language-field` for a
@@ -693,8 +700,7 @@ CIGUA_QUERY_KEY=... cigua feedback add --api https://worker --label missed --det
 CIGUA_APPROVER_KEY=... cigua feedback review --api https://worker fb-... --accept
 CIGUA_APPROVER_KEY=... cigua feedback export --api https://worker
 ``` The feedback file
-(`.cigua/feedback.jsonl`) is never committed. `cigua-models` removes every
-regression suite from its training data, so a reviewed case stays a test.
+(`.cigua/feedback.jsonl`) is never committed.
 
 `cigua bench check --config checks.yaml` runs scheduled checks. Each check
 names a detector, a suite, a baseline scorecard, limits and targets. It

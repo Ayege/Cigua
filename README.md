@@ -14,7 +14,7 @@ and model files before they are installed or deployed.
 [![Go](https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Status](https://img.shields.io/badge/status-pre--1.0-orange)](docs/roadmap.md)
 
-[**Start here**](#start-here-scan-a-repository) · [**Results**](#results) · [Where Cigua stands](#where-cigua-stands) · [Previews](#previews) · [Status](#status) · [Docs](#documentation) · [FAQ](docs/faq.md)
+[**Why**](#why-cigua) · [**Start here**](#start-here-scan-a-repository) · [**Results**](#results) · [Where Cigua stands](#where-cigua-stands) · [Previews](#previews) · [Status](#status) · [Docs](#documentation) · [FAQ](docs/faq.md)
 
 <br>
 
@@ -31,6 +31,30 @@ and model files before they are installed or deployed.
 > build it from source. v0.1 is the scanner and the CI gate: the `cigua`
 > command and the GitHub Action. Everything else in this repository is a
 > [preview](#previews). [Status](#status) says what is done and what is not.
+
+## Why Cigua
+
+An AI agent is assembled from other people's files: a skill someone published
+last week, an MCP server from a registry, model weights from a hub. Each one
+runs with whatever the agent can reach, which is usually your shell, your
+credentials and your repositories.
+
+Most of them arrive in a pull request that looks harmless. A skill is a
+Markdown file and a few scripts. An MCP server is three lines of JSON. A
+model is a binary nobody opens. A reviewer reads them as text, but the agent
+treats them as instructions and code:
+
+- a model file in pickle format can run a command the moment it is loaded;
+- an MCP entry can pipe a download into a shell every time the editor starts;
+- a skill can tell the agent, in plain sentences, to read a key and send it
+  somewhere, and not to mention it.
+
+None of this is hypothetical. The sets Cigua is scored on include malicious
+skills and model repositories that were collected in the wild.
+
+Cigua is the check for that moment. It reads those files before they merge,
+says what it found and on which line, and fails the build when the finding is
+serious. It runs on your machine, with no account, and nothing is uploaded.
 
 ## What Cigua checks
 
@@ -305,6 +329,16 @@ Cisco's range is its rules alone and its rules with data flow.
 paid judges, or the breadth and support of a commercial platform. Cigua has
 one maintainer.
 
+### Where it is going
+
+The aim is simple to say: a team should be able to know what its agents are
+made of, decide what each part may do, and have a check that holds when a
+detector misses. The scanner is the first piece. The previews below are the
+rest of that idea, with the same policy applied while the agent runs: rules
+on which data may reach which tool call, so that an instruction injected into
+a web page or a tool result cannot send your data anywhere, whatever a
+classifier thought of it.
+
 ### What comes next
 
 Three priorities, in this order. Each is work on rules, judged by one frozen
@@ -381,17 +415,37 @@ kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml   # Envoy Gateway + e
 
 The [guides](docs/guides/) cover each preview step by step.
 
-## Architecture
+## What Cigua is made of
 
-- **The core imports only the Go standard library**, which CI enforces. The
-  CLI, Envoy, Kubernetes and OPA are adapters around it.
-- **Scanners and detectors are plugins** that run in their own process. The
-  two reference scanners are
-  [`agent-config-scanner`](plugins/agent-config-scanner) and
-  [`pickle-scanner`](plugins/pickle-scanner).
-- **One policy.** A `SecurityProfile` and one Rego bundle drive the CLI, the
-  CI gate and, in the previews, admission and the guard
+A few decisions shape everything in this repository.
+
+- **Rules you can read, not a model that guesses.** The scanners are rules.
+  A finding names its rule, the file and the line, and the same input always
+  gives the same answer. When no scanner can read a model format, the scan
+  lists the file instead of passing it without a word.
+- **Quiet enough to stay switched on.** A gate that blocks harmless work gets
+  turned off, and then it protects nobody. False alarms are counted as
+  carefully as catches, and a rule that adds them needs a reason.
+- **Nothing leaves your machine.** The scan is offline, and a test runs it
+  with the network denied by the operating system. It can go where a hosted
+  scanner cannot: private models and machines with no way out.
+- **One policy.** A `SecurityProfile` and one Rego bundle decide on a laptop,
+  in CI and, in the previews, at admission and in the guard
   ([what differs on purpose](docs/one-policy.md)).
+- **Measured in public, losses included.** Each test's rules are written down
+  before its files are fetched, the scanner is frozen before the run, and the
+  rows where Cigua is behind are printed above beside the rows where it leads.
+- **Parts you can replace.** The core imports only the Go standard library,
+  which CI enforces. Scanners and detectors are plugins that run in their own
+  process; the two reference scanners are
+  [`agent-config-scanner`](plugins/agent-config-scanner) and
+  [`pickle-scanner`](plugins/pickle-scanner). Where a good open-source
+  project exists, Cigua wraps it (OWASP Coraza, Presidio, OPA, Envoy) and
+  trains no model of its own.
+
+Cigua has one maintainer and is built in the open. That is why the release is
+narrow, why the previews are labelled as previews, and why this page says
+what is not offered.
 
 More: [architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) ·
 [threat model](docs/threat-model.md) · [ADRs](docs/adr/).
@@ -457,10 +511,7 @@ change.
 ### Known gaps
 
 The biggest limits today, in short. [Known gaps](docs/known-gaps.md) gives
-each one in full, with its numbers and where it is tracked. The row "Prompt
-injection is below target on one suite" was measured with a model of Cigua's
-own that is no longer offered, so its numbers do not describe the two
-third-party models.
+each one in full, with its numbers and where it is tracked.
 
 **Scanner (v0.1)**
 
@@ -479,7 +530,7 @@ third-party models.
 | Gap | In short |
 |---|---|
 | **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (tested on a cluster; 7.5 GB image, 4 to 6 GiB a pod). On a 4-CPU node a prompt of 8,000 characters took 11 s to check, and the default profile lets a prompt pass after 1 s. No release has published the image yet. |
-| **Prompt injection is below target on one suite** | F1 0.91 on deepset and 1.00 on gandalf, but 1.6% false alarms on jailbreak-cls, against a 1% target. The model is not published yet. |
+| **Prompt injection is below target** | With its two third-party models the plugin reaches F1 0.65 on deepset (recall 0.48) and 1.00 on gandalf, has 1.6% false alarms on jailbreak-cls against a 1% target, and flags 10.7% of 168 short benign prompts. Cigua ships no model of its own. |
 | **Non-English prompts** | The classifiers flag 36% of harmless non-English prompts. An opt-in translation pass cuts that to 4%, at about 0.7 s more per flagged prompt on CPU. |
 | **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |
 | **HTML is read as markup when no extractor is on** | Every extractor is off by default. An HTML tool result is then inspected as raw markup, reported and let through, so a phrase split by tags is missed and hidden text is not told from visible. The strict profile refuses it. |

@@ -83,8 +83,9 @@ Every run, with versions, settings and intervals, is in
 
 ## Beyond the scanner (preview)
 
-The scanner is one part of a larger platform for LLM applications and
-agents. These parts work and are tested, and run from a source build.
+The scanner and the CI gate are the release. The repository also holds
+previews for LLM applications and agents: they work and are tested, run from
+a source build, and are not release artifacts.
 
 ![The Cigua guard blocking a prompt injection, redacting personal data and letting clean traffic through](assets/guard.gif)
 
@@ -123,7 +124,7 @@ agents. These parts work and are tested, and run from a source build.
     [Scan in CI](guides/02-scan-in-ci.md) ·
     [Keep threat intel current](guides/09-keep-threat-intel-current.md)
 
--   **A whole platform**
+-   **Previews beyond the scanner**
 
     ---
 
