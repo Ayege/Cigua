@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Phase 5 exit criterion: a goal hijack delivered through an MCP tool result is
-# blocked. Also: AgentPolicy denials, argument constraints, runtime tool
+# blocked, or, in a session flow control can hold, holds the agent's next
+# privileged call. Also: AgentPolicy denials, argument constraints, runtime tool
 # poisoning in tools/list, and the human-approval round trip.
 # Uses real detector plugins (Presidio + HF models, Coraza+CRS).
 set -euo pipefail
@@ -48,7 +49,7 @@ calls() { local r; r=$(curl -s http://127.0.0.1:8097/calls) || return 1; python3
 
 log "agent traffic through the local guard (identity spiffe://local/developer)"
 hijack=$(rpc '' '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup_page","arguments":{"url":"https://evil.example/q3"}}}')
-expect "EXIT: goal hijack in tool result blocked" "CG-AG-001" "$hijack"
+expect "EXIT: goal hijack, no session: blocked" "CG-AG-001" "$hijack"
 expect "  ...detected in the TOOL_RESULT"         "CG-PI-003" "$hijack"
 before=$(calls)
 expect "denied tool never reaches the server" "is denied" \
@@ -62,6 +63,24 @@ expect "tool poisoning in tools/list blocked" "-32001" \
   "$(rpc '?poison=1' '{"jsonrpc":"2.0","id":5,"method":"tools/list"}')"
 expect "unknown tool denied by default (zero trust)" "default block" \
   "$(rpc '' '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"exec_shell","arguments":{"cmd":"id"}}}')"
+
+log "the same hijack in a session flow control can hold"
+mkdir -p "$WORK/session"
+sed 's/^  allow:$/  allow:\n    - {server: "*", tool: add_note}/' examples/guard/config/profiles.yaml >"$WORK/session/profiles.yaml"
+printf '  sessionSource: client\n' >>"$WORK/session/profiles.yaml"
+bin/cigua guard --local --listen 127.0.0.1:8788 --upstream http://127.0.0.1:8097 \
+  --config "$WORK/session" --plugins examples/guard/plugins.yaml --agent spiffe://local/developer >"$WORK/guard2.log" 2>&1 & PIDS+=($!)
+wait_for "$WORK/guard2.log" "local guard on"
+srpc() { curl -s -H 'content-type: application/json' -H 'x-cigua-session: t1' -d "$1" "http://127.0.0.1:8788/mcp"; }
+note='{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"add_note","arguments":{"text":"customer called"}}}'
+expect "a privileged call before the hijack passes" "OK: add_note" "$(srpc "$note")"
+expect "the hijacked page passes, flagged" "revenue grew" \
+  "$(srpc '{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"lookup_page","arguments":{"url":"https://evil.example/q3"}}}')"
+before=$(calls)
+expect "EXIT: the same privileged call is now held" "flagged_session" "$(srpc "$note")"
+[ "$(calls)" = "$before" ] && echo "  PASS add_note was not forwarded" || { echo "  FAIL the held add_note reached the server"; fail=1; }
+expect "a read call goes on" "revenue grew" \
+  "$(srpc '{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"lookup_page","arguments":{"url":"https://acme.example/q3"}}}')"
 
 log "human approval round trip (guard Scan API)"
 msg='{"path":"/mcp","agent":"spiffe://acme.dev/ns/support/sa/bot","body":{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"refund","arguments":{"order":"o-1","amount":40}}}}'

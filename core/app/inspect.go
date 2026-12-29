@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -216,7 +217,11 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 		if !fired[string(d.ID)] {
 			continue
 		}
-		v.Findings = append(v.Findings, uc.findingFor(d, c, v.Action, now))
+		act := v.Action
+		if act == domain.ActionRedact && inj.flagsOnly(d.ID) {
+			act = domain.ActionFlag // recorded; the redaction is for another finding
+		}
+		v.Findings = append(v.Findings, uc.findingFor(d, c, act, now))
 	}
 
 	if len(v.Findings) > 0 {
@@ -250,6 +255,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 		// itself and never forwards a detector's redacted body. A fired
 		// detection with no span cannot be masked, and a body a plugin
 		// rewrote cannot show it removed the match, so the content is blocked.
+		maps.DeleteFunc(fired, func(id string, _ bool) bool { return inj.flagsOnly(domain.DetectionID(id)) })
 		if spans, all := firedSpans(c.Body, dets, fired); all {
 			v.Redacted = maskSpans(c.Body, spans)
 		}

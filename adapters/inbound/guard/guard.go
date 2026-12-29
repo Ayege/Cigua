@@ -765,7 +765,10 @@ func hiddenFirst(a, b bool) int {
 func redactSegments(p *parsed, idx []int, joined string, v domain.Verdict) bool {
 	fired := map[domain.DetectionID]bool{}
 	for _, f := range v.Findings {
-		fired[f.DetectionID] = true
+		// A finding that is only flagged is not what the redaction is for.
+		if f.Action != domain.ActionFlag {
+			fired[f.DetectionID] = true
+		}
 	}
 	mask := make([]bool, len(joined))
 	for _, d := range v.Detections {

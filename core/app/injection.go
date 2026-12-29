@@ -29,6 +29,9 @@ type injectionDecision struct {
 // IDGoalHijack is the catalog id for content that redirects an agent.
 const IDGoalHijack domain.DetectionID = "CG-AG-001"
 
+// flagsOnly reports an id that the settings here only flag.
+func (d injectionDecision) flagsOnly(id domain.DetectionID) bool { return d.gap == "" && d.ids[id] }
+
 // isInjection reports an id that says a text gives the model orders. The check
 // of unread HTML (IDHTMLUnchecked) has its own setting.
 func (uc *InspectContent) isInjection(id domain.DetectionID) bool {
@@ -89,7 +92,7 @@ type channel int
 
 const (
 	channelOther   channel = iota // the profile's action applies
-	channelUser                   // what a trusted user wrote
+	channelUser                   // what a trusted user wrote, or the model answered them
 	channelContent                // text the user did not write, or may not have
 )
 
@@ -102,6 +105,11 @@ func injectionChannel(p domain.Profile, c domain.Content) channel {
 	switch domain.Provenance(c.Attributes[AttrProvenance]) {
 	case domain.ProvUser:
 		return channelUser
+	case domain.ProvModel:
+		// A chat reply that repeats a prompt which passed must pass too.
+		if c.Direction == domain.DirectionResponse && c.Protocol == domain.ProtocolLLMChat && p.Injection.TrustsUser() {
+			return channelUser
+		}
 	case domain.ProvUnknown, domain.ProvUntrusted:
 		// A reply is read by the user, unless another agent wrote it.
 		read := prompt || c.Direction == domain.DirectionToolResult ||
@@ -115,11 +123,8 @@ func injectionChannel(p domain.Profile, c domain.Content) channel {
 
 // holdGap says why a mark on c's session would hold no call here, or "".
 func (uc *InspectContent) holdGap(c domain.Content) string {
-	switch {
-	case uc.AgentPolicy == nil || uc.Flow == nil || uc.Flow.Store == nil:
+	if uc.AgentPolicy == nil || uc.Flow == nil || uc.Flow.Store == nil {
 		return "this guard does not decide the agent's tool calls"
-	case c.Attributes[AttrSession] == "":
-		return "the exchange has no session id"
 	}
 	pol, ok := uc.AgentPolicy(c.Attributes[AttrAgent])
 	if !ok {
@@ -127,6 +132,9 @@ func (uc *InspectContent) holdGap(c domain.Content) string {
 	}
 	if gap := HoldGap(pol); gap != "" {
 		return "AgentPolicy " + pol.Name + " " + gap
+	}
+	if c.Attributes[AttrSession] == "" {
+		return "the exchange has no session id"
 	}
 	return ""
 }
@@ -163,7 +171,7 @@ func (uc *InspectContent) restrict(ctx context.Context, c domain.Content, d inje
 	switch {
 	case !hit || !d.restrict:
 	case d.gap != "":
-		v.Reasons = append(v.Reasons, "the profile's action applies instead of a restricted session: "+d.gap)
+		v.Reasons = append(v.Reasons, "default action kept, the session is not restricted: "+d.gap)
 	case v.Action < domain.ActionRequireApproval:
 		if err := uc.Flow.flag(ctx, c); err != nil {
 			v.Action = domain.ActionBlock

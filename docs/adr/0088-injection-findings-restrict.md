@@ -86,7 +86,8 @@ A rule with `action: flag` therefore means "record only", without a mark.
 | Tool result, fetched page, retrieved document, file or media, another agent's message, tool definition (the model's finding) | **Restrict**, or block when nothing can hold (3) |
 | Text of unknown origin (4) | As untrusted content |
 | Tool definition that a rule matches (`cigua-tool-descriptions`, ADR-0087) | Blocks |
-| System prompt, model reply, tool-call arguments | As before: the profile's action |
+| The model's chat reply to a trusted user | Flagged, passes: a reply that quotes a prompt which passed must not be blocked for it. Leaks, links and commands in a reply have their own ids and keep their action |
+| System prompt, tool-call arguments, media in a reply | As before: the profile's action |
 
 *Restrict* is: action `flag`, the finding is published and logged, the text goes
 through unchanged, and the session is marked before the text is released.
