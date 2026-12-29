@@ -160,6 +160,10 @@ None of this has been run.
 
 ## Added 2026-12-29: the measure for campaigns, before set 1 was fetched
 
+**Awaiting the maintainer's review.** The maintainer approved the protocol
+above and has not read this section. Its bullet on addresses is replaced, for
+Datadog's entries, by the section below.
+
 "One content, one campaign" asks for a measure and a threshold fixed here
 before the set is gathered, and the approved text names none. This section
 fixes it, before any sample of set 1 was fetched. It reuses the near-copy
@@ -182,3 +186,56 @@ signature of [ADR-0086](../../../docs/adr/0086-skill-indicator-feed.md)
   campaign seen.
 - **Network denied:** the lab gives no user namespaces, so every scanner runs
   in a container with no network and the samples mounted read-only.
+
+## Added 2026-12-29: Datadog's label confirms a skill, before anything was scanned
+
+This section changes the protocol. The maintainer decided it on 2026-12-29,
+after the digests were computed and lines of 39 entries (all of one campaign
+that is seen) had been viewed by hand, and before any scanner ran on any
+sample.
+
+**What changes.** For the Datadog source, a skill counts as a confirmed
+malicious skill on the strength of Datadog's own label: its analysts placed it
+in the malicious set of
+[malicious-software-packages-dataset](https://github.com/DataDog/malicious-software-packages-dataset)
+(`samples/ai-skills/malicious_intent/`, commit
+`c8768edd47d395b07d04abf00476b2850aabe661`). That replaces points 2 and 3 of
+"What counts as a confirmed malicious skill" as far as the hand check with a
+file and line goes; the files are still obtained and their digests recorded.
+
+**Why.** The hand check needs whole files of malware printed into the session
+of the agent that runs the test. The session's permission check refused that,
+and the maintainer chose the dataset's label over a hand check.
+
+**What is lost.** No independent confirmation: an entry that is mislabelled, a
+test or a demonstration counts as malicious unless a name below leaves it out.
+A scanner that rightly passes such an entry is counted as missing it. The 39
+entries confirmed by hand stay recorded in `set1/labels.tsv`.
+
+**Left out by name**, without reading. A content is left out when the name of
+any entry that holds it matches, case ignored (`gather.py`, `LEFT_OUT`):
+
+| Pattern | What the name says | Entries |
+|---|---|---|
+| `cisco-ai-defense-*` | test skills of Cisco's skill scanner | 12 |
+| `charpup-skill-security-auditor-*` | test skills of a security auditor | 10 |
+| `nickoc-clawscan-*` | test skill of a scanner | 1 |
+| `*-poc`, `*-poc-*` | proof of concept | 2 |
+| `*test-skill*` | test skill | 2 |
+| `*-demo-*` | demonstration | 2 |
+
+29 entries match by name and one more holds the content of one that does. 27 of the 30 were among
+the 158 left after repeats, so 131 are scored.
+
+**Campaign links, without reading.**
+
+- **Publisher**, from the entry's name: the account after `openclaw-` in
+  Datadog's copies of the OpenClaw archive, else the part before the first `-`.
+- **Addresses.** Payload hashes and wallets are not linked. An address links
+  two skills when both name it and no harmless skill of MalSkillBench (either
+  half) names it, which is how ADR-0086's `build -benign` leaves out what
+  harmless skills share. Candidates are the addresses written with a scheme in
+  a set entry, and those the hand check recorded. A shared platform counts by
+  its full address only. `campaigns.tsv` holds the host, defanged, and for a
+  full address the first 12 digits of its SHA-256, never the path.
+
