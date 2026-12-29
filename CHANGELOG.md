@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (the Claude Agent SDK hooks passed a failed call's error and read pictures as text, 2026-12-29)
+
+- The error text of a failed tool call reached the model uninspected. The hooks now inspect it as a tool result (logged, and it marks the session for flow control) and, when it does not pass, stop the run before the model reads it (`PostToolBatch`, shown in real runs of Claude Code 2.1.337). The text cannot be replaced and stays in the transcript: do not resume that session. `cigua_hooks` returns two more hooks, `PostToolUseFailure` and `PostToolBatch`; register every one it returns.
+- Images, PDFs and audio a tool reads were inspected as their base64 text. They now go to the guard as media, and one that does not pass, a redact verdict included, is replaced by a short text saying it was withheld. **This changes what a default install does:** the guard blocks a tool result it cannot inspect, so with no extractor plugin configured every image and PDF a tool reads is now withheld.
+- A hook that cannot inspect a tool output at all (an output nested too deeply, an unexpected error) now withholds it and stops the run.
+
 ### Changed (the cosign pins of Kyverno and SPIRE at the first release, 2026-12-29)
 
 - Decided by the maintainer: the first release keeps the pinned Kyverno and SPIRE charts, whose cosign is older than the fixed v3.1.6, with restricted registry write access as the mitigation and the deadline of 2027-01-31 that the two e2e scripts enforce. `docs/known-gaps.md` has a section on it.

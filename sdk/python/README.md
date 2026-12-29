@@ -363,15 +363,22 @@ Code 2.1.337 (claude-agent-sdk 0.2.190) for `Agent`, `AskUserQuestion`,
 `WebSearch`, `Workflow`, `Write`, the `self_hosted_runner_read_health`,
 `read_metrics` and `tail_log` tools and an MCP server's tool.
 
-The Claude Agent SDK hooks do not see everything. A tool call that fails (a
-command that exits non-zero) runs no `PostToolUse` hook and Claude Code takes
-no replacement or stop from `PostToolUseFailure`, so the model reads the error
-text uninspected; a background task's report that arrives while the turn is
-still running is added to the next request with no hook (one that arrives after
-it is a prompt, which `UserPromptSubmit` inspects); a skill's instructions
-reach the model as a message of their own; an image or PDF a tool reads is inspected as base64 text, not as media.
-Put the gateway in front of the model API (`ANTHROPIC_BASE_URL`) to inspect
-the requests whole.
+The Claude Agent SDK hooks send the images, PDFs and audio a tool reads to the
+guard as media. One that does not pass, a redact verdict included, gives way to
+a short text saying it was withheld. The guard blocks a tool result it cannot
+inspect, so with no extractor plugin every image and PDF a tool reads is
+withheld. The error text of a failed tool call (a command that exits non-zero)
+cannot be replaced: it is inspected as a tool result, which also marks the
+session for flow control (with `agent` and `session` set), and one that does
+not pass stops the run before the model reads it. It stays in the transcript,
+so do not resume or continue that session.
+
+The hooks do not see everything. A background task's report that arrives while
+the turn is still running is added to the next request with no hook (one that
+arrives after it is a prompt, which `UserPromptSubmit` inspects), and a skill's
+instructions reach the model as a message of their own. To have both inspected,
+run the guard as a proxy in front of the model API (`ANTHROPIC_BASE_URL`),
+which sees every request.
 
 Hooks in `cigua_sdk.integrations`: `langchain.CiguaCallbackHandler`,
 `openai_agents.cigua_input_guardrail` / `cigua_output_guardrail` /
