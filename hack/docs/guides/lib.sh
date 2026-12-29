@@ -44,9 +44,13 @@ squash() { sed -E -e 's/[[:space:]]+/ /g' -e 's/^ //' -e 's/ $//'; }
 
 # contains_ws TEXT: a line of $OUT has TEXT in it, white space collapsed on
 # both sides, so the padding of a table column never decides the result.
+# Not a pipe into grep -q, which stops at its match and, under pipefail, fails
+# the writer it leaves behind.
 contains_ws() {
-  local want; want="$(squash <<<"$1")"
-  squash <<<"$OUT" | grep -qF -- "$want" || fail "output lacks: $want"
+  local want got
+  want="$(squash <<<"$1")"
+  got="$(squash <<<"$OUT")"
+  grep -qF -- "$want" <<<"$got" || fail "output lacks: $want"
 }
 
 # guide_nums MD REGEX: the capture groups of the first match of REGEX in the

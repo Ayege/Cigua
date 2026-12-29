@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a guide check reported a line that was there as missing, 2026-12-30)
+
+- `make docs-test` failed `01-getting-started` on Linux with "output lacks: deterministic policy (AgentPolicy)" while the line was there: the check piped a long output into `grep -q`, which stops at its match, and `pipefail` took the writer's broken pipe for a failure. `hack/docs/guides/lib.sh` and `07-console.sh` read their input whole first.
+
 ### Changed (the NATS e2e kills a stream leader only on three nodes, 2026-12-30)
 
 - `hack/e2e/flow-nats.sh` says that its leader-kill step is not run on a cluster of fewer than three nodes, instead of failing on a server that never comes back: on one node a force-deleted NATS server came back with a corrupt stream ([known gaps](docs/known-gaps.md#a-nats-server-force-deleted-on-a-single-node-may-not-come-back)).
