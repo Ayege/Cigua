@@ -113,7 +113,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `worker.image.repository` | `"ghcr.io/ayege/cigua-worker"` |  |
 | `worker.image.tag` | `""` |  |
 | `worker.image.digest` | `""` |  |
-| `worker.sink` | `""` |  |
+| `worker.sink` | `""` | Where scan findings go. For the chart's own store (http://cigua-store), admit the worker in store.allowFrom as well: without it the store's NetworkPolicy drops them, and every scan request is answered with 500. |
 | `worker.sinkHeaders` | `{}` | headers for worker.sink, from Secrets (as guard.sinkHeaders) |
 | `worker.sinkCA` | `{}` | CA for an https worker.sink (as guard.sinkCA) |
 | `worker.sinkClientCert` | `{}` | client certificate for worker.sink (as guard.sinkClientCert) |

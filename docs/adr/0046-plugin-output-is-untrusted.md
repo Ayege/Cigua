@@ -361,9 +361,14 @@ Consequences:
   artifact named by digest into the scanner namespace. The worker's
   NetworkPolicy admits events from the release namespace and
   `worker.allowFrom` only. Each KEDA replica applies its own cap (T256).
-- Not yet run on a live cluster: the chart is checked with `helm template`
-  and the runner with the controller-runtime fake client. A kind e2e needs
-  a node image with containerd 2.1 or later.
+- Run on kind on 2026-12-28 with `hack/e2e/scanner-jobs.sh` (Kubernetes
+  1.36.1, containerd 2.3.1): image volumes, the NetworkPolicies, findings
+  from the pod log, failures and cleanup. Kubernetes asks a CNI to isolate a
+  pod from its first instant; kind's (kindnet) does so about a second late,
+  and in that second a scanner reached the network. Check your CNI.
+- A `helm upgrade` that changes `worker.scanners` restarts the worker, which
+  reads the list at start (`checksum/scanners`). Until 2026-12-28 it kept
+  running the old scanner images.
 - Tests: `TestJobScannersRunASandboxedJob`,
   `TestJobScannersEndpointAndSandbox`, `TestJobScannersRefuse`,
   `TestJobScannersFailures`, `TestJobScannersCapJobs`, `TestScannerRunner`,

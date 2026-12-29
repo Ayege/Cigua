@@ -44,5 +44,9 @@ check "another scanner namespace holds the account, the Role and the policies" \
   '[[ $(doc ServiceAccount cigua-scanner "${on[@]}" "${other[@]}") == *"namespace: scans"* && $(doc Role cigua-worker-scanner-jobs "${on[@]}" "${other[@]}") == *"namespace: scans"* && $(doc NetworkPolicy cigua-scanners "${on[@]}" "${other[@]}") == *"namespace: scans"* ]]'
 check "the worker names it and the cap" \
   '[[ $(doc Deployment cigua-worker "${on[@]}" "${other[@]}") == *"-scanner-namespace=scans"*"-scanner-max-jobs=2"* ]]'
+# The worker reads its scanners at start.
+tmpl() { doc Deployment cigua-worker "$@" | sed -n '/^  template:/,$p'; }
+check "a changed scanner list rolls the worker" '[ "$(tmpl "${on[@]}")" != "$(tmpl "${on[@]}" --set "worker.scanners[0].timeoutSeconds=60")" ]'
+check "an unchanged one does not" '[ "$(tmpl "${on[@]}")" = "$(tmpl "${on[@]}" --set worker.replicas=2)" ]'
 [ $fail -eq 0 ] || { echo "==> chart scanner Jobs: FAIL"; exit 1; }
 echo "==> chart scanner Jobs: PASS"
