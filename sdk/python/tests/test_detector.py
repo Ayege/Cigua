@@ -7,7 +7,7 @@ import pytest
 
 from cigua.plugin.v1 import plugin_pb2 as pb
 from cigua.plugin.v1 import plugin_pb2_grpc as pbg
-from cigua_sdk import Detection, Detector, Request, Result, Span, Uninspected, check_caller
+from cigua_sdk import Detection, Detector, Request, Result, Span, Uninspected, check_caller, time_left
 from cigua_sdk.detector import GROUNDING_TRUNCATED, MAX_RECEIVE_BYTES, build_server
 
 
@@ -258,3 +258,28 @@ def test_a_call_nobody_waits_for_stops():
 
 def test_check_caller_outside_a_call_does_nothing():
     check_caller()
+
+
+class Left(Detector):
+    name = "left"
+    detection_ids = ["CG-PI-001"]
+
+    def detect(self, request):
+        self.left = time_left()
+        return Result()
+
+
+def test_time_left_is_what_the_caller_still_waits():
+    det = Left()
+    server, port = build_server(det, "127.0.0.1:0", workers=1)
+    server.start()
+    try:
+        with grpc.insecure_channel(f"127.0.0.1:{port}") as ch:
+            stub = pbg.DetectorStub(ch)
+            stub.Detect(pb.DetectRequest(content=b"x"), timeout=10)
+            assert 0 < det.left <= 10
+            stub.Detect(pb.DetectRequest(content=b"x"))
+            assert det.left is None  # no deadline
+    finally:
+        server.stop(None)
+    assert time_left() is None

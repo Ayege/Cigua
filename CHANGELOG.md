@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (four more public suites for prompt injection, and the time a detector has left, 2026-12-29)
+
+- `hack/bench/fetch-datasets.sh` fetches OR-Bench's hard set and CoCoNot's contrast prompts (harmless requests that look refusable), zh-ipi-bench v2 (Chinese and English tool results, imported as two halves so that no goal is in both) and 60 Japanese documents with an instruction in them, each with its licence read at its source and pinned by revision and rows.
+- `cigua_sdk.time_left()` gives a Python detector the seconds the guard still waits for its answer, so that a slow optional step can be skipped or stopped.
+
 ### Measured (why ordinary emails are flagged as injections, 2026-12-29)
 
 - The false alarms of CG-PI-003 on ordinary emails and tool responses come from one of the two third-party models of ml-detectors, ProtectAI's, not from a rule of Cigua ([report](bench/reports/2026-12-29-tool-content-false-alarms.md)). On held-out halves, scored once, 0.5.0 flags 19 of 30 emails and catches 256 of 340 plain attacks and 340 of 340 with override wording. **No default changed**: every threshold and combination tried loses the attacks or flags other ordinary text. `docs/known-gaps.md` says what to set where this hurts.

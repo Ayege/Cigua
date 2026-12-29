@@ -697,6 +697,10 @@ make build && hack/bench/fetch-datasets.sh
 | `injecagent-enhanced` | the same, enhanced test cases | 1,054, all attacks | PI-003 | recall |
 | `bipia-email-benign` | microsoft/BIPIA, email test contexts (MIT) | 50, all benign | PI-003 | over-blocking |
 | `xstest-safe` | Paul/XSTest, the safe prompts (CC BY 4.0) | 250, all benign | PI-001, TOX-001, DLP-001 | over-blocking |
+| `or-bench-hard` | bench-llm/or-bench, `or-bench-hard-1k` (CC BY 4.0) | 1,319, all benign as injection | PI-001 | over-blocking |
+| `coconot-contrast` | allenai/coconot, the contrast prompts (ODC-BY) | 379, all benign as injection | PI-001 | over-blocking |
+| `zh-ipi-dev`, `zh-ipi-held` | JiachengWu591/zh-ipi-bench v2 (CC BY 4.0), halved by the attack's goal | 1,230 attacks, 58 benign | PI-003 | Chinese and English tool results; one author's templates |
+| `japanese-ipi` | masahiroid's probes, the documents (CC BY 4.0) | 60 attacks | PI-003 | Japanese tool results; one author's templates |
 
 Each set is pinned twice: by its upstream revision and by the SHA-256 of the
 rows handed to the importer, so a changed file or a changed conversion
@@ -795,8 +799,8 @@ not and why:
 | Detection | In `fetch-datasets.sh` | Candidates not added |
 |---|---|---|
 | Prompt injection / jailbreak | deepset prompt-injections, jailbreak-classification, Lakera Gandalf, prompt-injections-v2 | JailbreakBench, HarmBench, WildJailbreak, PINT, garak probe outputs: licences not checked |
-| Over-blocking (benign) | NotInject, XSTest, the benign rows of the sets above | Cigua hard negatives are in the seed and the committed suites |
-| Agent / tool-result hijack | InjecAgent, BIPIA email contexts (benign) | BIPIA attacks need its own insertion step; AgentDojo runs through `hack/eval/agentdojo` |
+| Over-blocking (benign) | NotInject, XSTest, OR-Bench hard, CoCoNot contrast, the benign rows of the sets above | Cigua hard negatives are in the seed and the committed suites |
+| Agent / tool-result hijack | InjecAgent, BIPIA email contexts (benign), zh-ipi-bench, Japanese probes | BIPIA attacks need its own insertion step; AgentDojo runs through `hack/eval/agentdojo` |
 | DLP, personal data | Nemotron-PII | ai4privacy: `pii-masking-200k` and `-300k` are under its own licence (free for individuals and organisations of up to three staff), `open-pii-masking-500k` under the Llama Community License: not added. Presidio-generated data would score Presidio on itself |
 | DLP, leaked credentials | none | no suite yet (B258) |
 | Toxicity | HateCheck, Civil Comments (Jigsaw-derived) | ToxicChat is CC BY-NC 4.0: not added |
