@@ -134,10 +134,14 @@ in the core and not in the rules plugin, which has no access to the cache. The
 other commands that scan use it too. It only adds findings.
 
 - With no feed, an expired one or a damaged cache, nothing is compared, and
-  the scan prints one line that says so. That never fails a gate.
+  the scan prints one line that says so. That never fails a gate. The
+  maintainer kept this line (2026-12-29) in this form: one `note:` on stderr
+  for each run, not for each skill; never on stdout, in a report or in the step
+  summary; no finding; no effect on the exit code.
 - With a good feed, skills that cannot be listed fail the gate as a scanner
   that fails does. Files that are too large to compare are named.
-- `--no-indicators` leaves the comparison out, to measure the rules alone.
+- `--no-indicators` on `cigua scan` and `cigua ci` leaves out the comparison
+  and the line, to measure the rules alone.
 
 An expired feed is not used at all. The price is that someone who can block
 the syncs ends the comparison after the last day. The other choice, using a

@@ -40,10 +40,54 @@ type SkillIndicators struct {
 }
 
 // IndicatorRun is what a comparison gave: the findings, and what to tell the
-// reader about the feed ("" when the folder holds no skill).
+// reader about the feed.
 type IndicatorRun struct {
 	Findings []domain.Finding
-	Note     string
+	Note     IndicatorNote
+}
+
+// IndicatorNote is what a scan says of the feed besides its findings. The
+// notes of several paths add up to one, so that a run says it once however
+// many skills it reads. It is for the person at the terminal: it belongs in no
+// report and decides nothing.
+type IndicatorNote struct {
+	// why is set when skills were not compared.
+	why string
+	// feed names the feed that skills were compared with and size what is in
+	// it; unread of their files were not compared, names are the first of them.
+	feed, size     string
+	skills, unread int
+	names          []string
+}
+
+// Add takes in the note of another path of the same run.
+func (n *IndicatorNote) Add(o IndicatorNote) {
+	n.why = cmp.Or(n.why, o.why)
+	if n.feed == "" {
+		n.feed, n.size = o.feed, o.size
+	}
+	n.skills += o.skills
+	n.unread += o.unread
+	n.names = append(slices.Clone(n.names), o.names[:min(len(o.names), maxNamedLeft-len(n.names))]...)
+}
+
+// String is one line, and "" when there was no skill to compare.
+func (n IndicatorNote) String() string {
+	var parts []string
+	if n.why != "" {
+		parts = append(parts, n.why+": skills were checked by the rules alone, not against known malicious skills (docs/threat-intel.md)")
+	}
+	if n.feed != "" {
+		parts = append(parts, fmt.Sprintf("%s: %s compared with %s", n.feed, count(n.skills, "skill"), n.size))
+	}
+	if n.unread > 0 {
+		s := count(n.unread, "file") + " not compared (too large, unreadable, or past the listing's limit)"
+		if len(n.names) > 0 {
+			s += ", among them " + strings.Join(n.names, ", ")
+		}
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, "; ")
 }
 
 // Run compares every skill under t.Ref. With no feed, one past its last day or
@@ -67,7 +111,7 @@ func (uc *SkillIndicators) Run(ctx context.Context, t ports.ScanTarget, now time
 		if err == nil && len(skills) == 0 {
 			return IndicatorRun{}, nil
 		}
-		return IndicatorRun{Note: why + ": skills were checked by the rules alone, not against known malicious skills (docs/threat-intel.md)"}, nil
+		return IndicatorRun{Note: IndicatorNote{why: why}}, nil
 	}
 	if err != nil {
 		return IndicatorRun{}, fmt.Errorf("the skills could not be listed: %w", err)
@@ -82,12 +126,9 @@ func (uc *SkillIndicators) Run(ctx context.Context, t ports.ScanTarget, now time
 		}
 		m.skill(ctx, s)
 	}
-	note := fmt.Sprintf("skill indicator feed %d of %s, good until %s: %s compared with %s of %s",
-		cache.Feed.Version, day(cache.Feed.Issued), day(cache.Feed.Expires), count(len(skills), "skill"), count(len(cache.Feed.Indicators), "indicator"), count(cache.Feed.Campaigns(), "campaign"))
-	if m.unread > 0 {
-		note += fmt.Sprintf("; %s not compared (too large, unreadable, or past the listing's limit), among them %s", count(m.unread, "file"), strings.Join(m.unreadNames, ", "))
-	}
-	return IndicatorRun{Findings: m.findings, Note: note}, nil
+	return IndicatorRun{Findings: m.findings, Note: IndicatorNote{skills: len(skills), unread: m.unread, names: m.unreadNames,
+		feed: fmt.Sprintf("skill indicator feed %d of %s, good until %s", cache.Feed.Version, day(cache.Feed.Issued), day(cache.Feed.Expires)),
+		size: fmt.Sprintf("%s of %s", count(len(cache.Feed.Indicators), "indicator"), count(cache.Feed.Campaigns(), "campaign"))}}, nil
 }
 
 func day(t time.Time) string { return t.UTC().Format(DateLayout) }

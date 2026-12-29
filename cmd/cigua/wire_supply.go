@@ -243,6 +243,7 @@ func runAttestScan(ctx context.Context, env *cli.Env, args []string) int {
 	if len(res.waivedIDs) > 0 {
 		predicate["waived"] = res.waivedIDs
 	}
+	writeFeedNote(env, res.feed)
 	res.writeWaived(env.Err)
 	if *predOnly != "" {
 		b, _ := json.MarshalIndent(predicate, "", "  ")

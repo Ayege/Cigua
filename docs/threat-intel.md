@@ -190,10 +190,14 @@ Every match is `CG-SC-016` and names the campaign and the source:
 | A text file with almost the same wording | High |
 | An address of the campaign, in code that opens a connection. An address that is only mentioned is not reported | High |
 
-`cigua scan` and `cigua ci` compare with the cached feed, offline. They print one line
-that says which feed was used. With no feed, or one past its last day, the line
-says that the skills were checked by the rules alone, and the gate is not
-affected. `--no-indicators` leaves the comparison out.
+Every command that scans files compares with the cached feed, offline, and
+prints one line that says which feed was used. With no feed, or one past its
+last day, the line says that the skills were checked by the rules alone. The
+line is a `note:` on stderr, once per run however many skills there are. It is
+never on stdout, in a report or in the step summary, it is no finding, and it
+does not change the exit code. `--no-indicators` on `cigua scan` and `cigua ci`
+leaves out the comparison and the line. `cigua attest scan` and `cigua skill
+evaluate` have no such flag, because others trust what they record.
 
 ### Which feed is accepted
 
