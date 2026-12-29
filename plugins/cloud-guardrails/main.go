@@ -29,10 +29,17 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	languages, err := guardrails.LanguagePolicyFromEnv(os.Getenv)
+	if err != nil {
+		log.Fatal(err)
+	}
 	// Opt in: read what each guardrail or template checks and compare it with
 	// the configured detections (needs bedrock:GetGuardrail, modelarmor.templates.get).
 	verify, cancelVerify := context.WithTimeout(context.Background(), 30*time.Second)
-	err = guardrails.CheckConfigs(verify, backends, os.Getenv("CIGUA_CLOUD_GUARDRAILS_VERIFY"), log.Printf)
+	mode := os.Getenv("CIGUA_CLOUD_GUARDRAILS_VERIFY")
+	if err = guardrails.CheckConfigs(verify, backends, mode, log.Printf); err == nil {
+		err = guardrails.CheckLanguages(verify, backends, mode, log.Printf)
+	}
 	cancelVerify()
 	if err != nil {
 		log.Fatal(err)
@@ -42,6 +49,9 @@ func main() {
 		names = append(names, b.Name())
 	}
 	log.Printf("WARNING: inspected content is sent to %s (outside the cluster)", strings.Join(names, ", "))
+	for _, n := range languages.Notes(backends) {
+		log.Print(n)
+	}
 	lis, err := net.Listen("tcp", *addr)
 	if err != nil {
 		log.Fatal(err)
@@ -52,12 +62,12 @@ func main() {
 		log.Printf("cloud-guardrails shutting down: not serving; answering calls for %s, then draining for up to %s", d.Delay, d.Grace)
 		stop() // a second signal ends the process at once
 	}()
-	opts, mode, err := pluginserve.Options(os.Getenv) // TLS from CIGUA_TLS_* (ADR-0046)
+	opts, transport, err := pluginserve.Options(os.Getenv) // TLS from CIGUA_TLS_* (ADR-0046)
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("cloud-guardrails %s listening on %s (%s)", guardrails.Version, lis.Addr(), mode)
-	if err := guardrails.Serve(ctx, lis, &guardrails.Server{Backends: backends}, *d, opts...); err != nil {
+	log.Printf("cloud-guardrails %s listening on %s (%s)", guardrails.Version, lis.Addr(), transport)
+	if err := guardrails.Serve(ctx, lis, &guardrails.Server{Backends: backends, Languages: languages}, *d, opts...); err != nil {
 		log.Fatal(err)
 	}
 }

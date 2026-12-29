@@ -21,6 +21,7 @@ gate plugin upgrades on it ([ADR-0009](../docs/adr/0009-cigua-bench.md),
 | `datasets/multimodal/` | Generated multimodal suite (git-ignored output of `hack/bench/multimodal_corpus.py`) |
 | `guard.go` | Guard suite format (`cigua bench guard`); setup steps may carry `expect`, the strictest action they may get |
 | `datasets/external/` | Public suites fetched by `hack/bench/fetch-datasets.sh` (git-ignored) |
+| `hack/bench/split_suite.py` | Splits a suite into a development and a held-out half by a hash of the case id, for a round of rule changes with a [protocol](reports/2026-12-29-external-suites/PROTOCOL-fp-round-1.md) |
 | `datasets/regressions/` | Reviewed feedback regressions written by `cigua feedback export` (site data, created on first export; ADR-0035). Every accepted miss must stay caught and every accepted false positive quiet |
 | `scorecards/` | Published scorecards, one per detector, version and suite (no content, sample ids only). `cloud-guardrails-bedrock` is one [Bedrock guardrail configuration](reports/2026-12-29-bedrock-guardrail.md), under a name of its own so that it rates no other deployment |
 | `reports/` | Baseline and comparison reports with findings; `reports/charts.json` holds the numbers of the README charts, each with the report text it comes from (`go run ./hack/benchcharts`) |

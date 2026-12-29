@@ -368,9 +368,11 @@ Cisco's range is its rules alone and its rules with data flow.
 The other runtime detections were first scored on public sets on 2026-12-29
 ([report](bench/reports/2026-12-29-external-suites.md)), and none meets its
 target: the guard preview flags 31 of 50 ordinary emails read as tool results
-as injected, CG-SQL-001 flags pasted SQL that attacks nothing, and the
-detectors for personal data, toxicity, grounding and command injection catch
-between 47% and 78% of what those sets label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
+as injected, CG-CODE-001 flags most whole Python files sent as tool calls
+(short functions and pasted SQL pass since coraza-crs 0.9.0: 1.5% and 2.5%
+flagged on held-out halves), and the detectors for personal data, toxicity,
+grounding and command injection catch between 47% and 78% of what those sets
+label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
 
 **Not offered:** a model of Cigua's own, recurring scorecards of paid cloud
 guardrails (one Bedrock configuration was
@@ -421,8 +423,12 @@ It ships without:
 - **The previews below as release artifacts.** You build them from source,
   and some of their checks still wait on an end-to-end run on a cluster.
 - **Live vendor runs.** SIEM pipelines, cloud guardrails and cloud posture are
-  tested against fakes. One Bedrock guardrail was run once, for its
+  tested against fakes. One Bedrock guardrail was run, for its
   [scorecard](bench/reports/2026-12-29-bedrock-guardrail.md).
+- **Languages of cloud guardrails.** They check few languages (a classic
+  Bedrock guardrail English, French and Spanish). Text in another one is
+  reported as not checked, so your failure mode decides; it is
+  [not translated](plugins/cloud-guardrails/README.md#languages).
 - **An external review.** No audit, OpenSSF Scorecard or second maintainer
   yet.
 

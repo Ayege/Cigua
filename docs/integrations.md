@@ -254,7 +254,7 @@ result sent as a plain PROMPT is not recorded.
 | LangChain / LangGraph | `CiguaCallbackHandler(cigua)` | chat model calls sent whole (images, audio and files too), prompts, tool calls and replies; callbacks cannot rewrite text, so a redact verdict blocks |
 | OpenAI Agents SDK | `cigua_input_guardrail`, `cigua_output_guardrail`, `cigua_tool_guardrails` (openai-agents 0.3.3 or later) | a block or redact verdict trips an agent guardrail (guardrails cannot rewrite text); the input is sent whole, so images and files are inspected. The tool guardrails ask the AgentPolicy before a function tool runs (a denial becomes the result the model reads) and inspect its output as TOOL_RESULT (the model reads the redacted output or a notice). Hosted tools, handoffs and `Agent.as_tool` do not run tool guardrails |
 | LiteLLM proxy | `cigua_sdk.integrations.litellm_guardrail.CiguaGuardrail` | each call and reply is sent whole (`/v1/scan/message`): text, images, audio, files and the tool calls of a reply, each call decided by the AgentPolicy of the guardrail's `agent` (without one, a guard with AgentPolicies blocks replies that call a tool). `pre_call` and `post_call` redact in place; a reply goes with its request's system prompt and model, for the prompt-leak rule and CG-AG-009. A streamed reply is held until it ends and inspected whole before the first chunk is sent; one the guard does not pass, or longer than `max_stream_bytes` (4 MiB), fails and sends nothing. The guardrail never windows a stream itself: windowed release is the profile's choice, so for windowed streams send LiteLLM's upstream calls through the gateway (ADR-0031 amendment, B319). A block raises LiteLLM's `GuardrailRaisedException` (400, logged as an intervention); no verdict stays a guardrail failure (500) |
-| Claude Agent SDK | `cigua_hooks(cigua)`, `guarded_prompts(cigua, messages)` for a streamed prompt | `UserPromptSubmit` (blocks, also on a redact verdict), `PreToolUse` (deny), `PostToolUse` (every string of the tool output is inspected; the strings the guard blocks or redacts are replaced in the tool's own output shape; every string but the constants the shape depends on, a short `type`, `mode`, `status` or `kind`, is withheld and the run stopped when none can be singled out or there is no verdict). The hooks fail closed themselves; register them with `on_failure="block"` as well, so a hook that fails for another reason blocks |
+| Claude Agent SDK | `cigua_hooks(cigua)`, `guarded_prompts(cigua, messages)` for a streamed prompt | `UserPromptSubmit` (blocks, also on a redact verdict), `PreToolUse` (deny), `PostToolUse` (every string of the tool output is inspected; the strings the guard blocks or redacts are replaced in the tool's own output shape; every string but the constants the shape depends on, a short `type`, `mode`, `status` or `kind` and a few tools' own words such as `ExitWorktree`'s `action` or `LSP`'s `operation`, is withheld and the run stopped when none can be singled out or there is no verdict). Not covered: the error text of a failed tool call (Claude Code takes no replacement or stop for it), a background task's report that arrives while the turn is still running (one that arrives later is a prompt, inspected by `UserPromptSubmit`), a skill's instructions, and images or PDFs a tool reads, seen only as base64; a gateway in front of the model API reads those requests whole. The hooks fail closed themselves; register them with `on_failure="block"` as well, so a hook that fails for another reason blocks |
 | LlamaIndex | `cigua_sdk.integrations.llamaindex`: `CiguaCallbackHandler`, `guard_tools`, `CiguaQueryEngine` | LLM messages sent whole (image, audio, video and document blocks too), prompts and replies (a redact verdict blocks), tool calls and outputs (wrapper), queries and answers (engine wrapper). The instrumentation API cannot block, so it has no hook |
 | Google ADK | `LlmAgent(..., **cigua_callbacks(cigua))` (`google_adk`) | the four model and tool callbacks; a model request and its reply are sent whole as a Gemini request and response (inline images, audio and files too); redacts in place and answers in place of what it blocks; a streamed reply's partials are held until ADK's aggregated reply passed |
 | Semantic Kernel | `add_cigua_filters(kernel, cigua)` (`semantic_kernel`) | rendered prompts (a chat prompt whole, with its roles and images), function results, model-chosen function calls; a streamed result (`kernel.invoke_stream`) is held until it ends and inspected whole before its first chunk is yielded, a reply's redacted text going into its first chunk (B33). `guard_chat_service(cigua, service)` guards every model call of a chat or text service, with or without a kernel function (`ChatCompletionAgent.invoke`/`invoke_stream`, direct `get_chat_message_contents`/`get_streaming_chat_message_contents`, each round of the function-calling loop): the history is sent whole and the reply is inspected as a chat completion, both redacted in place; a stream is held until the model's stream ends and nothing is yielded before the whole reply passed (B548). Its function calls are still the kernel's auto filter's to decide: a call that would run them (function calling on, functions in the kernel) on a kernel without the filters raises `CiguaBlocked` before the model is asked. A redacted reply drops the provider's own copy (`inner_content`). Agents that hold their own client (`OpenAIAssistantAgent`, `OpenAIResponsesAgent`, `AzureAIAgent`, `BedrockAgent`) call no chat service: use the gateway |
@@ -300,9 +300,11 @@ The hooks hold no logic of their own and import no framework; `sdk/python/tests`
 runs them against stand-ins. `hack/e2e/sdk-frameworks.sh` (nightly) runs
 `sdk/python/tests-frameworks` against the real packages, each at the version its
 module names, with the tests' fake guard: a real Claude Code run (claude-agent-sdk
-0.2.190, its bundled CLI 2.1.337) against a fake Messages API, where a withheld
-output replaces the original in the transcript, `continue_: False` stops the run,
-a denied call does not run and a blocked prompt never reaches the model; LiteLLM
+0.2.190, its bundled CLI 2.1.337) against a fake Messages API, where the
+withheld or redacted output of each built-in tool that runs offline replaces the
+original in the transcript, `continue_: False` stops the run, a background task's
+report that arrives after the turn is inspected as a prompt, a denied call does not run and a blocked prompt
+never reaches the model; LiteLLM
 1.112.3's own `CustomGuardrail`, responses and streams; and the message classes
 of langchain-core 1.9.2, llama-index-core 0.14.26, autogen-core 0.7.5, google-adk
 2.16.0 and crewai 1.15.49, media included; and a real AG2 1.4.1 `Agent` with the
@@ -609,6 +611,17 @@ the model, and no backend reports injection in system instructions (nor
 Bedrock a denied topic), while third-party text in a system message is
 still checked
 ([what each backend checks](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#what-each-backend-checks)).
+**Text in a language a check does not support is reported as not checked**,
+and the route's failure mode applies: a Bedrock guardrail on the classic tier
+reads English, French and Spanish, Azure's Prompt Shields English. The
+language is told offline and approximately. Set `CIGUA_BEDROCK_TIER=standard`
+for a guardrail on that tier, `CIGUA_<backend>_LANGUAGES` for a list of your
+own (`CIGUA_BEDROCK_LANGUAGES`, `CIGUA_AZURE_CONTENT_SAFETY_LANGUAGES`,
+`CIGUA_MODEL_ARMOR_LANGUAGES`, `CIGUA_OPENAI_MODERATION_LANGUAGES`),
+`CIGUA_CLOUD_GUARDRAILS_LANGUAGE_GAPS=warn` or `off` to report such text as
+checked, and `CIGUA_CLOUD_GUARDRAILS_UNIDENTIFIED` for text that shows no
+language
+([languages, sources and limits](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#languages)).
 Each backend gets the text in overlapping chunks of at most 10,000
 characters (5,000 for Bedrock with a grounding source); text that needs
 more than 16 chunks fails the backend without a call. With a grounding

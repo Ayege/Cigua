@@ -26,10 +26,38 @@ lets the action go ahead.
   out, or there is no verdict, every string is withheld except the
   constants the shape depends on (a type, mode, status or kind such as
   Read's "text" or Grep's "files_with_matches"), and the run stops
-  (continue_ False). Checked against Claude Code 2.1.337 (claude-agent-sdk
-  0.2.190) for Bash, Read, Write, Edit, Grep and Glob: the replacement is
-  taken, the model reads the notice and the transcript keeps it, not the
+  (continue_ False). Some tools take one of their own words under another
+  key too (ExitWorktree's action, LSP's operation, Bash's hiddenRunFailure);
+  those are kept for that tool only. Checked in real runs of Claude Code
+  2.1.337 (claude-agent-sdk 0.2.190) for Agent, AskUserQuestion, Bash,
+  CronCreate, CronDelete, CronList, Edit, EnterPlanMode, EnterWorktree,
+  ExitPlanMode, ExitWorktree, Glob, Grep, ListAgents, ListMcpResourcesTool,
+  LSP, Monitor, NotebookEdit, PowerShell, Read, ReadMcpResourceTool,
+  RefreshMcpTools, ReportFindings, ScheduleWakeup, SendMessage,
+  SendUserMessage, Skill, StructuredOutput, TaskCreate, TaskGet, TaskList,
+  TaskStop, TaskUpdate, TodoWrite, ToolSearch, WaitForMcpServers, WebFetch,
+  WebSearch, Workflow, Write, the self_hosted_runner_read_health,
+  read_metrics and tail_log tools and an MCP server's tool: the replacement
+  is taken, the model reads the notice and the transcript keeps it, not the
   original.
+- A background task's report (a sub-agent's, a Monitor's) that arrives after
+  the turn has ended is a new prompt, which UserPromptSubmit inspects.
+
+What these hooks do not cover (seen with Claude Code 2.1.337):
+
+- A tool call that fails (a command that exits non-zero, an MCP tool error)
+  runs no PostToolUse hook, and Claude Code takes neither a replacement nor a
+  stop from PostToolUseFailure: the model reads the error text uninspected.
+- A background task's report that arrives while the turn is still running is
+  added to the next request, and no hook sees it. Timing decides which.
+- A skill's instructions reach the model as a message of their own, not as
+  the Skill tool's output, and are not inspected.
+- An image or a PDF a tool reads is inspected as its base64 text, not as
+  media. WebFetch has a small model read the page before the hook runs; the
+  hook inspects that model's answer.
+
+A gateway in front of the model API (ANTHROPIC_BASE_URL) reads each request
+whole, tool results included.
 
 A streamed prompt (query(prompt=...) or ClaudeSDKClient.query with an async
 iterable of user messages) can go through guarded_prompts:
@@ -50,15 +78,27 @@ from __future__ import annotations
 import asyncio
 from typing import Any, AsyncIterable, AsyncIterator, Awaitable, Callable
 
-from ..scan import PROMPT, CiguaScan, CiguaUnavailable
+from ..scan import PROMPT, TOOL_RESULT, CiguaScan, CiguaUnavailable
 from ._scan import MESSAGES, inspected, message, no_verdict as _no_verdict, reason as _reason, withheld as _withheld
 
 Hook = Callable[[dict, Any, Any], Awaitable[dict]]
 
+# Output keys that take one of the tool's own words and nothing else, beside the type, mode, status and kind keys
+# withheld() knows. Claude Code refuses a replacement with any other value there and keeps the original output.
+# Read from the output schemas of the CLI in claude-agent-sdk 0.2.190.
+_TOOL_WORDS = {
+    "Agent": ("handback",),
+    "Bash": ("hiddenRunFailure",),
+    "ExitWorktree": ("action",),
+    "LSP": ("operation",),
+    "PowerShell": ("hiddenRunFailure",),
+    "ReportFindings": ("level",),
+}
 
-async def _inspected(client: CiguaScan, out: Any) -> tuple[Any, str]:
+
+async def _inspected(client: CiguaScan, out: Any, keys: tuple[str, ...]) -> tuple[Any, str]:
     """The tool output the model may read, and why the run must stop ("" to go on). out itself when the guard passes it."""
-    new, v = await asyncio.to_thread(inspected, client, out)
+    new, v = await asyncio.to_thread(inspected, client, out, TOOL_RESULT, keys)
     return new, (_reason(v) if v else "")
 
 
@@ -83,10 +123,11 @@ def cigua_hooks(client: CiguaScan) -> dict[str, Hook]:
 
     async def post_tool(input_data: dict, tool_use_id: Any, context: Any) -> dict:
         out = input_data.get("tool_response")
+        keys = _TOOL_WORDS.get(str(input_data.get("tool_name", "")), ())
         try:
-            new, stop = await _inspected(client, out)
+            new, stop = await _inspected(client, out, keys)
         except CiguaUnavailable as e:  # raising would hand the model the original output
-            new = _withheld(out, _no_verdict(e))
+            new = _withheld(out, _no_verdict(e), keys)
             stop = _no_verdict(e)
         if new is out:
             return {}
