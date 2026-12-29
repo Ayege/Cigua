@@ -929,7 +929,7 @@ privilege policy, and MetaGrail and DP-Bits work on the same boundary. Cigua
 does it at the gateway, from the traffic it sees.
 
 **New stored data.** The flow state kept only keyed value hashes, so no source
-could be named. It now also keeps, per session and label, a list of at most 128
+could be named. It now also keeps, per session and label, a list of at most 64
 sources, and for each value the first source it was seen in. A source is
 identifiers and nothing else: its kind (tool result, file or media part, agent
 message, tool definition, other untrusted content), the tool's name and server
@@ -939,6 +939,12 @@ detector. It expires with its label. No decision reads it: a source that cannot
 be stored or read changes only what the explanation says. The JetStream store
 keeps it in keys of its own (`o.<session>.<label>`, at most 12,000 values each),
 which an earlier replica never reads.
+
+At a bound the first stand: a later source is not listed, so a held argument
+whose value only it carries says that no source was recorded. The value itself
+is tracked and the call held as before. In JetStream the source keys share the
+flow bucket, so they count against `-flow-store-max-bytes`, where a full bucket
+refuses new records and the guard fails closed.
 
 **On the approval.** The approval keeps the tool-call decision as the log
 records it (ADR-0029: no content, arguments as a digest), the affected

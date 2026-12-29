@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -86,6 +87,35 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 		}
 		if got := look(t, s, a, t0.Add(2*ttl), h(1)); len(got.Sources) != 0 || len(got.Flagged) != 0 {
 			t.Fatalf("an expired session keeps %+v", got)
+		}
+	})
+	// The bound on sources is on the explanation alone: the value of a source
+	// that was not listed is tracked and labelled as before.
+	t.Run("past the source limit the first stand and a later value is still tracked", func(t *testing.T) {
+		s := mk(10, 4*domain.MaxSources)
+		n := domain.MaxSources + 5
+		for i := range n {
+			src := domain.ContentSource{Kind: domain.SourceToolResult, CallID: "call_" + strconv.Itoa(i), Time: t0}
+			r := domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{h(byte(i))},
+				Sources: []domain.SourcedValues{{Source: src, Values: []domain.ValueHash{h(byte(i))}}}}
+			if err := s.Record(ctx, a, r, t0, ttl); err != nil {
+				t.Fatalf("Record %d: %v", i, err)
+			}
+			mark := domain.ProvenanceRecord{Label: domain.LabelFlagged, Sources: []domain.SourcedValues{{Source: src}}}
+			if err := s.Record(ctx, a, mark, t0, ttl); err != nil {
+				t.Fatalf("Record mark %d: %v", i, err)
+			}
+		}
+		last, past := h(byte(domain.MaxSources-1)), h(byte(n-1))
+		v := look(t, s, a, t0, h(0), last, h(byte(domain.MaxSources)), past)
+		if v.Sources[h(0)].CallID != "call_0" || v.Sources[last].Order != domain.MaxSources || len(v.Sources) != 2 {
+			t.Fatalf("sources = %+v", v.Sources)
+		}
+		if len(v.Flagged) != domain.MaxSources || v.Flagged[0].CallID != "call_0" || v.Live&domain.LabelFlagged == 0 {
+			t.Fatalf("%d marks, live %v", len(v.Flagged), v.Live)
+		}
+		if v.Labels[past]&domain.LabelUntrusted == 0 || v.Saturated != 0 {
+			t.Fatalf("a value past the source limit is not tracked: %+v", v)
 		}
 	})
 	t.Run("an unknown session is empty", func(t *testing.T) {

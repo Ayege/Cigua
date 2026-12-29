@@ -278,7 +278,7 @@ func (t *ProvenanceTracker) marks(c domain.Content, found []domain.Detection) []
 	base := t.sourceOf(c)
 	var out []domain.SourcedValues
 	for _, d := range found {
-		base.Finding, base.Detector = d.ID, sourceName(d.Detector)
+		base.Finding, base.Detector = domain.DetectionID(sourceName(string(d.ID))), sourceName(d.Detector)
 		n := len(out)
 		for _, r := range c.Sources {
 			if len(out) >= domain.MaxSources {

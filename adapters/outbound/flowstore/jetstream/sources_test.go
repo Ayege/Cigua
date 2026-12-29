@@ -1,0 +1,70 @@
+package jetstream
+
+import (
+	"context"
+	"encoding/binary"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ayege/cigua/core/domain"
+)
+
+// A source key stays under the message limit however much a session reads:
+// MaxSources sources, maxSourced values, the first kept. Values past either
+// bound are still in the label set, which alone decides.
+func TestSourceKeyIsBounded(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	p := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	// The longest names, of the character JSON writes longest.
+	long := strings.Repeat("<", domain.MaxSourceName)
+	value := func(i int) (h domain.ValueHash) {
+		binary.BigEndian.PutUint32(h[:], uint32(i)) // #nosec G115 -- a small test counter
+		return h
+	}
+	rec := domain.ProvenanceRecord{Label: domain.LabelUntrusted}
+	// The first source carries a few more, so that both bounds are reached.
+	per, first0 := maxSourced/domain.MaxSources, maxSourced%domain.MaxSources+10
+	next := 0
+	for i := range domain.MaxSources + 10 {
+		s := domain.SourcedValues{Source: domain.ContentSource{Kind: domain.SourceToolResult, Tool: long, Server: long,
+			CallID: strconv.Itoa(i) + long, RequestID: long, Detector: long, Finding: domain.DetectionID(long), Time: t0}}
+		n := per
+		if i == 0 {
+			n += first0
+		}
+		for range n {
+			s.Values = append(s.Values, value(next))
+			next++
+		}
+		rec.Values, rec.Sources = append(rec.Values, s.Values...), append(rec.Sources, s)
+	}
+	for range 2 { // the history is sent again
+		if err := p.Record(ctx, sess, rec, t0, 30*time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	key := originKey(keyID(mac(key1, "session", sess.Agent, sess.Session)), 0)
+	b, _, ok, err := p.b.get(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := decodeSources(b, ok, t0.UnixNano())
+	if len(l.All) != domain.MaxSources || len(l.Of) != maxSourced || l.All[0].CallID != "0"+long || len(b) >= 1<<20 {
+		t.Fatalf("%d sources, %d values, %d bytes", len(l.All), len(l.Of), len(b))
+	}
+	t.Logf("%d sources, %d values, %d bytes", len(l.All), len(l.Of), len(b))
+	first, past := value(0), value(len(rec.Values)-1)
+	v, err := p.Lookup(ctx, sess, []domain.ValueHash{first, past}, t0.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Sources[first].Order != 1 || v.Labels[past]&domain.LabelUntrusted == 0 {
+		t.Fatalf("view = %+v", v)
+	}
+	if _, ok := v.Sources[past]; ok {
+		t.Fatal("a value past the bound has a source")
+	}
+}
