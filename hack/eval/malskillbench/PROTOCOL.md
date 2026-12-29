@@ -729,6 +729,22 @@ excuse for reading a `.env` file.
   that was to lead the report does not exist.
 - *Publication.* The result is published whatever it shows.
 
+> Frozen: commit `252550e501f42ff4693190097ed67b6ed9157499`, on 2026-12-29. The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `854beadf50f3580d11b6e08f013b074afe394f9da91a5c9fdfa64668034e064f`.
+> The scanner is `cigua 0.0.0-dev (commit 252550e5...)`, built with `make build` at that
+> commit; the commit that adds this note changes this file and no code. The development
+> half gave, with a build of the same rules (commit `e3b8c2d5`; nothing under `internal/`,
+> `cmd/` or the scanner plugins has changed since but one test), 1,045 of 1,594 generated and
+> 77 of 83 wild attacks caught, 666 of the 939 with harm in code, and 112 of 1,962 safe skills
+> flagged, with no error; 17 of the 540 published skills of fix round 3 are flagged. These are
+> tuned numbers. Every number the round asked for on the development half is met.
+> The check before the freeze was one pass: `go vet`, the tests of the rules, and a comparison
+> of the development half with the scanner of fix round 3, in which no attack that was caught is
+> lost, 101 are gained and no safe skill has another answer. The section above
+> asked for one audit that reports regressions; this comparison is what stands for it, and
+> no independent audit report is in the repository.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
