@@ -154,17 +154,17 @@ type parsed struct {
 	names        map[string]string
 	sensitive    []string
 	sensitiveAll bool
-	format   Format
-	doc      any
-	segments []segment
-	calls    []toolCall
-	model    string
-	stream   bool
-	rpcID    any  // JSON-RPC id for error replies
-	batch    bool // JSON-RPC batch: the error reply is an array
-	rpcIDs   []any
-	usageIn  int
-	usageOut int
+	format       Format
+	doc          any
+	segments     []segment
+	calls        []toolCall
+	model        string
+	stream       bool
+	rpcID        any  // JSON-RPC id for error replies
+	batch        bool // JSON-RPC batch: the error reply is an array
+	rpcIDs       []any
+	usageIn      int
+	usageOut     int
 	// usageCacheRead and usageCacheWrite are the tokens of usageIn read
 	// from and written to the provider's prompt cache.
 	usageCacheRead, usageCacheWrite int

@@ -280,6 +280,14 @@ func TestGetApprovalByID(t *testing.T) {
 		if want == 200 && (out["id"] != id || out["session"] != "task-7" || out["status"] != "pending") {
 			t.Errorf("GET with %s = %v", token, out)
 		}
+		if want != 200 {
+			continue
+		}
+		why, _ := out["explanation"].(map[string]any)
+		held, _ := out["held"].(map[string]any)
+		if why["recorded"] != true || why["rule"] == "" || why["effect"] == "" || held == nil {
+			t.Errorf("GET with %s: explanation = %v", token, why)
+		}
 	}
 	if code, _ := do(t, srv, "GET", "/v1/approvals/no-such-id", "atok", ""); code != http.StatusNotFound {
 		t.Fatalf("unknown id = %d, want 404", code)
