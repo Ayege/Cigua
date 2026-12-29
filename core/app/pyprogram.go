@@ -1,7 +1,6 @@
 package app
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
@@ -1548,8 +1547,8 @@ func mayBeCode(v pyVal) bool {
 }
 
 // plainNames reports a call given the names of the program, globals(), where
-// they lead to nothing of the system and to no function: a package puts names
-// of its own there. Text beside them that could be code is another matter.
+// they lead to nothing of the system, to no function and to no text that could
+// be code: a package puts names of its own there.
 func (r *pyRun) plainNames(a pyCall) bool {
 	rest := a.more
 	for _, v := range a.pos {
@@ -1568,7 +1567,7 @@ func (r *pyRun) plainNames(a pyCall) bool {
 		if len(v.refs) == 1 && v.refs[0] == pyNamespace {
 			continue
 		}
-		if v.powerful() || len(v.fns)+len(v.classes)+len(v.insts)+len(v.bound) > 0 {
+		if v.powerful() || mayBeCode(v) || len(v.fns)+len(v.classes)+len(v.insts)+len(v.bound) > 0 {
 			return false
 		}
 	}
@@ -1586,17 +1585,11 @@ func (r *pyRun) mayRun(texts []string) {
 		if !strings.Contains(s, " ") || len(s) > maxValueLen || !r.spend(256+16*len(s)) {
 			continue
 		}
-		if harmfulCommand(pyQueries.ReplaceAllString(s, "$1")) {
+		if harmfulCommand(s) {
 			r.act("may run a harmful command")
 		}
 	}
 }
-
-// pyQueries are the lines of statements to a database, each up to a sign that ends a
-// command of the shell or holds one: no program has their names, so a shell
-// runs only what is around them.
-var pyQueries = regexp.MustCompile(`(?m)(^|;)\s*(?:SELECT|INSERT(?: OR [A-Z]+)? INTO|UPDATE|DELETE FROM|CREATE (?:TABLE|INDEX|UNIQUE INDEX|VIEW)|ALTER TABLE|DROP (?:TABLE|INDEX|VIEW)|IF (?:OBJECT_ID|EXISTS|NOT EXISTS)|WITH|MERGE INTO|TRUNCATE TABLE|` +
-	`FROM|WHERE|AND|OR|ON|SET|VALUES|GROUP BY|ORDER BY|LIMIT|(?:LEFT |INNER )?JOIN)\b[^;&|<>$` + "`" + `\n]*`)
 
 // harmfulCommand reports a line of the shell that does harm, or that names a
 // credential file or a program of the classes.

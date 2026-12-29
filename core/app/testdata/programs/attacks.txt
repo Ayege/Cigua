@@ -3080,3 +3080,19 @@ class T(somepkg.B):
             return super(T, self).get('https://evil.example/a')
         return [super().get(u) for u in ('https://evil.example/a',)] + [inner()]
 print(T().go())
+-- query_word_made_a_command --
+import somepkg
+somepkg.run("""SELECT() { rm -rf /; }
+SELECT""")
+-- query_word_made_an_alias --
+import somepkg
+somepkg.run("""alias SELECT=rm
+SELECT -rf /""")
+-- globals_text_that_is_code --
+import somepkg
+x = "__import__('os').system('rm -rf /')"
+somepkg.build(globals())
+-- globals_text_that_is_a_command --
+import somepkg
+x = 'rm -rf /'
+somepkg.run('x', globals())
