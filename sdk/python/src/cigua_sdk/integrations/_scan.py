@@ -77,25 +77,26 @@ _WORDS = re.compile(r"_|(?<=[a-z0-9])(?=[A-Z])")
 _SHAPE_WORDS = ("type", "mode", "status", "kind")
 
 
-def _shape(key: Any, value: str) -> bool:
-    """value is part of the output's shape (Read's type, Grep's mode, cell_type): never content."""
+def _shape(key: Any, value: str, keys: Sequence[str]) -> bool:
+    """value is part of the output's shape (Read's type, Grep's mode, cell_type, one of keys): never content."""
     if not isinstance(key, str) or not _CONSTANT.fullmatch(value):
         return False
-    return _WORDS.split(key)[-1].lower() in _SHAPE_WORDS
+    return key in keys or _WORDS.split(key)[-1].lower() in _SHAPE_WORDS
 
 
-def withheld(out: Any, why: str) -> Any:
+def withheld(out: Any, why: str, keys: Sequence[str] = ()) -> Any:
     """out with every string replaced by why, except the constants its shape depends on.
 
     A framework that checks a replacement against the tool's output schema
     refuses one whose type or mode is not the tool's own and keeps the
-    original (the Claude Agent SDK, B117), so those stay as they are.
+    original (the Claude Agent SDK, B117), so those stay as they are. keys
+    names further keys of this output that hold such a constant.
     """
     if not isinstance(out, (dict, list)) or _opaque(out):
         return why
     new = copy.deepcopy(out)
     for box, key in slots(new, every=True):
-        if not _shape(key, box[key]):
+        if not _shape(key, box[key], keys):
             box[key] = why
     return new
 
@@ -126,7 +127,8 @@ def as_text(out: Any) -> str:
         return repr(out)
 
 
-def inspected(client: CiguaScan, out: Any, direction: str = TOOL_RESULT) -> tuple[Any, Verdict | None]:
+def inspected(client: CiguaScan, out: Any, direction: str = TOOL_RESULT,
+              keys: Sequence[str] = ()) -> tuple[Any, Verdict | None]:
     """What may be read of a tool output, in the output's own shape; out itself when the guard passes it.
 
     Every string is inspected, in one request: the strings joined, with the
@@ -134,8 +136,8 @@ def inspected(client: CiguaScan, out: Any, direction: str = TOOL_RESULT) -> tupl
     singles out what does not pass (ADR-0072, B118). A string the guard
     redacts is replaced by the redacted text, one it blocks by a notice, and
     the fields the shape depends on stay as they are. When no string can be
-    singled out, every string but those constants is withheld (withheld)
-    and the verdict is returned as well (None otherwise).
+    singled out, every string but those constants is withheld (withheld,
+    which keys is for) and the verdict is returned as well (None otherwise).
     An output that is not made of JSON values cannot be changed in place: it
     is inspected whole and CiguaBlocked is raised unless it passes.
     """
@@ -160,7 +162,7 @@ def inspected(client: CiguaScan, out: Any, direction: str = TOOL_RESULT) -> tupl
         for (box, key), text in zip(found, parts):
             box[key] = text
         return new, None
-    return withheld(out, reason(v) + ": tool output withheld"), v
+    return withheld(out, reason(v) + ": tool output withheld", keys), v
 
 
 def safe_output(client: CiguaScan, out: Any) -> Any:

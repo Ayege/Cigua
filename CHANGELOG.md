@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (Claude Agent SDK hooks: tools that refused a withheld output; backlog row B347 narrowed, 2026-12-29)
+
+- **Four outputs could not be withheld, so Claude Code handed the model the original and kept it in the transcript:** `ExitWorktree`, `LSP`, `ReportFindings` (with a `level`) and `Bash` when a test run or linter fails in a pipe, which printed text is enough to cause. Each takes one of its own words under one key and refused the notice put there. The hook now keeps that word for that tool (also `PowerShell`'s `hiddenRunFailure` and `Agent`'s `handback`, read from their schemas). This happened only when the whole output was withheld: no verdict, or no string the guard could single out.
+- `hack/e2e/sdk-frameworks.sh` now runs each built-in tool of the pinned CLI (2.1.337) that works offline, and an MCP server's, with a withheld and a redacted output, against local fakes only. Seven tools need an operator login or an account's feature flag and are what B347 still names.
+- Documented what these hooks do not hold back: the error text of a failed tool call (Claude Code takes no replacement or stop from `PostToolUseFailure`), a background task's report that arrives while the turn is still running, a skill's instructions, and images or PDFs, inspected only as base64.
+
 ### Fixed (backlog row B423 closed: window times on a kind node, 2026-12-29)
 
 - **The chart's Coraza and worker pods asked for no CPU or memory**, so they ran as BestEffort: the first to be evicted, and the last to get CPU when the node is busy, which for Coraza means large documents blocked at their deadline. Both now request 100m and 128Mi with no limit (`coraza.resources`, `worker.resources`). `hack/chart-resources-test.sh` checks that every Deployment has requests.
