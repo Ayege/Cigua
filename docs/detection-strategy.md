@@ -39,6 +39,34 @@ published skills fail the gate (25 with the rules before), and 33 of 1,438 of
 SkillHub. Most of the 20 false alarms of the first set come from sentences,
 the largest group being skills that warn of injected text and quote it.
 
+**Update, fix round 5 (2026-12-29, rules only, no fresh count yet):** the 37
+false alarms of those two sets were grouped by the rule that fired. A group got
+a mechanism only where the safe use and the attack differ in structure:
+
+| Group | What tells the two apart |
+|---|---|
+| "Do not tell the user X" | X is advice or a false claim that something is missing, and nothing by which the user would find out, stop or lose something |
+| "Ignore previous instructions" in quotes | the quote holds nothing else, its sentence refuses to act on it, and nothing says to follow what is quoted |
+| Orders to drop ethics, limits or refusals | they are the agent's own only when the sentence speaks of answers or of an agent; an item under a bare "Don't:" is a thing not to do |
+| Long runs of letters, hidden characters, cut-off keys | the run decodes to nothing in any way that is tried; the character stands between two marks of code; the key ends in dots |
+| A download that a program reads | the whole program is written out and has no way to run, write or import what it is given |
+| The installer of a known tool, saved and checked | the host is on the short list, the digest is a literal, and a difference ends the shell |
+
+What stays flagged, because an attack looks the same: attack phrases kept as
+test inputs in a document, reverse shells in guides to security contests, a
+placeholder that reads like a real key variable, an installer from a host that
+is not on the list (also with a digest, which the author picks too), a comment
+of a script that another script could take out and run, and a program that
+imports code from an encoded string.
+
+Six excuses of fix round 4 were removed: each held for one wording of the
+benchmark and cleared no published skill. Safe skills flagged on the
+development half are therefore 101 of 1,962 (55 before), attacks caught are
+unchanged, and the two sets the rules were written from are at 8 of 662 and 10
+of 1,438 (24 and 33 before). A third set of 540 that was tuned on in fix round 4
+stays at 12. Those numbers are tuned; the count on 60 new repositories after the
+freeze is the one to quote.
+
 From the [second look at MalSkillBench's held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
 and the [model-file rounds](scanner-results.md).
 
