@@ -86,7 +86,8 @@ controller fails to start and the manager stops. So on a cluster without
 Kyverno the operator exited 2 minutes after each start, Kubernetes
 restarted it with a growing back-off (up to 5 minutes), and quarantine
 labels, guard config and policy bundles were reconciled only in between
-(B359, reproduced by `TestOperatorRunsWithoutTheOptionalCRDs`).
+(B359, reproduced by `TestOperatorRunsWithoutTheOptionalCRDs`; the fix ran
+on kind on 2026-12-28, `hack/e2e/operator-optional.sh`).
 
 Decision:
 - Kyverno stays optional for the operator. A missing admission controller
