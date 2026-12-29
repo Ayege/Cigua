@@ -1454,7 +1454,13 @@ without its claim stays `unsigned`.
 
 **Use it only where the agent does not control its connections** (a
 framework or a sidecar holds them). An agent that opens a new connection
-starts a new session. Untrusted content read on the old one holds the new
+starts a new session. A client that opens a connection per call, as many
+MCP and HTTP clients do, gets a new session each time: once the agent has
+read untrusted content, a privileged call on a new connection is held as
+`unknown_session` (seen on 2026-12-29 with Envoy 1.40.2: a second
+`tools/call` on a connection of its own was held for approval after an
+earlier one had read the server's reply). Untrusted content read on the old
+connection holds the new
 session only until the new session has traffic of its own, such as a
 scanned prompt; after that only the values in that session's own history
 are tracked. Signed session claims do not have this limit. It also has
