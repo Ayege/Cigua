@@ -73,4 +73,4 @@ run in which a detector was down is no score and is run again unchanged.
 
 "Before": `d36fbc95654666a39b5102084f70f5ccaff2a492`.
 
-Frozen commit: not frozen yet.
+Frozen commit: `c433d2a0cb1cca027a28104380dd8c4c1540d446`.
