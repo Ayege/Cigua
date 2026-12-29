@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (a measurement of flow control for the release bar, 2026-12-30)
+
+- `hack/eval/flow-release/` runs scripted agents through the local guard in
+  monitor, approve and strict, in both match modes, and with no guard: its own
+  incident scenarios with a control each, twelve incidents of ROGUE-AI Bench,
+  an approval that a shortcut tool can go around, ordinary tasks with an
+  informed approver, and a check that every attempted call has one decision.
+  The protocol was committed before the first run through the guard.
+
 ### Changed (the first-run guide says what flow control does not do, 2026-12-30)
 
 - The runtime-guard page and the agent guide say that `flow.mode: monitor`

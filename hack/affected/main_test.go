@@ -109,6 +109,7 @@ func TestBuildRules(t *testing.T) {
 		{"hack/bench/split_suite.py", "python3 -m unittest hack/bench/test_split_suite.py"},
 		{"hack/bench/pypi_files.py", "python3 -m unittest hack/bench/test_programs.py"},
 		{"hack/bench/program_calls.py", "python3 -m unittest hack/bench/test_programs.py"},
+		{"hack/eval/flow-release/run.py", "python3 -m unittest hack/eval/flow-release/test_harness.py"},
 		{"bench/reports/2026-12-22-malskillbench-b669.md", "go run ./hack/benchcharts -check"},
 		{"docs/assets/charts/malskillbench-b669.svg", "go run ./hack/benchcharts -check"},
 		{"catalog/detections.yaml", "make docs-test"},

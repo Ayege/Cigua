@@ -59,6 +59,7 @@ var rules = []rule{
 	{prefixes: []string{"hack/bench/fetch-datasets.sh", "hack/bench/dataset_rows.py", "hack/bench/seen-payloads.txt", "hack/bench/test_dataset_rows.py", "hack/bench/nightly.sh"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_dataset_rows.py"}},
 	{prefixes: []string{"hack/bench/split_suite.py", "hack/bench/test_split_suite.py"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_split_suite.py"}},
 	{prefixes: []string{"hack/bench/pypi_files.py", "hack/bench/pypi-wheels.txt", "hack/bench/program_calls.py", "hack/bench/test_programs.py"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_programs.py"}},
+	{prefixes: []string{"hack/eval/flow-release/"}, cmd: []string{"python3", "-m", "unittest", "hack/eval/flow-release/test_harness.py"}},
 	{prefixes: []string{"bench/reports/", "docs/assets/charts/"}, cmd: []string{"go", "run", "./hack/benchcharts", "-check"}},
 	{prefixes: docsTestPaths, cmd: []string{"make", "docs-test"}},
 }
