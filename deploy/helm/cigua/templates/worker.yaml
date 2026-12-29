@@ -121,6 +121,7 @@ spec:
             {{- with include "cigua.sinkCAMount" $sink }}
             {{- . | nindent 12 }}
             {{- end }}
+          resources: {{- toYaml .Values.worker.resources | nindent 12 }}
           {{- include "cigua.securityContext" . | nindent 10 }}
       volumes:
         - {name: tmp, emptyDir: {}}

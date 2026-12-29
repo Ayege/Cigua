@@ -262,6 +262,28 @@ detector. `ok-512k-document` is 11 windows:
 | Whole suite, four exchanges at a time, 8 busy loops on the 10 cores | allowed in 3 of 3 runs, before and after B233 |
 | As above with 12 busy loops and Coraza on one thread | one deadline per four windows (9 s): blocked in 3 of 3 runs; one per window (30 s): blocked in 1 of 3 |
 
+Measured again on 2026-12-29 on a one-node kind cluster on an Intel i5-6500TE
+(4 CPUs, 7.6 GB, Ubuntu 24.04), with the chart's defaults: plugin mTLS, two
+guard and two Coraza replicas, no CPU limit, and the 100m CPU and 128Mi
+requests of each. `hack/e2e/window-times.sh` runs `cigua bench guard` in a Job
+of the chart's Bench CronJob against the chart's Coraza, 20 documents a row,
+on an otherwise idle machine. A document's time includes the guard's work, and
+up to four of its windows are with a detector at once:
+
+| Documents | Profile | p50 | p95 |
+|---|---|---|---|
+| One window (63 KB), one at a time | guard suite, 3,000 ms a window | 0.58 s | 0.59 s |
+| Eleven windows (513 KB), one at a time | guard suite | 2.05 s | 2.09 s |
+| Eleven windows, four at a time | guard suite | 6.6 s | 6.7 s |
+| Eleven windows, one at a time | the chart's default, 1,000 ms a window | 2.05 s | 2.08 s |
+| Eleven windows, four at a time | the chart's default | 6.6 s | 6.8 s |
+
+All 100 documents passed. One window takes about half as long again as on the
+laptop above, and with the chart's profile four large documents at once used
+6.8 of the 10 seconds a body of ten windows or more gets. Cloud vCPUs, a node
+that also runs other load, and more than four documents at once were not
+measured.
+
 To size a deployment:
 
 1. Run `cigua bench guard` on the guard's and plugins' nodes, with the

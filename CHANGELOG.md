@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (backlog row B423 closed: window times on a kind node, 2026-12-29)
+
+- **The chart's Coraza and worker pods asked for no CPU or memory**, so they ran as BestEffort: the first to be evicted, and the last to get CPU when the node is busy, which for Coraza means large documents blocked at their deadline. Both now request 100m and 128Mi with no limit (`coraza.resources`, `worker.resources`). `hack/chart-resources-test.sh` checks that every Deployment has requests.
+- Window times with the chart's defaults are in [operations](docs/operations.md#large-documents), from `hack/e2e/window-times.sh` on an Intel i5-6500TE (4 CPUs): 0.58 s for a document of one window, 2.05 s for eleven, 6.6 s for eleven with four at a time; all 100 documents passed. Not measured: cloud vCPUs or a busy node.
+
 ### Added (backlog row B289 closed: the Kubernetes quick start is scripted and timed, 2026-12-29)
 
 - `hack/e2e/quickstart-k8s.sh` runs the quick start on a new kind cluster: Envoy Gateway v1.10.1, the chart, a mock LLM, one SQL injection that must be blocked and one ordinary request that must pass. Measured once on an Intel i5-6500TE (4 CPUs, 7.6 GB, Ubuntu 24.04): 14 s from `helm install` of Cigua to the first blocked attack with the images already loaded; 650 s for the whole run, 563 s of it building four images from a cold cache. Not measured: a cloud cluster, and pulling published images (the image repositories are not public).
