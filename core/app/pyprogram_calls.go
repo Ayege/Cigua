@@ -296,7 +296,7 @@ func (r *pyRun) archive(ref, last string, a pyCall) pyVal {
 		}
 		r.writes(dir, pyVal{})
 		return pyVal{}
-	case "read", "open", "extractfile", "namelist", "getnames", "getmembers", "infolist":
+	case "read", pyNameOpen, "extractfile", "namelist", "getnames", "getmembers", "infolist":
 		return r.object(ref, yFile)
 	}
 	return r.object(ref, 0)
@@ -724,7 +724,7 @@ func (r *pyRun) decodes(ref, last string, a pyCall) pyVal {
 		if !ok && a.arg(1, "encoding").spoken() {
 			return pyUnknown(yHidden | v.t)
 		}
-		return r.decode(v, codec, last == "encode")
+		return r.decode(v, codec, last == pyNameEncode)
 	case strings.HasPrefix(ref, "urllib.") || strings.HasPrefix(ref, "html."):
 		if s, ok := v.one(); ok && !strings.ContainsAny(s, "%&") {
 			return v
@@ -735,7 +735,7 @@ func (r *pyRun) decodes(ref, last string, a pyCall) pyVal {
 		return pyUnknown(yDecoded | v.t)
 	}
 	codec := map[string]string{"decompress": strings.TrimSuffix(ref, ".decompress"), "unhexlify": "hex", "a2b_hex": "hex", "fromhex": "hex", "b16decode": "hex",
-		"b32decode": "base32", "b64decode": cmdBase64, "standard_b64decode": cmdBase64, "urlsafe_b64decode": cmdBase64, "decodebytes": cmdBase64,
+		"b32decode": pyNameBase32, "b64decode": cmdBase64, "standard_b64decode": cmdBase64, "urlsafe_b64decode": cmdBase64, "decodebytes": cmdBase64,
 		"decodestring": cmdBase64, "a2b_base64": cmdBase64}[last]
 	return r.decode(v, codec, false)
 }
@@ -750,7 +750,7 @@ func (r *pyRun) decode(v pyVal, codec string, encode bool) pyVal {
 		}
 		out.texts = v.texts
 		return out
-	case "rot13":
+	case wordRot13:
 		for _, s := range v.texts {
 			out.texts = append(out.texts, rot13(s))
 		}
@@ -779,7 +779,7 @@ func (r *pyRun) decode(v pyVal, codec string, encode bool) pyVal {
 
 // pyDecodeText decodes a text whose characters are bytes.
 func pyDecodeText(s, codec string) (string, bool) {
-	if strings.ContainsAny(s, unknownMarks) && (codec == cmdBase64 || codec == "hex" || codec == "base32") {
+	if strings.ContainsAny(s, unknownMarks) && (codec == cmdBase64 || codec == "hex" || codec == pyNameBase32) {
 		return "", false
 	}
 	raw := make([]byte, 0, len(s))
@@ -798,7 +798,7 @@ func pyDecodeText(s, codec string) (string, bool) {
 	case "hex":
 		out, ok := decodeHex(s)
 		return pyBytesText(out), ok
-	case "base32":
+	case pyNameBase32:
 		out, err := base32.StdEncoding.DecodeString(s)
 		return pyBytesText(string(out)), err == nil
 	case "zlib", "zip":
@@ -863,7 +863,7 @@ func (r *pyRun) command(ref string, a pyCall) pyVal {
 		}
 	case strings.HasPrefix(last, "execv"), strings.HasPrefix(last, "spawnv"), strings.HasPrefix(last, "posix_spawn"):
 		at := btoi(strings.HasPrefix(last, "spawnv"))
-		v = a.arg(at, "path", "file")
+		v = a.arg(at, "path", pyNameFile)
 		if items, ok := a.arg(at+1, "args", "argv").elems(); ok && len(items) > 0 {
 			v = pyList(append([]pyVal{v}, items[1:]...)...)
 		} else {

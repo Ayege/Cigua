@@ -471,7 +471,7 @@ func (r *pyRun) comprehension(e *pyExpr, sc *pyScope) pyVal {
 	b := &pyBox{}
 	one := func() {
 		v := r.eval(e.a, in)
-		if e.s != "dict" {
+		if e.s != pyNameDict {
 			b.put(v, r.maybe > 0)
 			return
 		}
@@ -482,7 +482,7 @@ func (r *pyRun) comprehension(e *pyExpr, sc *pyScope) pyVal {
 		}
 		b.any = b.any.join(x).join(pyVal{t: v.deep(), refs: v.refs, fns: v.fns})
 	}
-	if e.s == "dict" {
+	if e.s == pyNameDict {
 		b.keys = map[string]pyVal{}
 	}
 	c := e.comps[0]
@@ -494,7 +494,7 @@ func (r *pyRun) comprehension(e *pyExpr, sc *pyScope) pyVal {
 	defer func() { r.maybe = saveMaybe }()
 	if items, ok := src.elems(); ok && len(e.comps) == 1 && len(c.conds) == 0 && r.left > 16*len(items) {
 		r.maybe = 0
-		b.exact = e.s != "dict"
+		b.exact = e.s != pyNameDict
 		for _, x := range items {
 			r.assign(c.target, x, in)
 			one()
@@ -594,7 +594,7 @@ func (r *pyRun) attr(v pyVal, name string, sc *pyScope) pyVal {
 		}
 		if len(v.texts)+len(v.boxes)+len(v.fns)+len(v.insts)+len(v.classes)+len(v.refs) > 0 || pyLikely[name] != "" || len(r.methods[name]) > 0 {
 			b := v
-			if name != "__call__" {
+			if name != pyNameCall {
 				b.bound = nil // a method of a method: what it is of is not kept
 			}
 			out = out.join(pyVal{bound: []pyBound{{&b, name}}})
@@ -858,7 +858,7 @@ func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		r.lose(pyInternals)
 	}
 	var out pyVal
-	if name == "__init__" || name == "__call__" {
+	if name == "__init__" || name == pyNameCall {
 		// Popen.__init__(self, cmd), os.system.__call__(cmd).
 		x := recv
 		x.unk, x.bound = false, nil
@@ -866,7 +866,7 @@ func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			x.refs = slices.Clone(x.refs)
 			x.refs[i] = strings.TrimSuffix(ref, "()")
 		}
-		if len(x.refs) > 0 || name == "__call__" && len(x.fns) > 0 {
+		if len(x.refs) > 0 || name == pyNameCall && len(x.fns) > 0 {
 			return r.invoke(pyVal{refs: x.refs, fns: x.fns}, a, sc)
 		}
 	}
@@ -953,7 +953,7 @@ func (r *pyRun) method(recv pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		if pyTextChanges[name] && len(recv.refs) == 0 && recv.t&yHere == 0 {
 			// Text from outside, changed: what is put in is not the whole.
 			got := pyUnknown(yOutside | recv.t | a.taint())
-			if name == "split" || name == "rsplit" || name == "splitlines" || name == "partition" || name == "rpartition" {
+			if name == "split" || name == "rsplit" || name == pyNameSplitLines || name == "partition" || name == "rpartition" {
 				return out.join(pyBoxOf(&pyBox{any: got}))
 			}
 			if name == "join" {
@@ -1001,7 +1001,7 @@ func (r *pyRun) staticMethod(fn *pyFunc) bool { return pyDecoratedWith(fn, "stat
 // sys.modules.
 func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 	switch name {
-	case "get", "pop", "setdefault", "__getitem__":
+	case "get", "pop", pyNameSetDefault, "__getitem__":
 		var out pyVal
 		key := a.arg(0, "key")
 		k, known := key.one()
@@ -1040,7 +1040,7 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			}
 		}
 		return pyVal{}
-	case "items", "copy", "values":
+	case "items", pyNameCopy, "values":
 		if v.has(pyEnviron) {
 			return pyUnknown(yEnv | yOutside)
 		}
@@ -1111,7 +1111,7 @@ func (r *pyRun) boxMethod(b *pyBox, name string, a pyCall, sc *pyScope) pyVal {
 			r.store(pyBoxOf(b), pyText(k), a.kw[k], sc)
 		}
 		return pyVal{}
-	case "get", "pop", "setdefault", "popleft", "popitem", "__getitem__", "get_nowait":
+	case "get", "pop", pyNameSetDefault, "popleft", "popitem", "__getitem__", "get_nowait":
 		out := b.any
 		k, known := first.one()
 		if n, ok := first.number(); ok && b.exact && int(n) < len(b.items) && n >= 0 {
@@ -1129,12 +1129,12 @@ func (r *pyRun) boxMethod(b *pyBox, name string, a pyCall, sc *pyScope) pyVal {
 		}
 		if len(a.pos) > 1 {
 			out = out.join(a.pos[1])
-			if name == "setdefault" {
+			if name == pyNameSetDefault {
 				r.store(pyBoxOf(b), first, a.pos[1], sc)
 			}
 		}
 		return out
-	case "sort", "reverse", "remove", "clear", "discard":
+	case "sort", pyNameReverse, "remove", "clear", "discard":
 		if b.exact {
 			b.any, b.exact = b.all().join(pyVal{t: yBuilt}), false
 		}
@@ -1159,8 +1159,8 @@ func (r *pyRun) boxMethod(b *pyBox, name string, a pyCall, sc *pyScope) pyVal {
 			out.put(pyUnknown(b.any.t|yOutside), true)
 		}
 		return pyBoxOf(out)
-	case "values", "copy", "union", "intersection", "difference", "__iter__", "most_common", "elements":
-		if name == "copy" {
+	case "values", pyNameCopy, "union", "intersection", "difference", "__iter__", "most_common", "elements":
+		if name == pyNameCopy {
 			c := pyBox{exact: b.exact, any: b.any, items: slices.Clone(b.items)}
 			if b.keys != nil {
 				c.keys = map[string]pyVal{}
@@ -1245,16 +1245,16 @@ func (r *pyRun) textMethod(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			return each(func(s string) string { return strings.TrimSuffix(s, arg) })
 		}
 		return hidden()
-	case "encode", "decode":
+	case pyNameEncode, "decode":
 		if known && len(a.pos) > 0 || len(a.kw) > 0 {
 			codec, _ := a.arg(0, "encoding").one()
-			return r.decode(v, codec, name == "encode")
+			return r.decode(v, codec, name == pyNameEncode)
 		}
 		if len(a.pos) > 0 {
 			return hidden()
 		}
 		out := v
-		out.raw = name == "encode"
+		out.raw = name == pyNameEncode
 		out.bound, out.refs = nil, nil
 		return out
 	case "hex":
@@ -1272,19 +1272,19 @@ func (r *pyRun) textMethod(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		})
 	case "join":
 		return r.joinText(v, a.arg(0))
-	case "format", "format_map":
-		if s, ok := v.one(); ok && name == "format" {
+	case pyNameFormat, "format_map":
+		if s, ok := v.one(); ok && name == pyNameFormat {
 			return r.format(s, a)
 		}
 		return pyUnknown(v.t | a.taint() | yHidden)
-	case "split", "rsplit", "splitlines", "partition", "rpartition":
+	case "split", "rsplit", pyNameSplitLines, "partition", "rpartition":
 		s, ok := v.one()
-		if !ok || !r.spend(len(s)/8) || name != "splitlines" && len(a.pos) > 0 && (!known || arg == "") {
+		if !ok || !r.spend(len(s)/8) || name != pyNameSplitLines && len(a.pos) > 0 && (!known || arg == "") {
 			return pyBoxOf(&pyBox{any: hidden()})
 		}
 		var parts []string
 		switch {
-		case name == "splitlines":
+		case name == pyNameSplitLines:
 			parts = strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 		case strings.HasSuffix(name, "partition"):
 			before, after, _ := strings.Cut(s, arg)
@@ -1400,7 +1400,7 @@ func (r *pyRun) pathAttr(v pyVal, name string) (pyVal, bool) {
 		out, _ := each(path.Base)
 		out.refs = nil
 		return out, true
-	case "suffix", "parts", "parents", "suffixes", "anchor", "root", "drive":
+	case "suffix", "parts", "parents", "suffixes", "anchor", pyNameRoot, "drive":
 		return pyUnknown(yOutside | v.t), true
 	}
 	return pyVal{}, false

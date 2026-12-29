@@ -1192,7 +1192,7 @@ func (p *pyParser) braces(e *pyExpr) *pyExpr {
 		}
 		v := p.expr()
 		if p.word("for") || p.word("async") {
-			c := p.comprehension("dict", key, v)
+			c := p.comprehension(pyNameDict, key, v)
 			p.need("}")
 			return c
 		}

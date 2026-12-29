@@ -146,12 +146,12 @@ func (lx *pyLexer) program() error {
 			break
 		}
 		c := lx.src[lx.i]
-		switch {
-		case c == ' ' || c == '\t' || c == '\f':
+		switch c {
+		case ' ', '\t', '\f':
 			lx.i++
-		case c == '#':
+		case '#':
 			lx.comment()
-		case c == '\n':
+		case '\n':
 			lx.i++
 			if depth == 0 {
 				if err := lx.add(pyToken{kind: pyNewline, pos: lx.i - 1}); err != nil {
@@ -159,7 +159,7 @@ func (lx *pyLexer) program() error {
 				}
 				start = true
 			}
-		case c == '\\':
+		case '\\':
 			if lx.i+1 >= len(lx.src) || lx.src[lx.i+1] != '\n' {
 				return pyRefused("a backslash inside a line")
 			}

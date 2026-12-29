@@ -314,7 +314,7 @@ func (r *pyRun) pathMethod(v pyVal, name string, a pyCall, sc *pyScope) (pyVal, 
 	case "write_text", "write_bytes":
 		r.writes(p, a.arg(0, "data"))
 		return pyVal{}, true
-	case "open":
+	case pyNameOpen:
 		return r.open(p, a.arg(0, "mode")), true
 	case "unlink", "rmdir":
 		r.deletes(p, false)
@@ -377,7 +377,7 @@ func (r *pyRun) links(target, name pyVal) {
 // pyPathCall are the functions of os, os.path, shutil and their like that take
 // paths, by what they do to them.
 func (r *pyRun) pathCall(ref string, a pyCall) (pyVal, bool) {
-	first := a.arg(0, "path", "src", "name", "filename", "dir", "pathname", "top", "file")
+	first := a.arg(0, "path", "src", "name", "filename", "dir", "pathname", "top", pyNameFile)
 	second := a.arg(1, "dst", "dest", "filename", "extract_dir")
 	void := func() (pyVal, bool) { return pyUnknown(yOutside), true }
 	switch ref {
@@ -495,7 +495,7 @@ func (r *pyRun) pathCall(ref string, a pyCall) (pyVal, bool) {
 			return pyBoxOf(first.boxes[0]).join(pyRef(ref + "()")), true
 		}
 		mode := a.arg(1, "mode")
-		if !strings.HasSuffix(ref, "open") && !strings.HasPrefix(ref, "zipfile") && !strings.HasPrefix(ref, "gzip") {
+		if !strings.HasSuffix(ref, pyNameOpen) && !strings.HasPrefix(ref, "zipfile") && !strings.HasPrefix(ref, "gzip") {
 			mode = pyText("a")
 		}
 		if ref == "sqlite3.connect" {

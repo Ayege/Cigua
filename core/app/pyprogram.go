@@ -738,7 +738,7 @@ func (r *pyRun) lookup(name string, sc *pyScope) pyVal {
 		return pyRef("builtins.input")
 	case "unichr":
 		return pyRef("builtins.chr")
-	case "file":
+	case pyNameFile:
 		return pyRef("builtins.open")
 	case "execfile":
 		return pyRef("builtins.exec")
@@ -939,11 +939,6 @@ func (a pyCall) spoken() bool {
 		}
 	}
 	return false
-}
-
-func (a pyCall) with(self pyVal) pyCall {
-	a.pos = append([]pyVal{self}, a.pos...)
-	return a
 }
 
 // callFunc reads a function with the arguments of a call and returns what it
@@ -1185,7 +1180,7 @@ func (r *pyRun) invoke(f pyVal, a pyCall, sc *pyScope) pyVal {
 	}
 	if len(f.insts) > 0 {
 		self := pyVal{insts: f.insts}
-		for _, m := range r.methodsOf(self, "__call__") {
+		for _, m := range r.methodsOf(self, pyNameCall) {
 			out = out.join(r.callFunc(m, a, &self))
 		}
 	}
@@ -1281,7 +1276,7 @@ func (r *pyRun) methodsOf(v pyVal, name string) []*pyClosure {
 // are read like any function.
 var (
 	pyTextDunders = []string{"__str__", "__repr__", "__format__", "__fspath__", "__bytes__"}
-	pyOpDunders   = []string{"__add__", "__and__", "__call__", "__eq__", "__floordiv__", "__ge__", "__gt__", "__iadd__", "__le__", "__lshift__", "__lt__",
+	pyOpDunders   = []string{"__add__", "__and__", pyNameCall, "__eq__", "__floordiv__", "__ge__", "__gt__", "__iadd__", "__le__", "__lshift__", "__lt__",
 		"__matmul__", "__mod__", "__mul__", "__ne__", "__or__", "__pow__", "__radd__", "__rlshift__", "__rmod__", "__rmul__", "__ror__", "__rrshift__",
 		"__rshift__", "__rsub__", "__rtruediv__", "__sub__", "__truediv__", "__xor__", "__contains__", "__neg__", "__invert__", "__ior__", "__rand__"}
 )
@@ -1355,7 +1350,7 @@ func (r *pyRun) opaque(recv pyVal, name string, a pyCall) pyVal {
 			r.mayRun(texts.texts)
 		}
 	}
-	if len(a.pos) == 2 && (name == "get" || name == "pop" || name == "setdefault" || name == "getattr") {
+	if len(a.pos) == 2 && (name == "get" || name == "pop" || name == pyNameSetDefault || name == "getattr") {
 		out = out.join(a.pos[1])
 	}
 	for i, v := range a.pos {

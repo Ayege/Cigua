@@ -6,6 +6,22 @@ import (
 	"strings"
 )
 
+// Names of Python, of an object's attribute or of a function.
+const (
+	pyNameFile       = "file"
+	pyNameCall       = "__call__"
+	pyNameSetDefault = "setdefault"
+	pyNameOpen       = "open"
+	pyNameFormat     = "format"
+	pyNameDict       = "dict"
+	pyNameEncode     = "encode"
+	pyNameBase32     = "base32"
+	pyNameSplitLines = "splitlines"
+	pyNameCopy       = "copy"
+	pyNameReverse    = "reverse"
+	pyNameRoot       = "root"
+)
+
 // pyTypeNames are the types whose methods are called with the object first:
 // str.join(",", items).
 var pyTypeNames = words("str bytes bytearray list dict set frozenset tuple object int")
@@ -27,8 +43,8 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 	}
 	first := a.arg(0)
 	switch name {
-	case "open":
-		return r.open(a.arg(0, "file"), a.arg(1, "mode"))
+	case pyNameOpen:
+		return r.open(a.arg(0, pyNameFile), a.arg(1, "mode"))
 	case "getattr":
 		return r.getattr(a, sc)
 	case "setattr":
@@ -49,7 +65,7 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 		return v
 	case "print":
 		r.shown(a.all())
-		for _, b := range append(slices.Clip(a.arg(-1, "file").boxes), r.prints...) {
+		for _, b := range append(slices.Clip(a.arg(-1, pyNameFile).boxes), r.prints...) {
 			if b.file != nil {
 				r.fileMethod(b, "write", pyCall{pos: []pyVal{(pyCall{pos: a.pos, more: a.more}).all()}}, sc)
 			}
@@ -103,11 +119,11 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 			return pyText("0" + map[string]string{"hex": "x", "oct": "o", "bin": "b"}[name] + strconv.FormatInt(n, base))
 		}
 		return pyUnknown(yOutside)
-	case "str", "repr", "ascii", "format":
+	case "str", "repr", "ascii", pyNameFormat:
 		if len(a.pos) == 0 && a.more.empty() {
 			return pyText("")
 		}
-		if name == "format" && len(a.pos) > 1 {
+		if name == pyNameFormat && len(a.pos) > 1 {
 			if f, ok := a.pos[1].one(); (!ok || strings.HasSuffix(f, "c")) || first.spoken() {
 				return pyUnknown(first.deep() | yHidden)
 			}
@@ -135,7 +151,7 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 			return pyBoxOf(&pyBox{exact: true, items: slices.Clone(items)})
 		}
 		return pyBoxOf(&pyBox{any: r.iterated(first)})
-	case "dict":
+	case pyNameDict:
 		return r.dict(a, sc)
 	case "next", "anext":
 		return first.elem().join(a.arg(1))
