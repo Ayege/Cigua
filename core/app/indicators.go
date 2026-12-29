@@ -219,13 +219,16 @@ func (m *indicatorMatch) file(s domain.SkillRef, f domain.SkillFile, raw []byte)
 		return out
 	}
 	seen := map[string]bool{}
-	usedAddresses(f.Path, string(text), func(kind domain.IndicatorKind, value string, line int) {
-		i, known := m.index.exact[kind][value]
-		if !known || seen[value] || len(seen) >= maxAddressFindings {
+	known := func(kind domain.IndicatorKind, value string) bool {
+		_, ok := m.index.exact[kind][value]
+		return ok
+	}
+	usedAddresses(f.Path, string(text), known, func(kind domain.IndicatorKind, value string, line int) {
+		if seen[value] || len(seen) >= maxAddressFindings {
 			return
 		}
 		seen[value] = true
-		fd := m.finding(i, domain.SeverityHigh, "code here uses an address of a known malicious skill, "+strings.ReplaceAll(value, ".", "[.]"))
+		fd := m.finding(m.index.exact[kind][value], domain.SeverityHigh, "code here uses an address of a known malicious skill, "+strings.ReplaceAll(value, ".", "[.]"))
 		add(fd, line)
 	})
 	return out

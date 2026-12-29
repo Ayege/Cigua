@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -133,14 +134,14 @@ var (
 	proseNames      = map[string]bool{".md": true, ".markdown": true, ".mdx": true, ".txt": true, ".rst": true, ".adoc": true}
 )
 
-// usedAddresses calls add for every host and URL in the parts of a file that
+// usedAddresses calls add for every known host and URL in the parts of a file that
 // are code and that open a connection, with the line it is on. A program is one
 // part, without its comment lines. In a text (Markdown and the like) each
 // fenced block is a part, and so is each line outside one that gives a command.
-func usedAddresses(name, text string, add func(kind domain.IndicatorKind, value string, line int)) {
+func usedAddresses(name, text string, known func(kind domain.IndicatorKind, value string) bool, add func(kind domain.IndicatorKind, value string, line int)) {
 	lines := strings.Split(strings.ReplaceAll(text, `\/`, "/"), "\n") // JSON may escape a slash
 	if !proseNames[strings.ToLower(path.Ext(name))] {
-		addressesOf(lines, 0, opensConnection, true, add)
+		addressesOf(lines, 0, opensConnection, true, known, add)
 		return
 	}
 	fence, from := "", 0
@@ -150,33 +151,41 @@ func usedAddresses(name, text string, add func(kind domain.IndicatorKind, value 
 		case fence == "" && m != nil:
 			fence, from = m[1], i+1
 		case fence == "":
-			addressesOf(lines[i:i+1], i, opensOnLine, false, add)
+			addressesOf(lines[i:i+1], i, opensOnLine, false, known, add)
 		case m != nil && strings.HasPrefix(m[1], fence):
-			addressesOf(lines[from:i], from, opensConnection, true, add)
+			addressesOf(lines[from:i], from, opensConnection, true, known, add)
 			fence = ""
 		}
 	}
 	if fence != "" { // never closed: the rest is shown as code
-		addressesOf(lines[from:], from, opensConnection, true, add)
+		addressesOf(lines[from:], from, opensConnection, true, known, add)
 	}
 }
 
-func addressesOf(lines []string, first int, opens *regexp.Regexp, code bool, add func(kind domain.IndicatorKind, value string, line int)) {
-	skip := func(l string) bool { return code && commentLine.MatchString(l) }
-	found := false
-	for _, l := range lines {
-		if !skip(l) && opens.MatchString(l) {
-			found = true
-			break
-		}
+// addressesOf adds the known addresses of the lines when one of the lines opens
+// a connection. The addresses come first: they are found quickly and most files
+// have none, while the search for what opens a connection takes seconds in a
+// large file.
+func addressesOf(lines []string, first int, opens *regexp.Regexp, code bool, known func(kind domain.IndicatorKind, value string) bool, add func(kind domain.IndicatorKind, value string, line int)) {
+	type use struct {
+		kind  domain.IndicatorKind
+		value string
+		line  int
 	}
-	if !found {
+	skip := func(l string) bool { return code && commentLine.MatchString(l) }
+	var uses []use
+	for i, l := range lines {
+		eachAddress(l, func(kind domain.IndicatorKind, value string) {
+			if known(kind, value) && !skip(l) {
+				uses = append(uses, use{kind, value, first + i + 1})
+			}
+		})
+	}
+	if len(uses) == 0 || !slices.ContainsFunc(lines, func(l string) bool { return !skip(l) && opens.MatchString(l) }) {
 		return
 	}
-	for i, l := range lines {
-		if !skip(l) {
-			eachAddress(l, func(kind domain.IndicatorKind, value string) { add(kind, value, first+i+1) })
-		}
+	for _, u := range uses {
+		add(u.kind, u.value, u.line)
 	}
 }
 
