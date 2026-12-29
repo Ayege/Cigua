@@ -108,7 +108,7 @@ func TestKeyPicksAreReadInLinearTime(t *testing.T) {
 			linearIn(t, sizes, func(size int) time.Duration {
 				b := []byte(text(size))
 				start := time.Now()
-				loadsEnvOnly("a.py", b)
+				loadsEnvOnly("a.py", b, false, 0)
 				return time.Since(start)
 			})
 		})
