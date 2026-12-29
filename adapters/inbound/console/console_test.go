@@ -342,13 +342,25 @@ func TestDecideNeedsCSRFOriginAndApprover(t *testing.T) {
 	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {tokA}}, opaque); w.Code != http.StatusForbidden {
 		t.Fatalf("opaque origin: %d", w.Code)
 	}
+	// Origins that only look like the console's own, example.com here.
+	for _, o := range []string{"http://example.com:8080", "http://example.com.evil.example", "http://example.com@evil.example", "http://sub.example.com", "example.com"} {
+		near := map[string]string{"X-User": "alice", "X-Groups": "sec", "Origin": o}
+		if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {tokA}}, near); w.Code != http.StatusForbidden {
+			t.Fatalf("origin %s: %d", o, w.Code)
+		}
+	}
+	if len(d.decided) != 0 {
+		t.Fatalf("a refused post decided: %v", d.decided)
+	}
 	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {s.csrf(user{Name: "bob"})}}, bob); w.Code != http.StatusForbidden {
 		t.Fatalf("non-approver: %d", w.Code)
 	}
 	if w := do(h, "POST", "/approvals/ap-1/delete", url.Values{"csrf": {tokA}}, alice); w.Code != http.StatusBadRequest {
 		t.Fatalf("bad decision: %d", w.Code)
 	}
-	w := do(h, "POST", "/approvals/ap-1/deny", url.Values{"csrf": {tokA}, "reason": {"too large"}}, alice)
+	// What a browser sends from the console's own form.
+	own := map[string]string{"X-User": "alice", "X-Groups": "dev, sec", "Origin": "http://example.com"}
+	w := do(h, "POST", "/approvals/ap-1/deny", url.Values{"csrf": {tokA}, "reason": {"too large"}}, own)
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/approvals" || len(d.decided) != 1 || d.decided[0] != "ap-1|deny|alice|too large" {
 		t.Fatalf("decision: %d %v %v", w.Code, w.Header(), d.decided)
 	}
