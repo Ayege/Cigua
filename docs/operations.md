@@ -384,7 +384,9 @@ the rule above is the remedy, not a larger built-in budget.
 ### Guard pods are down or crash-looping
 1. `kubectl -n cigua-system describe deploy cigua-guard` and the pod logs.
    Look for a config render error, a missing Secret, or the shared-state
-   cache not syncing (RBAC).
+   cache not syncing (RBAC). One restart at install with `default profile
+   "default" not found` is expected: the guard started before the operator
+   had rendered its ConfigMap, and finds it when it is started again.
 2. While no guard answers, Envoy refuses traffic (fail closed). That is
    intended.
 3. Shared state: `kubectl auth can-i list toolapprovals.cigua.dev

@@ -317,7 +317,8 @@ spec:
           {{- include "cigua.securityContext" . | nindent 10 }}
       volumes:
         # Owned by the operator (rendered from SecurityProfile/GatewayPolicy/
-        # AgentPolicy CRs); optional so the guard starts before the first render.
+        # AgentPolicy CRs). Optional, so the pod is created before the first
+        # render; the guard exits until the files are there and is restarted.
         - {name: config, configMap: {name: cigua-guard-config, optional: true}}
         - {name: plugins, configMap: {name: cigua-guard-plugins}}
         {{- if .Values.intel.enabled }}
