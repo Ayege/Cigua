@@ -68,3 +68,11 @@ to build on.
   no store and no sink can say which rule refused a request. More people read
   a container's log than the store, so the line leaves out the destinations and
   the headers the event names; like the event it has no content.
+
+## Amendment (2026-12-29): an approval keeps its decision
+
+The approval of a held call keeps a copy of the decision (still no content) and
+the identifiers of the sources its values came from, so that the person who
+decides it reads the same explanation as the record page
+([ADR-0016](0016-agent-information-flow-control.md), amendment 13). Sources are
+not added to decision events.

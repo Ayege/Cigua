@@ -12,6 +12,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The protocol changed before any scan: Datadog's label confirms a skill in place of a hand check, tests are left out by name, and addresses link campaigns by a fixed rule. The near-copy measure was fixed before the set was fetched.
 - `hack/eval/wildskills/`: `gather.py`, `campaigns/` and `runset.py` (unpack, layout, a run that refuses a machine with a network, findings without their text), with tests.
 
+### Added (a held tool call says why it was held, 2026-12-29)
+
+- The console's approval card and confirm page show what held the call, the affected arguments, the untrusted content a matching value was first seen in (tool result with tool name and call id, file, agent message or tool definition), what marked the session when a finding did, and what approving does by the tool's class. `GET /v1/approvals` and `cigua approvals list` carry it as `explanation` and `held`. No value and no content is shown; names are cut and escaped ([ADR-0016](docs/adr/0016-agent-information-flow-control.md), amendment 13).
+- Arguments a `sensitive_data` detector reported on a held call are masked in the console and the API. The stored arguments, which the approval is bound to, do not change.
+- New stored data: the flow state keeps, per session and label, the identifiers of up to 64 sources (a tool name or call id is cut at 128 bytes) and the first source of each value, 12,000 values a key in JetStream, where they count against `-flow-store-max-bytes`; past a bound the first stand, the call is held as before and says no source was recorded; a `ToolApproval` keeps the decision and those sources in the annotation `cigua.dev/held` (no CRD change). An older approval says "No detail recorded". Older replicas of a rolling upgrade do not record sources, and one that updates an approval drops its annotation.
+- "Held for approval by an approver." now reads "Held for approval by the AgentPolicy.", and the sentence about a call without a session id is said once.
+- Guide 7 has a step that holds a call by flow control, and docs/console.md shows its card and confirm page; `hack/console-shot.mjs` can click before it pictures.
+
 ### Added (fix round 4 of the skill check is scored, 2026-12-29)
 
 - [bench/reports/2026-12-29-malskillbench-round-4.md](bench/reports/2026-12-29-malskillbench-round-4.md): the skill check frozen at `b5c44b88` (rules SHA-256 `31465823...2cde85`) and scored one time on MalSkillBench's held-out half. **Harm in code: 689 of 975 attacks caught (589 before; Cisco's skill-scanner with data flow 630, agent-audit 773)**; generated attacks 1,071 of 1,620 (66.1%, 971 before); wild attacks 61 of 110, unchanged; safe skills flagged 87 of 1,952 (4.5%, 127 before). It is the fourth look at that half, and weaker evidence than each before it.

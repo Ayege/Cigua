@@ -35,6 +35,9 @@ type Format string
 // keyFunctionCall is the OpenAI function-call key and Responses item type.
 const keyFunctionCall = "function_call"
 
+// keyToolUse holds a Bedrock Converse tool call.
+const keyToolUse = "toolUse"
+
 // keyDocument is a document block type (Anthropic, Bedrock Converse) and
 // a Cohere citation source's type and field.
 const keyDocument = "document"
@@ -127,6 +130,8 @@ type segment struct {
 	// answer marks text of the result member of one JSON-RPC reply, not of
 	// an error, a batch or a message the server started.
 	answer bool
+	// result is the call a tool result answers, when its text says.
+	result callRef
 }
 
 // toolCall is a tool invocation found in traffic.
@@ -144,17 +149,25 @@ type claim struct {
 
 // parsed is a decoded message.
 type parsed struct {
-	format   Format
-	doc      any
-	segments []segment
-	calls    []toolCall
-	model    string
-	stream   bool
-	rpcID    any  // JSON-RPC id for error replies
-	batch    bool // JSON-RPC batch: the error reply is an array
-	rpcIDs   []any
-	usageIn  int
-	usageOut int
+	// result is the call the walk is inside the result of, names the tools
+	// of the document's call ids (read once, when first needed), and
+	// sensitive the text of the calls' arguments that detectors reported as
+	// sensitive data.
+	result       callRef
+	names        map[string]string
+	sensitive    []string
+	sensitiveAll bool
+	format       Format
+	doc          any
+	segments     []segment
+	calls        []toolCall
+	model        string
+	stream       bool
+	rpcID        any  // JSON-RPC id for error replies
+	batch        bool // JSON-RPC batch: the error reply is an array
+	rpcIDs       []any
+	usageIn      int
+	usageOut     int
 	// usageCacheRead and usageCacheWrite are the tokens of usageIn read
 	// from and written to the provider's prompt cache.
 	usageCacheRead, usageCacheWrite int
@@ -511,7 +524,7 @@ var protocolKeys = func() map[string]string {
 	}
 	for _, k := range []string{"params", "name", "arguments", "input", "args", "result", "error",
 		"messages", "message", "content", "contents", "parts", "text", "tools", "tool_calls",
-		"function", keyFunctionCall, "functionCall", "toolUse", "custom", "output", "choices",
+		roleFunction, keyFunctionCall, "functionCall", keyToolUse, "custom", "output", "choices",
 		"delta", "system", "prompt", "instructions", "action", "operation", "candidates"} {
 		add(k)
 	}
@@ -680,7 +693,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 	}
 	b, mt, isBlob := decodeBlob(s, mediaType != "")
 	if !isBlob {
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin, answer: p.answer})
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin, answer: p.answer, result: p.result})
 		return
 	}
 	if mt == "" || mt[0] == ';' {
@@ -692,7 +705,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 		// one whose bytes are neither text nor a format a sniffer knows, is
 		// inspected as written too. The guard cannot tell text from
 		// payload there, so nothing is written back.
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin, answer: p.answer})
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin, answer: p.answer, result: p.result})
 	}
 }
 
@@ -732,7 +745,7 @@ func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data [
 	declared = strings.TrimSpace(declared)
 	text, html := isText(data), markup(data, mediaType)
 	part := !text || binaryMedia(declared) || knownFormat(data) || html
-	seg := segment{dir: dir, role: role, text: string(data), origin: p.origin}
+	seg := segment{dir: dir, role: role, text: string(data), origin: p.origin, result: p.result}
 	unread := ""
 	if html {
 		var asRead string
@@ -1071,8 +1084,8 @@ func (p *parsed) walk(v any, dir domain.Direction, role string, o walkOpts) {
 
 // walkIn is walk with the key under which v sits (media part detection).
 func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, parentKey string) {
-	prev := p.origin
-	defer func() { p.origin = prev }()
+	prev, prevResult := p.origin, p.result
+	defer func() { p.origin, p.result = prev, prevResult }()
 	p.origin = o.origin
 	switch t := v.(type) {
 	case map[string]any:
@@ -1080,6 +1093,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 		if p.skip[ptr] {
 			return
 		}
+		p.enterResult(t, parentKey)
 		media, mediaType, mediaKind := mediaContext(t, parentKey)
 		if o.media {
 			media = true
@@ -1332,7 +1346,7 @@ func (p *parsed) findCalls(v any) {
 			return
 		}
 		handled := map[string]bool{}
-		for _, k := range []string{"function", keyFunctionCall, "functionCall", "toolUse", "custom"} {
+		for _, k := range []string{roleFunction, keyFunctionCall, "functionCall", keyToolUse, "custom"} {
 			fn := obj(t[k])
 			name, ok := str(fn["name"])
 			if !ok || name == "" {
@@ -2429,7 +2443,7 @@ func (s *stream) event(ev any) {
 	// contentBlockStart; its input arrives as string fragments in
 	// contentBlockDelta, both keyed by contentBlockIndex.
 	if cbs := obj(m["contentBlockStart"]); cbs != nil {
-		if tu := obj(obj(cbs["start"])["toolUse"]); tu != nil {
+		if tu := obj(obj(cbs["start"])[keyToolUse]); tu != nil {
 			sc := s.call("bedrock/" + strconv.Itoa(intOf(cbs["contentBlockIndex"])))
 			sc.name, _ = str(tu["name"])
 			p.skipTree(cbs["start"])
@@ -2439,7 +2453,7 @@ func (s *stream) event(ev any) {
 		d := obj(cbd["delta"])
 		// The block key is built only for a tool use or reasoning delta, not
 		// for each text delta.
-		if tu, rc := obj(d["toolUse"]), obj(d["reasoningContent"]); tu != nil || rc != nil {
+		if tu, rc := obj(d[keyToolUse]), obj(d["reasoningContent"]); tu != nil || rc != nil {
 			block := "bedrock/" + strconv.Itoa(intOf(cbd["contentBlockIndex"]))
 			if in, ok := str(tu["input"]); ok {
 				s.call(block).args.WriteString(in)

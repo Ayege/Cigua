@@ -62,7 +62,7 @@ turns it on.
 | Page | Shows |
 |---|---|
 | Overview | "What needs a person now, and how protected are we?" **Needs attention** first: one line per thing a person should act on, most severe first, each with a button to the page that handles it (pending approvals, quarantined agents, agents without a policy or, on the same line, AgentPolicies and routes with a high-severity risk, a failed red-team gate, failing posture checks, firing alert rules, expired register approvals, detection ids below target, active suppressions). The first button is the primary one, and what is fine is one quiet line. Beside it: **Posture** (the share of checks that pass, failures by severity; "Not measured" without an inventory), **Findings** of the last 7 days by severity (each bar opens them), **Coverage** (meets target or rule-based, with the not-measured count in the header), **Riskiest assets** (malicious packages, advisories, failing checks), and verdicts per hour with the most frequent detections when Prometheus is connected |
-| Approvals | (Reads AgentPolicies for each tool's class.) A queue of held tool calls, least time left first. Each shows the time left, the tool and server, the agent by name, the tool's class, "Why was this held?" (each of the guard's reasons on its own line), the exact arguments, and **Approve once** or **Deny**; the argument digest and ids are under Technical details. Calls expiring within 5 minutes are announced at the top. Views: All waiting, Expiring within 1 hour, Privileged tools, Decided by me; filters for agent, tool and tool class, and for decisions status and decided by. Recent decisions (approved, denied, used, expired) show who decided, with the approver key the guard recorded when it is not that person ("alice via console": the person is the approval's `decided_by`, or the `[console:USER]` tag in the reason on a guard that does not take that field; any approver key can write either), or "Nobody" for a call that expired undecided |
+| Approvals | (Reads AgentPolicies for each tool's class.) A queue of held tool calls, least time left first. Each shows the time left, the tool and server, the agent by name, the tool's class, "Why was this held?" (open: see [below](#why-a-call-was-held)), the exact arguments (those a detector marked sensitive are masked), and **Approve once** or **Deny**; the argument digest and ids are under Technical details. Calls expiring within 5 minutes are announced at the top. Views: All waiting, Expiring within 1 hour, Privileged tools, Decided by me; filters for agent, tool and tool class, and for decisions status and decided by. Recent decisions (approved, denied, used, expired) show who decided, with the approver key the guard recorded when it is not that person ("alice via console": the person is the approval's `decided_by`, or the `[console:USER]` tag in the reason on a guard that does not take that field; any approver key can write either), or "Nobody" for a call that expired undecided |
 | Alerts | "Which rules are firing, and which have we muted on purpose?" Tabs **Firing**, **Muted** and **All rules**, each with its count. A rule shows its severity, what it counts (a link to the records), the threshold and window ("3 or more in 1h"), its channels and when it last fired; a firing rule says when it can fire again. A mute shows what it hides, why, who muted it and when it expires ("Soon" within 5 minutes), and expired mutes fold away under the list. Selecting a rule or mute opens it in a side panel (`?open=rule:NAME`, `?open=mute:ID`) with one primary button to the records and the `cigua` command to mute or end the mute. Without a store, or a store without alerting, the page is one setup panel. Read-only: changes go through the audited `cigua alerts` and `cigua suppressions` commands |
 | Tool calls | Every tool call an agent made in a time range (1h to 30d), grouped by tool, MCP server and agent, with how many were blocked or held for approval, the classes and controls that decided, and how many came from sessions that read untrusted content or left the plan. Each row opens those calls in Activity |
 | Findings | Search over stored findings with the [query language](query.md). Views as tabs (Last 24 hours, Critical and high, Blocked, From red teaming), then saved views (`catalog/views.yaml` and your `--views-file`). "+ Filter" adds or excludes a value of an indexed field, with its count: severity, detection, category, action, control, coverage, agent, route, tool, OWASP (2025 and 2026), agentic (ASI) and ATLAS. Every query term is a removable chip; a time range (1h, 24h, 7d, 30d, custom dates); Display groups rows (severity, detection, agent, asset), picks columns and sets density; CSV, OCSF or SARIF downloads. The table shows severity, the finding and its id, asset, verdict and age. A row opens the finding in a side panel (`?open=`) with the suppress, false-positive and quarantine commands filled in; "Open full record" opens the record's page: why it happened in plain words (the outcome, then the facts behind it; arguments are named, never their values), its fields, its full OCSF record, and the decisions and findings of the same request |
@@ -289,7 +289,44 @@ shows the directory as it is named.
 
 ![Compliance](assets/console-compliance.png)
 
-## In the cluster
+## Why a call was held
+
+The card and the confirm page say, for a held call:
+
+- **what held it**: flow control (with its mode and `taint` or `explained`
+  matching) or the AgentPolicy, then the reasons in the sentences of the record
+  page;
+- **the affected arguments**, by name, each with the content a matching value
+  was first seen in: a tool's result (tool name and call id), a file or media
+  part, another agent's message or a tool definition, with the time and its
+  place among the session's sources;
+- **what marked the session**, when a detector flagged content (ADR-0088): the
+  detection id, the detector and that content;
+- **what approving does**, from the tool's class alone.
+
+No value and no content is in the explanation, names from the traffic are shown
+as text and cut at 80 characters, and an argument a `sensitive_data` detector
+reported is masked in the exact arguments too. A value nothing recorded carries
+says so. An approval made before the guard kept this says "No detail recorded."
+So does one that an older guard wrote back during a rolling upgrade: it drops
+what it does not know, so the values the detail masked are then shown as they
+are stored. The approval still covers the held call only, because it is bound
+to a hash of that call and the detail is no part of it.
+`GET /v1/approvals` and `cigua approvals list` carry the same as `explanation`
+(words) and `held` (facts). The limits are in
+[ADR-0016](adr/0016-agent-information-flow-control.md), amendment 13.
+
+A refund held by flow control, from
+[guide 7](guides/07-console.md#13-hold-a-call-for-what-the-agent-read): the
+card, then the confirm page of a tool its policy classes `privileged`. The
+Approvals picture under [Pages](#pages) shows a hold by the AgentPolicy over one
+by flow control.
+
+![A held refund: flow control names the account and order arguments as coming from a result of tool read_ticket](assets/guides/07-approvals-flow.png)
+
+![Confirm page of the same refund with its explanation and exact arguments](assets/guides/07-confirm-flow.png)
+
+
 
 ```sh
 helm upgrade --install cigua deploy/helm/cigua \

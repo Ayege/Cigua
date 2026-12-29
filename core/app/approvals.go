@@ -234,8 +234,12 @@ func (uc *ApproveToolCalls) consumeOnce(ctx context.Context, hash string) (bool,
 }
 
 // Request creates (or returns the existing pending) approval for a call.
-func (uc *ApproveToolCalls) Request(ctx context.Context, c domain.ToolCall, reason string) (domain.Approval, error) {
-	a, created, err := uc.request(ctx, c, reason)
+func (uc *ApproveToolCalls) Request(ctx context.Context, c domain.ToolCall, reason string, held ...*domain.HoldDetail) (domain.Approval, error) {
+	var why *domain.HoldDetail
+	if len(held) > 0 {
+		why = held[0]
+	}
+	a, created, err := uc.request(ctx, c, reason, why)
 	if err == nil && created {
 		e := callEvent(domain.KindApprovalRequested, c, domain.ActionRequireApproval)
 		e.ApprovalID, e.Reasons = a.ID, []string{reason}
@@ -247,7 +251,7 @@ func (uc *ApproveToolCalls) Request(ctx context.Context, c domain.ToolCall, reas
 	return a, err
 }
 
-func (uc *ApproveToolCalls) request(ctx context.Context, c domain.ToolCall, reason string) (domain.Approval, bool, error) {
+func (uc *ApproveToolCalls) request(ctx context.Context, c domain.ToolCall, reason string, held *domain.HoldDetail) (domain.Approval, bool, error) {
 	hash := CallHash(c)
 	as, err := uc.Store.FindByHash(ctx, hash)
 	if err != nil {
@@ -268,7 +272,7 @@ func (uc *ApproveToolCalls) request(ctx context.Context, c domain.ToolCall, reas
 		limit = defaultMaxPending
 	}
 	a := domain.Approval{ID: uc.IDs.NewID(), CallHash: hash, Agent: c.Agent, Server: c.Server, Tool: c.Tool, Session: c.Session,
-		Arguments: c.Arguments, Status: domain.ApprovalPending, Reason: reason, Created: now, ExpiresAt: now.Add(uc.ttl())}
+		Arguments: c.Arguments, Status: domain.ApprovalPending, Reason: reason, Created: now, ExpiresAt: now.Add(uc.ttl()), Held: held}
 	got, err := uc.Store.Create(ctx, a, now, limit)
 	switch {
 	case errors.Is(err, ports.ErrExists): // an identical call created it first

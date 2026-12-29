@@ -140,10 +140,17 @@ func (p *Provenance) Record(ctx context.Context, key domain.ProvenanceKey, rec d
 		return err
 	}
 	p.witness.wrote(lk, writes, exp, t)
-	if idx >= agentLabels {
-		return nil
+	if idx < agentLabels {
+		if err := p.renewAgent(ctx, agentKey(k, key.Agent), idx, t, exp, ttl); err != nil {
+			return err
+		}
 	}
-	return p.renewAgent(ctx, agentKey(k, key.Agent), idx, t, exp, ttl)
+	// Best effort, and last: it has only the time the writes above, which
+	// decide, left over.
+	if len(rec.Sources) > 0 {
+		_ = p.recordSources(ctx, k, keyID(sess), idx, rec.Sources, t, exp)
+	}
+	return nil
 }
 
 // count keeps the session in the session index until at least exp. A new
@@ -228,6 +235,7 @@ func (p *Provenance) lookup(ctx context.Context, k []byte, key domain.Provenance
 	}
 	keys = append(keys, ak)
 	var snaps [labels]seen
+	var live domain.ProvenanceLabel
 	for i := range labels {
 		snaps[i] = p.witness.before(keys[i], now)
 	}
@@ -250,6 +258,7 @@ func (p *Provenance) lookup(ctx context.Context, k []byte, key domain.Provenance
 		}
 		bit := domain.ProvenanceLabel(1 << i)
 		v.Live |= bit
+		live |= bit
 		if s.saturated {
 			v.Saturated |= bit
 		}
@@ -259,6 +268,7 @@ func (p *Provenance) lookup(ctx context.Context, k []byte, key domain.Provenance
 			}
 		}
 	}
+	p.lookupSources(ctx, sid, hashes, probes, now, live, v)
 	r := res[labels]
 	if r.err != nil {
 		return r.err

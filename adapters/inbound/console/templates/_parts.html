@@ -74,3 +74,13 @@
 {{/* Download links for one table: (list query table label). The download has every filtered row, not just this page. */}}
 {{define "export"}}{{$q := index . 0}}{{$t := index . 1}}<p class="export"><span>Download {{index . 2}}</span>
 <a href="{{exportHref $q $t "csv"}}" download>CSV</a> <a href="{{exportHref $q $t "json"}}" download>JSON</a></p>{{end}}
+{{/* Why a call was held (activity.HoldView). Every string is text from the guard that may quote the traffic: rendered as text only. */}}
+{{define "hold"}}<div class="held">{{with .Outcome}}<p class="held-outcome"><strong>{{.}}</strong></p>{{end}}{{with .Why}}<ul class="why-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="quiet">The guard recorded no reason for this call.</p>{{end}}
+{{if .Recorded}}<dl class="facts small">
+<dt>Affected arguments</dt><dd>{{range .Args}}<div class="held-arg"><code>{{.Name}}</code>{{range .Sources}}<div>{{.}}</div>{{else}}<div class="muted">No untrusted content with a recorded source carries this value.</div>{{end}}</div>{{else}}Flow control named no argument.{{end}}</dd>
+{{with .ToolName}}<dt>Tool name seen in</dt><dd>{{range .}}<div>{{.}}</div>{{end}}</dd>{{end}}
+{{with .Flagged}}<dt>Session marked by</dt><dd>{{range .}}<div>{{.}}</div>{{end}}</dd>{{end}}
+<dt>Held by</dt><dd>{{.Rule}}</dd>
+<dt>If approved</dt><dd>{{.Effect}}</dd>
+</dl>{{if .Cut}}<p class="quiet">The record is cut short: more is affected than is listed.</p>{{end}}
+{{else}}<p class="quiet">No detail recorded.</p>{{end}}</div>{{end}}

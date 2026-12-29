@@ -61,6 +61,11 @@ type callFacts struct {
 	hits    []string // the flow rule's hits, also when they did not decide
 	offPlan bool
 	grantID string
+	// sensitive is the text of the arguments that the inspection made here
+	// reported as sensitive data (a caller that inspected them itself says
+	// so on the call).
+	sensitive    []string
+	sensitiveAll bool
 }
 
 // offPlanScore is the CG-AG-001 score of a call outside the declared plan.
@@ -72,7 +77,7 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 	var cf callFacts
 	v, err := uc.decide(ctx, p, ap, call, &cf)
 	if err == nil {
-		uc.resolveApproval(ctx, call, &v)
+		uc.resolveApproval(ctx, call, &v, cf)
 	}
 	uc.Decisions.Record(ctx, toolCallEvent(call, v, cf))
 	if uc.OnDecided != nil {
@@ -85,7 +90,7 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 // this exact call, into block when a human denied it (the denial stands for
 // the approval TTL), and otherwise requests (or finds) the pending approval.
 // A store failure never allows the call; it is named in the reasons.
-func (uc *DecideToolCall) resolveApproval(ctx context.Context, call domain.ToolCall, v *domain.Verdict) {
+func (uc *DecideToolCall) resolveApproval(ctx context.Context, call domain.ToolCall, v *domain.Verdict, cf callFacts) {
 	if uc.Approvals == nil || v.Action != domain.ActionRequireApproval {
 		return
 	}
@@ -99,7 +104,7 @@ func (uc *DecideToolCall) resolveApproval(ctx context.Context, call domain.ToolC
 		uc.Approvals.storeError("consume")
 		v.Reasons = append(v.Reasons, "approval store error, the call stays held: "+err.Error())
 	}
-	a, err := uc.Approvals.Request(ctx, call, strings.Join(v.Reasons, "; "))
+	a, err := uc.Approvals.Request(ctx, call, strings.Join(v.Reasons, "; "), holdDetail(call, *v, cf))
 	switch {
 	case err == nil:
 		v.ApprovalID = a.ID
@@ -234,6 +239,8 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 		if err != nil {
 			return v, err
 		}
+		found, all := uc.Inspect.SensitiveText(string(body), iv)
+		cf.sensitive, cf.sensitiveAll = found, all
 		v = combine(v, iv)
 	}
 	return v, nil

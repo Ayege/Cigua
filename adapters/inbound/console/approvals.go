@@ -20,9 +20,9 @@ type Held struct {
 	Left       string // time left ("12m"); "" once expired
 	Urgent     bool   // expires within UrgentWithin
 	Expired    bool
-	Why        []string // why the guard held it, in sentences
-	Digest     string   // what the decision log records for the arguments
-	Privileged bool     // approving asks to confirm (privilegedCall)
+	Hold       activity.HoldView // why the guard held it
+	Digest     string            // what the decision log records for the arguments
+	Privileged bool              // approving asks to confirm (privilegedCall)
 }
 
 // Decision is a decided approval: who decided, and the reason they gave.
@@ -70,6 +70,15 @@ func splitTag(a domain.Approval) (who, why string) {
 		}
 	}
 	return a.Approver, a.Reason
+}
+
+// argsDigest is what the decision log records for an approval's arguments.
+// The arguments here may be masked, so the digest the guard kept comes first.
+func argsDigest(a domain.Approval) string {
+	if a.Held != nil && a.Held.Event.ArgsDigest != "" {
+		return a.Held.Event.ArgsDigest
+	}
+	return app.ArgsDigest(a.Arguments)
 }
 
 // toolClass is the class the agent's first matching AgentPolicy gives the
@@ -193,7 +202,7 @@ func FilterApprovals(v ApprovalsView, q url.Values, classes map[string]string, m
 			continue
 		}
 		v.Pending = append(v.Pending, a)
-		h := Held{Approval: a, Class: classes[a.ID], Why: activity.ReasonSentences(a.Reason), Digest: app.ArgsDigest(a.Arguments)}
+		h := Held{Approval: a, Class: classes[a.ID], Hold: activity.Hold(a), Digest: argsDigest(a)}
 		h.Privileged = h.Class == string(domain.ClassPrivileged)
 		if d := a.ExpiresAt.Sub(now); d > 0 {
 			h.Left, h.Urgent = left(d), d < UrgentWithin
