@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (wild skill test, set 1 scored, 2026-12-29)
+
+- [bench/reports/2026-12-29-wild-skills-set-1.md](bench/reports/2026-12-29-wild-skills-set-1.md): the skill check frozen at `b5c44b88` scored one time on Datadog's malicious skills. **11 of 69 unseen skills caught (15.9%)**, 5 of 62 of seen campaigns; all 39 skills of one install-this-first campaign are missed.
+- On the same unseen skills Cisco's skill-scanner catches 21 (22 with data flow), agent-audit 18 and SkillSpector 21 at its gate (38 on any high finding): Cigua is behind each.
+- The protocol changed before any scan: Datadog's label confirms a skill in place of a hand check, tests are left out by name, and addresses link campaigns by a fixed rule. The near-copy measure was fixed before the set was fetched.
+- `hack/eval/wildskills/`: `gather.py`, `campaigns/` and `runset.py` (unpack, layout, a run that refuses a machine with a network, findings without their text), with tests.
+
 ### Added (fix round 4 of the skill check is scored, 2026-12-29)
 
 - [bench/reports/2026-12-29-malskillbench-round-4.md](bench/reports/2026-12-29-malskillbench-round-4.md): the skill check frozen at `b5c44b88` (rules SHA-256 `31465823...2cde85`) and scored one time on MalSkillBench's held-out half. **Harm in code: 689 of 975 attacks caught (589 before; Cisco's skill-scanner with data flow 630, agent-audit 773)**; generated attacks 1,071 of 1,620 (66.1%, 971 before); wild attacks 61 of 110, unchanged; safe skills flagged 87 of 1,952 (4.5%, 127 before). It is the fourth look at that half, and weaker evidence than each before it.

@@ -69,6 +69,13 @@ Tracking: [threat T133](threat-model.md)
 
 ## The skill check does not tell malicious from harmless skills
 
+**It misses most malicious skills from a source it was not written from.** Of
+69 skills of Datadog's malicious set that no rule was written from, the gate
+fails on 11 (15.9%, [report](../bench/reports/2026-12-29-wild-skills-set-1.md)), fewer than
+any other scanner run on them (18 to 22 at their own gates). It misses all 39 skills of one
+campaign that tell the reader to install a program from an outside web page
+before use. The label of those 69 skills is Datadog's and was not checked.
+
 On MaliciousSkillBench Cigua catches 43 of 839 malicious skills at the gate and flags 34 of 545 harmless ones; Cisco's skill-scanner with rules only catches 65 and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is not seen. After the fixes every file of a skill is read and what cannot be is listed, and 79 of 2,687 published skills not seen before still fail the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones.
 
 On MalSkillBench the check from before the fixes (`c1f8e410`) catches 18% of the generated attacks (17% after them), against 46% to 55% for Cisco's skill-scanner and agent-audit, and 14% of those whose harm is in code: a script that runs what it downloaded or decoded gives no finding.
