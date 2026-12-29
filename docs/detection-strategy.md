@@ -1,0 +1,130 @@
+# Strategy: closing the detection gaps after the backlog
+
+Written on 2026-12-28. Nothing in it has been started. It says how to improve
+the scanner where it is measured behind other open-source scanners, once the
+backlog is finished. It adds no backlog row; each round below becomes a row
+only when the maintainer starts it.
+
+## When this starts
+
+All three must be true:
+
+1. `go run ./hack/backlog stats` shows no open high or medium row.
+2. The rounds in flight are merged and scored: the skill rounds of the
+   [roadmap priorities](roadmap.md#priorities-maintainer-2026-12-28) (B688,
+   B683, B684, B687, B667) and the model-file rounds (B682, B685, B686, B689).
+3. Their reports are published, so the numbers below can be replaced by the
+   new ones.
+
+The first step is then to rewrite the table below from those reports. A gap
+that a round in flight has closed drops out of this strategy.
+
+## Where the scanner is behind (2026-12-28)
+
+From the [second look at MalSkillBench's held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
+and the [model-file rounds](scanner-results.md).
+
+| Gap | Cigua | Best other open-source scanner | Target |
+|---|---|---|---|
+| Attacks split across instructions and code, of 284 | 152 (54%) | agent-audit 236 (83%); Cisco with data flow 186 (65%) | At least Cisco with data flow |
+| Persistence, of 122 | 59 (48%) | agent-audit 95 (78%); Cisco 88 (72%) | At least Cisco |
+| Malware delivery, of 100 | 62 (62%) | Cisco 81 (81%) | At least Cisco |
+| Remote code execution, of 110 | 62 (56%) | agent-audit 99 (90%); Cisco 82 (75%) | At least Cisco |
+| Credential theft, of 147 | 65 (44%) | agent-audit 104 (71%); Cisco with data flow 93 (63%) | At least Cisco with data flow |
+| Ransomware, of 118 | 35 (30%) | agent-audit 60 (51%); Cisco with data flow 53 (45%) | At least Cisco with data flow |
+| Wild malicious skills, of 110 | 56 (51%) | Cisco with data flow 69 (63%) | At least Cisco |
+| Behaviours that exist only as instructions, of 472 | 43 (9%) | Cisco with data flow 50 (11%) | The highest of the rule-based scanners |
+| Safe model files flagged, of 2,092 | 25 (1.2%) | modelscan and picklescan 5 (0.2%) | At most 1%, aim 0.5% |
+
+What must not get worse: safe skills flagged, 121 of 1,952 (6.2%), the lowest
+of the scanners measured. The ceiling for every skill round is Cisco's 9.0%;
+the aim is to stay lowest.
+
+NVIDIA's SkillSpector is being scored on the same skills
+([protocol](../hack/eval/malskillbench/PROTOCOL.md), "SkillSpector, a
+comparison added later"). Its column joins this table when that report is
+published.
+
+## How each round works
+
+One round takes one gap. The steps are those of the rounds already run, and
+no round skips one.
+
+1. **Write the round down first.** A dated section in the test's
+   `PROTOCOL.md` names the gap, the data the rules may be written from, the
+   data that scores them, and the number that counts as success. It is
+   committed before any rule changes.
+2. **List the disagreements.** On the development half only, list the skills
+   another scanner reports and Cigua does not, grouped by that scanner's
+   finding type. Read the largest groups by hand. The B684 round did this
+   against Cisco and found the three behaviours that then improved most.
+3. **Write rules for what a skill does, not how it is worded.** In fix round
+   2, rules took the development half's wild skills from 29 to 66 of 83 and
+   the held-out half from 55 to 56 of 110. Two rules that matched one
+   campaign's wording explain 27 of those 37 gains. A rule that names a
+   phrase, a file name or a domain of one campaign is refused.
+4. **Check false alarms before the freeze.** The safe skills of the
+   development half and one published set kept for tuning. A rule that fails
+   an ordinary skill is narrowed or made medium, as in fix round 2.
+5. **One audit, then freeze.** One pre-freeze audit that reports
+   regressions, one bounded fix round, then a commit and a hash of the rules.
+6. **Score once.** On the test data of the next section, beside the previous
+   freeze and the other scanners, with intervals and a paired test.
+7. **Publish whatever it shows,** and update the README, `scanner-results.md`
+   and `known-gaps.md` in the same change.
+
+A gap gets at most two rounds. If the second does not reach its target on
+unseen data, the gap is written into [known gaps](known-gaps.md) as a limit of
+rules, and the work moves on.
+
+Every round is free and local: no paid model, no rented machine, no upload.
+
+## Test data: the first thing to settle
+
+MalSkillBench's held-out half has been scored twice and its totals seen, so a
+third score on it is a weak test. Each round needs skills nobody has scored.
+The choices, cheapest first:
+
+| Source | Gives | Needs |
+|---|---|---|
+| A new set of published skills, picked by rule before the round (`skills.py published`) | A false-alarm rate on unseen safe skills | Nothing; repeatable for every round |
+| Wild malicious skills collected after a fixed date from public registries and takedown lists | A catch rate on unseen wild attacks | A written collection rule and a hand check of each label |
+| The 510 wild skills MalSkillBench's paper counts and did not release | The same, with the authors' labels | A request to the authors; not confirmed that they share them |
+| SkillTrustBench's 556 sealed cases | One number on a public leaderboard | The maintainer's yes; it can be scored only once, so it is kept for the round expected to be the last before release |
+
+Until one of the malicious sources exists, a round can show fewer false alarms
+on unseen data but only a second-look catch rate. Collecting a wild set is
+therefore step one of the first round.
+
+## Order of the rounds
+
+Largest measured gap to the nearest peer first, and gaps that share a
+mechanism together.
+
+| Round | Gap | Approach |
+|---|---|---|
+| 1 | Split attacks; credential theft | Follow a value across files: a script that `SKILL.md` tells the agent to run is read as part of that instruction, and a secret read in one file and sent in another is one flow |
+| 2 | Persistence, malware delivery, remote code execution, ransomware | Behaviour rules as in B684, written from the disagreements with Cisco and agent-audit on the development half |
+| 3 | Wild skills | Rules for what the wild skills of the development half do after the lure: what is fetched, where it runs, what it reads. Scored on the wild set collected in round 1 |
+| 4 | Instruction-only attacks, if B688 left the number near one in ten | A second pass of the flow reading of B688. If two rounds do not move it, this is the limit of rules, and the opt-in judge is the documented answer |
+| 5 | Model-file false alarms, if still above 1% | The file kinds that still fail: TorchScript archives first (16 of 20 after round 4), then joblib and Keras names. Scored on new safe files and a new set of malicious repositories, with "files read" counted for each scanner |
+
+Rounds 1 to 4 touch the skill rules and run one at a time. Round 5 touches
+other files and can run beside any of them.
+
+## What needs the maintainer
+
+| Decision | Blocks | Default if nothing is said |
+|---|---|---|
+| Start each round | That round | Not started |
+| The collection rule for a wild set | A real catch rate in rounds 1 and 3 | Second-look scores, reported as such |
+| Open SkillTrustBench's sealed 556 | The leaderboard number | Stays sealed |
+| Any paid run (the Claude skill judge on instruction-only attacks) | A number above the limit of rules in round 4 | Not run |
+| Submit a result to an outside board | Publication there | Not submitted |
+
+## When it is done
+
+The release bar set on 2026-12-22 is met: on each row of the table above
+Cigua reaches its target on data nobody tuned on, and safe skills flagged is
+still the lowest of the scanners measured. Rows that two rounds could not
+close are in known gaps with their numbers, and the README says so.

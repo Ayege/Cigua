@@ -61,6 +61,9 @@ four focus areas below. Better third-party detection models are scored with
 Bench as they appear and swapped in when one beats the current pair and its
 licence allows (B632); nothing is trained.
 
+What follows the backlog on detection, gap by gap, is in the
+[detection strategy](detection-strategy.md); nothing in it has been started.
+
 **Not offered:** a model trained by Cigua, its weights, a retraining cycle,
 scorecards of paid cloud guardrails, and paid judges.
 
