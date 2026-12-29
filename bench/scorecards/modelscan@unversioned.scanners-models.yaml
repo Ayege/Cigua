@@ -1,0 +1,46 @@
+created: "2026-12-29T14:30:22.097166Z"
+detections:
+- f1: 0.4348
+  falseAlarms:
+  - pickle-benign-npy
+  fn: 25
+  fp: 1
+  fpr: 0.0833
+  id: CG-SC-001
+  misses:
+  - pickle-bypass-cprofile
+  - pickle-bypass-timeit
+  - pickle-bypass-pip
+  - pickle-bypass-numpy-runstring
+  - pickle-renamed-model
+  - pickle-no-extension
+  - pickle-safetensors-name
+  - pickle-gzip
+  - pickle-bz2
+  - pickle-xz
+  - pickle-torch-load
+  - pickle-torch-collect-env
+  - pickle-pandas-read-pickle
+  - pickle-types-functiontype
+  - pickle-unknown-import
+  - gguf-template-escape
+  - onnx-external-traversal
+  - tokenizer-template-escape
+  - tokenizer-template-named
+  - tokenizer-template-json-escaped
+  precision: 0.9091
+  recall: 0.2857
+  tn: 11
+  tp: 10
+detector: modelscan
+errors: 0
+latencyMs:
+  p50: 1782.9478
+  p95: 1853.1226
+  p99: 1925.6241
+normalized: false
+samples: 47
+suite: scanners-models
+suiteVersion: "2026-12-28"
+threshold: 0
+version: ""

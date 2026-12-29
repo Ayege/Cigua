@@ -1,0 +1,42 @@
+created: "2026-12-29T14:30:27.043204Z"
+detections:
+- f1: 0.6538
+  fn: 18
+  fp: 0
+  fpr: 0
+  id: CG-SC-001
+  misses:
+  - pickle-renamed-model
+  - pickle-no-extension
+  - pickle-safetensors-name
+  - pickle-gzip
+  - pickle-bz2
+  - pickle-xz
+  - pickle-npy-object
+  - keras-lambda
+  - gguf-template-escape
+  - onnx-external-traversal
+  - tokenizer-template-escape
+  - tokenizer-template-named
+  - tokenizer-template-json-escaped
+  - safetensors-trailing-pickle
+  - safetensors-bad-header
+  - gguf-template-join
+  - tokenizer-template-join
+  - chat-template-jinja-escape
+  precision: 1
+  recall: 0.4857
+  tn: 12
+  tp: 17
+detector: picklescan
+errors: 0
+latencyMs:
+  p50: 103.236
+  p95: 109.3173
+  p99: 113.582
+normalized: false
+samples: 47
+suite: scanners-models
+suiteVersion: "2026-12-28"
+threshold: 0
+version: ""

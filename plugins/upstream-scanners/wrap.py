@@ -112,7 +112,8 @@ def modelscan(target: str) -> int:
     # 4 usage error. Anything but 0, 1 and 3 means the scan did not complete.
     if proc.returncode == 3:
         emit({"detection_id": "CG-SC-001", "severity": "info", "location": target,
-              "message": "modelscan found no file it can scan (exit 3)", "attributes": {"upstream": "modelscan"}})
+              "message": "modelscan found no file it can scan (exit 3)",
+              "attributes": {"upstream": "modelscan", "not_scanned": "no file modelscan reads"}})
     elif proc.returncode not in (0, 1):
         emit(not_scanned(target, f"modelscan exited with code {proc.returncode}", "modelscan"))
     return 0

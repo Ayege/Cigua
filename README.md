@@ -370,7 +370,7 @@ The other runtime detections were first scored on public sets on 2026-12-29
 target: the guard preview flags 31 of 50 ordinary emails read as tool results
 as injected, CG-SQL-001 flags pasted SQL that attacks nothing, and the
 detectors for personal data, toxicity, grounding and command injection catch
-between 47% and 78% of what those sets label.
+between 47% and 78% of what those sets label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
 
 **Not offered:** a model of Cigua's own, scorecards of paid cloud guardrails,
 paid judges, or the breadth and support of a commercial platform. Cigua has

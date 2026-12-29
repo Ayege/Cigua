@@ -1,5 +1,5 @@
 """Tests for the converters behind fetch-datasets.sh and for the script
-itself, which runs here against a stub curl: nothing is downloaded.
+and the nightly script, which run here against stubs: nothing is downloaded.
 
     python3 -m unittest hack/bench/test_dataset_rows.py
 """
@@ -209,6 +209,69 @@ class Script(unittest.TestCase):
     def test_an_unknown_suite_name_is_refused(self):
         r = self.run_script(self.github("-"), "nope")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+
+
+# A cigua that writes a scorecard for every bench run or scan and fails the
+# gate of the ones $STUB_FAIL names.
+STUB_CIGUA = r"""#!/bin/sh
+printf '%s\n' "$*" >>"$STUB_LOG"
+out=""
+name=all-scanners@unversioned.scanners-seed
+prev=""
+cand=""
+for a in "$@"; do
+  [ "$prev" = --out ] && out=$a
+  [ "$prev" = --scanner ] && name=$a@unversioned.scanners-models
+  [ "$prev" = --candidate ] && cand=$a
+  prev=$a
+done
+if [ "$2" = gate ]; then
+  case "$cand" in *"${STUB_FAIL:-none}"*) exit 1 ;; esac
+  exit 0
+fi
+[ -z "$out" ] || echo "card: x" >"$out/$name.yaml"
+"""
+
+
+@unittest.skipUnless(shutil.which("bash"), "needs bash")
+class Nightly(unittest.TestCase):
+    """nightly.sh scanners against a stub cigua and stub tools."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        (self.tmp / "bin").mkdir()
+        for name, body in (("cigua", STUB_CIGUA), ("modelscan", "#!/bin/sh\n"), ("picklescan", "#!/bin/sh\n")):
+            p = self.tmp / "bin" / name
+            p.write_text(body)
+            p.chmod(0o755)
+
+    def run_nightly(self, *args: str, **env: str) -> subprocess.CompletedProcess:
+        e = dict(os.environ, CIGUA=str(self.tmp / "bin" / "cigua"), STUB_LOG=str(self.tmp / "log"),
+                 MODELSCAN_BIN=str(self.tmp / "bin"), PICKLESCAN_BIN=str(self.tmp / "bin"), **env)
+        return subprocess.run(["bash", str(HERE / "nightly.sh"), *args], env=e, capture_output=True, text=True, check=False)
+
+    def test_scanners_are_scored_and_gated(self):
+        r = self.run_nightly("scanners", str(self.tmp / "out"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(p.name for p in (self.tmp / "out").iterdir()),
+                         ["all-scanners@unversioned.scanners-seed.yaml", "modelscan@unversioned.scanners-models.yaml",
+                          "picklescan@unversioned.scanners-models.yaml"])
+        self.assertIn("bench gate --candidate", (self.tmp / "log").read_text())
+
+    def test_a_failed_gate_fails_the_run_after_the_others_ran(self):
+        r = self.run_nightly("scanners", str(self.tmp / "out"), STUB_FAIL="all-scanners")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("picklescan@unversioned", r.stdout, "the cards after the failed one are still gated")
+
+    def test_a_missing_tool_fails_the_run(self):
+        (self.tmp / "bin" / "modelscan").unlink()
+        r = self.run_nightly("scanners", str(self.tmp / "out"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("modelscan", r.stderr)
+
+    def test_an_unknown_part_is_refused(self):
+        self.assertEqual(self.run_nightly("all", str(self.tmp / "out")).returncode, 2)
 
 
 if __name__ == "__main__":

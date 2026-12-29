@@ -301,7 +301,36 @@ plugins:
 ```
 
 Bench counts a finding whatever its severity, so a wrapper leaves out what its
-tool does not fail on.
+tool does not fail on. The one exception is an info finding with
+`attributes.not_scanned`, a note that a file of another format was not read:
+it says nothing about the detection, so it neither catches an attack nor flags
+a clean file. A file that was not scanned at high severity, which fails the
+default gate, still counts.
+
+### The upstream wrappers
+
+`scanners-models` (`model-suite.yaml`, written by the same generator) is the
+model files of the corpus alone: 35 attacks and 12 benign files, the samples a
+scanner of model files can find anything in. modelscan and picklescan are
+scored on it, without their images, at the versions of each
+`requirements.txt` (2026-12-29, [scorecards](../bench/scorecards/); 95%
+Wilson intervals):
+
+| `scanners-models`, CG-SC-001 | Attacks caught | Benign files flagged |
+|---|---|---|
+| modelscan 0.8.8 (Python 3.12) | 10 of 35 (29%, 16% to 45%) | 1 of 12 (8%, 1% to 35%) |
+| picklescan 1.0.5 (Python 3.13) | 17 of 35 (49%, 33% to 64%) | 0 of 12 (0%, 0% to 24%) |
+
+Cigua wrote the corpus and developed its own scanners against it, so these say
+which cases each tool covers and not how it does on files in general. The one
+benign file modelscan flags is a `.npy` array it cannot read with the NumPy its
+`requirements.txt` pins (`numpy.lib.format` has no `_check_version`), which the
+wrapper reports as not scanned; the `.npy` attack is caught the same way, so
+that catch is not a finding of modelscan's.
+
+```sh
+MODELSCAN_BIN=<venv>/bin PICKLESCAN_BIN=<venv>/bin hack/bench/nightly.sh scanners bench-out
+```
 
 ## Guard suites (whole guard, wire formats)
 
@@ -903,6 +932,30 @@ each check, or `plaintext: true`.
 
 A candidate detector runs in shadow mode before it replaces a live one; see
 [runtime-guard.md](runtime-guard.md#shadow-detectors).
+
+## Nightly scorecards
+
+`.github/workflows/bench.yml` runs every night, and by hand, what
+`make bench-gate` leaves out because it needs a download, an upstream tool or
+a model. Each job runs a part of `hack/bench/nightly.sh`, which also runs on a
+developer machine after `make build`:
+
+| Part | What it scores |
+|---|---|
+| `scanners` | the built-in scanners on the scanner corpus; modelscan and picklescan on `scanners-models` |
+| `rules` | Coraza on the downloaded SQL, command-injection and code suites |
+| `ml` | ml-detectors on the downloaded suites, never on `prompt-injections-v2`, which gets one score per model release |
+
+Each scorecard is gated against the committed one of the same detector,
+version and suite, and all of them are uploaded as an artifact of the run for
+90 days, also when a gate fails. Nothing is written to the repository: a new
+baseline is committed by hand after review. A dataset whose upstream moved
+makes the fetch, and so the job, fail until its pin is bumped (the intel
+workflow reports the move). The `ml` job takes hours of CPU on a hosted
+runner, so while the repository is private it runs only when started by hand.
+
+The workflow has not run on GitHub yet (B259); its steps were run locally on
+2026-12-29.
 
 ## Quality harness
 

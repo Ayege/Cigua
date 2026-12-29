@@ -110,6 +110,8 @@ class ModelscanTest(WrapTest):
         # 3: no file modelscan supports. Its skips and errors carry the verdict.
         _, findings, _ = self.run_tool("modelscan", returncode=3, report=modelscan_report())
         self.assertEqual([f["severity"] for f in findings], ["info"])
+        # Marked as a note of what was not read, so Bench does not count it.
+        self.assertIn("not_scanned", findings[0]["attributes"])
 
     def test_report_without_skipped_list_fails_closed(self):
         _, findings, _ = self.run_tool("modelscan", report=modelscan_report(show_skipped=False))

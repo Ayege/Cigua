@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (backlog row B259 narrowed: a scheduled Bench workflow and scores for the upstream wrappers, 2026-12-29)
+
+- `.github/workflows/bench.yml` runs every night what `make bench-gate` leaves out, through `hack/bench/nightly.sh`: the upstream scanner wrappers, the SQL and code suites on Coraza, and ml-detectors on the downloaded suites (by hand only while the repository is private: it takes hours of hosted CPU). Each scorecard is gated against the committed one and uploaded as an artifact. **The workflow has not run on GitHub**; its steps were run locally.
+- modelscan 0.8.8 and picklescan 1.0.5 have scorecards, on the model files of the scanner corpus alone (`scanners-models`): modelscan catches 10 of 35 attacks and flags 1 of 12 benign files, picklescan 17 of 35 and none. Cigua wrote that corpus.
+
+### Fixed (Bench counted a note of an unread file as a detection, 2026-12-29)
+
+- `cigua bench scan` no longer counts an info finding with `attributes.not_scanned`: modelscan's note that it does not read a format counted as a catch on an attack and as a false alarm on a clean file (26 of 35 caught and 8 of 12 flagged, before). The modelscan wrapper marks its "no file it can scan" note the same way. The built-in scanners' scorecard is unchanged.
+
 ### Added (backlog row B258 narrowed: public suites for the other detections, 2026-12-29)
 
 - `hack/bench/fetch-datasets.sh` fetches public suites for personal data (Nemotron-PII), toxicity (HateCheck, Civil Comments), grounding (HaluEval QA), SQL and command injection (PayloadsAllTheThings wordlists, synthetic text-to-SQL), code safety (RedCode-Exec, HumanEval), indirect injection (InjecAgent, BIPIA email contexts) and over-blocking (XSTest), each with its licence read at its source. `docs/bench.md` lists the candidates left out and why.
