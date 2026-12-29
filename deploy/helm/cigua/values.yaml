@@ -605,7 +605,7 @@ mlDetectors:
   image: {repository: ghcr.io/ayege/cigua-ml-detectors, tag: "", digest: ""}
   detectorTimeoutMs: 20000
   env: []              # e.g. [{name: CIGUA_TORCH_THREADS, value: "4"}]
-  resources: {requests: {cpu: "2", memory: 5Gi}, limits: {memory: 8Gi}}
+  resources: {requests: {cpu: "2", memory: 4Gi}, limits: {memory: 6Gi}}
 
 defaultProfile:
   # false: apply your own SecurityProfile named as guard.defaultProfile; the

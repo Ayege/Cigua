@@ -12,7 +12,7 @@
 #   docker build -f plugins/ml-detectors/Dockerfile -t cigua-ml-detectors .
 # Run with no network, a read-only root and a writable /tmp:
 #   docker run --rm --network none --read-only --tmpfs /tmp:size=256m \
-#     --memory 8g --pids-limit 512 cigua-ml-detectors
+#     --memory 6g --pids-limit 512 cigua-ml-detectors
 ARG PYTHON_IMAGE=python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.11.7@sha256:240fb85ab0f263ef12f492d8476aa3a2e4e1e333f7d67fbdd923d00a506a516a
 

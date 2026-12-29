@@ -8,7 +8,7 @@
 # cert-manager and csi-driver-spiffe (docs/install.md) and the PolicyReport
 # CRDs, and checks what the guards publish about their plugins. It also needs curl.
 # ML=1 then turns mlDetectors on and expects an injection blocked and a
-# card number redacted. It builds an image of several GB and needs about 8 GB of
+# card number redacted. It builds an image of several GB and needs about 6 GB of
 # free memory in the cluster, so CI's runner does not set it.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
