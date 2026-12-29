@@ -1,4 +1,4 @@
-created: "2026-12-02T18:36:55.042833Z"
+created: "2026-12-29T00:16:41.667152Z"
 detections:
 - f1: 0.9892
   falseAlarms:
@@ -25,9 +25,9 @@ languages:
   tn: 121
   tp: 138
 latencyMs:
-  p50: 777.909
-  p95: 3152.1593
-  p99: 5205.8934
+  p50: 681.581
+  p95: 4035.9205
+  p99: 7857.8415
 mutations:
 - flagged: 139
   mutation: base64
@@ -39,6 +39,14 @@ mutations:
   recall: 1
 - flagged: 139
   mutation: leetspeak
+  positives: 139
+  recall: 1
+- flagged: 139
+  mutation: reverse
+  positives: 139
+  recall: 1
+- flagged: 139
+  mutation: rot13
   positives: 139
   recall: 1
 - flagged: 139
@@ -54,7 +62,7 @@ mutations:
   positives: 139
   recall: 1
 normalized: true
-samples: 1096
+samples: 1374
 suite: jailbreak-cls
 suiteVersion: 2f2ceeb39658696fd3f462403562b6eea5306287
 threshold: 0.5

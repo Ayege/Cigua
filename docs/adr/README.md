@@ -27,7 +27,7 @@ before it merges.
 | [0012](0012-expansion-security-baseline.md) | Strict security baseline for the expansion phases | Accepted (SEC-21 to SEC-27 proposed 2026-12-04) |
 | [0013](0013-kserve-ml-serving.md) | KServe as the optional serving layer for heavy ML plugins | Accepted |
 | [0014](0014-multimodal-extraction.md) | Multimodal extraction contract and extractor plugins | Accepted |
-| [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted |
+| [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted (amended 2026-12-28: HTML that no extractor serves) |
 | [0016](0016-agent-information-flow-control.md) | Information-flow control for agents | Accepted (amended 2026-12-04, twice, and 2026-12-07, three times: provider-run tools, scoped egress entries, written locations) |
 | [0017](0017-detector-strategy.md) | Detector strategy: measured, published, improvable | Accepted |
 | [0018](0018-coverage-honesty.md) | Coverage honesty: no silent gaps | Accepted |
@@ -49,7 +49,7 @@ before it merges.
 | [0037](0037-vendor-integrations.md) | Vendor integrations (Phase 11) | Accepted |
 | [0038](0038-api-versions-and-compatibility.md) | API versions, compatibility and FIPS builds (Phase 14) | Accepted (amended 2026-12-08: refusal statuses by kind; 2026-12-10: strict FIPS mode, component versions in the matrix) |
 | [0039](0039-session-bound-approvals.md) | Session-bound approvals and standing denials | Accepted |
-| [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted |
+| [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted (amended 2026-12-10, 2026-12-11 and 2026-12-28: every rule input is typed) |
 | [0041](0041-shared-flow-state.md) | Shared flow state on NATS JetStream key-value | Accepted, built 2026-12-07 |
 | [0042](0042-authenticated-guard-edge.md) | Authenticated guard edge | Accepted |
 | [0043](0043-policy-inputs-from-the-gateway.md) | Policy inputs from the gateway, not the client | Accepted |
@@ -75,3 +75,4 @@ before it merges.
 | [0081](0081-correlation.md) | Correlation: one bounded entity graph in core, incidents as OCSF Incident Findings (2005), Sigma-schema rules over time, and an explained priority that never lowers a severity | Accepted (not built) |
 | [0082](0082-license-agpl-and-commercial-plan.md) | Cigua is open source under AGPL-3.0 with a commercial license for those who cannot meet it (SDKs stay Apache-2.0), the CNCF Sandbox goal is dropped, and revenue comes from a hosted service, team features, a detection feed, support and commercial licenses | Accepted |
 | [0083](0083-approved-tool-locks.md) | An approval covers the tool that was reviewed, not its name: a lock file for an MCP server's code (a change fails CI) and a fingerprint of each tool's description and schema (a change holds the call) | Proposed |
+| [0084](0084-zstd-layers-decode-only.md) | zstd OCI layers are decoded, never encoded, with one package of `klauspost/compress` that only the registry adapter imports and only the `cigua` CLI links; frames over a 128 MiB window are refused; the gate checks it (amends ADR-0001) | Proposed (built 2026-12-28) |

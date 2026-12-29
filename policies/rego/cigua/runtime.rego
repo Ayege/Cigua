@@ -1,9 +1,15 @@
 # Runtime verdict: combine detections with the SecurityProfile into an action.
-# Input contract: core/app/inspect.go (RuleRuntimeDecision).
+# Input contract: core/app.RuntimeInput, type-checked against
+# policies/schemas/runtime_input.json.
 # Session signals (ADR-0036) arrive as detections from cigua-session
 # (CG-MT-001, CG-MT-002, CG-EXF-003) and are decided by their rules like any
 # other. input.session (turns, suspicious, rise, blocks, identity_blocks,
 # exfil) is present when the profile turns sessions on, for custom policy.
+
+# METADATA
+# scope: package
+# schemas:
+#   - input: schema.runtime_input
 package cigua.runtime
 
 import rego.v1

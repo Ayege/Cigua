@@ -667,9 +667,11 @@ An adapter marked *(memory)* keeps state in one process.
 | `PackageNameIndex` | `PackageGuard` | `intel.NameIndex` (filled by `intel.NameSyncer`) | PyPI, npm name lists |
 | `Clock`, `IDGen` | Every use case | `sys.Clock`, `sys.IDGen` | — |
 
-**Rego packages** (`policies/rego/`, one bundle): `cigua.runtime` (verdicts),
+**Rego packages** (`policies/rego/`, one bundle): `cigua.runtime` (verdicts,
+type-checked against `app.RuntimeInput`),
 `cigua.agent` (tool calls, type-checked against `app.ToolCallInput`),
-`cigua.ci` (CI gate), `cigua.admission`, `cigua.posture`, `cigua.redteam`
+`cigua.ci` (CI gate), `cigua.admission`, `cigua.posture`
+(type-checked against `app.PostureInput`), `cigua.redteam`
 (risk gate), `cigua.bench` (detector gate), `cigua.custom` (user rules).
 
 ### cigua-guard
@@ -1248,7 +1250,9 @@ input and output types (`app.ToolCallInput`, `app.ToolCallOutput`) generate
 against it at load ([ADR-0040](adr/0040-flow-state-behind-ports.md)); the
 inputs of admission and the CI and red-team gates (`app.AdmissionInput`,
 `app.CIGateInput`, `app.RedTeamGateInput`) generate their schemas and
-type-check `cigua.admission`, `cigua.ci` and `cigua.redteam` the same way.
+type-check `cigua.admission`, `cigua.ci` and `cigua.redteam` the same way, as
+do those of the Bench gate, the runtime rule and posture (`app.BenchGateInput`,
+`app.RuntimeInput`, `app.PostureInput`).
 
 ## Dynamic views
 

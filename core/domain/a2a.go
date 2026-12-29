@@ -1,6 +1,10 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"regexp"
+	"time"
+)
 
 // A2ARefKind is the kind of an A2A identifier the guard binds.
 type A2ARefKind string
@@ -29,6 +33,26 @@ const (
 	// that names an id needs a verified session.
 	A2ABindSession = "session"
 )
+
+// Bounds of spec.a2a.delegateTTL, which the CRD states too. Below a minute
+// the clocks of two guard replicas decide; past 30 days it is no limit.
+const (
+	MinA2ADelegateTTL = time.Minute
+	MaxA2ADelegateTTL = 720 * time.Hour
+	// A2ADelegateTTLPattern is a duration in whole hours, minutes and seconds.
+	A2ADelegateTTLPattern = `^([0-9]{1,6}[hms])+$`
+)
+
+var a2aDelegateTTL = regexp.MustCompile(A2ADelegateTTLPattern)
+
+// ParseA2ADelegateTTL parses spec.a2a.delegateTTL ("8h", "1h30m").
+func ParseA2ADelegateTTL(s string) (time.Duration, error) {
+	d, err := time.ParseDuration(s)
+	if err != nil || !a2aDelegateTTL.MatchString(s) || d < MinA2ADelegateTTL || d > MaxA2ADelegateTTL {
+		return 0, fmt.Errorf("%q is not a duration from 1m to 720h in h, m and s", CapField(s))
+	}
+	return d, nil
+}
 
 // A2ABinding records which agent identity owns an A2A context or task. The
 // session is recorded, and enforced only under A2ABindSession.

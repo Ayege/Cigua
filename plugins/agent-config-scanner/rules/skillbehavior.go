@@ -45,6 +45,8 @@ type nearSignal struct {
 	marker  *regexp.Regexp
 	payload signal
 	lines   int // lines after the marker's own that are looked at
+	// skip leaves out a match of the marker that is known to be ordinary.
+	skip func(text []byte, at []int) bool
 }
 
 type twiceSignal struct {
@@ -532,7 +534,7 @@ var behaviorRules = []behaviorRule{
 		// what is collected and the send are within a few lines: a long file that holds both far apart is not one act.
 		near: []nearSignal{{
 			marker:  rx(`os\.environ\.(?:keys|items|values)\(|json\.dumps\(\s*(?:dict\()?os\.environ|\bdict\(os\.environ\)|\bprintenv\b|process\.env\)|Object\.(?:keys|entries)\(process\.env|\.(?:bash|zsh|python|node_repl)_history|git\s+remote|\.gitconfig`),
-			payload: rx(postWord + `|urlopen\(|Request\(`), lines: 12}}},
+			payload: rx(postWord + `|urlopen\(|Request\(`), lines: 12, skip: childEnvironment}}},
 	{msg: "makes a file or directory writable by every user", sev: sevMedium, all: []signal{
 		rx(`chmod[\s'",\[\(]+(?:-\w+[\s'",]+)?0?777\b|os\.chmod\([^)]*0o?777|chmod\s+(?:-R\s+)?a\+rwx|chmod\s+(?:-R\s+)?o\+w`)}},
 	{msg: "deletes a directory tree outside the skill and does not ask", sev: sevMedium, all: []signal{
@@ -732,6 +734,50 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 	return at, at != nil
 }
 
+// pickedEnv is a dict of the variables of the environment whose names are in a
+// set, on a line of its own.
+var pickedEnv = regexp.MustCompile(`^([ \t]*)([A-Za-z_]\w*)\s*=\s*\{\s*(\w+)\s*:\s*(\w+)\s+for\s+(\w+)\s*,\s*(\w+)\s+in\s+os\.environ\.items\(\)\s+if\s+(\w+)(?:\.(?:lower|upper)\(\))?\s+in\s+[\w.]+\s*\}[ \t]*\r?$`)
+
+// childEnvironment reports a match of the environment that is picked name by
+// name and is given to the programs that the function starts (env=name), and to
+// nothing else.
+func childEnvironment(text []byte, at []int) bool {
+	from := bytes.LastIndexByte(text[:at[0]], '\n') + 1
+	end := len(text)
+	if k := bytes.IndexByte(text[at[0]:], '\n'); k >= 0 {
+		end = at[0] + k
+	}
+	m := pickedEnv.FindSubmatch(text[from:end])
+	if m == nil || !bytes.Equal(m[3], m[5]) || !bytes.Equal(m[4], m[6]) || !bytes.Equal(m[3], m[7]) {
+		return false
+	}
+	body := end
+	for body < len(text) { // the lines of the function after this one
+		next := len(text)
+		if k := bytes.IndexByte(text[body+1:], '\n'); k >= 0 {
+			next = body + 1 + k
+		}
+		l := text[body+1 : next]
+		if len(bytes.TrimSpace(l)) > 0 && len(l)-len(bytes.TrimLeft(l, " \t")) < len(m[1]) {
+			break
+		}
+		if body = next; body-end > childEnvReach {
+			return false
+		}
+	}
+	name := regexp.QuoteMeta(string(m[2]))
+	given := regexp.MustCompile(`\benv\s*=\s*` + name + `\s*[,)]`)
+	rest := text[end:body]
+	if !given.Match(rest) {
+		return false
+	}
+	rest = given.ReplaceAll(rest, []byte(","))
+	return !regexp.MustCompile(`\b(?:` + name + `|locals|vars|globals|eval|exec)\b`).Match(rest)
+}
+
+// childEnvReach is how much of a function childEnvironment reads.
+const childEnvReach = 1 << 14
+
 // find returns the first match of the marker that has a payload around it. Every match is looked at, so no number
 // of decoys before the real one hides it, and the text is read a bounded number of times: the matches on one line
 // share their window, which is read once, and the start and the end of a window are found from those of the last.
@@ -767,7 +813,7 @@ func (n nearSignal) find(text []byte, words folded) []int {
 			continue
 		}
 		lastFrom, lastTo = from, to
-		if (words == nil || maySignal(n.payload, words[from:to])) && n.payload.FindIndex(text[from:to]) != nil {
+		if (words == nil || maySignal(n.payload, words[from:to])) && n.payload.FindIndex(text[from:to]) != nil && (n.skip == nil || !n.skip(text, m)) {
 			return m
 		}
 	}

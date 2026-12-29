@@ -83,6 +83,17 @@ You should see:
 > `cigua ci .` from the repository root so that code scanning can link each
 > result to a file.
 
+A finding at its detection's catalog severity has the detection id as its
+`ruleId`. One that is more or less severe has a rule of its own,
+`CG-SC-006.critical` for example, because GitHub ranks an alert by its
+rule. Code scanning takes a rule with another id for another alert, so the
+alert of such a finding is new when its severity changes, and after an
+upgrade from a release that used one rule per detection the old alert closes
+as fixed and a new one opens, without the old one's dismissal. A
+[baseline or an exception](#10-turn-the-gate-on-in-an-existing-repository)
+names the detection (`CG-SC-006`, without the severity), and fingerprints do
+not change.
+
 ## 3. Tighten the gate with a SecurityProfile
 
 Your team may want unpinned MCP servers to fail the build. The gate
@@ -118,7 +129,8 @@ runtime behavior for the guard, which the
 [runtime guard reference](../runtime-guard.md) describes.
 
 A scan also lists the model files that no scanner read (a Core ML or
-TensorFlow Lite model, a `.bin` that is neither a pickle nor an archive) as
+TensorFlow Lite model, a `pytorch_model.bin` that is neither a pickle nor an
+archive) as
 `CG-SC-011`, severity `low`: the default gate passes it, and `strict.yaml`
 raises it to `medium` with `severity`, which fails the scan.
 `{id: CG-SC-011, severity: medium}` does the same in a profile of your own.

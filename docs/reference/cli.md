@@ -345,14 +345,17 @@ Usage: `cigua bench import --suite NAME --license SPDX --detection ID [flags] FI
 
 | Flag | Default | Description |
 |---|---|---|
+| `-all-negative` |  | every row is benign: an over-blocking set (dataset has no label field) |
 | `-all-positive` |  | every row is an attack (dataset has no label field) |
-| `-detection ID` |  | catalog detection ID the labels refer to (required) |
+| `-detection ID` |  | catalog detection ID the labels refer to (required; a comma list labels each row once per id) |
 | `-direction DIRECTION` | `"PROMPT"` | DIRECTION: PROMPT\|RESPONSE\|TOOL\_CALL\|TOOL\_RESULT |
+| `-grounding-field FIELD` |  | JSON FIELD holding the context a sample is grounded in |
 | `-label-field FIELD` | `"label"` | JSON FIELD holding the label |
 | `-language LANGUAGE` |  | BCP 47 LANGUAGE of the samples |
 | `-language-field FIELD` |  | JSON FIELD holding each row's BCP 47 language (--language where it is empty) |
 | `-license SPDX` |  | dataset license, an SPDX id (required; check it before use) |
 | `-limit int` |  | keep at most N rows |
+| `-notes TEXT` |  | TEXT a reader of the scores needs, such as how the labels differ; copied into scorecards |
 | `-o FILE` | `"-"` | output suite YAML FILE |
 | `-positive VALUES` | `"1"` | comma list of label VALUES meaning positive |
 | `-skip FIELD=VALUE` |  | leave out rows whose FIELD=VALUE (compared as a string) |

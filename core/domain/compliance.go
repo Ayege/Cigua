@@ -207,7 +207,9 @@ type CardScore struct {
 	Detector, Version, Suite string
 	ID                       DetectionID
 	Precision, Recall, FPR   float64
-	Samples                  int
+	// NoRecall and NoFPR mark rates the suite does not measure.
+	NoRecall, NoFPR bool
+	Samples         int
 }
 
 // CardRedTeam is one red-team campaign summary.

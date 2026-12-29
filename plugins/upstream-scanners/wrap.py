@@ -4,6 +4,10 @@
     wrap.py modelscan    -> runs `modelscan --path T --show-skipped -r json` (protectai/modelscan)
     wrap.py picklescan   -> runs `picklescan --strict --path T`           (mmaitre314/picklescan)
     wrap.py betterleaks  -> runs `betterleaks dir T --report-format json`  (betterleaks/betterleaks)
+    wrap.py modelaudit   -> runs `modelaudit scan --no-triage -f json T`   (promptfoo/modelaudit)
+
+modelaudit is here to be compared with Cigua Bench (ADR-0050): no Cigua image
+installs it and plugins/index.yaml does not list it.
 
 Output formats and exit codes were verified against the pinned modelscan 0.8.8
 and picklescan 1.0.5 (Dec 2026), and read from the Betterleaks 1.10.1 source.
@@ -302,8 +306,46 @@ def betterleaks(target: str) -> int:
     return 0
 
 
+def modelaudit(target: str) -> int:
+    """ModelAudit, static scanning only; it must be installed without torch
+    and xgboost, whose scanners load the file."""
+    # Absolute, so a target is never read as a flag or as one of the remote
+    # names ModelAudit downloads (hf://, s3://, models:/).
+    target = os.path.abspath(target)
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "report.json")
+        # ModelAudit reports its usage unless told not to, and reads a
+        # configuration from the directory it runs in: it gets an empty one.
+        env = dict(os.environ, PROMPTFOO_DISABLE_TELEMETRY="1", NO_ANALYTICS="1")
+        ran = run_report(["modelaudit", "scan", "--no-cache", "--no-triage", "-f", "json", "-o", out, target],
+                         out, cwd=d, env=env)
+    if ran is None:
+        return 1
+    proc, report = ran
+    issues = report.get("issues") if isinstance(report, dict) else None
+    if not isinstance(issues, list) or not all(isinstance(i, dict) for i in issues):
+        print("modelaudit report has no list of issues", file=sys.stderr)
+        return 1
+    # info and debug do not fail ModelAudit's own check, and Bench counts a
+    # finding whatever its severity, so they are left out.
+    failing = [i for i in issues if i.get("severity") not in ("info", "debug")]
+    for i in failing:
+        emit({
+            "detection_id": "CG-SC-001",
+            "severity": "critical" if i.get("severity") == "critical" else "high",
+            "location": i.get("location") or target,
+            "message": f"modelaudit: {i.get('message', '')}",
+            "attributes": {"upstream": "modelaudit"},
+        })
+    # Exit 0: nothing found. Exit 1: a finding. Anything else is a scan error
+    # or an incomplete or empty scan.
+    if proc.returncode != 0 and (proc.returncode != 1 or not failing):
+        emit(not_scanned(target, f"modelaudit exited with code {proc.returncode}", "modelaudit"))
+    return 0
+
+
 def main() -> int:
-    tools = {"modelscan": modelscan, "picklescan": picklescan, "betterleaks": betterleaks}
+    tools = {"modelscan": modelscan, "picklescan": picklescan, "betterleaks": betterleaks, "modelaudit": modelaudit}
     if len(sys.argv) < 2 or sys.argv[1] not in tools:
         print(f"usage: wrap.py {{{','.join(tools)}}} [target]", file=sys.stderr)
         return 2

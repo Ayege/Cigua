@@ -176,6 +176,23 @@ not recognise from Python's own library and the ML packages as unsafe, and
 follows the second pickle a pickled tensor loads. It misses a backdoor in an
 ONNX graph, which none of the three sees. No commercial scanner was compared.
 
+[ModelAudit](../bench/reports/2026-12-28-modelaudit-bench.md) 0.3.3, the
+candidate to replace the picklescan wrapper
+([ADR-0050](adr/0050-pickle-scanner-licences.md)), was also run on Bench's own
+scanner suite. **Cigua wrote that suite and developed its scanner against it**,
+so this table says which of these cases the others cover, not how good any of
+the three is:
+
+| Bench scanner suite, model files | Cigua | picklescan 1.0.5 | ModelAudit 0.3.3 |
+|---|---|---|---|
+| Attacks in pickle files, caught of 24 | **24** | 17 | **24** |
+| Attacks in all model files, caught of 35 | **35** | 17 | **35** (34 by a finding of its own) |
+| Benign model files flagged, of 12 | **0** | **0** | 1 |
+
+On new files ModelAudit's false alarms are the larger matter: 546 of 921 files
+with no attack in round 4 (148 of them because the test had cut GGUF files),
+where picklescan flagged none.
+
 ## MCP configurations and Agent Skills
 
 The other half of the scan, MCP configurations and agent skills, is
@@ -217,6 +234,46 @@ Cisco's rules flag 121 (10.3%), with data flow 133, and agent-audit 103. None of
 the 59 is a malicious skill (53 are false alarms, such as a script that sends
 its own token to a local server, and quoted attacks in security skills); four
 are new with the fix, vendored libraries and a command built and run.
+
+The next rules, written from the same half as that fix, had a
+[second look at the held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
+on 2026-12-28. It had been scored before and its totals seen, so this is a
+weaker test than a score on unseen skills. Of the same skills:
+
+| | Cigua now | Cigua before | Cisco, rules | Cisco, data flow | agent-audit |
+|---|---|---|---|---|---|
+| Generated malicious skills caught, of 1,620 | 764 (47.2%) | 467 (28.8%) | 758 (46.8%) | 807 (49.8%) | 899 (55.5%) |
+| Of those, 975 with harm in code | 580 (59%) | 297 (30%) | 582 (60%) | 630 (65%) | 773 (79%) |
+| Of those, 472 with behaviours that exist only as instructions | 43 (9%) | 42 (9%) | 49 (10%) | 50 (11%) | 12 (3%) |
+| Wild malicious skills caught, of 110 | 56 (50.9%) | 55 (50.0%) | 68 (61.8%) | 69 (62.7%) | 61 (55.5%) |
+| Safe skills flagged, of 1,952 | 121 (6.2%) | 127 (6.5%) | 176 (9.0%) | 187 (9.6%) | 295 (15.1%) |
+
+- **What moved:** harm in code. Privilege escalation, reverse shells and mining
+  give 218 of the 297 more skills caught. Part of the gain is the wording of the
+  generator that made both halves.
+- **What did not:** wild skills and instruction-only attacks. On the practice half
+  the same rules took wild skills from 29 to 66 of 83, 27 of them by two rules for
+  the wording of one campaign; those two rules add one skill here.
+
+The same frozen rules were then scored once on
+[published skills](../bench/reports/2026-12-28-published-skills.md) of 40
+repositories, picked by a rule written before the rules changed and fetched after
+the freeze:
+
+| | Cigua now | Cigua before | Cisco, rules | Cisco, data flow | agent-audit |
+|---|---|---|---|---|---|
+| Published skills flagged, of 744 | 11 (1.5%) | 14 (1.9%) | 35 (4.7%) | 37 (5.0%) | 44 (5.9%) |
+
+- **The aim is missed.** It is at most 1 in 100, which is 7 of 744. The 95%
+  interval of Cigua's rate is 0.8% to 2.6%.
+- **What the 11 are:** no attack. 7 are false alarms: a placeholder password, a
+  file name pattern read as a system tag, a skill's own scripts loaded and run.
+  4 are right about what a harmless skill does, such as sending the user's own
+  token to their own server.
+- **The new rules added none** and dropped three, which is within chance
+  (p = 0.25).
+- **Not all new:** 86 of the 744 are copies of skills in the earlier set of 1,171.
+  Without them it is 10 of 658 (1.5%).
 
 ## MCP tool descriptions
 

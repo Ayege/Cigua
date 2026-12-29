@@ -199,6 +199,22 @@ its totals (and its tables by vector and behaviour) were seen** when this
 round was planned. The second score is therefore a weaker test than the first,
 not a number on unseen skills. It is reported as that, beside the first.
 
+> Frozen: commit `9cf11b19c857a5c2e708c0969d345bf3d9121499`, on 2026-12-28. The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `fdb43e7a97396dc6c571dae701c9db85601b43436486f3f32302f680da123189`.
+> The scanner is `cigua 0.0.0-dev`, built with `make build` from the commit that adds this
+> note, which changes this file and no code. Before it was written, all 7,321 skills had
+> the files of the manifest, and the development half gave 730, 66 and 116 with no error.
+> What is known to have been seen of the held-out half before this freeze: the totals and
+> tables of the first test and of the B669 round (which scored this half with three earlier
+> versions of Cigua), the B669 report's count of Cisco's findings on the held-out skills
+> that Cigua missed, with the code lines of five of them, and the phrase count of the
+> deviation note below. No record says that it was scored after that. The answers of the B669
+> freeze and of the other scanners are those saved in the B669 round's `scores.tsv`, for the
+> same files. This step scores MalSkillBench only: the new set of published skills is not
+> fetched and the sealed cases of SkillTrustBench are not opened, so B667's aim is not
+> judged by it.
+
 **The new set of published skills.** The false alarms are measured on skills
 that no scanner or rule has seen. The set is picked now, by rule: in the order
 of `published-search.json`, the repositories that meet the rule of the B669
@@ -339,6 +355,7 @@ the gate at most 183 (Cisco's count). Tuned numbers: the rules were written from
 | after the pre-freeze audit's fixes (measured at `88465283`; the same 728, 66 and 116 as before the second audit's fixes, and no row differs) | 728 | 66 | 116 | a word or a command that an ordinary skill also has is no longer high alone (setuid, root group, container socket, ransom words, miner names, callback hosts, TCP client, node socket, `dup2`, `eval(` near a slice, `.pth`, persistence payloads, host facts), see T133 |
 | after the final pre-freeze audit's fixes (measured at `e5c72d9e` with `--half dev`, amendment 4; no row differs from the run at `84ae5740`) | 728 | 66 | 116 | a pipe into an interpreter followed by a redirect, a flag that holds no program, `-` and arguments or `/dev/stdin` is a payload again, and the flow rule passes over a redirect there; the two sudoers rules are one family; an address with a user name gets no installer pass |
 | main after the fix rounds of 2026-12-23 (measured at `b4d67f01` with `--half dev`, the final test run) | 730 | 66 | 116 | the shell reader of the flow rules: PowerShell, batch files and Perl one-liners, a download followed through joined lines, functions, `find`, name patterns and written scripts, a shell in backquotes after a pipe, every form of an assignment |
+| before the freeze (measured at `9cf11b19` with `--half dev`; amendment 4) | 730 | 66 | 116 | the programs that a coding-assistant hook names are read; no count changed |
 
 **Pre-freeze audit, 2026-12-22 (before the freeze, before any scoring).** An audit of the branch wrote 38
 ordinary skills by hand (a sudo user, Portainer, Traefik, docker-in-docker, an encrypted backup, a health-check
@@ -418,6 +435,38 @@ without the two lure rules, as the deviation note above asks. The table of the
 B669 round already has a column `cigua-first`, so this round's join names the
 B669 answers `cigua-b669`.
 
+**Note of 2026-12-28, after the freeze and before the new set of published skills is
+fetched.** The freeze note above left the new set out. The maintainer has now approved
+that step. Nothing above changes: the scanner stays the one frozen at `9cf11b19` (rules
+SHA-256 `fdb43e7a...`), and the rule that picks the set is the one written on 2026-12-22.
+No repository of the set has been fetched, listed or read when this note is committed.
+
+- *The order.* `published-search.json` without the repositories of
+  `hack/eval/skills/published.tsv` and those the B669 round took leaves 53 names. Seven of
+  them held no skill that could be taken when B669 tried them; the rule leaves out only
+  what B669 took, so the script tries them again. The first 40 of the 53 that hold a skill
+  are the set, whatever they are.
+- *The command*, run in this folder, with the record of the B669 round and the benchmark's
+  checkout of the second look (`OUT`):
+
+  ```sh
+  python3 -I skills.py published published-search.json NEW2 --used ../skills/published.tsv \
+      --used ../../../bench/reports/2026-12-22-malskillbench-b669/published/repositories.tsv --seen OUT
+  ```
+
+- *The runs.* One run of `skills.py score` with the frozen Cigua, Cisco's skill-scanner
+  2.3.3 (rules, and rules with data flow) and agent-audit 0.20.0, and one with Cigua at the
+  B669 freeze (`9d45fe09`) alone, joined as the column `cigua-b669`. No model, no key, and
+  the network denied.
+- *The number to quote.* Skills that fail the gate, of the skills not seen before, each
+  content once. The aim of B667 is met when that count is at most 1 in 100. The Wilson
+  interval is given beside it, and says how sure the answer is; the aim is judged on the count.
+- *The reading.* Every skill the frozen Cigua flags is read, and its flag is called right
+  about the text, or a false alarm, with the cause. The number to quote is not lowered by
+  that reading.
+- *SkillTrustBench.* The frozen scanner is also run on the 4,964 development cases, a tuned
+  number. The sealed 556 stay sealed.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
@@ -459,4 +508,8 @@ python3 -I skills.py lures FROZEN.tsv
 ```
 
 The result of the fix round is in
-[bench/reports/2026-12-22-malskillbench-b669.md](../../../bench/reports/2026-12-22-malskillbench-b669.md).
+[bench/reports/2026-12-22-malskillbench-b669.md](../../../bench/reports/2026-12-22-malskillbench-b669.md),
+that of fix round 2 in
+[bench/reports/2026-12-28-malskillbench-round-2.md](../../../bench/reports/2026-12-28-malskillbench-round-2.md),
+and that of its set of published skills in
+[bench/reports/2026-12-28-published-skills.md](../../../bench/reports/2026-12-28-published-skills.md).

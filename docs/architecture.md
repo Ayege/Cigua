@@ -24,7 +24,7 @@ Arrows point inward only. Decided in [ADR-0003](adr/0003-clean-architecture.md).
 | Interface adapters | `adapters/` | `inbound/` (grpc, http Scan API, cli, extproc, reconcilers), `outbound/` (plugin runtime, opa, knative, otel, cosign, k8s, oci) | ports, app, domain |
 | Presenters | `adapters/present/` | OCSF JSON, SARIF (render, and read for `cigua import sarif`), CycloneDX (render, and read for `cigua inventory --aibom`), Kubescape JSON reports (read for `cigua import kubescape` and `cigua posture --kubescape`, ADR-0073), PolicyReport, CLI table/JSON | domain |
 | Shared composition | `internal/wiring` | Builds runtime components from configuration for more than one binary (guard config, policy, alerts, session keys) | everything except `cmd/` |
-| Shared helpers | `internal/commalist`, `internal/atomicfile`, `internal/keyfile` | Small helpers that two or more non-core packages need, kept once instead of copied: comma lists, the temporary-file-and-rename write every file store uses (B479), and the white space dropped around a key file (B512) | stdlib only |
+| Shared helpers | `internal/commalist`, `internal/atomicfile`, `internal/keyfile`, `internal/httpjson` | Small helpers that two or more non-core packages need, kept once instead of copied: comma lists, the temporary-file-and-rename write every file store uses (B479), the white space dropped around a key file (B512), and the JSON reply of the inbound HTTP APIs | stdlib only |
 | Drivers | `cmd/` | `cigua`, `cigua-guard`, `cigua-operator`, `cigua-worker`, `cigua-broker` | everything (wiring only) |
 
 Enforcement:
@@ -70,9 +70,10 @@ plugin SDK. Plugins never link into Go binaries.
 | Contracts | `contracts/proto/*.proto` + `contracts/ocsf-profile/` | Go + Python stubs (buf), JSON Schemas, docs ([plugin contract reference](reference/plugin-contract.md), generated from the descriptor set) |
 | Detection taxonomy | `catalog/detections.yaml` (id, category, severity, OCSF class, OWASP LLM Top 10 2025 and 2026, OWASP Agentic Top 10, MITRE ATLAS) | Verdicts, red-team tagging, model-scan rules, reports, console filters |
 | Security profile | CRD `SecurityProfile` | Gateway routes, Scan API, CLI `--profile`, CI action. Same file locally and in-cluster |
-| Policy logic | Rego bundle in `policies/rego/`; typed rule inputs in `core/app` (`ToolCallInput`, `ToolCallOutput`) with JSON Schemas in `policies/schemas/` generated from them | Runtime verdicts, tool-call decisions, custom model rules, posture rules, CI gates |
+| Policy logic | Rego bundle in `policies/rego/`; typed rule inputs in `core/app/contract.go` (`RuntimeInput`, `ToolCallInput`, `PostureInput` and the gates' inputs; `ToolCallOutput`) with JSON Schemas in `policies/schemas/` generated from them | Runtime verdicts, tool-call decisions, custom model rules, posture rules, CI gates |
 | Admission policy | Generated from `ScanPolicy` / `SecurityProfile` → Kyverno ClusterPolicies | Users never hand-write Kyverno |
 | Engine | `core/app` use cases | Every surface |
+| Bounded parallel work in the core | `core/app/fanout.go` (`ForEach`: every item runs, started in order, at most a limit at a time; `forEachUntil`: the same with a stop rule, `stopOnDone` at a cancellation or `stopOnError` after a failure). What started is waited for and kept; what did not start is reported as such, never as done | A detector's windows and the skill judge (`stopOnDone`), red-team campaigns (`stopOnError`), part extraction, the parts of a structured value, alert rules, the three benches (`ForEach`) |
 | Route configuration | `guard.Route` (profile, protocols, MCP authorization, credential audience), resolved once per call of the guard engine from one configuration snapshot (`Engine.Routes`, the wiring snapshot's `route`; B366), and once per exchange by ext_proc and the local proxy at request headers (`Engine.Resolve`, kept in `Meta.Config`), so a reload between the header, body and reply phases of one request cannot mix two configurations (B553) | ext_proc, the local proxy, the Scan API, the MCP server, windowed streams (every window and the final pass) |
 | Finding model | `core/domain.Finding` | OCSF (bus/SIEM), SARIF (code scanning), PolicyReport (K8s), CLI table |
 | Plugin runtime | `adapters/outbound/pluginrt` | Local processes and containers (CLI/CI); the reference scanners are looked for beside the binary, then on PATH, and a `go install`ed `cigua` falls back to itself for the agent-config scanner and to its embedded, hash-checked pickle script (ADR-0078); in the cluster, detector and extractor Deployments and the scanner Jobs the worker launches (`JobScanners`, B274), behind the same `DetectorRunner` and `ScannerRunner` ports |
@@ -175,8 +176,10 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   use-case rules are prepared at load. Admission (`app.AdmissionInput`),
   the CI gate (`app.CIGateInput`), the red-team gate
   (`app.RedTeamGateInput`) and the Bench gate (`app.BenchGateInput`) have
-  typed inputs and schemas the same way (B140); the runtime and posture
-  rules still take maps. The CI gate input also carries each finding's
+  typed inputs and schemas the same way, and so do the runtime rule
+  (`app.RuntimeInput`) and posture (`app.PostureInput`), whose types are
+  converted to the rule's map without a JSON round trip; content attributes
+  and asset properties stay open string maps (B140). The CI gate input also carries each finding's
   fingerprint and path, what the Go side found accepted (`known`: the
   baseline, or existing at `--new-since`), the exceptions and the scan's
   day, and `ci.rego` decides on them ([ADR-0076](adr/0076-ci-baseline-exceptions-new-only.md)).

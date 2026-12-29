@@ -199,6 +199,13 @@ type AgentPolicy struct {
 	// owner's policy counts, so a delegate cannot pass the ids on, and its
 	// use neither takes nor renews the binding.
 	A2ADelegates []string
+	// A2ADelegateTTL is how long after an id was first bound a delegate may
+	// use it (spec.a2a.delegateTTL, ADR-0048 amendment 5); 0 is no limit.
+	A2ADelegateTTL time.Duration
+	// A2ARequireActorClaim lets a delegate use an id only in a session whose
+	// signed claim names the owner in its actor chain
+	// (spec.a2a.requireActorClaim).
+	A2ARequireActorClaim bool
 	// Containment is the node-level containment of these agents (Phase
 	// 17.7), nil when the policy has none. The renderers read the CRD; the
 	// core needs only whether it is enforced (app.ReviewAgentPolicy).

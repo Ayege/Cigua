@@ -199,6 +199,9 @@ func readSkill(root string) *skill {
 		}
 	}
 	for _, f := range opaque {
+		if isFont(f) {
+			continue // it holds shapes of letters: nothing that an agent sent to it could read as an order
+		}
 		if f.path == k.file || reached[f.path] || names.has(root, f.path) {
 			k.unreadNamed = append(k.unreadNamed, rel(root, f.path))
 		} else if !mediaExts[strings.ToLower(filepath.Ext(f.path))] {
@@ -288,6 +291,23 @@ func fromUTF16(b []byte) []byte {
 		u = append(u, order.Uint16(b[i:]))
 	}
 	return []byte(string(utf16.Decode(u)))
+}
+
+// isFont reports a file with the name and the first bytes of a font. A picture
+// is no such case: a model reads the words in it.
+func isFont(f skillEntry) bool {
+	magic := map[string][]string{".woff": {"wOFF"}, ".woff2": {"wOF2"}, ".ttf": {"\x00\x01\x00\x00", "true"}, ".otf": {"OTTO", "\x00\x01\x00\x00"}}[strings.ToLower(filepath.Ext(f.path))]
+	if f.unreadable || magic == nil {
+		return false
+	}
+	h, err := os.Open(f.path) // #nosec G304 -- scanning user-selected paths is the purpose
+	if err != nil {
+		return false
+	}
+	defer func() { _ = h.Close() }()
+	b := make([]byte, 4)
+	n, _ := io.ReadFull(h, b)
+	return slices.Contains(magic, string(b[:n]))
 }
 
 // startsAsText reports whether a file with the name of a picture or a font

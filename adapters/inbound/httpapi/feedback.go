@@ -8,6 +8,7 @@ import (
 
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/httpjson"
 )
 
 // Feedback (ADR-0035), served beside search on a store-mode worker:
@@ -50,12 +51,12 @@ func (a *API) listFeedback(w http.ResponseWriter, r *http.Request) {
 	switch status {
 	case "", domain.FeedbackPending, domain.FeedbackAccepted, domain.FeedbackRejected:
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "status must be pending, accepted or rejected"})
+		httpjson.Write(w, http.StatusBadRequest, map[string]any{"error": "status must be pending, accepted or rejected"})
 		return
 	}
 	cases, err := a.Query.Feedback.List(r.Context(), status)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		httpjson.Write(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
 	_, content := a.caller(r)
@@ -63,7 +64,7 @@ func (a *API) listFeedback(w http.ResponseWriter, r *http.Request) {
 	for _, c := range cases {
 		out = append(out, feedbackJSON(c, content))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"cases": out, "content": content})
+	httpjson.Write(w, http.StatusOK, map[string]any{"cases": out, "content": content})
 }
 
 func (a *API) addFeedback(w http.ResponseWriter, r *http.Request) {
@@ -82,7 +83,7 @@ func (a *API) addFeedback(w http.ResponseWriter, r *http.Request) {
 	}
 	reporter, _ := a.caller(r)
 	if reporter == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "name the reporter (X-Cigua-Approver) on a keyless API"})
+		httpjson.Write(w, http.StatusBadRequest, map[string]any{"error": "name the reporter (X-Cigua-Approver) on a keyless API"})
 		return
 	}
 	c, err := a.Query.Feedback.Validate(domain.FeedbackCase{Label: domain.FeedbackLabel(in.Label), DetectionID: domain.DetectionID(in.Detection),
@@ -99,7 +100,7 @@ func (a *API) addFeedback(w http.ResponseWriter, r *http.Request) {
 	}) {
 		return
 	}
-	writeJSON(w, http.StatusCreated, feedbackJSON(c, false))
+	httpjson.Write(w, http.StatusCreated, feedbackJSON(c, false))
 }
 
 func (a *API) reviewFeedback(w http.ResponseWriter, r *http.Request) {
@@ -116,7 +117,7 @@ func (a *API) reviewFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Accept == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": `give {"accept": true|false, "reason": "..."}`})
+		httpjson.Write(w, http.StatusBadRequest, map[string]any{"error": `give {"accept": true|false, "reason": "..."}`})
 		return
 	}
 	id := r.PathValue("id")
@@ -135,7 +136,7 @@ func (a *API) reviewFeedback(w http.ResponseWriter, r *http.Request) {
 	}) {
 		return
 	}
-	writeJSON(w, http.StatusOK, feedbackJSON(c, false))
+	httpjson.Write(w, http.StatusOK, feedbackJSON(c, false))
 }
 
 // feedbackJSON uses the field names of the feedback file (feedbackfile).

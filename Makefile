@@ -101,7 +101,9 @@ ci: vet arch-lint maturity-gate backlog-check comment-lint fuzz-gate sdk-check r
 # stale fails here instead of failing closed for users. The last line tests
 # the release workflow's checks (hack/release-check.sh) and its shape, and runs
 # them on this tree, so a version bump that leaves the examples in actions/
-# behind fails here and not on the tag.
+# behind fails here and not on the tag. hack/e2e-lib-test.sh runs the e2e
+# scripts' shared helpers against stubs: no cluster is made. hack/compat-pins-test.sh
+# holds the compat matrix's N versions to the pins they follow.
 actions-test:
 	sh actions/tests/install_test.sh
 	sh actions/tests/templates_test.sh
@@ -109,6 +111,8 @@ actions-test:
 	sh hack/release-check-test.sh
 	sh hack/intel-workflow-test.sh
 	sh hack/ci-changes-test.sh
+	bash hack/e2e-lib-test.sh
+	sh hack/compat-pins-test.sh
 
 tools:
 	GOBIN=$(CURDIR)/bin/tools $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
@@ -229,6 +233,7 @@ fuzz:
 	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzSafeRelPath$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzParseRef$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzUnpackTar$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzZstdLayer$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/events/ -run '^$$' -fuzz '^FuzzReceive$$' -fuzztime $(FUZZTIME)
 
 # Every fuzz target must run in `make fuzz` (SEC-03): fails on one that does not.

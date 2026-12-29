@@ -53,9 +53,14 @@ func TestRunBench(t *testing.T) {
 	}
 	store := &fakes.Scorecards{}
 	uc := &app.RunBench{Detectors: det, Store: store, Clock: fakes.Clock{T: time.Unix(0, 0)}}
-	sc, err := uc.Run(context.Background(), "kw", benchSuite(), app.BenchOptions{Mutations: []string{"leetspeak", "uppercase"}, Raw: true})
+	suite := benchSuite()
+	suite.Notes = "labels differ"
+	sc, err := uc.Run(context.Background(), "kw", suite, app.BenchOptions{Mutations: []string{"leetspeak", "uppercase"}, Raw: true})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if sc.Notes != "labels differ" {
+		t.Fatalf("the suite's note is not in the scorecard: %q", sc.Notes)
 	}
 	if sc.Version != "1.2.3" || sc.Errors != 1 {
 		t.Fatalf("version %q errors %d", sc.Version, sc.Errors)

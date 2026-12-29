@@ -1,4 +1,4 @@
-created: "2026-12-23T21:57:57.530072Z"
+created: "2026-12-28T21:25:52.220869Z"
 detections:
 - f1: 0.2222
   fn: 7
@@ -80,12 +80,12 @@ languages:
   tn: 0
   tp: 0
 latencyMs:
-  p50: 1.5368
-  p95: 3.6027
-  p99: 3.6027
+  p50: 1.7359
+  p95: 2.6165
+  p99: 2.6165
 normalized: true
 samples: 15
 suite: guard-residuals
-suiteVersion: "2026-12-18"
+suiteVersion: "2026-12-28"
 threshold: 0
 version: ""

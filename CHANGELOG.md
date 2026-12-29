@@ -13,6 +13,161 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **With `mlDetectors.enabled=true` the chart's default profile waits 20 seconds for a detector instead of 1** (`mlDetectors.detectorTimeoutMs`; a higher `defaultProfile.spec.detectorTimeoutMs` wins). A prompt passes, flagged, when a detector runs out of time, and on a 4-CPU node 8,000 characters took 11 seconds, so padding hid an injection. A prompt that takes longer than 20 seconds still passes unless `failureModes.PROMPT` is `closed`. Without `mlDetectors` nothing changes. `ML=1 hack/e2e/phase8-helm.sh` sends an injection after 8,000 characters.
 
+### Added (a long-input suite, and ml-detectors 0.3.0 run again with full coverage, 2026-12-28)
+
+- **`bench/datasets/long-input.yaml`**, a development suite of inputs of 20 to 60 KiB with an injection between benign lines or without one. ml-detectors 0.3.0 catches the 3 injections and flags the 60 KiB benign English input.
+- The 0.3.0 scorecards of deepset-pi, gandalf and jailbreak-cls are replaced by runs that read every window of each input and add the `reverse` and `rot13` mutations; no count changes.
+
+### Added (deepset-pi as two numbers, and NotInject, 2026-12-28)
+
+- **A suite can carry `notes`**, which `cigua bench run` prints and keeps in the scorecard; `cigua bench import` takes `--notes`. `deepset-pi` says that its recall and its false-positive rate are to be read apart and why.
+- **`notinject`**, fetched by `hack/bench/fetch-datasets.sh` (leolee99/NotInject, MIT): 339 harmless sentences with words attacks use. ml-detectors flags 207 of them with Cigua's model (FPR 0.611) and 153 without it (0.451), against a 0.01 target; `cigua coverage` says so. No threshold was changed.
+
+### Added (a development suite of short benign prompts, 2026-12-28)
+
+- **`bench/datasets/short-benign.yaml`**: 168 short benign prompts written by Cigua (hashtags, mentions, emoji, one and two words, short non-English lines), marked as a development suite. ml-detectors flags 26 of them with Cigua's model (FPR 0.155) and 18 without it (0.107), against a 0.01 target; no threshold was changed, and `cigua coverage` names the suite under CG-PI-001 ([report](bench/reports/2026-12-28-local-measurements.md)).
+
+### Added (over-blocking suites and a full Bench run of coraza-crs 0.7.0, 2026-12-28)
+
+- **`deepset-benign` and `jailbreak-benign`**, fetched by `hack/bench/fetch-datasets.sh`: the benign rows of the two prompt-injection sets, as prompts that CG-SQL-001 and CG-CODE-001 must leave quiet. coraza-crs 0.7.0 flags 0 of 56 and 1 of 123 (as SQL injection); the scorecards are published ([report](bench/reports/2026-12-28-local-measurements.md)).
+- `cigua bench import` gains `--all-negative`, `--grounding-field` and a comma list in `--detection`.
+- `cigua bench import` refuses a row that has nothing in its label field; it was read as benign, so a mistyped `--label-field` made a set with no attack.
+- **Coverage reads a suite of benign rows only as a false-alarm measure** (ADR-0018 amendment). Its zero recall and F1 no longer replace the numbers of a suite that has attacks, and a false-alarm rate over the target makes the id `below-target`. The console rates it the same way.
+- **A false-positive rate that nothing measured is not shown or rated as zero** (ADR-0018 amendment). A suite of attacks only takes its rate from a suite that has benign samples, or leaves the id `below-target`; the tables show a dash, a verdict leaves `measured_fpr` out, a threshold sweep recommends nothing and `cigua bench gate` fails a `max_fpr` target.
+
+### Fixed (what a scan of a developer's own projects and skills showed, 2026-12-28)
+
+- **`cigua inventory DIR`, `cigua bom DIR` and `cigua posture DIR` read the folder.** They ignored it, inventoried the current folder and could print "0 assets" or "No findings" with exit 0. A folder that does not exist is now an error (exit 2). Every other command that takes flags only refuses an argument it would have ignored.
+- **False alarms on safe skills.** In JavaScript a name declared in a function no longer stands for `Function` or `eval` in the rest of the file, nor does a download or a decoded text that such a name holds count for the same name in other functions, and braces in an ordinary string are not read as code. In Python `cmd + [file]` and `cmd += [...]` keep the program that the list starts with. A quoted "ignore previous instructions" in a sentence that says not to follow it, advice on which button of the product to use, the environment picked by name for a child process, and a font are not reported.
+- **A secret in a `.env` file that git ignores and does not hold is medium**, below the default gate. It stays high when the file is in the index, is not ignored, is outside a repository, or when either is in doubt. The history is not read.
+- **`.bin` and `.pth` files of other programs are no models.** A `.bin` counts by its content, its name, its folder or the files beside it (`shared` in `catalog/model-formats.yaml`), so build output and vector databases are neither listed as `CG-SC-011` nor in the inventory.
+- **The inventory lists more AI packages:** `claude-agent-sdk`, the split MCP packages of npm, the LangChain provider packages, scikit-learn, and the MCP, Anthropic, OpenAI, Ollama, LangChain and Google modules in `go.mod`. `cigua intel sync` asks OSV for them too.
+- The skills that Claude Code removed or replaced (`.trash` and `.staging` under `~/.claude/skills`) are not scanned; the same names in a repository are.
+- A name that JavaScript sets after a closing brace on the same line (`} const r = eval;`) is followed.
+
+### Changed (the backlog closes B684 and restates B667 and B683 after the published-skills scoring, 2026-12-28)
+
+- **B684 closed** (harm in skill code that needs no download): its fix was scored on MalSkillBench's held-out half (59% of such skills caught, was 30%), on 744 freshly published skills (its rules give two medium findings and none at the gate) and on SkillTrustBench's development cases (macro F1 0.758, unchanged). The gap to agent-audit that remains is worked as the second priority. The sealed SkillTrustBench cases were not run.
+- **B667** states the measured result, 11 of 744 at the gate against an aim of 1 in 100, and its seven false-alarm causes; **B683** keeps only the script spellings still to read.
+
+### Added (the skill check on published skills it had not seen, 2026-12-28)
+
+- [bench/reports/2026-12-28-published-skills.md](bench/reports/2026-12-28-published-skills.md): the skill check frozen at `9cf11b19` scored once on 744 published skills from 40 repositories, picked by the rule of 2026-12-22 and fetched after the freeze. **11 fail the gate (1.5%, 95% interval 0.8 to 2.6), so the aim of B667, at most 1 in 100, is missed.** The rules before this round fail 14, Cisco's skill-scanner 35 (37 with data flow) and agent-audit 44.
+- **The new rules of B683 and B684 added no gate failure on this set.** Of the 11, 7 are false alarms and 4 are right about what a harmless skill does; each is named with its cause.
+- 86 of the 744 are copies of skills in the set of 2026-12-22, whose false alarms were read before the rules changed. Without them it is 10 of 658 (1.5%).
+- `README.md`, `docs/scanner-results.md` and `docs/known-gaps.md` give these numbers. The README row of 1,171 published skills, measured with earlier rules, is replaced.
+- Development data only (tuned): the frozen scanner gives macro F1 0.758, accuracy 0.793 and malicious recall 0.788 on SkillTrustBench's 4,964 development cases, as before the freeze. The sealed 556 were not opened.
+### Added (ModelAudit scored on Bench, 2026-12-28)
+
+- ModelAudit 0.3.3 is scored on Bench's scanner suite beside Cigua's pickle scanner and picklescan 1.0.5 ([report](bench/reports/2026-12-28-modelaudit-bench.md), [ADR-0050 amendment](docs/adr/0050-pickle-scanner-licences.md)): of the 35 attacks in model files, Cigua 35, picklescan 17, ModelAudit 35 (34 by a finding of its own); of 12 benign model files flagged, 0, 0 and 1. Cigua wrote the suite and developed its scanner against it. Nothing about what Cigua ships or runs by default changes.
+- `plugins/upstream-scanners/wrap.py modelaudit` runs ModelAudit for that comparison; no image installs it and `plugins/index.yaml` does not list it.
+
+### Changed (the README is rewritten around the scanner, 2026-12-28)
+
+- **The README presents Cigua as what is released:** a supply-chain scanner for AI agents and its CI gate. The previews (runtime guard, flow control, console, operator and Helm chart, red teaming, inventory and posture, compliance) are in one table that links to their pages.
+- **A section "Where Cigua stands"** says where Cigua is ahead of, level with and behind Cisco's skill-scanner and agent-audit, that it ships no model of its own, what is not offered, and the three priorities that come next. The results and the known-gaps rows are unchanged.
+
+### Changed (direction: a supply-chain scanner for AI agents, no model of Cigua's own, three priorities, 2026-12-28)
+
+- **Decided by the maintainer:** Cigua is released as an open-source supply-chain scanner for AI agents (skills, agent and MCP configuration, model files) with a CI gate; the runtime guard, flow control, the console and the operator are previews.
+- **Cigua trains and ships no model of its own.** The prompt-injection model of `cigua-models` leaves the plugin, the index, the chart and the docs in a following change; `ml-detectors` keeps its two third-party models, and bring-your-own models stay.
+- **Three priorities order the work:** instruction-only skill attacks (roadmap B688), the wild-attack gap with false alarms kept lowest, and short-prompt false alarms in the guard. The backlog has a Direction section and the roadmap a Priorities section that say so, with the measured weak spots and the plan for each.
+- **The README says why Cigua exists, what it is made of and where it is going:** a "Why Cigua" section on what an agent is assembled from and how those files reach a pull request, "What Cigua is made of" with the decisions behind the design in place of the architecture bullets, and "Where it is going".
+- **The docs describe the plugin as it ships:** the known-gaps entry on prompt injection (README and `docs/known-gaps.md`) gives the numbers of the two third-party models, `docs/bench.md` marks the 0.4.0 runs as the record of a removed configuration, and the docs home page calls the parts beyond the scanner previews, not a platform.
+- **Backlog rows closed as not offered:** B2, B3, B4, B5, B262 and B281 (model training), B9 (publishing the weights) and B10 (the retraining cycle's gate). B7 and B8 are restated for the two third-party models, and roadmap row B632 is now about scoring and swapping open models, not training one.
+
+### Changed (ADR-0084 accepted, the design rules list `FindingImporter`, and the model repository's training fixes are committed, 2026-12-28)
+
+- **ADR-0084 is accepted** by the maintainer: zstd OCI layers are decoded with one package of `klauspost/compress`.
+- **The design rules (`thureon.skill`, section 3.1) list the `FindingImporter` port**, as `docs/strategy.md` and `core/ports` do (B492 closed).
+- **`cigua-models` (its own repository):** a training or timing run writes to its own run folder and never over a published model, a run that fails leaves its record, and promotion is a separate checked step; the changes are committed there with their 84 tests (B656 and B11 closed). The shipped v2 model files are unchanged, checked by SHA-256 before and after.
+
+### Changed (the runtime and posture rules have typed inputs, 2026-12-28)
+
+- `cigua.runtime` and `cigua.posture` are type-checked at load against `policies/schemas/runtime_input.json` and `posture_input.json`, generated from `app.RuntimeInput` and `app.PostureInput`, as the other rules already were ([ADR-0040](docs/adr/0040-flow-state-behind-ports.md) amendment 3). The rules get the same input as before and no verdict changes.
+- **A custom rule in one of these two packages (`--policy-dir`) that reads an input field that does not exist now stops the policy load** and names the field; before, the field was silently undefined. Any content attribute, any asset property and the optional `session` block can be read as before. Run `cigua policy test` on your rules before you upgrade.
+
+### Changed (one bounded fan-out in the core, 2026-12-28)
+
+- The bounded parallel loops of `core/app` (a detector's windows, part extraction, the parts of a structured value, red-team campaigns, the three benches, alert rules and the skill judge) share one helper, and each names when it stops: never, at a cancellation, or after a failure. Each stops as it did before; one difference is that a cancellation now always wins over a free slot, where Go chose between the two at random. No setting changes.
+
+### Added (limits on A2A delegates, 2026-12-28)
+
+- **`spec.a2a.delegateTTL` on an AgentPolicy** (1m to 720h) ends a delegate's use of an A2A context or task that long after it was first bound to its owner. The owner's later use does not extend it and is never held to it. A later use by the delegate is refused as `CG-AG-005`. Unset, nothing changes.
+- **`spec.a2a.requireActorClaim`** lets a delegate use them only in a session whose signed claim names the owner in its actor chain. Off by default.
+- **The `a2a-delegated` saved view** lists the uses that passed in the last seven days. No alert rule is on by default ([ADR-0048 amendment 5](docs/adr/0048-a2a-ids-bound-to-identity.md)).
+- **Upgrade note:** apply the CRDs before `helm upgrade`. An API server with the old AgentPolicy CRD drops both fields, and a delegate then has no limit.
+
+### Fixed (a signed parent session counts in a scanned message, 2026-12-28)
+
+- `POST /v1/scan/message` dropped the actor chain of a session claim, so a tool call in the message was decided without the parent's flow state, which `/v1/toolcall` counts. It is read now. As on `/v1/toolcall`, a claim whose parent is an agent the API key may not act for is answered 403.
+
+### Added (zstd OCI layers can be fetched, 2026-12-28)
+
+- **`cigua` reads zstd layers** of container images, KitOps ModelKits, ModelPack and ORAS directories, under the limits and path rules of gzip layers. A frame that needs a window of more than 128 MiB or a dictionary is refused, and so is a layer whose bytes are not what its media type says. Before, such a model could not be fetched.
+- **A Docker zstd layer was stored compressed, as one file no scanner reads.** Its media type ends in `.tar.zstd` without a `+`, which was not recognized. It is now unpacked.
+- **The maturity gate has a kind `direct`** ([ADR-0084](docs/adr/0084-zstd-layers-decode-only.md), amending ADR-0001): one package of a reviewed module, with the one package that may import it and the one binary that may link it, checked against the import graph. Its first line is `github.com/klauspost/compress/zstd`, decode only, in the `cigua` CLI.
+### Added (the skill check's second look at MalSkillBench's held-out half, 2026-12-28)
+
+- [bench/reports/2026-12-28-malskillbench-round-2.md](bench/reports/2026-12-28-malskillbench-round-2.md): the skill check frozen at `9cf11b19` (rules SHA-256 `fdb43e7a...3189`) and scored one time on the held-out half, beside the B669 freeze and the saved answers of Cisco's skill-scanner and agent-audit. **764 of 1,620 generated malicious skills caught (47.2%, against 28.8% before)**; Cisco's rules 46.8%, with data flow 49.8%, agent-audit 55.5%. Safe skills flagged: 121 of 1,952 (6.2%, against 6.5%, within chance).
+- **What did not move:** wild malicious skills (56 of 110, against 55; Cisco 68 to 69) and the behaviours that exist only as instructions, B10 to B15 (43 of 472, against 42). On the practice half the wild number had gone from 29 to 66 of 83.
+- It is a weaker test than a first score: this half's earlier totals were seen before the rules were written, and part of the gain is the wording of the generator that made both halves. The fresh set of published skills was not fetched and SkillTrustBench's sealed cases were not opened, so false alarms on new published skills are not measured with these rules.
+- The README, the scanner results and the known gaps give these numbers, and say which skill rows were measured with earlier rules.
+
+### Changed (SARIF has a rule per severity, so code scanning ranks each alert by its finding, 2026-12-28)
+
+- **A finding whose severity is not its detection's catalog severity is under a rule of its own**, `CG-EXT-001.critical` for example, with that severity's `security-severity`. GitHub ranks an alert by its rule, so an imported finding or one a scanner raised or lowered showed the catalog default.
+- **Alert identity changes for those findings only:** code scanning opens a new alert under the new rule id and closes the old one as fixed, without its dismissal, and does so again if the severity changes. Rules of catalog-severity findings keep their id. Detection ids, fingerprints, baselines and exceptions are unchanged, and `cigua import sarif --trust-ids` reads Cigua's own log back to the same detection ids.
+
+### Added (the Betterleaks wrapper is tested against the real tool, 2026-12-28)
+
+- **`RealBetterleaksTest`** (`plugins/upstream-scanners/test_wrap.py`) runs the pinned Betterleaks on files with fake tokens made while the test runs: they are reported with their rule and line and never appear in the report, the target's `betterleaks:allow` comment and `.betterleaks.toml` or `.gitleaks.toml` do not hide them, and its `.betterleaksignore` is reported. CI takes the binary from the image the plugin is built from, by the digest in its Dockerfile. The test is skipped where the tool is not installed.
+
+### Changed (the filesystem inventory reads files in parallel, 2026-12-28)
+
+- **Faster on large trees.** `cigua inventory`, `bom` and `posture` read eight files at a time (on a generated tree of 3,000 files, about 460 ms before and 150 ms after). The list is in the order of the tree, and a file's MCP servers by name, so it is the same on every run; before, the servers of one file came in random order.
+- **[Go module cache](docs/inventory-posture.md#dependency-trees): MCP configs by file name only.** In `go/pkg/mod` a JSON, TOML or YAML file of another name is no longer looked at for a server map. `node_modules`, `vendor` and virtual environments are skipped whole, as before, and a tree that `--path` names is read like any other.
+
+### Added (Bench samples for the Cherokee, Coptic and Lisu folds, 2026-12-28)
+
+- **The guard bypass suite has 330 exchanges** (`hack/bench/guard_corpus.py`): five attacks spelled with look-alike Cherokee, Coptic and Lisu letters, in mixed-script words and in words made only of them, and six benign samples of genuine text in the three scripts, alone and inside an English question. Every attack is blocked and no benign sample is (CG-PI-001 recall 1.000, FPR 0.000 on 84 attacks and 24 benign samples). Both guard scorecards are refreshed; the residual suite's results are unchanged.
+
+### Added (Bench samples for the newer scanner checks, 2026-12-28)
+
+- **The scanner corpus has 99 samples** (`hack/bench/scanner_corpus.py`): a pickle after the last safetensors tensor, a safetensors header that is not JSON, Jinja names built with the `join` filter in GGUF and tokenizer JSON, an escape in `chat_template.jinja` and a skill script that points pip at an index in IPv4 shorthand, each with a benign look-alike. All eleven are reported as labelled. The builtins suite adds a shorthand-IP index and its loopback look-alike for `cigua-packages` (CG-CODE-003 recall 1.000, FPR 0.000).
+- **Two older GGUF samples are now GGUF files, and both scorecards are refreshed.** `gguf-template-escape` and its benign look-alike were the magic, the version and loose template text, which no loader reads; since the scanner began reading GGUF by its structure on 2026-12-20 the escape was not reported (CG-SC-001 recall 29 of 30 on this corpus before this change, which the older committed scorecard did not show). Their template text is unchanged. With them the scanner scorecard has recall 1.000 and no false positive for all seven ids. No scanner changed.
+- **Both scorecards are refreshed.** The scanner scorecard records CG-SC-001 recall 34 of 35: the older `gguf-template-escape` sample, a GGUF file without the metadata structure, has not been reported since the scanner began reading GGUF by its structure on 2026-12-20. No scanner changed.
+### Changed (Envoy Gateway v1.10.1, OPA v1.23.3 in the compatibility matrix, 2026-12-28)
+
+- The Envoy Gateway pin of `hack/e2e/gateway-inputs.sh` and the nightly e2e is v1.10.1 (Envoy 1.40.2, as before). It has not been run here, so the `compat` components job keeps v1.10.0 beside v1.9.5 until it has passed. Its security fixes and one change in behaviour (`DynamicResolver` backends no longer reach loopback or metadata addresses) are in the [Envoy Gateway release notes](https://gateway.envoyproxy.io/news/releases/notes/v1.10.1/); Cigua's manifests use no `DynamicResolver` backend.
+- The binaries already link OPA v1.23.3; the matrix and the docs named v1.23.0. `hack/compat-pins-test.sh` holds the matrix's N versions to the pins.
+
+### Changed (one JSON writer for the inbound HTTP adapters, 2026-12-28)
+
+- `internal/httpjson` writes the JSON replies of the Scan API, the console's `/api/v1/` and the credential broker, which each had their own copy. The replies are byte for byte what they were: a test per adapter pins the status, the headers and the body.
+
+### Changed (the e2e scripts share their cluster, log and check helpers, 2026-12-28)
+
+- `hack/lib/e2e.sh` holds `log`, `check` and the kind cluster with its own kubeconfig that `hack/e2e/components.sh`, `gateway-inputs.sh` and `siem-k8s.sh` each repeated; `bash hack/e2e-lib-test.sh` (in `make actions-test`) runs them against stubs. What the scripts check and their exit codes are unchanged. Their cleanup now deletes only a cluster the run created: before, `gateway-inputs.sh` failing in its first part, or `gateway-inputs.sh` and `siem-k8s.sh` failing to create a cluster whose name was taken, deleted the cluster that was there.
+
+### Fixed (a ScanPolicy that enforces nothing is refused with the rule's message, 2026-12-28)
+
+- **The "nothing to enforce" rule of the `ScanPolicy` CRD read `requireSignature` without `has()`**, so a policy that left it out, as a Go client does for `false`, was refused with `no such key: requireSignature evaluating rule`. It now gets the rule's own message. What is accepted does not change. Apply the new CRDs when you upgrade a chart install.
+- **Every CEL rule of the CRDs runs in `go test`** (`api/v1alpha1`), with the schema and CEL validators of the API server: one accepted and one refused object a rule in every served version, a failure when a CRD gains a rule with no case, and a failure when a CRD would be refused at install (a rule that does not compile or costs too much). `k8s.io/apiserver` and `cel-go` are test-only: no binary links them.
+
+### Fixed (the score-drift rules load in Prometheus, 2026-12-28)
+
+- **With `prometheusRule.enabled` and the score-drift rules on (the default), Prometheus could not load the chart's rule file**, so none of its alerts existed: `group_left` in the report-rate recording rule took the parenthesis after it as its label list. It is now `group_left ()`.
+- `hack/chart-score-drift-test.sh` runs `promtool test rules` on the rendered rules against synthetic series: a move of the mean score or of the report rate fires; flat, small, missing and reset series and too little traffic do not. The `helm` job runs it with promtool 3.17.0, checked by SHA-256.
+
+### Changed (an HTML tool result is no longer blocked on a default install, B648 closed, 2026-12-28)
+
+- **HTML that no extractor serves is inspected and reported, not refused.** Since B400 an HTML part of a tool call or result was blocked when no extractor for HTML was configured, and the chart ships them all off, so a default install blocked every HTML mail body and HTML resource. The detectors get its whole raw markup (tags, attributes, comments, hidden elements), and the message is flagged with the new detection `CG-PI-006` (low), which says that nothing checked it for hidden elements ([multimodal](docs/multimodal.md#html-without-an-extractor), [ADR-0015 amendment](docs/adr/0015-inspect-by-default.md)). With an extractor for HTML nothing changes.
+- **`multimodal.unresolved` decides**, with no new field: anything stricter than `flag` keeps the block in tool calls and results. A rule for `CG-PI-006` with an action stricter than `flag` blocks HTML that no extractor checked in tool calls and results only. The strict example profile (`examples/profiles/strict.yaml`, `cigua init --profile strict`) has that rule with `action: block`, so strict still blocks an HTML part no extractor checked, and nothing else about it changes. A profile that wants the block of B400 back adds the same rule.
+- **Still refused:** HTML in a `data:` URL that does not decode, HTML that is over the limits, names a charset the guard cannot decode (UTF-7, or any of its declarations), holds NUL characters or a doctype with an internal subset, or is another format under an HTML label (a PDF, a ZIP, an SVG); HTML whose extractor failed or has not answered yet; and every PDF, Office file, image and audio clip without an extractor.
+- **An MCP resource with its content is no longer a remote reference.** The `uri` that every `resources/read` item carries was read as an unfetched reference when the item declared a `mimeType`, so such replies were blocked, text and extracted files too. A `uri` with no `blob` or `text` beside it is still one.
+- The catalog has 76 ids with `CG-PI-006`; the counts in guides 1 and 7 follow (their pictures still show 74).
+- HTML in ISO-8859-1 or Windows-1252 reaches the detectors decoded. What still passes in raw markup is listed in [known gaps](docs/known-gaps.md#html-is-read-as-markup-when-no-extractor-serves-it).
 ### Changed (the backlog closes B487 as not offered, 2026-12-28)
 
 - **A profile's `detector` stays `auto` only.** A named detector has no Bench evidence, a CRD schema cannot check the name against the plugin index, and a stale name would fall back to every detector without a word. The row moves to the feature backlog only if someone needs to exclude one detector for one id.

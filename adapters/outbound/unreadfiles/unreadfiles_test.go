@@ -289,3 +289,34 @@ func TestACancelledScanStops(t *testing.T) {
 		t.Error("no error")
 	}
 }
+
+// A .bin or a .pth of another program is no model that went unread; one that
+// its name, its folder or its neighbours call a model is.
+func TestFilesOfOtherProgramsAreNotListed(t *testing.T) {
+	shared := []domain.ModelFormat{{Name: "bin", Extensions: []string{".bin"}, Shared: true}, {Name: "PyTorch", Extensions: []string{".pth"}}}
+	reads := []domain.ReadClaim{{Extensions: []string{".bin", ".pth"}, Content: []string{domain.ContentPickle, domain.ContentArchive}}}
+	root := t.TempDir()
+	const raw = "\x00\x01\x02 raw"
+	for p, body := range map[string]string{
+		"db/a1/data_level0.bin": raw, "db/a1/header.bin": raw, "target/debug/dep-graph.bin": raw,
+		"env/lib/site-packages/distutils-precedence.pth": "import os; x = 1\n",
+		"m/pytorch_model.bin":                            raw, "weights/0.bin": raw, "hf/0.bin": raw, "hf/config.json": "{}", "ov/face.bin": raw, "ov/face.xml": "<net/>",
+		"x/packed.bin.zst": "\x28\xb5\x2f\xfd....", "x/net.pth": raw,
+	} {
+		write(t, root, p, body)
+	}
+	files, _, err := Finder{}.Unread(context.Background(), root, shared, reads, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"hf/0.bin (bin)", "m/pytorch_model.bin (bin)", "ov/face.bin (bin)", "weights/0.bin (bin)", "x/net.pth (PyTorch)", "x/packed.bin.zst (bin)"}
+	got := rels(files)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("listed %v, want %v", got, want)
+	}
+	// The file that the user names is judged by its format alone.
+	if files, _, err := (Finder{}).Unread(context.Background(), filepath.Join(root, "db", "a1", "header.bin"), shared, reads, 100); err != nil || len(files) != 1 {
+		t.Errorf("the target itself: %v %v", files, err)
+	}
+}

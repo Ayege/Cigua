@@ -25,6 +25,9 @@ const (
 	IDMediaInjection  domain.DetectionID = "CG-PI-004" // injection in an image or audio
 	IDHiddenText      domain.DetectionID = "CG-PI-005" // hidden text in a document
 	IDSensitiveInFile domain.DetectionID = "CG-DLP-003"
+	// IDHTMLUnchecked is reported by the guard on an HTML part it inspected
+	// as raw markup and no extractor checked for hidden elements.
+	IDHTMLUnchecked domain.DetectionID = "CG-PI-006"
 )
 
 // deriveMultimodal adds the multimodal ids for detections on the text of a

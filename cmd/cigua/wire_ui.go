@@ -65,7 +65,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	idHeader := fs.String("identity-header", "", "trusted user `HEADER` set by the gateway (OIDC); enables non-loopback listening")
 	groupsHeader := fs.String("groups-header", "X-Auth-Request-Groups", "trusted groups `HEADER` set by the gateway")
 	approvers := fs.String("approver-groups", "", "comma-separated `GROUPS` allowed to decide approvals (gateway mode)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	if *idHeader == "" && !loopback(*listen) {

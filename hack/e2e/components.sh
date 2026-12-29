@@ -51,17 +51,16 @@ cleanup() {
     echo "kept cluster $CLUSTER (KUBECONFIG=$WORK/kubeconfig)"
     return
   fi
-  if [ -f "$WORK/kubeconfig" ]; then kind delete cluster --name "$CLUSTER" --kubeconfig "$WORK/kubeconfig" >/dev/null 2>&1 || true; fi
+  kind_delete || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+. "$ROOT/hack/lib/e2e.sh"
 . "$ROOT/hack/lib/chart.sh"
 
 cluster() {
-  export KUBECONFIG="$WORK/kubeconfig"
   log "kind cluster $CLUSTER ${KIND_NODE_IMAGE:-(default node image)}"
-  kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait 120s >/dev/null
+  kind_cluster
 }
 
 # opa_importers prints the opa adapter and the packages that import it

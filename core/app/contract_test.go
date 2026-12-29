@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -29,24 +30,99 @@ func decodeInput[T any](t *testing.T, in map[string]any) T {
 	return out
 }
 
-// TestProfileInputMatchesItsType: the runtime rule's profile map, built
-// apart from the typed ProfileInput the gates send, carries the same fields
-// and values.
-func TestProfileInputMatchesItsType(t *testing.T) {
+// fill sets every field of v, at any depth, to a value that is not zero,
+// and every list and map to one entry; n makes the values differ.
+func fill(v reflect.Value, n *int) {
+	*n++
+	switch v.Kind() {
+	case reflect.Struct:
+		for i := range v.NumField() {
+			fill(v.Field(i), n)
+		}
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+		fill(v.Elem(), n)
+	case reflect.Slice:
+		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+		fill(v.Index(0), n)
+	case reflect.Map:
+		k, e := reflect.New(v.Type().Key()).Elem(), reflect.New(v.Type().Elem()).Elem()
+		fill(k, n)
+		fill(e, n)
+		v.Set(reflect.MakeMap(v.Type()))
+		v.SetMapIndex(k, e)
+	case reflect.String:
+		v.SetString(fmt.Sprintf("v%d", *n))
+	case reflect.Int:
+		v.SetInt(int64(*n))
+	case reflect.Float64:
+		v.SetFloat(float64(*n) + 0.5)
+	case reflect.Bool:
+		v.SetBool(true)
+	default:
+		panic("fill: no value for " + v.Type().String())
+	}
+}
+
+// TestInputAsMapMatchesItsType: asMap of the runtime and posture inputs,
+// written by hand, is what inputMap makes of the same value: with every
+// field of the type set, so a field added to the type and not to asMap
+// fails here, and with none, where a nil list or map is an empty one.
+func TestInputAsMapMatchesItsType(t *testing.T) {
+	var runtime RuntimeInput
+	var posture PostureInput
+	n := 0
+	fill(reflect.ValueOf(&runtime).Elem(), &n)
+	fill(reflect.ValueOf(&posture).Elem(), &n)
+	for name, tc := range map[string]struct {
+		got   map[string]any
+		typed any
+	}{
+		"runtime, every field": {runtime.asMap(), runtime},
+		"runtime, nil lists": {RuntimeInput{}.asMap(), RuntimeInput{
+			Profile: RuntimeProfileInput{Rules: map[string]RuntimeRuleInput{}, AllowedTopics: []string{}, BlockedTopics: []string{}},
+			Content: ContentInput{Attributes: map[string]string{}}, Detections: []DetectionInput{}, FailedDetectors: []string{}}},
+		"posture, every field": {posture.asMap(), posture},
+		"posture, no assets":   {PostureInput{}.asMap(), PostureInput{Assets: []AssetInput{}}},
+		"posture, nil map":     {PostureInput{Assets: []AssetInput{{}}}.asMap(), PostureInput{Assets: []AssetInput{{Properties: map[string]string{}}}}},
+	} {
+		want, err := inputMap(tc.typed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := inputMap(tc.got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: asMap gives\n%v\nwant\n%v", name, got, want)
+		}
+	}
+}
+
+// TestRuntimeProfileMatchesTheGates: the runtime rule reads the profile the
+// gates read, except for what only the file gate decides on.
+func TestRuntimeProfileMatchesTheGates(t *testing.T) {
 	p := domain.DefaultProfile()
-	p.AllowedTopics = []string{"billing"}
+	p.AllowedTopics, p.BlockedTopics = []string{"billing"}, []string{"politics"}
 	p.MaxRiskScore, p.MaxRiskRegression = 40, 5
+	p.Detections = map[domain.DetectionID]domain.DetectionRule{"CG-PI-001": {Enabled: true, Action: domain.ActionBlock, ActionSet: true,
+		Threshold: 0.3, MinDetectors: 2, Severity: domain.SeverityHigh}, "CG-DLP-001": {}}
 	for _, d := range domain.Directions() {
-		typed, err := inputMap(newProfileInput(p, d))
+		gate, err := inputMap(newProfileInput(p, d))
 		if err != nil {
 			t.Fatal(err)
 		}
-		untyped, err := inputMap(profileInput(p, d))
+		for _, r := range gate["rules"].(map[string]any) {
+			delete(r.(map[string]any), "action_set")
+			delete(r.(map[string]any), "severity")
+		}
+		runtime, err := inputMap(newRuntimeProfileInput(p, d))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(typed, untyped) {
-			t.Fatalf("%s: profile map %v differs from ProfileInput %v", d, untyped, typed)
+		if !reflect.DeepEqual(gate, runtime) {
+			t.Fatalf("%s: runtime profile %v differs from the gates' %v", d, runtime, gate)
 		}
 	}
 	// Lists are never null.

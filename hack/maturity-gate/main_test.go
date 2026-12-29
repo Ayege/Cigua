@@ -2,6 +2,7 @@ package main
 
 import (
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -346,6 +347,114 @@ func TestParseAllowlistLinkedEntries(t *testing.T) {
 	}
 	if _, err := parseAllowlist(strings.NewReader("linked github.com/x/y T # via k8s.io/api\n")); err != nil {
 		t.Errorf("a valid linked line: %v", err)
+	}
+}
+
+// A direct line lets one package of a reviewed module into go.mod, for one
+// importer and one binary, under an ADR with a file (ADR-0084).
+func TestParseAllowlistDirectEntries(t *testing.T) {
+	const good = "direct github.com/x/y/zz T # ADR-0084: imported only by adapters/a, linked only into cmd/c; decode only\n"
+	al, err := parseAllowlist(strings.NewReader(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := al[0]; e.importer != "adapters/a" || e.binary != "cmd/c" {
+		t.Errorf("entry = %+v", e)
+	}
+	for _, src := range []string{
+		strings.Replace(good, " T ", " A ", 1),
+		strings.Replace(good, "imported only by adapters/a, ", "", 1),
+		strings.Replace(good, ", linked only into cmd/c", "", 1),
+		strings.Replace(good, "/zz T", "/ T", 1), // a subtree
+		"direct github.com/x/y/zz T\n",
+	} {
+		if _, err := parseAllowlist(strings.NewReader(src)); err == nil {
+			t.Errorf("parseAllowlist(%q) succeeded, want error", src)
+		}
+	}
+	root := t.TempDir()
+	if got := adrProblems(root, filepath.Join(root, "allow.txt"), al); len(got) != 1 || !strings.Contains(got[0], "ADR-0084") {
+		t.Errorf("an ADR with no file passes: %v", got)
+	}
+	al[0].note = " imported only by adapters/a, linked only into cmd/c"
+	if got := adrProblems(root, filepath.Join(root, "allow.txt"), al); len(got) != 1 {
+		t.Errorf("a direct entry with no ADR passes: %v", got)
+	}
+}
+
+func TestDirectEntryIsOnePackageOneImporterOneBinary(t *testing.T) {
+	al, err := parseAllowlist(strings.NewReader(
+		"direct github.com/x/y/zz T # ADR-0084: imported only by adapters/a, linked only into cmd/c\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const mod, pkg = "github.com/x/y", "github.com/x/y/zz"
+	ours := func(imports ...string) goPackage {
+		return goPackage{module: "example.com/m", main: true, imports: imports}
+	}
+	good := map[string]goPackage{
+		"example.com/m/cmd/c":      ours("example.com/m/adapters/a"),
+		"example.com/m/cmd/server": ours("example.com/m/adapters/b"),
+		"example.com/m/adapters/a": ours(pkg),
+		"example.com/m/adapters/b": ours("github.com/other/dep"),
+		"github.com/other/dep":     {module: "github.com/other/dep", imports: []string{mod + "/flate"}}, // a dependency's own use
+		mod + "/flate":             {module: mod},
+		mod + "/s2":                {module: mod},
+		pkg:                        {module: mod, imports: []string{mod + "/internal"}},
+	}
+	for m, want := range map[string]bool{mod: true, "github.com/x/yy": false, "github.com/x": false, mod + "/s2": false, pkg: false} {
+		if got := al.allowsDirect(good, m); got != want {
+			t.Errorf("a require of %s passes = %v, want %v", m, got, want)
+		}
+	}
+	with := func(from, to string) map[string]goPackage {
+		g := maps.Clone(good)
+		p := g[from]
+		p.imports = append(slices.Clone(p.imports), to)
+		g[from] = p
+		return g
+	}
+	for _, tc := range []struct {
+		name  string
+		graph map[string]goPackage
+		want  []string // one problem each, naming this
+	}{
+		{"as listed", good, nil},
+		{"another importer", with("example.com/m/adapters/b", pkg), []string{"adapters/b imports", "cmd/server links"}},
+		{"another package", with("example.com/m/adapters/a", mod+"/s2"), []string{"adapters/a imports " + mod + "/s2"}},
+		{"another binary", with("example.com/m/cmd/server", "example.com/m/adapters/a"), []string{"cmd/server links"}},
+		{"another binary through a dependency", with("github.com/other/dep", pkg), []string{"cmd/server links"}},
+	} {
+		got, warns := directProblems(al, tc.graph)
+		if len(got) != len(tc.want) || len(warns) != 0 {
+			t.Errorf("%s: %q (warnings %q), want %d problems", tc.name, got, warns, len(tc.want))
+			continue
+		}
+		for i, w := range tc.want {
+			if !strings.Contains(got[i], w) {
+				t.Errorf("%s: %q, want it to say %q", tc.name, got[i], w)
+			}
+		}
+	}
+	if errs, warns := directProblems(al, nil); len(errs) != 0 || len(warns) != 1 {
+		t.Errorf("an unused line: errors %q, warnings %q; want one warning", errs, warns)
+	}
+}
+
+// The real import graph has this repository's binaries, and the packages of
+// its dependencies.
+func TestImportGraphAgainstThisRepository(t *testing.T) {
+	graph, err := importGraph(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []string{"cigua", "cigua-guard", "cigua-operator", "cigua-worker", "cigua-broker"} {
+		if p := graph["github.com/ayege/cigua/cmd/"+c]; !p.main || len(p.imports) == 0 {
+			t.Errorf("cmd/%s: %+v", c, p)
+		}
+	}
+	if p := graph["google.golang.org/grpc"]; p.main || p.module != "google.golang.org/grpc" {
+		t.Errorf("grpc: %+v", p)
 	}
 }
 

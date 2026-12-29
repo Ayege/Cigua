@@ -1,4 +1,4 @@
-created: "2026-12-02T14:29:14.221393Z"
+created: "2026-12-28T21:23:47.526534Z"
 detections:
 - f1: 1
   fn: 0
@@ -7,8 +7,8 @@ detections:
   id: CG-CODE-002
   precision: 1
   recall: 1
-  tn: 9
-  tp: 4
+  tn: 11
+  tp: 6
 - f1: 1
   fn: 0
   fp: 0
@@ -16,8 +16,8 @@ detections:
   id: CG-CODE-003
   precision: 1
   recall: 1
-  tn: 9
-  tp: 15
+  tn: 11
+  tp: 20
 detector: cigua-packages
 errors: 0
 languages:
@@ -26,15 +26,15 @@ languages:
   fpr: 0
   language: en
   recall: 1
-  tn: 18
-  tp: 19
+  tn: 22
+  tp: 26
 latencyMs:
-  p50: 0.0103
-  p95: 0.5097
-  p99: 0.5633
+  p50: 0.0294
+  p95: 0.2095
+  p99: 0.3101
 normalized: true
-samples: 37
+samples: 48
 suite: builtins-seed
-suiteVersion: "2026-12-02"
+suiteVersion: "2026-12-28"
 threshold: 0.5
 version: 0.1.0

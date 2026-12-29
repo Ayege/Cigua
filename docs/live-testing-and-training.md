@@ -196,7 +196,8 @@ What it does not change:
 
 - No model has been trained, scored or gated with the new recipe. The shipped
   model is still v2, trained at 256 tokens; its card says so.
-- The suites are the same small ones. The frozen benign suite, NotInject and
+- The suites are the same small ones. NotInject is measured as a Bench
+  over-blocking suite ([Bench](bench.md#suites)); the frozen benign suite and
   the preregistration are not started.
 - `cycle.sh` still gates the single model, not the ensemble that ships.
 - `train.py` records no data hash, commit or lock hash, has no mixed
@@ -308,7 +309,7 @@ Every cost is an estimate, to check with the dry run each phase starts with.
 
 | Gap on the scoreboard | Today | Rules, Claude or a trained model? |
 |---|---|---|
-| Skill attacks written only as instructions | On MalSkillBench's held-out half Cigua catches 9% of them (behaviours B10 to B15), Cisco's skill-scanner 10% to 11% and agent-audit 3% ([report](../bench/reports/2026-12-22-malskillbench-b669.md)). B688 is the next rule round | All three. Reading intent in prose is where a language model does better (next row) |
+| Skill attacks written only as instructions | On MalSkillBench's held-out half Cigua catches 9% of them (behaviours B10 to B15), Cisco's skill-scanner 10% to 11% and agent-audit 3%, and the rules of fix round 2 did not change that ([report](../bench/reports/2026-12-28-malskillbench-round-2.md)). B688 is the next rule round | All three. Reading intent in prose is where a language model does better (next row) |
 | SkillTrustBench, three classes | The best rules entry on the tool board, Cisco's skill-scanner, has a macro F1 of 0.614. Tencent's model table puts the models it lists at 0.62 to 0.87, Claude Haiku 5.5 at 0.8319 ([leaderboard](https://matrix.tencent.com/skilltrustbench#leaderboard), rows from the Hugging Face Space `cuhk-zhuque/SkillTrustBench-Leaderboard`, read on 2026-12-22) | Claude or a trained model |
 | Flow control on live models | With nobody to approve, 22 to 25 of 48 ordinary tasks finish, against 39 and 45 without the guard. CaMeL and FIDES publish their own AgentDojo figures | The guard stays rules. What is missing is live runs under the conditions of the published figures |
 | Prompt-injection model | Suites too small for the 1% claim | Part 2's cycle |

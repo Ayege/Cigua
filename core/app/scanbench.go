@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"sort"
-	"sync"
 	"time"
 
 	"github.com/ayege/cigua/core/domain"
@@ -57,40 +56,32 @@ func (uc *RunScanBench) Run(ctx context.Context, scanner string, suite domain.Sc
 		d     time.Duration
 	}
 	results := make([]result, len(suite.Samples))
-	sem := make(chan struct{}, o.Concurrency)
-	var wg sync.WaitGroup
-	for i, s := range suite.Samples {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(i int, s domain.ScanBenchSample) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			kind := s.Kind
-			if kind == "" {
-				kind = "path"
+	ForEach(len(suite.Samples), o.Concurrency, func(i int) {
+		s := suite.Samples[i]
+		kind := s.Kind
+		if kind == "" {
+			kind = "path"
+		}
+		r := result{found: map[domain.DetectionID]bool{}}
+		start := time.Now()
+		for _, ref := range refs {
+			if !handles(ref, kind) {
+				continue
 			}
-			r := result{found: map[domain.DetectionID]bool{}}
-			start := time.Now()
-			for _, ref := range refs {
-				if !handles(ref, kind) {
-					continue
-				}
-				cctx, cancel := context.WithTimeout(ctx, o.Timeout)
-				fs, err := uc.Scanners.Scan(cctx, ref.Name, ports.ScanTarget{Kind: kind, Ref: s.Path})
-				cancel()
-				if err != nil {
-					r.err = err
-					break
-				}
-				for _, f := range fs {
-					r.found[f.DetectionID] = true
-				}
+			cctx, cancel := context.WithTimeout(ctx, o.Timeout)
+			fs, err := uc.Scanners.Scan(cctx, ref.Name, ports.ScanTarget{Kind: kind, Ref: s.Path})
+			cancel()
+			if err != nil {
+				r.err = err
+				break
 			}
-			r.d = time.Since(start)
-			results[i] = r
-		}(i, s)
-	}
-	wg.Wait()
+			for _, f := range fs {
+				r.found[f.DetectionID] = true
+			}
+		}
+		r.d = time.Since(start)
+		results[i] = r
+	})
 	if err := ctx.Err(); err != nil {
 		return domain.Scorecard{}, err
 	}

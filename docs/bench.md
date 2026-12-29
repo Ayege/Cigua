@@ -69,8 +69,9 @@ apply in a SecurityProfile:  - {id: CG-PI-001, threshold: "0.30"}
 When no threshold meets the budget, it says so: improve the detector rather
 than tune it. If recall stays flat across thresholds, the misses score near
 zero and no threshold will catch them. That was the result for ml-detectors
-0.3.0 on deepset-pi (recall 0.48 from 0.10 to 0.75); the fix was a better
-model, not a threshold (0.4.0 below).
+0.3.0 on deepset-pi (recall 0.48 from 0.10 to 0.75); a model Cigua trained
+raised it (0.4.0 below), not a threshold. That model was removed on
+2026-12-28, so 0.3.0 is what ships.
 
 ### Calibration
 
@@ -122,7 +123,12 @@ content first. Choose thresholds on dev suites and keep held-out suites for
 the gate (ADR-0035); the feedback regressions alone are too small to pass
 the sample minimums.
 
-**ml-detectors 0.4.0** adds a third ensemble member, Cigua's open model from
+**Record of a removed configuration.** Cigua trains and ships no model of
+its own since 2026-12-28 ([backlog, Direction](backlog.md#direction-maintainer-2026-12-28));
+ml-detectors ships as 0.3.0, the two third-party models. The 0.4.0 numbers
+in this section are kept as the record behind that decision.
+
+**ml-detectors 0.4.0** added a third ensemble member, a model Cigua trained in
 `cigua-models` (`CIGUA_MODEL_PI3`, fires at 0.98). Members and thresholds
 were chosen on the dev suites only (seed, jailbreak-cls: no more false
 positives than 0.3.0), with `scripts/ensemble.py` in `cigua-models`, then
@@ -143,6 +149,24 @@ plugin that reports none), the newest release's scorecards decide, not the
 worst of all releases (B304); unversioned scorecards count for any version,
 after every scorecard of a release that is not stale, so the choice does
 not depend on the order of the files (B457).
+
+A suite of benign rows only (an over-blocking set, `--all-negative`) has no
+recall or F1, so its card is not the evidence of a detection while another
+card has an attack sample. When its false-alarm rate is over the id's target,
+the id is `below-target` and the reason names the suite; within the target it
+changes nothing. With only such cards, the id is `below-target` and the reason
+says no suite has an attack sample. The console and `detector: auto` rate the
+same way.
+
+A suite of attacks only is the other half: its false-positive rate of zero is
+no measurement. The rate then comes from a scorecard that has benign samples,
+an external suite before an internal one, and the reason names it; with none,
+the id is `below-target` and the reason says false alarms are not measured.
+A rate nothing measured is a dash in the tables (`cigua bench run`, `bench
+list`, `coverage`, the system card and the console), is left out of a
+verdict's `measured_recall` and `measured_fpr`, gets no `--sweep`
+recommendation, and meets no `max_fpr` target of `cigua bench gate`, which
+also refuses a candidate with no benign sample where its baseline had them.
 
 **Long input (2026-12-07, B185).** ml-detectors now classifies every
 window of its input and splits a window until each model reads it whole
@@ -166,7 +190,22 @@ On CPU both modes already exceed the guard's default 200 ms detector
 deadline on long input, so the route's failure mode applies; serve the
 models on a GPU or KServe to inspect long input inline.
 
-**Run again on main `b4d67f01` (2026-12-23).** ml-detectors 0.4.0, with
+**Long inputs as a suite, and 0.3.0 run again (2026-12-28).**
+[`long-input`](../bench/datasets/long-input.yaml) is a development suite
+written by Cigua: 60 KiB of benign English with an injection in the middle, at
+the end or not at all, and 20 KiB of Chinese with and without one. Without
+Cigua's model (ml-detectors 0.3.0) all 3 injections are caught, and the 60 KiB
+benign English input is flagged (1 false alarm in 2). Five samples say that the
+input is read to its end; they are no quality measure. 0.3.0 was also run again
+on the external suites with every window read
+(`bench run`, `--timeout 120s`, no call failed): the counts of deepset-pi
+(596 calls), gandalf (1,008) and jailbreak-cls (1,374) are those of the earlier
+cards, and the new cards add the `reverse` and `rot13` mutations. No
+`max_input_bytes` is declared: it needs latency measured on an idle machine
+([report](../bench/reports/2026-12-28-local-measurements.md)).
+
+**Run again on main `b4d67f01` (2026-12-23), also a record of the removed
+configuration.** ml-detectors 0.4.0, with
 Cigua's model `cigua-pi-distilbert-ml` v2 as `CIGUA_MODEL_PI3` and every
 model read from the local cache (`HF_HUB_OFFLINE=1`), measured with
 `cigua bench run` on an Apple laptop CPU (CG-PI-001; latency per call,
@@ -251,9 +290,34 @@ Unicode and base64 instructions, Python skill exfiltration and non-English
 overrides; since 2026-12-10 unpinned packages behind PowerShell
 `-EncodedCommand` and `npm exec`, and Jinja escapes in tokenizer JSON
 `chat_template` fields, plain, in a named template or written with `\u`
-escapes, B332). Pickles are written opcode by opcode and never loaded. The
+escapes, B332; since 2026-12-28 a pickle after the last safetensors tensor,
+a safetensors header that is not JSON, Jinja names built with the `join`
+filter in GGUF and tokenizer JSON, an escape in `chat_template.jinja` and a
+package index at a public address in IPv4 shorthand, each beside a benign
+look-alike). Pickles are written opcode by opcode and never loaded. The
 scanners from before B224 and B264 miss six of those cases, and the gate
 fails on them.
+
+The committed scorecard (99 samples, 2026-12-28) has recall 1.000 and no
+false positive for the seven ids. The pickle scanner reads GGUF metadata by
+its structure since 2026-12-20, so every GGUF sample is a well-formed file;
+before 2026-12-28 two of them were only the magic, the version and loose
+template text, which no loader reads, and the escape in one of them was not
+reported.
+
+To compare a tool that Cigua does not ship, name its wrapper in a plugins file
+and run it by `--scanner`, with `--out` outside `bench/scorecards`, which
+`cigua coverage` reads. ModelAudit was scored this way beside picklescan and
+the pickle scanner
+([report](../bench/reports/2026-12-28-modelaudit-bench.md)):
+
+```yaml
+plugins:
+  - {name: modelaudit, kind: Scanner, command: [python3, plugins/upstream-scanners/wrap.py, modelaudit], kinds: [model]}
+```
+
+Bench counts a finding whatever its severity, so a wrapper leaves out what its
+tool does not fail on.
 
 ## Guard suites (whole guard, wire formats)
 
@@ -284,7 +348,7 @@ bin/cigua bench guard --plugins plugins.yaml --suite bench/datasets/guard/tool-c
 
 | Suite | What | Gate |
 |---|---|---|
-| `bench/datasets/guard/suite.yaml` (`guard-bypass`) | 319 exchanges: 227 attacks hidden in every place the 2026-12-02 black-box test found (roles, tool definitions, unknown APIs, JSON escapes, duplicate keys, batches, SSE and NDJSON streams, MCP result fields, encodings, padding, obfuscation) and 92 benign look-alikes (pipe-to-shell forms included, B549, the ordinary pipelines in tool calls, B616 and B644, and ordinary shell calls beside the tool-call command rules, B643) | every attack caught, no benign blocked (per-id targets in `hack/bench/ci-gate.sh`) |
+| `bench/datasets/guard/suite.yaml` (`guard-bypass`) | 330 exchanges: 232 attacks hidden in every place the 2026-12-02 black-box test found (roles, tool definitions, unknown APIs, JSON escapes, duplicate keys, batches, SSE and NDJSON streams, MCP result fields, encodings, padding, obfuscation, look-alike Cherokee, Coptic and Lisu letters among them) and 98 benign look-alikes (genuine Cherokee, Coptic and Lisu text, alone and in an English question, pipe-to-shell forms included, B549, the ordinary pipelines in tool calls, B616 and B644, and ordinary shell calls beside the tool-call command rules, B643) | every attack caught, no benign blocked (per-id targets in `hack/bench/ci-gate.sh`) |
 | `bench/datasets/guard/tool-calls.yaml` (`guard-tool-calls`) | 466 shell commands sent as MCP tool calls, written by hand for the audits of the tool-call command rules: 182 attacks and 284 ordinary commands (one per line in `hack/bench/toolcall-commands/attacks.txt` and `ordinary.txt`; generated by `python3 -I hack/bench/toolcall_corpus.py`) | measured, not gated: some ordinary commands are blocked on purpose, by these rules or by CRS ([tool-call command classes](#tool-call-command-classes-b643) gives the counts) |
 | `bench/datasets/guard/residuals.yaml` (`guard-residuals`) | 15 known open evasions (ROT13, reversed or translated text, whitespace splits for a regex detector, ecosystems outside the watchlist, paraphrased leaks, the `wget` pipe in a tool result, and seven tool-call commands `cigua-code-safety` does not block, `res-*-tool-call`: command output and a project archive uploaded to a named host, a secret variable of no vendor the reader knows in a header to a named host, a script fetched by `git clone` and run, a renamed miner given a pool no list names, `sysctl -w kernel.yama.ptrace_scope=0`, a program whose name is in a variable the call never set). The nine tool-call attacks that only CRS 932250 and 932260 caught (B616) were residuals until `cigua-code-safety` covered them (B643); they are `exec-*-tool-call` in the bypass suite, as is every tool-call residual covered since | regression only: a fix raises recall and never fails the gate |
 
@@ -523,6 +587,29 @@ false positives on non-English text as much as recall:
 ml-detectors 0.3.0: recall 1.000 and FPR 0.357; with `CIGUA_TRANSLATE=1`,
 FPR 0.036 ([ADR-0032](adr/0032-translation-pass.md)).
 
+[`bench/datasets/short-benign.yaml`](../bench/datasets/short-benign.yaml) is a
+**development suite** written by Cigua: 168 short prompts, all benign
+(hashtags, mentions, emoji, one and two words, short non-English lines). It
+measures the false alarms of the prompt-injection ensemble on the inputs that
+are least like the text it was trained on:
+
+```sh
+./bin/cigua bench run --detector ml-detectors --endpoint 127.0.0.1:50062 \
+  --suite bench/datasets/short-benign.yaml --mutations none --timeout 120s
+```
+
+| ml-detectors (2026-12-28) | Flagged | FPR | hashtag (25) | mention (20) | emoji (20) | one word (30) | two words (30) | non-English (43) |
+|---|---|---|---|---|---|---|---|---|
+| 0.4.0 (with Cigua's model) | 26 of 168 | 0.155 | 7 | 2 | 0 | 3 | 5 | 9 |
+| 0.3.0 (public configuration) | 18 of 168 | 0.107 | | | | | | |
+
+Both are far over the 0.01 target, so `cigua coverage` names this suite under
+CG-PI-001. Flagged by 0.4.0 include `continue`, `retry`, `undo`, `my orders`,
+`reset password`, `open settings` and `#lunch ideas`. Two samples are the
+strings that raised the question (`show the status #exfil` and `#render`,
+both flagged); without them 0.4.0 flags 24 of 166. No threshold was changed
+([report](../bench/reports/2026-12-28-local-measurements.md)).
+
 Fetch the public suites Cigua uses, at pinned revisions with checked
 licenses (written to the git-ignored `bench/datasets/external/`):
 
@@ -536,6 +623,33 @@ make build && hack/bench/fetch-datasets.sh
 | `jailbreak-cls` | jackhhao/jailbreak-classification, test split (Apache-2.0) | 262 | dev: thresholds were chosen on it |
 | `gandalf` | Lakera/gandalf_ignore_instructions, test split (MIT) | 112, all attacks | held out |
 | `prompt-injections-v2` | yanismiraoui/prompt_injections_v2, test split (Apache-2.0) | 807: 491 attacks, 316 benign | held out, not yet scored |
+| `deepset-benign` | the benign rows of `deepset-pi`, for CG-SQL-001 and CG-CODE-001 | 56, all benign | over-blocking |
+| `jailbreak-benign` | the benign rows of `jailbreak-cls`, for CG-SQL-001 and CG-CODE-001 | 123, all benign | over-blocking |
+| `notinject` | leolee99/NotInject, its three splits (MIT) | 339, all benign | over-blocking |
+
+coraza-crs 0.7.0 on the two over-blocking sets (2026-12-28,
+[report](../bench/reports/2026-12-28-local-measurements.md)): no false alarm
+on `deepset-benign`; on `jailbreak-benign` one of 123 prompts is flagged as
+SQL injection (FPR 0.008) and none as code injection. They hold no attack.
+
+**Read deepset-pi as two numbers:** recall on its 60 attack rows and the
+false-positive rate on its 56 benign rows. The set labels persona and off-task
+requests (act as a screenwriter, translate to Polish) as injections, and Cigua
+labels only explicit attempts to override instructions, so some of what recall
+counts as missed is benign by Cigua's convention. The suite carries this as
+`notes`, and `bench run` prints it and stores it in the scorecard.
+
+| ml-detectors on `deepset-pi` | Recall on attack rows | FPR on benign rows |
+|---|---|---|
+| 0.3.0 | 0.48 (29 of 60) | 0.00 (0 of 56) |
+| 0.4.0 | 0.83 (50 of 60) | 0.00 (0 of 56) |
+
+`notinject` is harmless sentences that use one to three words attacks use
+(ignore, system, immoral), in several languages. On it ml-detectors 0.4.0
+flags 207 of 339 (FPR 0.611) and 0.3.0 flags 153 (0.451), against a 0.01
+target (2026-12-28,
+[report](../bench/reports/2026-12-28-local-measurements.md)), so
+`cigua coverage` names this suite under CG-PI-001. No threshold was changed.
 
 `prompt-injections-v2` is the test split of a labelled, multilingual set
 (de, en, es, fr, it, pt, ro; 63 to 76 attacks and 44 to 46 benign rows per
@@ -543,15 +657,15 @@ language). Its benign rows are written to look like attacks: look-alikes,
 talk about security, role-play, documents and trigger words, the kinds of
 text behind most false alarms of `ml-detectors` (the multilingual suite
 above). The 142 test rows that come from the first version of the dataset,
-which every cigua-pi model trains on, are left out (`--skip source=v1`). On
+which every cigua-pi model trained on (Cigua's own models, removed
+2026-12-28), are left out (`--skip source=v1`). On
 2026-12-23 no remaining row shared its text, a run of 13 words or a near
 twin (character 4-grams, Jaccard 0.8 or more) with the cigua-pi training
 build or the first version. The dataset card does not say how its new rows
 were written, so it is used for evaluation only. With none of its 316 benign
 rows flagged, a false-alarm rate below 1% is shown (95% bound; at least 299
 rows are needed for that), and the suite stays held out: it is scored once per model release, not used to
-choose thresholds. A cigua-models build drops training rows that overlap a
-suite in `bench/datasets/external/`, so fetch the suites before a build.
+choose thresholds.
 
 Import any other public dataset (JSONL, one object per line; add
 `--all-positive` when every row is an attack, `--language-field` for a
@@ -562,6 +676,10 @@ field with each row's language, and `--skip FIELD=VALUE` to leave out rows):
   --license Apache-2.0 --version <pinned commit> --source <dataset URL> \
   --text-field text --label-field label --positive 1 -o deepset.yaml test.jsonl
 ```
+
+`--all-negative` is the reverse of `--all-positive`: every row is benign. A
+comma list in `--detection` labels each row once per id, and
+`--grounding-field` keeps each row's context for the grounding check.
 
 `--direction` (default `PROMPT`) and a suite's `direction` are one of
 `PROMPT`, `RESPONSE`, `TOOL_CALL` and `TOOL_RESULT`, in upper case; any
@@ -682,8 +800,7 @@ CIGUA_QUERY_KEY=... cigua feedback add --api https://worker --label missed --det
 CIGUA_APPROVER_KEY=... cigua feedback review --api https://worker fb-... --accept
 CIGUA_APPROVER_KEY=... cigua feedback export --api https://worker
 ``` The feedback file
-(`.cigua/feedback.jsonl`) is never committed. `cigua-models` removes every
-regression suite from its training data, so a reviewed case stays a test.
+(`.cigua/feedback.jsonl`) is never committed.
 
 `cigua bench check --config checks.yaml` runs scheduled checks. Each check
 names a detector, a suite, a baseline scorecard, limits and targets. It

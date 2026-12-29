@@ -160,8 +160,8 @@ func TestBuildAuditFilters(t *testing.T) {
 func TestRouteCoverageChecksDeployedPlugins(t *testing.T) {
 	gp := &v1alpha1.GatewayPolicy{ObjectMeta: metav1.ObjectMeta{Name: "r"}, Spec: v1alpha1.GatewayPolicySpec{Profile: "default", RequestsPerMinute: 1}}
 	snap := Snapshot{Routes: []*v1alpha1.GatewayPolicy{gp}, Scorecards: []domain.Scorecard{
-		{Detector: "ml-detectors", Suite: "s", Detections: []domain.DetectionScore{{ID: "CG-PI-001", TP: 95, FN: 5, F1: 0.95, Recall: 0.95, FPR: 0.001}}},
-		{Detector: "cigua-exfil", Suite: "s", Detections: []domain.DetectionScore{{ID: "CG-EXF-001", TP: 95, FN: 5, F1: 0.95, Recall: 0.95, FPR: 0.001}}},
+		{Detector: "ml-detectors", Suite: "s", Detections: []domain.DetectionScore{{ID: "CG-PI-001", TP: 95, FN: 5, FP: 1, TN: 999, F1: 0.95, Recall: 0.95, FPR: 0.001}}},
+		{Detector: "cigua-exfil", Suite: "s", Detections: []domain.DetectionScore{{ID: "CG-EXF-001", TP: 95, FN: 5, FP: 1, TN: 999, F1: 0.95, Recall: 0.95, FPR: 0.001}}},
 	}}
 	row := func(d RouteDetail, id string) RouteCoverage {
 		for _, r := range d.Rows {

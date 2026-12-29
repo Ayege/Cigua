@@ -73,7 +73,7 @@ applications:
 - every package an MCP client config launches (`npx`, `uvx`, `pipx` and
   similar), watchlisted or not, when you sync with `--path`;
 - the watchlisted packages your repository pins in requirements files,
-  `pyproject.toml`, uv and Poetry locks, `package.json` and
+  `pyproject.toml`, uv and Poetry locks, `go.mod`, `package.json` and
   `package-lock.json`.
 
 For your other dependencies, use a general scanner such as osv-scanner, Trivy

@@ -47,6 +47,9 @@ mkdir -p $F/config
 
 A part that cannot be extracted is *unresolved*. It is flagged in prompts
 and replies by default, and always blocked in tool calls and tool results.
+HTML is the exception: with no extractor for it, its raw markup is inspected
+and the message is flagged with `CG-PI-006`
+([HTML without an extractor](../multimodal.md#html-without-an-extractor)).
 
 ## 1. Write a profile and a plugins file
 
@@ -483,7 +486,8 @@ rm -rf /tmp/cigua-media
   carry the multimodal ids `CG-PI-004`, `CG-PI-005` and `CG-DLP-003`.
 - The media type comes from the bytes, remote URLs are never fetched, and
   media is never redacted: a redaction becomes a block.
-- A part nothing can read is flagged in prompts and blocked in tool results,
+- A part nothing can read is flagged in prompts and blocked in tool results
+  (HTML is inspected as raw markup and flagged),
   and `multimodal.unresolved: block` blocks it everywhere.
 
 ## Next steps

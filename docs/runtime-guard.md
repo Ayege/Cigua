@@ -187,7 +187,12 @@ Rules that hold for every format:
   written: being valid base64 does not make it a payload. Remote image and
   file URLs are never fetched; such parts are unresolved and follow the
   profile's multimodal policy (flag in prompts and responses, block in tool
-  calls and results).
+  calls and results). HTML that no extractor serves is inspected as raw
+  markup and flagged with `CG-PI-006` in every direction, unless
+  `multimodal.unresolved` is stricter than `flag`, a rule for `CG-PI-006`
+  blocks it in tool calls and results (the strict example profile has one) or
+  the guard cannot read all of it
+  ([HTML without an extractor](multimodal.md#html-without-an-extractor)).
 - **Constants.** In the provider's envelope, a short single-token value
   under `role`, `type`, `model` or an id key is not inspected. Anything with
   a space, or under another key, is. Inside a tool result (below the object
@@ -838,6 +843,11 @@ rewritten request carried it to the upstream (B466).
   nothing; B227). The owner's AgentPolicy may list identities that use
   its ids as delegates, `spec.a2a.delegates`; their exchanges are recorded
   as `a2a_delegated` decisions (B227, [ADR-0048 amendment 3](adr/0048-a2a-ids-bound-to-identity.md#amendment-3-2026-12-11-declared-delegation-built-b227)).
+  `spec.a2a.delegateTTL` (`8h`; 1m to 720h) ends a delegate's use of an id
+  that long after it was first bound to its owner, whoever used it since, and
+  `spec.a2a.requireActorClaim: true` refuses a delegate whose signed session
+  claim does not name the owner in its actor chain
+  ([ADR-0048 amendment 5](adr/0048-a2a-ids-bound-to-identity.md#amendment-5-2026-12-28-limits-on-a-delegate-and-a-view-of-its-use-b535)).
   `-a2a-bind` (default on), `-a2a-max-bindings` (default
   100,000 live bindings; a full store blocks an exchange that names a new
   id, no live binding is evicted) and `-a2a-binding-ttl` (default 24h

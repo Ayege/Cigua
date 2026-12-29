@@ -324,6 +324,27 @@ func A2ABindings(t *testing.T, mk func() ports.A2ABindingStore) {
 			t.Fatal("a renewed binding expired at its first expiry")
 		}
 	})
+	t.Run("nothing but a new binding sets the creation time", func(t *testing.T) {
+		// A delegate's time runs from it (AgentPolicy a2a.delegateTTL).
+		s := mk()
+		_, _ = s.Bind(ctx, bind("a", ctxRef("c1"), t0), t0, lim)
+		for _, m := range []int{50, 40, 100, 150} { // renewals, one with an older clock
+			for _, agent := range []string{"a", "b"} {
+				at := t0.Add(time.Duration(m) * time.Minute)
+				got, err := s.Bind(ctx, bind(agent, ctxRef("c1"), at), at, lim)
+				if err != nil || got.Agent != "a" || !got.Created.Equal(t0) {
+					t.Fatalf("Bind by %s after %d minutes: %+v %v", agent, m, got, err)
+				}
+				if b, ok, err := s.Get(ctx, ctxRef("c1"), at); err != nil || !ok || !b.Created.Equal(t0) {
+					t.Fatalf("Get after %d minutes: %+v %v %v", m, b, ok, err)
+				}
+			}
+		}
+		later := t0.Add(211 * time.Minute) // past the last renewal: the id is free
+		if got, err := s.Bind(ctx, bind("a", ctxRef("c1"), later), later, lim); err != nil || !got.Created.Equal(later) {
+			t.Fatalf("a new binding: %+v %v", got, err)
+		}
+	})
 	t.Run("limits refuse new refs and never evict a live binding", func(t *testing.T) {
 		s := mk()
 		_, _ = s.Bind(ctx, bind("a", ctxRef("1"), t0), t0, lim)

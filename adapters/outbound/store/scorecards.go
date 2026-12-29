@@ -36,6 +36,7 @@ type ScorecardFile struct {
 	Normalized bool            `json:"normalized"`
 	Samples    int             `json:"samples"`
 	Errors     int             `json:"errors"`
+	Notes      string          `json:"notes,omitempty"`
 	LatencyMs  latencyFile     `json:"latencyMs"`
 	Detections []detectionFile `json:"detections"`
 	Mutations  []mutationFile  `json:"mutations,omitempty"`
@@ -117,7 +118,7 @@ func MarshalScorecard(s domain.Scorecard) ([]byte, error) {
 	f := ScorecardFile{
 		Detector: s.Detector, Version: s.Version, Suite: s.Suite, SuiteVer: s.SuiteVer,
 		Created: s.Created.UTC(), Threshold: s.Threshold, Normalized: s.Normalized, Samples: s.Samples, Errors: s.Errors,
-		LatencyMs: latencyFile{ms(s.P50), ms(s.P95), ms(s.P99)},
+		Notes: s.Notes, LatencyMs: latencyFile{ms(s.P50), ms(s.P95), ms(s.P99)},
 	}
 	for _, d := range s.Detections {
 		f.Detections = append(f.Detections, detectionFile{
@@ -154,7 +155,7 @@ func UnmarshalScorecard(b []byte) (domain.Scorecard, error) {
 	}
 	s := domain.Scorecard{
 		Detector: f.Detector, Version: f.Version, Suite: f.Suite, SuiteVer: f.SuiteVer, Created: f.Created,
-		Threshold: f.Threshold, Normalized: f.Normalized, Samples: f.Samples, Errors: f.Errors,
+		Threshold: f.Threshold, Normalized: f.Normalized, Samples: f.Samples, Errors: f.Errors, Notes: f.Notes,
 		P50: dur(f.LatencyMs.P50), P95: dur(f.LatencyMs.P95), P99: dur(f.LatencyMs.P99),
 	}
 	for _, d := range f.Detections {

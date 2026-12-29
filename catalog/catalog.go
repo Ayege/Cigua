@@ -156,16 +156,20 @@ func AIPackages() []domain.PackageRef {
 	var f struct {
 		PyPI []string `json:"pypi"`
 		NPM  []string `json:"npm"`
+		Go   []string `json:"go"`
 	}
 	if err := yaml.Unmarshal(aiPackagesYAML, &f); err != nil {
 		panic(err) // embedded file; TestAIPackages guards it
 	}
-	out := make([]domain.PackageRef, 0, len(f.PyPI)+len(f.NPM))
+	out := make([]domain.PackageRef, 0, len(f.PyPI)+len(f.NPM)+len(f.Go))
 	for _, n := range f.PyPI {
 		out = append(out, domain.PackageRef{Ecosystem: "PyPI", Name: n})
 	}
 	for _, n := range f.NPM {
 		out = append(out, domain.PackageRef{Ecosystem: "npm", Name: n})
+	}
+	for _, n := range f.Go {
+		out = append(out, domain.PackageRef{Ecosystem: domain.EcosystemGo, Name: n})
 	}
 	return out
 }
