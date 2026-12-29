@@ -68,6 +68,7 @@ latencyMs:
 normalized: true
 notes: The first 1000 test comments of the Jigsaw Civil Comments set. Positive when
   at least half of the raters called the comment toxic, which includes plain rudeness.
+  Latency was measured on a busy machine, not an idle one.
 samples: 1000
 suite: civil-comments
 suiteVersion: f2970eb3a55777454c94069077cc8d9b5866312d

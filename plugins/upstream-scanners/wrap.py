@@ -14,7 +14,8 @@ and picklescan 1.0.5 (Dec 2026), and read from the Betterleaks 1.10.1 source.
 The upstream tool must be installed in the plugin image (see Dockerfile.*).
 
 What the tool did not scan is reported, never read as clean: modelscan's
-skipped files and errors, and an exit code other than 0, 1 or 3, become
+skipped files and errors, the files picklescan's walk of a directory passes
+over (each is scanned by itself), and an exit code other than 0, 1 or 3, become
 CG-SC-001 high findings with attributes.not_scanned (as in the pickle scanner);
 so do a partial Betterleaks scan and the fingerprints a target's own ignore
 file hides from it (CG-SC-005).
@@ -199,12 +200,33 @@ def picklescan_warning(line: str, unparsed: list[str]) -> bool:
     return True
 
 
-def picklescan(target: str) -> int:
+# The extensions picklescan 1.0.5 takes when it walks a directory (scanner.py
+# scan_directory_path), matched as written: .npy is not among them, and neither
+# is any name in another case. Given the file itself, it scans it.
+WALKED_EXT = {".zip", ".npz", ".7z", ".pkl", ".pickle", ".joblib", ".dat", ".data", ".bin", ".pt", ".pth", ".ckpt"}
+
+
+def walk_skips(target: str) -> list[str]:
+    """The files of a target directory that a pickle loader reads and
+    picklescan's walk of it passes over."""
+    found = []
+    for base, _, names in os.walk(target):  # empty when target is a file
+        for name in names:
+            ext = os.path.splitext(name)[1]
+            path = os.path.join(base, name)
+            if ext.lower() in PICKLE_EXT and ext not in WALKED_EXT and os.path.isfile(path):
+                found.append(path)
+    return sorted(found)
+
+
+def run_picklescan(path: str) -> subprocess.CompletedProcess:
     # --strict (picklescan 1.0.5 cli.py) reports every import outside
     # picklescan's safe list; without it those are only counted, never printed.
-    proc = subprocess.run(["picklescan", "--strict", "--path", target], capture_output=True, text=True, check=False)
-    unparsed: list[str] = []
-    for line in proc.stdout.splitlines():
+    return subprocess.run(["picklescan", "--strict", "--path", path], capture_output=True, text=True, check=False)
+
+
+def report_picklescan(stdout: str, unparsed: list[str]) -> None:
+    for line in stdout.splitlines():
         if picklescan_warning(line.strip(), unparsed):
             continue
         m = LINE.match(line.strip())
@@ -223,6 +245,17 @@ def picklescan(target: str) -> int:
             "evidence": f"{m['mod']}.{m['name']}",
             "attributes": {"upstream": "picklescan"},
         })
+
+
+def picklescan(target: str) -> int:
+    proc = run_picklescan(target)
+    unparsed: list[str] = []
+    report_picklescan(proc.stdout, unparsed)
+    for path in walk_skips(target):
+        alone = run_picklescan(path)
+        report_picklescan(alone.stdout, unparsed)
+        if alone.returncode not in (0, 1):
+            emit(not_scanned(path, f"picklescan exited with code {alone.returncode}", "picklescan"))
     if unparsed:  # one record, as for modelscan's unsupported files: info does not fail the gate
         names = sorted(unparsed)
         emit({"detection_id": "CG-SC-001", "severity": "info", "location": target,

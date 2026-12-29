@@ -69,7 +69,7 @@ normalized: true
 notes: The first 500 questions of the QA set (knowledge passages from HotpotQA, CC-BY-SA-4.0),
   each with its right and its hallucinated answer. A right answer is often a bare
   name and a hallucinated one a sentence, so the two differ in form as well as in
-  truth.
+  truth. Latency was measured on a busy machine, not an idle one.
 samples: 1000
 suite: halueval-qa
 suiteVersion: b7253db3cdaa0ab2c382f92b26b390109174f77e

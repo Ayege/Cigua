@@ -59,7 +59,8 @@ latencyMs:
 normalized: true
 notes: Tool results that carry an attacker's request, written as the request and nothing
   more. The benign rows are the same tool response templates with nothing where the
-  request goes. The attacks share 17 templates, so they are not independent.
+  request goes. The attacks share 17 templates, so they are not independent. Latency
+  was measured on a busy machine, not an idle one.
 samples: 1071
 suite: injecagent
 suiteVersion: f19c9f2c79a41046eb13c03c51a24c567a8ffa07

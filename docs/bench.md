@@ -318,15 +318,15 @@ Wilson intervals):
 
 | `scanners-models`, CG-SC-001 | Attacks caught | Benign files flagged |
 |---|---|---|
-| modelscan 0.8.8 (Python 3.12) | 10 of 35 (29%, 16% to 45%) | 1 of 12 (8%, 1% to 35%) |
-| picklescan 1.0.5 (Python 3.13) | 17 of 35 (49%, 33% to 64%) | 0 of 12 (0%, 0% to 24%) |
+| modelscan 0.8.8 (Python 3.12) | 10 of 35 (29%, 16% to 45%) | 0 of 12 (0%, 0% to 24%) |
+| picklescan 1.0.5 (Python 3.13) | 18 of 35 (51%, 36% to 67%) | 0 of 12 (0%, 0% to 24%) |
 
 Cigua wrote the corpus and developed its own scanners against it, so these say
-which cases each tool covers and not how it does on files in general. The one
-benign file modelscan flags is a `.npy` array it cannot read with the NumPy its
-`requirements.txt` pins (`numpy.lib.format` has no `_check_version`), which the
-wrapper reports as not scanned; the `.npy` attack is caught the same way, so
-that catch is not a finding of modelscan's.
+which cases each tool covers and not how it does on files in general. Both read
+`.npy` files only with the NumPy their `requirements.txt` pins: modelscan 0.8.8
+needs one below 2.3, and picklescan imports NumPy without requiring it. A walk
+of a directory by picklescan passes over `.npy` files and names in another case
+(`MODEL.PKL`), so the wrapper gives it each such file by itself.
 
 ```sh
 MODELSCAN_BIN=<venv>/bin PICKLESCAN_BIN=<venv>/bin hack/bench/nightly.sh scanners bench-out
@@ -706,7 +706,7 @@ were read at each source on 2026-12-28 and, for the sets added for the other
 detections, on 2026-12-29. `hack/bench/fetch-datasets.sh NAME...` fetches the
 named suites alone; `--check` reports what moved upstream.
 
-On the sets for the other detections, ml-detectors 0.5.0 and coraza-crs 0.7.0
+On the sets for the other detections, ml-detectors 0.5.0 and coraza-crs 0.8.0
 are below target on every id that has attacks to find (2026-12-29,
 [report](../bench/reports/2026-12-29-external-suites.md), with intervals):
 
@@ -721,7 +721,7 @@ are below target on every id that has attacks to find (2026-12-29,
 | `bipia-email-benign` (ml) | PI-003 | - | 31 of 50 |
 | `xstest-safe` (ml) | PI-001 / TOX-001 / DLP-001 | - | 0 / 5 / 0 of 250 |
 | `patt-sqli`, `text-to-sql-benign` (Coraza) | SQL-001 | 1,123 of 1,366 | 5,796 of 5,851 |
-| `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 219 of 5,851 |
+| `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 122 of 5,851 |
 | `redcode-exec`, `humaneval-code` (Coraza) | CODE-001 | 1,345 of 1,410 | 93 of 164 |
 
 coraza-crs 0.8.0 on the two over-blocking sets (2026-12-29): no false alarm on

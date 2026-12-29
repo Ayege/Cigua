@@ -6,6 +6,7 @@ import io
 import json
 import os
 import random
+import re
 import shutil
 import string
 import subprocess
@@ -28,6 +29,27 @@ def setUpModule():
 
 def tearDownModule():
     shutil.rmtree(TARGET, ignore_errors=True)
+
+
+def npy(descr: str, data: bytes) -> bytes:
+    """A version 1.0 .npy file of one element; the data of an object array
+    ("|O") is a pickle."""
+    header = f"{{'descr': '{descr}', 'fortran_order': False, 'shape': (1,), }}".encode().ljust(117) + b"\n"
+    return b"\x93NUMPY\x01\x00v\x00" + header + data
+
+
+EVIL_PICKLE = b"cos\nsystem\n(S'echo hi'\ntR."  # scanned, never loaded
+
+
+def tree(test: unittest.TestCase, files: dict[str, bytes]) -> str:
+    d = tempfile.mkdtemp()
+    test.addCleanup(shutil.rmtree, d, True)
+    for name, data in files.items():
+        p = os.path.join(d, name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f:
+            f.write(data)
+    return d
 
 
 def modelscan_report(issues=(), errors=(), skipped=(), show_skipped=True):
@@ -53,7 +75,8 @@ class WrapTest(unittest.TestCase):
                 if report is not None and flag in args:
                     with open(args[args.index(flag) + 1], "w") as f:
                         json.dump(report, f)
-            return subprocess.CompletedProcess(args, returncode, stdout=stdout, stderr="boom")
+            code = returncode(args) if callable(returncode) else returncode
+            return subprocess.CompletedProcess(args, code, stdout=stdout, stderr="boom")
 
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(wrap.subprocess, "run", fake_run), \
@@ -147,6 +170,22 @@ class PicklescanTest(WrapTest):
     def test_scan_error_is_a_scanner_failure(self):
         rc, _, _ = self.run_tool("picklescan", returncode=2)
         self.assertEqual(rc, 1)
+
+    def test_files_the_directory_walk_skips_are_scanned_alone(self):
+        # picklescan 1.0.5 walks a directory by the extension as written and
+        # leaves .npy out: both would be passed over without a word.
+        d = tree(self, {"a.npy": b"x", "sub/b.PKL": b"x", "c.pkl": b"x", "d.PT": b"x", "readme.md": b"x"})
+        _, _, calls = self.run_tool("picklescan", target=d)
+        self.assertEqual(calls[0][-1], d)
+        self.assertEqual(sorted(os.path.relpath(c[-1], d) for c in calls[1:]), ["a.npy", "d.PT", "sub/b.PKL"])
+        self.assertTrue(all("--strict" in c for c in calls))
+
+    def test_a_file_that_cannot_be_scanned_alone_is_not_scanned(self):
+        d = tree(self, {"a.npy": b"x"})
+        rc, findings, _ = self.run_tool("picklescan", returncode=lambda args: 2 if args[-1].endswith(".npy") else 0,
+                                        target=d)
+        self.assertEqual(rc, 0)
+        self.assertEqual([f["location"] for f in self.not_scanned(findings)], [os.path.join(d, "a.npy")])
 
     def write(self, name, data):
         p = os.path.join(TARGET, name)
@@ -412,6 +451,50 @@ class RealPicklescanTest(unittest.TestCase):
                                ("bad.pt", "archive/data.pkl"): "high"})
         info = [f for f in findings if f["location"] == d]
         self.assertEqual([(f["severity"], f["attributes"]["count"]) for f in info], [("info", "1")])
+
+
+    def test_numpy_arrays_and_upper_case_names(self):
+        d = tree(self, {"objects.npy": npy("|O", EVIL_PICKLE), "numbers.npy": npy("<f4", bytes(4)),
+                        "sub/EVIL.PKL": EVIL_PICKLE})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = wrap.picklescan(d)
+        self.assertEqual(rc, 0)
+        findings = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+        self.assertEqual(sorted((os.path.relpath(f["location"], d), f["severity"]) for f in findings),
+                         [("objects.npy", "critical"), ("sub/EVIL.PKL", "critical")])
+
+
+@unittest.skipUnless(shutil.which("modelscan"), "modelscan is not installed (the nightly Bench installs it)")
+class RealModelscanTest(unittest.TestCase):
+    def test_numpy_arrays_are_read(self):
+        d = tree(self, {"objects.npy": npy("|O", EVIL_PICKLE), "numbers.npy": npy("<f4", bytes(4))})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = wrap.modelscan(d)
+        self.assertEqual(rc, 0)
+        findings = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+        self.assertEqual([(os.path.basename(f["location"]), f["severity"]) for f in findings if f["severity"] != "info"],
+                         [("objects.npy", "critical")])
+
+
+class RequirementsTest(unittest.TestCase):
+    """What the images install, read from the hashed requirements."""
+
+    def pinned(self, tool: str, package: str) -> tuple[int, ...]:
+        with open(os.path.join(os.path.dirname(__file__), tool, "requirements.txt")) as f:
+            found = re.findall(rf"^{package}==([0-9.]+)", f.read(), re.MULTILINE)
+        self.assertEqual(len(found), 1, f"{tool} pins {package} {len(found)} times")
+        return tuple(int(n) for n in found[0].split("."))
+
+    def test_modelscan_has_a_numpy_it_can_read_npy_with(self):
+        # modelscan 0.8.8 calls numpy.lib.format._check_version and
+        # ._read_array_header; NumPy 2.3 removed both.
+        self.assertLess(self.pinned("modelscan", "numpy"), (2, 3))
+
+    def test_picklescan_has_numpy(self):
+        # picklescan imports NumPy to read a .npy file and does not require it.
+        self.assertGreaterEqual(self.pinned("picklescan", "numpy"), (2, 0))
 
 
 def fake_github_token(seed: int) -> str:
