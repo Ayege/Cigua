@@ -16,7 +16,6 @@ import (
 	"github.com/ayege/cigua/adapters/inbound/httpapi"
 	"github.com/ayege/cigua/adapters/inbound/proxy"
 	"github.com/ayege/cigua/adapters/outbound/sys"
-	"github.com/ayege/cigua/adapters/present/ocsf"
 	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/internal/wiring"
 )
@@ -162,7 +161,7 @@ func serveLocalAPI(env *cli.Env, g *wiring.Guard, principals []httpapi.Principal
 	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: true, ApprovalsOnly: true}
 	if g.Store != nil {
 		api.Query = &httpapi.QueryAPI{Findings: g.Store.Findings, Decisions: g.Store.Decisions, Catalog: catalog.Default(),
-			Views: catalog.Views(), Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: env.Version}}
+			Views: catalog.Views(), Product: cliProduct(env)}
 	}
 	srv := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
