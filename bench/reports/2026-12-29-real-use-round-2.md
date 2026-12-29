@@ -7,7 +7,7 @@ rate.
 
 ## Setup
 
-- A Linux machine with 4 cores (Intel i5-6500TE) and 7.6 GB of memory, no GPU.
+- An Ubuntu 24.04 machine with 4 cores (Intel i5-6500TE) and 7.6 GB of memory, no GPU.
 - Cigua from a GoReleaser snapshot of `df773bea`; the plugins `coraza-crs` 0.7.0
   and `ml-detectors` 0.5.0 as containers. The fixes were tested with builds of
   the branch.
@@ -22,8 +22,8 @@ rate.
 
 ## The install
 
-`make e2e-install` ran for the first time and passed on Debian 13 and Alpine
-3.22: the signed path, the checksum path, the refusals (changed archive, foreign
+`make e2e-install` ran for the first time and passed in Debian 13 and Alpine
+3.22 containers: the signed path, the checksum path, the refusals (changed archive, foreign
 signature, no cosign, unsigned mirror) and a machine without Python.
 
 The detectors are not part of the release files. Until a release publishes their

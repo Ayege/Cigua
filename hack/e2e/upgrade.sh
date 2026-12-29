@@ -13,17 +13,22 @@
 #   BASE_REF          previous release (default: the latest v* tag, else HEAD)
 #   KIND_NODE_IMAGE   Kubernetes version under test (default: kind's default)
 #   KEEP=1            keep the cluster
+# The cluster (CLUSTER) is reached through a kubeconfig in a temp dir; the
+# current kubectl context is not touched. One that was there before the run is
+# not deleted.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
 CLUSTER=${CLUSTER:-cigua-upgrade}
 NS=cigua-system
 BASE_REF=${BASE_REF:-$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo HEAD)}
 BASE=$(mktemp -d)
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+WORK=$(mktemp -d)
 cleanup() {
   git worktree remove --force "$BASE" >/dev/null 2>&1 || rm -rf "$BASE"
-  [ -n "${KEEP:-}" ] || kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
+  if [ -n "${KEEP:-}" ]; then kind_kept; else kind_delete || true; fi
+  rm -rf "$WORK"
 }
 trap cleanup EXIT
 . "$ROOT/hack/lib/chart.sh"
@@ -34,7 +39,7 @@ OLD=$(grep -ho 'cigua.dev/v1[a-z0-9]*' "$BASE/examples/profiles/default.yaml" | 
 echo "  base writes $OLD"
 
 log "kind cluster ${KIND_NODE_IMAGE:-(default node image)}"
-kind get clusters 2>/dev/null | grep -qx "$CLUSTER" || kind create cluster --name "$CLUSTER" --wait 120s ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} >/dev/null
+kind_reuse
 kubectl version -o json | python3 -c 'import json,sys; v=json.load(sys.stdin)["serverVersion"]; print("  Kubernetes", v["gitVersion"])'
 
 log "install the base release"

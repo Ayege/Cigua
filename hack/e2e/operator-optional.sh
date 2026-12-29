@@ -17,7 +17,9 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
 . "$ROOT/hack/lib/chart.sh"
+KIND_WAIT=180s
 CLUSTER=${CLUSTER:-cigua-optional}
 KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
 KYVERNO_CHART_VERSION=${KYVERNO_CHART_VERSION:-3.10.0}
@@ -30,11 +32,10 @@ NS=cigua-system
 WORK=$(mktemp -d)
 cleanup() {
   [ -n "${KEEP_CLUSTER:-}" ] && { echo "kept $CLUSTER: KUBECONFIG=$WORK/kubeconfig"; return; }
-  if [ -f "$WORK/kubeconfig" ]; then kind delete cluster --name "$CLUSTER" --kubeconfig "$WORK/kubeconfig" >/dev/null 2>&1 || true; fi
+  kind_delete || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 k() { kubectl -n "$NS" "$@"; }
 # until_is WANT COMMAND...: waits until COMMAND prints WANT.
 until_is() {
@@ -65,8 +66,7 @@ comes_back() {
 }
 
 log "kind cluster $CLUSTER, the chart's operator only"
-export KUBECONFIG="$WORK/kubeconfig"
-kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait 180s >/dev/null
+kind_cluster
 kubectl version -o json | python3 -c 'import json,sys; print("  Kubernetes", json.load(sys.stdin)["serverVersion"]["gitVersion"])'
 docker build -q --target cigua -t cigua:dev . >/dev/null
 kind load docker-image cigua:dev --name "$CLUSTER" >/dev/null

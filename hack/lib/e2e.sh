@@ -1,10 +1,13 @@
-# Shared helpers for the e2e scripts: log, check and a kind cluster with its
-# own kubeconfig. Source it from the repository root; it sets fail=0 and
-# defines functions only. A script that also sources chart.sh sources this
-# first and gets chart.sh's check NAME EXPR instead. kind_cluster and
-# kind_delete need WORK (the script's temporary directory) and CLUSTER.
+# Shared helpers for the e2e scripts: log, check and a kind cluster reached
+# through a kubeconfig of the run's own, so the user's kubeconfig is not
+# written and the current kubectl context is not used. Source it from the
+# repository root; it sets fail=0 and defines functions only. A script that
+# also sources chart.sh sources this first and gets chart.sh's check NAME EXPR
+# instead. The kind helpers need WORK (the script's temporary directory) and
+# CLUSTER.
 fail=0
 CHECK_WIDTH=60
+KIND_WAIT=120s
 
 # log TITLE: a section heading.
 log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
@@ -20,18 +23,44 @@ check() {
   fi
 }
 
-# kind_cluster: creates the cluster CLUSTER with its kubeconfig in
-# $WORK/kubeconfig and exports KUBECONFIG, so the current kubectl context is
-# not touched. KIND_NODE_IMAGE picks the node image.
+# kind_cluster [ARGS...]: creates the cluster CLUSTER with its kubeconfig in
+# $WORK/kubeconfig and exports KUBECONFIG. KIND_NODE_IMAGE picks the node
+# image and KIND_WAIT how long to wait for it. ARGS go to kind create cluster;
+# with --config=- it reads the function's standard input.
 kind_cluster() {
   export KUBECONFIG="$WORK/kubeconfig"
-  kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait 120s >/dev/null
+  kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait "$KIND_WAIT" "$@" >/dev/null
+}
+
+# kind_use: for a cluster CLUSTER that is already there: fetches its
+# kubeconfig into $WORK/kubeconfig.use and exports KUBECONFIG. kind_delete
+# leaves such a cluster.
+kind_use() {
+  export KUBECONFIG="$WORK/kubeconfig.use"
+  kind export kubeconfig --name "$CLUSTER" --kubeconfig "$KUBECONFIG" >/dev/null
+}
+
+# kind_reuse [ARGS...]: kind_use when CLUSTER is there, else kind_cluster.
+kind_reuse() {
+  if grep -qxF -- "$CLUSTER" <<<"$(kind get clusters </dev/null 2>/dev/null)"; then
+    echo "  cluster $CLUSTER is there already: not created, and not deleted at the end"
+    kind_use
+  else
+    kind_cluster "$@"
+  fi
 }
 
 # kind_delete: deletes the cluster kind_cluster created, and no other: kind
-# writes the kubeconfig only on a create that succeeded, so a cluster of the
+# writes $WORK/kubeconfig only on a create that succeeded, so a cluster of the
 # same name that was there before is left alone.
 kind_delete() {
   [ -f "$WORK/kubeconfig" ] || return 0
   kind delete cluster --name "$CLUSTER" --kubeconfig "$WORK/kubeconfig" >/dev/null 2>&1
+}
+
+# kind_kept: for a cluster that stays after a run that removes WORK: says how
+# to get a kubeconfig for it.
+kind_kept() {
+  [ -f "$WORK/kubeconfig" ] || [ -f "$WORK/kubeconfig.use" ] || return 0
+  echo "kept cluster $CLUSTER; for its kubeconfig: kind export kubeconfig --name $CLUSTER --kubeconfig FILE"
 }

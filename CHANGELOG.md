@@ -20,6 +20,13 @@ Found by putting a release build between two real agents, a local model and an M
 
 - `docs/known-gaps.md`: ordinary tool results flagged by the injection model, a large prompt that keeps a small node busy, two local guards that do not share what the user said, and commands on a line of their own.
 
+### Changed (backlog row B433 closed: the e2e scripts share their helpers, 2026-12-29)
+
+- The scripts under `hack/e2e` take `log`, `check` and their kind cluster from `hack/lib/e2e.sh`. Helpers that check something else have names of their own (`check_has`, `check_stream`, `expect_ok`, `expect_admission`). `clean-install.sh` and `install-snapshot-machine.sh` keep their own `log`: they run under `sh` in a bare container.
+- **They no longer write to your kubeconfig.** `phase3-admission.sh`, `phase15-multimodal.sh`, `phase17-containment.sh`, `state-shared.sh` and `upgrade.sh` reach their cluster through a kubeconfig in a temporary directory, and `phase7-posture.sh` and `phase8-helm.sh` fetch the one of the kind cluster `CLUSTER` instead of using the current context (`phase7-posture.sh` still takes a `CTX` of yours). For `kubectl` or `helm` against a kept cluster, run `kind export kubeconfig --name NAME` first; `e2e.yml` does this before it installs Envoy Gateway.
+- **A cluster that was there before a run is no longer deleted** by `phase3-admission.sh`, `phase17-containment.sh` or `upgrade.sh`.
+- Checked with `bash hack/e2e-lib-test.sh` against stubs; none of the changed scripts has run against a cluster since.
+
 ### Changed (backlog row B683 closed, 2026-12-29)
 
 - B683 (a run, a module or a file that a skill script names indirectly) is closed: its rules were scored once in the frozen third round ([report](bench/reports/2026-12-29-malskillbench-round-3.md)), where harm in code went from 580 to 589 of 975 on the held-out half. The harm in code that is still missed is the work of fix round 4 in `hack/eval/malskillbench/PROTOCOL.md`, not of this row.
