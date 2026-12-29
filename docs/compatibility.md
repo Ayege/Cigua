@@ -77,6 +77,13 @@ AgentPolicies print one. Remove the field from your files
    ```sh
    helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --wait
    ```
+   A release with more than one guard (the default) on the memory flow store
+   is now refused at this step, before anything changes. Add the choice:
+   `--set guard.flowStore.url=... --set guard.flowStore.hmacKeySecret=...
+   --set guard.flowStore.backend=jetstream`, or `--set
+   guard.flowRouting=accept-split`, or `--set guard.replicas=1`
+   ([install](install.md#on-kubernetes)). `--reuse-values` carries the old
+   `backend: memory`, so name the backend when you move to jetstream.
 4. To roll back, run `helm rollback cigua -n cigua-system`. The CRDs keep
    serving the earlier version, so the earlier release still works.
 

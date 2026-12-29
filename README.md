@@ -496,9 +496,15 @@ first: plugin mTLS needs cert-manager and csi-driver-spiffe, and the gateway
 file is an example to edit (your providers, identity provider and CA).
 
 ```sh
-helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
+helm install cigua deploy/helm/cigua -n cigua-system --create-namespace --set guard.replicas=1
 kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml   # Envoy Gateway + ext_proc guard
 ```
+
+That is one guard, with its flow state in memory. The chart defaults to two,
+and renders them only with a NATS JetStream address they share
+(`guard.flowStore.url` and `guard.flowStore.hmacKeySecret`), or with
+`guard.flowRouting=accept-split` to accept per-replica state
+([operations](docs/operations.md#high-availability)).
 
 The [guides](docs/guides/) cover each preview step by step.
 

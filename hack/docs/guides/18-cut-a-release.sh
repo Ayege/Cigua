@@ -12,7 +12,7 @@ step "2. rehearse the chart half"
 if command -v helm >/dev/null; then
   guide_heredoc "$MD" /tmp/values-digests.yaml >"$WORK/values-digests.yaml"
   # the guide's own command line, reading the copy in $WORK
-  CMD="$(grep -m1 '^helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml |' "$MD")"
+  CMD="$(grep -m1 '^helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set guard.replicas=1 |' "$MD")"
   [ -n "$CMD" ] || fail "no helm template line in the guide"
   run_expect 0 bash -c "set -o pipefail; ${CMD//\/tmp\//$WORK/}"
   contains "image: ghcr.io/ayege/cigua@sha256:1111"
@@ -21,7 +21,7 @@ if command -v helm >/dev/null; then
   lacks "image: ghcr.io/ayege/cigua:"
 
   step "2. the extractors are pinned too (B403)"
-  CMD="$(grep -m1 '^helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set' "$MD")"
+  CMD="$(grep -m1 '^helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set guard.replicas=1,' "$MD")"
   [ -n "$CMD" ] || fail "no extractor helm template line in the guide"
   run_expect 0 bash -c "set -o pipefail; ${CMD//\/tmp\//$WORK/}"
   for x in doc ocr asr; do contains "image: ghcr.io/ayege/cigua-$x-extractor@sha256:"; done

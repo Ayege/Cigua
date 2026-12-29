@@ -155,7 +155,7 @@ jobs:
             gh release download "$TAG" -R "$REPO" -p "$n.digest"
           done
           cat > values-digests.yaml <<EOF
-          # helm install cigua deploy/helm/cigua -f values-digests.yaml  (release $TAG)
+          # helm install cigua deploy/helm/cigua -f values-digests.yaml --set guard.replicas=1  (release $TAG)
           image: {digest: "$(cat cigua.digest)", requireDigest: true}
           worker: {image: {digest: "$(cat cigua-worker.digest)"}}
           coraza: {image: {digest: "$(cat cigua-coraza.digest)"}}

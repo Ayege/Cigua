@@ -10,7 +10,7 @@ Kubernetes](#on-kubernetes)).
 ```sh
 CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN" otelcol-contrib --config base.yaml --config tls.yaml --config splunk.yaml --config sentinel-dcr.yaml
 kubectl -n cigua-system create secret generic cigua-siem --from-literal=authorization="Bearer $TOKEN"
-helm upgrade cigua deploy/helm/cigua --set guard.sink=https://cigua-siem.cigua-system.svc:8088/events \
+helm upgrade cigua deploy/helm/cigua --reuse-values --set guard.sink=https://cigua-siem.cigua-system.svc:8088/events \
   --set guard.sinkHeaders.Authorization.secret=cigua-siem --set guard.sinkHeaders.Authorization.key=authorization \
   --set guard.sinkCA.configMap=cigua-siem-ca
 ```

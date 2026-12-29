@@ -61,7 +61,7 @@ helm install cigua deploy/helm/cigua -n "$NS" --create-namespace \
   --set image.repository="${IMG_REPO}cigua" --set image.tag=dev --set image.pullPolicy=Never \
   --set worker.image.repository="${IMG_REPO}cigua-worker" --set worker.image.tag=dev \
   --set coraza.image.repository="${IMG_REPO}cigua-coraza" --set coraza.image.tag=dev \
-  --set plugins.tls=false >/dev/null
+  --set plugins.tls=false --set guard.replicas=1 >/dev/null
 sed "s|docker.io/library/cigua-mockllm:dev|${IMG_REPO}cigua-mockllm:dev|" hack/e2e/manifests/gateway-e2e.yaml |
   kubectl apply -f - >/dev/null
 

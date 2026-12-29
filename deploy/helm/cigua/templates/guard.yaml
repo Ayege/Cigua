@@ -37,10 +37,18 @@ plugins:
 {{- end }}
 {{- $svid := or .Values.broker.enabled $tls.enabled }}
 {{- $fs := .Values.guard.flowStore }}
-{{- if not (has $fs.backend (list "memory" "jetstream")) }}
-{{- fail (printf "guard.flowStore.backend=%q: use memory or jetstream" $fs.backend) }}
+{{- $backend := include "cigua.flowBackend" . }}
+{{- if not (has $backend (list "memory" "jetstream")) }}
+{{- fail (printf "guard.flowStore.backend=%q: use memory or jetstream" $backend) }}
 {{- end }}
-{{- if and (eq $fs.backend "jetstream") (or (not $fs.url) (not $fs.hmacKeySecret)) }}
+{{- if not (has .Values.guard.flowRouting (list "" "session-affine" "accept-split")) }}
+{{- fail (printf "guard.flowRouting=%q: use \"\", session-affine or accept-split" .Values.guard.flowRouting) }}
+{{- end }}
+{{- /* What one guard marks or taints in its own memory, another does not see. */}}
+{{- if and (eq $backend "memory") (include "cigua.guardReplicated" .) (not .Values.guard.flowRouting) }}
+{{- fail "more than one guard can run (guard.replicas, guard.autoscaling) on the in-memory flow store, so a session one replica marks or taints is not seen by the others. Set guard.flowStore.url and guard.flowStore.hmacKeySecret (a NATS server 2.14 or later with JetStream; the chart deploys none, ADR-0041), or set guard.flowRouting=accept-split to accept per-replica state. One replica (guard.replicas=1, autoscaling off) needs neither." }}
+{{- end }}
+{{- if and (eq $backend "jetstream") (or (not $fs.url) (not $fs.hmacKeySecret)) }}
 {{- fail "guard.flowStore.backend=jetstream needs guard.flowStore.url (NATS server 2.14 or later) and guard.flowStore.hmacKeySecret (ADR-0041)" }}
 {{- end }}
 {{- $rs := .Values.guard.reasoning }}
@@ -168,7 +176,7 @@ spec:
             - -max-request-bytes={{ int64 .Values.guard.maxRequestBytes }}
             - -drain-delay={{ int $drain.delaySeconds }}s
             - -grace={{ int $drain.graceSeconds }}s
-            {{- if eq $fs.backend "jetstream" }}
+            {{- if eq $backend "jetstream" }}
             # Flow state and plans shared through NATS JetStream (ADR-0041).
             - -flow-store=jetstream
             - -flow-store-url={{ $fs.url }}
@@ -304,7 +312,7 @@ spec:
             {{- with include "cigua.sinkCAMount" $sink }}
             {{- . | nindent 12 }}
             {{- end }}
-            {{- if eq $fs.backend "jetstream" }}
+            {{- if eq $backend "jetstream" }}
             - {name: flow-keys, mountPath: /var/run/cigua/flow-keys, readOnly: true}
             {{- if $fs.credentialsSecret }}
             - {name: flow-store, mountPath: /var/run/cigua/flow-store, readOnly: true}
@@ -358,7 +366,7 @@ spec:
         {{- with include "cigua.sinkCAVolume" $sink }}
         {{- . | nindent 8 }}
         {{- end }}
-        {{- if eq $fs.backend "jetstream" }}
+        {{- if eq $backend "jetstream" }}
         - {name: flow-keys, secret: {secretName: {{ $fs.hmacKeySecret }}}}
         {{- if $fs.credentialsSecret }}
         - {name: flow-store, secret: {secretName: {{ $fs.credentialsSecret }}}}
@@ -489,9 +497,6 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-guard-plu
 subjects: [{kind: ServiceAccount, name: cigua-guard, namespace: {{ .Release.Namespace }}}]
 {{- else if gt (int .Values.guard.replicas) 1 }}
 {{- fail "guard.state=memory with more than one replica splits approvals, grants and quarantines across replicas; use guard.state=kubernetes or guard.replicas=1" }}
-{{- end }}
-{{- if not (has .Values.guard.flowRouting (list "" "session-affine" "accept-split")) }}
-{{- fail (printf "guard.flowRouting=%q: use \"\", session-affine or accept-split" .Values.guard.flowRouting) }}
 {{- end }}
 {{- if .Values.guard.autoscaling.enabled }}
 ---

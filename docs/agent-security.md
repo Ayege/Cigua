@@ -35,8 +35,9 @@ jetstream`) shares them through NATS JetStream (ADR-0041, B227,
 With the memory store, run one replica, or pin each session to one replica
 yourself (Envoy's ring_hash and maglev do not give affinity on ext_proc,
 measured: [operations](operations.md#session-affinity-behind-envoy-ext_proc))
-and set the chart's `guard.flowRouting: session-affine`; the install notes
-warn when the guard runs more than one replica without it.
+and set the chart's `guard.flowRouting: session-affine`; the chart refuses
+more than one replica on the memory store without that, or without
+`accept-split`.
 
 ```sh
 hack/e2e/phase5-agents.sh   # goal hijack via MCP tool result blocked, + 13 more checks

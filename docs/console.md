@@ -292,7 +292,7 @@ shows the directory as it is named.
 ## In the cluster
 
 ```sh
-helm upgrade --install cigua deploy/helm/cigua \
+helm upgrade --install cigua deploy/helm/cigua --reuse-values \
   --set console.enabled=true \
   --set console.approverGroups=security-oncall \
   --set console.approverKeySecret=cigua-console-key \

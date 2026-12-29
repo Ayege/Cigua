@@ -68,7 +68,7 @@ extractors:
   ocr-extractor: {image: {digest: "sha256:5555"}}
   asr-extractor: {image: {digest: "sha256:6666"}}
 EOF
-helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml | grep -oE 'image: .*' | sort -u
+helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set guard.replicas=1 | grep -oE 'image: .*' | sort -u
 ```
 
 You should see each image pinned by digest, with no tag:
@@ -83,7 +83,7 @@ The extractor plugins and ml-detectors are off by default. Turn them on to check
 are pinned too:
 
 ```sh
-helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set extractors.doc-extractor.enabled=true,extractors.ocr-extractor.enabled=true,extractors.asr-extractor.enabled=true,mlDetectors.enabled=true | grep -oE 'image: .*-(extractor|detectors)@.*' | sort -u
+helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set guard.replicas=1,extractors.doc-extractor.enabled=true,extractors.ocr-extractor.enabled=true,extractors.asr-extractor.enabled=true,mlDetectors.enabled=true | grep -oE 'image: .*-(extractor|detectors)@.*' | sort -u
 ```
 
 ```text
@@ -227,7 +227,8 @@ release:
   ```
 
 - **Chart.** Install from the tag with the digest file, on a test cluster:
-  `helm install cigua deploy/helm/cigua -f values-digests.yaml`. A
+  `helm install cigua deploy/helm/cigua -f values-digests.yaml --set guard.replicas=1`
+  (several guards need a flow store, [install](../install.md#on-kubernetes)). A
   tag-based install, without the file, pulls `:X.Y.Z` (the chart's
   `appVersion`), the tag the workflow pushes; check that one too.
 - **Python SDK.** `pip install cigua-sdk==X.Y.Z` in a clean environment.

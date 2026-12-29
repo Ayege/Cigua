@@ -354,3 +354,30 @@ availability showed, both in the adapter.
 In the run that passed, 40 of 40 sessions split over the two guards through
 Envoy were held; during the three kills 175 were held and the content of 22
 was refused while a leader was being elected, and no call was allowed.
+
+## Amendment 11 (2026-12-29): the chart does not run several guards on per-replica state
+
+Decided by the maintainer. A session mark or taint written on one replica is
+not seen by another, and since ADR-0088 that mark is what holds privileged
+calls. The chart's defaults were two replicas on the memory store, with a
+warning at install.
+
+- `guard.flowStore.backend` is now empty by default. With more than one
+  replica, or autoscaling, a `guard.flowStore.url` selects jetstream; with no
+  address the render fails and names the two ways on: give the address and the
+  HMAC key Secret, or set `guard.flowRouting`.
+- `guard.flowRouting=accept-split` accepts per-replica state; the install notes
+  say what it costs. `session-affine` keeps its meaning: you route every
+  session to one replica yourself. No new value was added.
+- `backend: memory` set by hand with several replicas is refused too.
+- One replica keeps the memory store, with or without an address.
+- The chart still deploys no NATS.
+
+`guard.replicas` stays 2, so **an install or upgrade with the defaults is now
+refused** until it chooses. Not chosen: a default of one replica, which would
+drop an upgraded release to one guard without a word. The binary is unchanged:
+`cigua-guard` run by hand still defaults to `-flow-store=memory`.
+
+What jetstream costs is measured in the
+[load baseline](../operations.md#load-baseline): about 2 ms a request between
+zones and, at 16 clients, 26% to 38% of the memory store's throughput.

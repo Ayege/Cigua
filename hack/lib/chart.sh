@@ -7,6 +7,19 @@
 C=deploy/helm/cigua
 fail=0
 
+# helm: the chart refuses two guards with no flow store chosen (ADR-0041), and
+# its defaults are two guards. The scripts that test something else render and
+# install them accepting per-replica state; their own --set comes after and
+# wins. chart-flow-store-test.sh, which tests the refusal, unsets this.
+helm() {
+  if [ "${1:-}" = template ]; then
+    shift
+    command helm template --set guard.flowRouting=accept-split "$@"
+  else
+    command helm "$@"
+  fi
+}
+
 # check NAME EXPR: evaluates EXPR and prints PASS or FAIL; a FAIL sets fail=1.
 check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
 
@@ -54,7 +67,7 @@ chart_values() {
   echo --set image.repository="${repo}cigua" --set image.tag="$1" --set image.pullPolicy=Never \
     --set worker.image.repository="${repo}cigua-worker" --set worker.image.tag="$1" \
     --set coraza.image.repository="${repo}cigua-coraza" --set coraza.image.tag="$1" \
-    --set plugins.tls=false
+    --set plugins.tls=false --set guard.flowRouting=accept-split
 }
 
 # chart_images DIR TAG builds the images of the source tree DIR as TAG and

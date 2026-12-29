@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (behaviour on upgrade: the chart refuses several guards on the in-memory flow store, backlog row B302 narrowed, 2026-12-29)
+
+- **A release with more than one guard replica, or autoscaling, and no flow store chosen no longer renders.** That includes the defaults (`guard.replicas: 2`): `helm install` and `helm upgrade` stop with a message before anything changes. A session mark or taint written on one replica was not seen by the other. Choose one: `guard.flowStore.url` and `guard.flowStore.hmacKeySecret` (your NATS 2.14 or later with JetStream; the chart deploys none), `guard.flowRouting=accept-split`, or `guard.replicas=1`.
+- `guard.flowStore.backend` is empty by default: jetstream when more than one replica can run and a URL is given, else memory. `--reuse-values` keeps the old `memory`, so set `backend=jetstream` when you move.
+- `guard.flowRouting=accept-split` now prints what it accepts in the install notes. See [ADR-0041 amendment 11](docs/adr/0041-shared-flow-state.md).
+
 ### Fixed (e2e scripts: the next script could find a port in use, 2026-12-29)
 
 - An e2e script killed its background processes and exited without waiting for them, so a script run straight after could not bind (`phase4-guard.sh` after `phase5-agents.sh`, port 50061). Every script now stops them with `stop_pids` (`hack/lib/e2e.sh`), and a port forwarder of `flow-nats.sh` takes its `kubectl` with it.
