@@ -5,9 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (OCSF findings carry the ids of OCSF 1.8, 2026-12-29)
+
+- **Change SIEM queries and rules that filter a redaction on the old values.** A redaction was written with `action_id` 3, which OCSF 1.8 calls Observed, and the disposition name `Alert`, which belongs to id 19. It now has `action_id` 4 (Modified) and `disposition_id` 11 named `Corrected`: replace `action_id` 3 with 4 and `disposition` `Alert` with `Corrected` (`ActionId == 3`, `Disposition == "Alert"` on Sentinel). `action` (`Modified`), `disposition_id` and the other actions are as before.
+- Detection Findings declare `metadata.profiles` `["security_control"]`, the profile `action` and `disposition` belong to.
+- Vulnerability Findings no longer have `evidences`, which OCSF 1.8 does not give that class: the excerpt is in `unmapped.cigua.evidence`. Compliance and Detection Findings keep `evidences`. The worker reads both places.
+
 ### Changed (Security Lake gets OCSF 1.3; backlog row B30 narrowed to the live run, 2026-12-29)
 
-- `deploy/otel/siem/securitylake-firehose.yaml` writes each Detection Finding down from OCSF 1.8.0 to 1.3, which Security Lake custom sources take: `metadata.version` 1.3.0, the `security_control` profile declared, no `finding_info.product`, a redaction's `action_id` 99 (Other) and the disposition name `Corrected`. Other destinations get 1.8.0 as before. The Glue table of `aws/securitylake-firehose.cfn.yaml` follows (`metadata.profiles` added, `finding_info.product` gone): update a deployed stack before the new collector config.
+- `deploy/otel/siem/securitylake-firehose.yaml` writes each Detection Finding down from OCSF 1.8.0 to 1.3, which Security Lake custom sources take: `metadata.version` 1.3.0, the `security_control` profile declared, no `finding_info.product`, a redaction's `action_id` 99 (Other). Other destinations get 1.8.0 as emitted. The Glue table of `aws/securitylake-firehose.cfn.yaml` follows (`metadata.profiles` added, `finding_info.product` gone): update a deployed stack before the new collector config.
 - `hack/e2e/siem.sh` runs the collector's `validate` on every destination file, and checks the Security Lake records of the presenter's own events against the OCSF 1.3 attributes and the Glue columns. A change to what the presenter emits now fails `go test ./adapters/present/ocsf` until the events file is rewritten. With a local `otelcol-contrib`, the script's second collector no longer fails to start (the collectors' metrics port collided).
 - Not run: nothing was sent to Azure or AWS, and no ARM or CloudFormation template was deployed.
 

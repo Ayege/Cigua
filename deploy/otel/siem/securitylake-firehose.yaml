@@ -47,20 +47,16 @@ processors:
     log_conditions:
       - log.attributes["cigua.event_type"] != "dev.cigua.finding.v1"
       - log.attributes["cigua.ocsf_class"] != "Detection Finding"
-  # OCSF 1.8.0 to 1.3.0. The action and disposition attributes belong to the
-  # security_control profile, which the event has to declare; 1.3 has no
-  # finding_info.product (metadata.product says the same) and no action_id
-  # above 2 but 99, Other, whose name stays in `action`; and disposition 11
-  # is "Corrected".
+  # OCSF 1.8.0 to 1.3.0: 1.3 has no finding_info.product (metadata.product
+  # says the same) and no action_id above 2 but 99, Other, whose name stays in
+  # `action` (a redaction is 4, Modified, in 1.8).
   transform/ocsf_1_3:
     error_mode: ignore
     log_statements:
       - statements:
           - set(log.body["metadata"]["version"], "1.3.0")
-          - set(log.body["metadata"]["profiles"], ["security_control"])
           - delete_key(log.body["finding_info"], "product")
           - set(log.body["action_id"], 99) where log.body["action_id"] > 2
-          - set(log.body["disposition"], "Corrected") where log.body["disposition_id"] == 11
 exporters:
   awscloudwatchlogs/securitylake:
     region: "${env:AWS_REGION}"

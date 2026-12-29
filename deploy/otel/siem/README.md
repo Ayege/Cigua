@@ -257,10 +257,8 @@ finding for this destination only; the other destinations get 1.8.0:
 | Field | As Cigua emits it | As Security Lake gets it |
 |---|---|---|
 | `metadata.version` | `1.8.0` | `1.3.0` |
-| `metadata.profiles` | absent | `["security_control"]`, the profile `action` and `disposition` belong to |
 | `finding_info.product` | the product | removed (not in 1.3; `metadata.product` holds the same) |
-| `action_id` of a redaction | `3` | `99` (Other); `action` stays `Modified` |
-| `disposition` with `disposition_id` 11 | `Alert` | `Corrected`, the name of 11 |
+| `action_id` of a redaction | `4` (Modified) | `99` (Other); `action` stays `Modified` |
 
 The Glue table (`detection_finding`) lists exactly the fields that are left:
 `class_uid`, `class_name`,
