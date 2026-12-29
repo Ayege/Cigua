@@ -8,8 +8,39 @@ import (
 	"testing"
 	"time"
 
+	natsjs "github.com/nats-io/nats.go/jetstream"
+
 	"github.com/ayege/cigua/core/domain"
 )
+
+// stalledSources is a bucket whose source keys cannot be written in time.
+type stalledSources struct{ natsjs.KeyValue }
+
+func (s stalledSources) Create(ctx context.Context, key string, val []byte, opts ...natsjs.KVCreateOpt) (uint64, error) {
+	if strings.HasPrefix(key, "o.") {
+		<-ctx.Done()
+		return 0, ctx.Err()
+	}
+	return s.KeyValue.Create(ctx, key, val, opts...)
+}
+
+// The source write is best effort: a slow one must not take the time of the
+// writes a decision depends on, the label and its agent-wide copy.
+func TestSlowSourceWriteDoesNotFailARecord(t *testing.T) {
+	ctx := context.Background()
+	p := replica(t, freshBucket(), Keys{Current: key1}, 0, 0, 0).Provenance
+	p.b.kv = stalledSources{p.b.kv}
+	rec := domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{vh(1)},
+		Sources: []domain.SourcedValues{{Source: domain.ContentSource{Kind: domain.SourceToolResult, Time: t0}, Values: []domain.ValueHash{vh(1)}}}}
+	if err := p.Record(ctx, sess, rec, t0, 30*time.Minute); err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+	other := domain.ProvenanceKey{Agent: sess.Agent}
+	v, err := p.Lookup(ctx, other, []domain.ValueHash{vh(1)}, t0.Add(time.Minute))
+	if err != nil || v.AgentLive&domain.LabelUntrusted == 0 {
+		t.Fatalf("the agent-wide label: %+v %v", v, err)
+	}
+}
 
 // A source key stays under the message limit however much a session reads:
 // MaxSources sources, maxSourced values, the first kept. Values past either
@@ -17,7 +48,8 @@ import (
 func TestSourceKeyIsBounded(t *testing.T) {
 	ctx := context.Background()
 	bucket := freshBucket()
-	p := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	// The race detector makes a write of this size slower than the default.
+	p := attach(t, Config{Bucket: bucket, Keys: Keys{Current: key1}, Timeout: time.Minute}).Provenance
 	// The longest names, of the character JSON writes longest.
 	long := strings.Repeat("<", domain.MaxSourceName)
 	value := func(i int) (h domain.ValueHash) {

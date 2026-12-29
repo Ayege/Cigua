@@ -140,14 +140,17 @@ func (p *Provenance) Record(ctx context.Context, key domain.ProvenanceKey, rec d
 		return err
 	}
 	p.witness.wrote(lk, writes, exp, t)
+	if idx < agentLabels {
+		if err := p.renewAgent(ctx, agentKey(k, key.Agent), idx, t, exp, ttl); err != nil {
+			return err
+		}
+	}
+	// Best effort, and last: it has only the time the writes above, which
+	// decide, left over.
 	if len(rec.Sources) > 0 {
-		// Best effort: the labels above are what decides.
 		_ = p.recordSources(ctx, k, keyID(sess), idx, rec.Sources, t, exp)
 	}
-	if idx >= agentLabels {
-		return nil
-	}
-	return p.renewAgent(ctx, agentKey(k, key.Agent), idx, t, exp, ttl)
+	return nil
 }
 
 // count keeps the session in the session index until at least exp. A new
