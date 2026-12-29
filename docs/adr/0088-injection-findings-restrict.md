@@ -5,7 +5,7 @@
 - Date: 2026-12-29
 - Related: ADR-0016 (flow control), ADR-0043 (inputs from the gateway),
   ADR-0044 (session identity), ADR-0079 (bring your own detector), ADR-0087
-  (tool descriptions by rules), threats T1, T2, T140, T319 to T321
+  (tool descriptions by rules), threats T1, T2, T140, T320 to T322
 
 ## Context
 
