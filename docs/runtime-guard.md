@@ -676,7 +676,8 @@ STREAMED. The local guard streams the same way.
 Trade-off: an attack longer than one window, or one only the whole reply
 shows, can be partly released before it is detected. Keep `buffered` where
 that is not acceptable, for example strict DLP. End-to-end test:
-`hack/e2e/streaming.sh` (real Envoy).
+`hack/e2e/streaming.sh` (real Envoy; Chat Completions, Bedrock
+ConverseStream and Gemini streams).
 
 ## Actions
 
