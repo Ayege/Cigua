@@ -63,7 +63,8 @@ fi
 log "cert-manager, csi-driver-spiffe and the chart with its defaults"
 plugin_tls_install
 helm install cigua deploy/helm/cigua -n "$NS" --create-namespace --wait --timeout 10m \
-  "${images[@]}" --set bench.enabled=true --set guard.flowRouting=accept-split >/dev/null
+  "${images[@]}" --set bench.enabled=true \
+  --set guard.replicas=2 --set guard.flowRouting=accept-split >/dev/null
 
 # suite NAME PAD: SAMPLES harmless documents of 57*PAD bytes of text. A body
 # over 64 KiB goes to each detector in 64 KiB windows that overlap by 16 KiB,

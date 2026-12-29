@@ -56,6 +56,10 @@ pins no identity (development opt-out, ADR-0046): a pod that can reach the
 plugin Services can read inspected content and answer as a plugin, within
 the NetworkPolicies.
 {{- end }}
+{{- if and .Values.guard.enabled (not (include "cigua.guardReplicated" .)) (eq (include "cigua.flowBackend" .) "memory") }}
+
+A second guard replica needs a shared flow store (guard.flowStore.url and guard.flowStore.hmacKeySecret): what one guard marks or taints in its own memory, the other does not see.
+{{- end }}
 {{- if and .Values.guard.enabled (include "cigua.guardReplicated" .) (eq .Values.guard.flowRouting "accept-split") (eq (include "cigua.flowBackend" .) "memory") }}
 
 WARNING: more than one guard can run and guard.flowRouting=accept-split:

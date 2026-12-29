@@ -72,25 +72,24 @@ with both reference scanners.
 The Helm chart installs the guard, operator, worker and optional console:
 
 ```sh
-helm install cigua deploy/helm/cigua -n cigua-system --create-namespace --set guard.replicas=1
+helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
 ```
 
-`guard.replicas` defaults to 2, and two guards must share their flow state:
-what one marks or taints in its own memory, the other does not see. The chart
-deploys no NATS, so it refuses to render more than one guard (or autoscaling)
-until you choose one of these:
+That is one guard (`guard.replicas: 1`), with its flow state in memory. For
+more than one, or autoscaling, the guards must share that state: what one
+marks or taints in its own memory, the other does not see. The chart deploys
+no NATS, so it refuses to render them until you choose one of these:
 
 - **Share the state** through your NATS 2.14 or later with JetStream:
-  `--set guard.flowStore.url=nats://nats.nats.svc:4222 --set
+  `--set guard.replicas=2 --set
+  guard.flowStore.url=nats://nats.nats.svc:4222 --set
   guard.flowStore.hmacKeySecret=flow-keys`
   ([operations](operations.md#flow-state-across-replicas-nats-jetstream),
   with what it costs).
-- **Accept per-replica state**: `--set guard.flowRouting=accept-split`. A tool
-  call that reaches another replica than the content its session read is then
-  assessed as if the session were clean; not for agents with flow control.
-
-The commands below run one guard; put your choice in place of
-`guard.replicas=1` for more.
+- **Accept per-replica state**: `--set guard.replicas=2 --set
+  guard.flowRouting=accept-split`. A tool call that reaches another replica
+  than the content its session read is then assessed as if the session were
+  clean; not for agents with flow control.
 
 The guard reaches its detector and extractor plugins over mTLS by default
 (`plugins.tls`, [ADR-0046](adr/0046-plugin-output-is-untrusted.md)), with
@@ -99,7 +98,7 @@ certificates from cert-manager's csi-driver-spiffe. Install that first
 kind cluster, opt out:
 
 ```sh
-helm install cigua deploy/helm/cigua -n cigua-system --create-namespace --set guard.replicas=1 --set plugins.tls=false
+helm install cigua deploy/helm/cigua -n cigua-system --create-namespace --set plugins.tls=false
 ```
 
 With the opt-out, the guard talks to its plugins in plaintext inside the

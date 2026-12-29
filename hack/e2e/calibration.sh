@@ -101,7 +101,6 @@ helm install cigua deploy/helm/cigua -n "$NS" --wait --timeout 10m \
   --set worker.enabled=false --set coraza.enabled=false --set plugins.tls=false \
   --set-json 'guard.detectors=[{"name":"graded-detector","endpoint":"graded-detector:50061"}]' \
   --set guard.apiKeysSecret=guard-keys --set guard.approverKeysSecret=approvers \
-  --set guard.flowRouting=accept-split \
   --set store.enabled=true --set store.queryKeysSecret=query --set defaultProfile.create=false >/dev/null
 k rollout status deploy/graded-detector --timeout=180s >/dev/null
 k rollout status deploy/cigua-guard --timeout=180s >/dev/null

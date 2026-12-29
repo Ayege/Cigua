@@ -52,7 +52,6 @@ helm upgrade --install cigua deploy/helm/cigua -n "$NS" --create-namespace --wai
   --set worker.image.repository="${IMG_REPO}cigua-worker" --set worker.image.tag=dev \
   --set coraza.image.repository="${IMG_REPO}cigua-coraza" --set coraza.image.tag=dev \
   --set bench.enabled=true --set-json "bench.checks=$BENCH_CHECKS" \
-  --set guard.flowRouting=accept-split \
   --set plugins.tls="$PLUGIN_TLS" ${EXTRA[@]+"${EXTRA[@]}"} >/dev/null
 # Content inspection only: ext_proc is plaintext and the guard trusts no peer
 # (the chart default, ADR-0042). hack/e2e/gateway-inputs.sh covers mTLS,

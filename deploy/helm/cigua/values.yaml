@@ -46,7 +46,9 @@ operator:
 
 guard:
   enabled: true
-  replicas: 2
+  # One guard keeps its flow state in memory. More need flowStore.url, or
+  # flowRouting.
+  replicas: 1
   # Where approvals, runtime grants and runtime quarantines live (ADR-0027).
   # kubernetes: shared by every replica (cigua.dev resources, namespaced RBAC).
   # memory: process memory; only valid with replicas: 1.

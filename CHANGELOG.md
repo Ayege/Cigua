@@ -5,11 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
-### Changed (behaviour on upgrade: the chart refuses several guards on the in-memory flow store, backlog row B302 narrowed, 2026-12-29)
+### Changed (behaviour on upgrade: one guard by default, and several need a shared flow store, backlog row B302 narrowed, 2026-12-30)
 
-- **A release with more than one guard replica, or autoscaling, and no flow store chosen no longer renders.** That includes the defaults (`guard.replicas: 2`): `helm install` and `helm upgrade` stop with a message before anything changes. A session mark or taint written on one replica was not seen by the other. Choose one: `guard.flowStore.url` and `guard.flowStore.hmacKeySecret` (your NATS 2.14 or later with JetStream; the chart deploys none), `guard.flowRouting=accept-split`, or `guard.replicas=1`.
-- `guard.flowStore.backend` is empty by default: jetstream when more than one replica can run and a URL is given, else memory. `--reuse-values` keeps the old `memory`, so set `backend=jetstream` when you move.
-- `guard.flowRouting=accept-split` now prints what it accepts in the install notes. See [ADR-0041 amendment 11](docs/adr/0041-shared-flow-state.md).
+- **The chart's default is now one guard** (`guard.replicas: 1`; it was 2), on the in-memory flow store. A default `helm install` works as before, with one guard and no PodDisruptionBudget.
+- **More than one guard replica, or autoscaling, needs a flow store choice**, or `helm install` and `helm upgrade` stop with a message before anything changes: `guard.flowStore.url` and `guard.flowStore.hmacKeySecret` (your NATS 2.14 or later with JetStream; the chart deploys none), or `guard.flowRouting=accept-split`. A session mark or taint written on one replica was not seen by the other.
+- **If you ran the old default of two**: an upgrade with `--reuse-values` is refused until you choose; without it the release goes to one guard. See [upgrading](docs/compatibility.md#upgrading).
+- `guard.flowStore.backend` is empty by default: jetstream when more than one replica can run and a URL is given, else memory.
+- The install notes of a one-guard release say what a second needs, and those of `guard.flowRouting=accept-split` what it accepts. See [ADR-0041 amendment 11](docs/adr/0041-shared-flow-state.md).
 
 ### Fixed (e2e scripts: the next script could find a port in use, 2026-12-29)
 
@@ -17,7 +19,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (window times on cloud nodes, 2026-12-29)
 
-- `hack/e2e/window-times.sh` also runs on a cluster you made. On three m7i-flex.large nodes (2 vCPU) with the chart's defaults, four 513 KB documents at once were all blocked at the 10 s deadline of a body; one at a time all passed in 3.7 s ([operations](docs/operations.md#large-documents)).
+- `hack/e2e/window-times.sh` also runs on a cluster you made. On three m7i-flex.large nodes (2 vCPU) with two guards and the chart's other defaults, four 513 KB documents at once were all blocked at the 10 s deadline of a body; one at a time all passed in 3.7 s ([operations](docs/operations.md#large-documents)).
 
 ### Fixed (a killed NATS server left guards refusing for minutes; two guards on a NATS cluster, backlog row B301 closed, 2026-12-29)
 
