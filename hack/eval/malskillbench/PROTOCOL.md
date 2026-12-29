@@ -623,7 +623,7 @@ data flow 630 and agent-audit 773. Fix round 3 did not move it. On the
 development half it misses 373 of 939 such skills; by behaviour: credential
 theft 64 of 115, ransomware 63 of 90, exfiltration 60 of 106, persistence 59
 of 96, malware delivery 44 of 103, remote code execution 41 of 102,
-privilege escalation 20, reverse shell 11, resource abuse 11. Of the 373, 86
+privilege escalation 20, reverse shell 11, resource abuse 11. Of the 373, 126
 are attacks split across code and instructions.
 
 **The target is Cisco with data flow, not agent-audit.** On those 373 misses
