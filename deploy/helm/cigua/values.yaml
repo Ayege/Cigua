@@ -364,6 +364,8 @@ worker:
   sinkHeaders: {}    # headers for worker.sink, from Secrets (as guard.sinkHeaders)
   sinkCA: {}         # CA for an https worker.sink (as guard.sinkCA)
   sinkClientCert: {} # client certificate for worker.sink (as guard.sinkClientCert)
+  # CPU and memory the pod asks for.
+  resources: {requests: {cpu: 100m, memory: 128Mi}}
   # NetworkPolicy (with networkPolicies.enabled): pods in the release
   # namespace may deliver events; add the namespace that delivers them (the
   # Knative broker) and where K_SINK points if it is outside the namespace.
@@ -581,6 +583,9 @@ coraza:
     tag: ""
     digest: ""
   paranoia: 1
+  # CPU and memory the pod asks for. No CPU limit: a large document is many
+  # windows, each inside detectorTimeoutMs (docs/operations.md#large-documents).
+  resources: {requests: {cpu: 100m, memory: 128Mi}}
 
 # Prompt injection, personal data, secrets, toxicity, topics, grounding and
 # URL checks on live traffic (plugins/ml-detectors: Presidio and open

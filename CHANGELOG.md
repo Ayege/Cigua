@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (backlog row B423 closed: window times on a kind node, 2026-12-29)
+
+- **The chart's Coraza and worker pods asked for no CPU or memory**, so they ran as BestEffort: the first to be evicted, and the last to get CPU when the node is busy, which for Coraza means large documents blocked at their deadline. Both now request 100m and 128Mi with no limit (`coraza.resources`, `worker.resources`). `hack/chart-resources-test.sh` checks that every Deployment has requests.
+- Window times with the chart's defaults are in [operations](docs/operations.md#large-documents), from `hack/e2e/window-times.sh` on an Intel i5-6500TE (4 CPUs): 0.58 s for a document of one window, 2.05 s for eleven, 6.6 s for eleven with four at a time; all 100 documents passed. Not measured: cloud vCPUs or a busy node.
+
+### Added (backlog row B289 closed: the Kubernetes quick start is scripted and timed, 2026-12-29)
+
+- `hack/e2e/quickstart-k8s.sh` runs the quick start on a new kind cluster: Envoy Gateway v1.10.1, the chart, a mock LLM, one SQL injection that must be blocked and one ordinary request that must pass. Measured once on an Intel i5-6500TE (4 CPUs, 7.6 GB, Ubuntu 24.04): 14 s from `helm install` of Cigua to the first blocked attack with the images already loaded; 650 s for the whole run, 563 s of it building four images from a cold cache. Not measured: a cloud cluster, and pulling published images (the image repositories are not public).
+- The README's Kubernetes quick start points at the script. The two commands it showed do not work alone on a new cluster (plugin mTLS needs csi-driver-spiffe, and the gateway file needs an issuer and an identity provider), and the text now says so.
+- `E2E_IMAGE_PREFIX` names the images an e2e script builds apart from those of another run on the same Docker host.
+
 ### Fixed (OCSF findings carry the ids of OCSF 1.8, 2026-12-29)
 
 - **Change SIEM queries and rules that filter a redaction on the old values.** A redaction was written with `action_id` 3, which OCSF 1.8 calls Observed, and the disposition name `Alert`, which belongs to id 19. It now has `action_id` 4 (Modified) and `disposition_id` 11 named `Corrected`: replace `action_id` 3 with 4 and `disposition` `Alert` with `Corrected` (`ActionId == 3`, `Disposition == "Alert"` on Sentinel). `action` (`Modified`), `disposition_id` and the other actions are as before.

@@ -25,15 +25,15 @@ log "kind cluster $CLUSTER"
 kind_reuse
 
 log "build and load the cigua image"
-docker build -q --target cigua -t cigua:dev . >/dev/null
-kind load docker-image cigua:dev --name "$CLUSTER" >/dev/null
+docker build -q --target cigua -t "${IMG}cigua:dev" . >/dev/null
+kind load docker-image "${IMG}cigua:dev" --name "$CLUSTER" >/dev/null
 
 log "install: operator + 2 guards with shared state (no detectors needed)"
 k create namespace "$NS" --dry-run=client -o yaml | k apply -f - >/dev/null
 k -n "$NS" create secret generic guard-keys --from-literal=keys="app=app-token@spiffe://acme.dev/*" --dry-run=client -o yaml | k apply -f - >/dev/null
 k -n "$NS" create secret generic guard-approvers --from-literal=keys="oncall=approver-token" --dry-run=client -o yaml | k apply -f - >/dev/null
 helm --kube-context "$CTX" upgrade --install cigua deploy/helm/cigua -n "$NS" --wait --timeout 5m \
-  --set image.repository=docker.io/library/cigua --set image.tag=dev --set image.pullPolicy=Never \
+  --set image.repository="${IMG_REPO}cigua" --set image.tag=dev --set image.pullPolicy=Never \
   --set worker.enabled=false --set coraza.enabled=false --set guard.detectors=null --set plugins.tls=false \
   --set guard.replicas=2 --set guard.state=kubernetes \
   --set guard.apiKeysSecret=guard-keys --set guard.approverKeysSecret=guard-approvers >/dev/null
