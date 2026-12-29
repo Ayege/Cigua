@@ -41,7 +41,7 @@ and the [model-file rounds](scanner-results.md).
 | Ransomware, of 118 | 35 (30%) | agent-audit 60 (51%); Cisco with data flow 53 (45%) | At least Cisco with data flow |
 | Wild malicious skills, of 110 | 56 (51%) | Cisco with data flow 69 (63%) | At least Cisco |
 | Behaviours that exist only as instructions, of 472 | 43 (9%) | Cisco with data flow 50 (11%) | The highest of the rule-based scanners |
-| Safe model files flagged, of 2,092 | 25 (1.2%) | modelscan and picklescan 5 (0.2%) | At most 1%, aim 0.5% |
+| Safe model files flagged, of 2,092 | 25 (1.2%) | modelscan and picklescan 5 (0.2%) | 0.3%, the peers' rate (maintainer, 2026-12-29) |
 
 What must not get worse: safe skills flagged, 121 of 1,952 (6.2%), the lowest
 of the scanners measured. The ceiling for every skill round is Cisco's 9.0%;
@@ -129,6 +129,29 @@ The choices, cheapest first:
 Until one of the malicious sources exists, a round can show fewer false alarms
 on unseen data but only a second-look catch rate. Collecting a wild set is
 therefore step one of the first round.
+
+## Covering skills that appear after the rules
+
+Rules catch what they were written for. Three steps, in this order, are
+proposed for the skills that come later; none is built.
+
+1. **A wild skill test** ([draft protocol](../hack/eval/wildskills/PROTOCOL.md)):
+   malicious skills from sources no rule was written from, grouped by
+   campaign so that many copies count once, scored one time for each
+   release. Every other step needs it to have a number.
+2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
+   proposed): content digests, near copies and addresses of known campaigns,
+   fetched ahead of the scan and matched offline. Wild malicious skills are
+   mostly copies, so this catches what is published again under a new name.
+   It does not catch a new campaign.
+3. **Skills in the approved-tool lock** (ADR-0083): the digest of a skill
+   and the outside addresses it fetches from, pinned or not, so that a skill
+   that is clean today and fetches its payload later is at least seen to
+   change.
+
+Comparing what a skill says it is for with what it does (the rest of roadmap
+row B688) comes after these: the published figures say most mismatches are
+honest, so it ranks and cannot gate.
 
 ## Order of the rounds
 
