@@ -111,6 +111,10 @@ by force, a node that dies) is noticed by the guard's pings within about 6 s,
 and the guard connects to another; until then its operations fail closed. At
 start, a guard asks a cluster that has only just formed for its buckets for
 up to 60 s, and the chart's startup probe gives it 90 s.
+Run the three servers on three nodes. On a one-node kind cluster a server
+deleted by force came back with a corrupt stream and never became Ready,
+while no call of an accepted session was allowed
+([known gaps](known-gaps.md#a-nats-server-force-deleted-on-a-single-node-may-not-come-back)).
 `hack/e2e/flow-nats.sh` runs two guards behind Envoy Gateway against three
 NATS servers and checks all of this (ADR-0041 amendment 10).
 
