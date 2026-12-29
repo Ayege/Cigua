@@ -596,7 +596,7 @@ func approvalJSON(x domain.Approval) map[string]any {
 		args = map[string]any{}
 	}
 	m := map[string]any{"id": x.ID, "status": x.Status, "agent": x.Agent, "server": x.Server, "tool": x.Tool,
-		"arguments": args, "reason": x.Reason, "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
+		"arguments": args, "reason": x.ShownText(x.Reason), "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
 	if !x.Decided.IsZero() {
 		m["decided"] = x.Decided
 	}

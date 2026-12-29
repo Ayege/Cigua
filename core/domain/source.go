@@ -3,6 +3,7 @@ package domain
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -205,4 +206,18 @@ func (a Approval) ShownArguments() map[string]any {
 		}
 	}
 	return out
+}
+
+// ShownText is s, a sentence about the call, without the values ShownArguments
+// masks: a destination that could not be parsed is quoted as written.
+func (a Approval) ShownText(s string) string {
+	for k, v := range a.ShownArguments() {
+		if v != MaskedValue {
+			continue
+		}
+		if raw, ok := a.Arguments[k].(string); ok && len(raw) >= 4 && raw != MaskedValue {
+			s = strings.ReplaceAll(s, raw, MaskedValue)
+		}
+	}
+	return s
 }

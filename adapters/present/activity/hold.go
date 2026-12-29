@@ -77,15 +77,7 @@ func Hold(a domain.Approval) HoldView {
 // traffic: masked values taken out, control characters (bidirectional
 // overrides included) spelled out, and cut.
 func holdLine(a domain.Approval, s string) string {
-	// A destination that could not be parsed is recorded as written, and
-	// may be a value that is masked.
-	for k, v := range a.ShownArguments() {
-		if v == domain.MaskedValue {
-			if raw, ok := a.Arguments[k].(string); ok && len(raw) >= 4 && raw != domain.MaskedValue {
-				s = strings.ReplaceAll(s, raw, domain.MaskedValue)
-			}
-		}
-	}
+	s = a.ShownText(s)
 	var b strings.Builder
 	n := 0
 	for _, r := range s {

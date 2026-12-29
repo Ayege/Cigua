@@ -44,6 +44,13 @@ func TestHoldSaysWhereValuesCameFromAsSafeText(t *testing.T) {
 	}
 }
 
+func TestMaskedValueIsNotQuotedInTheReason(t *testing.T) {
+	a := heldApproval()
+	if got := a.ShownText("sends data to 4111111111111111"); got != "sends data to "+domain.MaskedValue {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func TestHoldWithoutDetail(t *testing.T) {
 	v := Hold(domain.Approval{Reason: "a; b"})
 	if v.Recorded || len(v.Why) != 2 || len(v.Args) != 0 || v.Effect != "" {
