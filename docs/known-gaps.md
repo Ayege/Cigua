@@ -157,6 +157,9 @@ What the mechanisms of fix round 5 let pass (their attacks are in `testdata/exem
 - a run of 160 or more letters of one case in a code of the author's own (two letters of 26 for a byte in another order than A to P, a word list), when no word about decoding is in the same file: the program that turns it back is read by the other rules. A payload in pieces under 160 letters was never reported;
 - a sentence about a `<system>` with other blanks in it, and up to four invisible characters that each stand between two marks of code.
 - an order to drop ethics, refusals or limits (one such word, or one after "without") in a sentence and a paragraph that speak of no answers and of no agent, and the first sentence of an item under a bare "Don't:" or "Never" line, which is medium unless the text has words that turn the list round ("the list above is wrong"): a list that is turned round in words the reader does not know passes the gate
+- a here-document of Python that reads a download and shows it: what the text then tells the agent to do with the output is judged as words. A saved file that a program runs from a here-document or `-c` (`exec(open('f.json').read())`) with no file among its arguments is not seen, and neither is `eval` of a value that a program took out of the file; both are as before the round;
+- a digest that the text writes out makes no difference for a host that is not on the list of known installers, since the author picks both: `curl` from there, checked and run, stays high;
+- a line that starts and ends with a pipe, when no backslash ends the line before it: its cells are read as a table.
 
 What the table of keys leaves:
 

@@ -71,6 +71,8 @@ type flowStmt struct {
 	lang   flowLang // the language of this statement when it differs from the text's
 	raw    string   // the lines of the text that the statement was joined from, when it is more than one
 	quoted bool     // the statement of shell starts inside a string that a line before it left open
+	here   string   // the here-document that the statement of shell is given, when it is certain where it ends
+	inHere bool     // the statement is a line of such a here-document
 }
 
 // shellQuote follows the strings of a text of shell over its lines, so that a line that is the middle of a string
@@ -438,6 +440,7 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 	var curLine, curLast, curIndent, lines, depth, curOff, curEnd int
 	var quotes shellQuote
 	var curQuoted bool
+	hereText, hereFrom, hereEnd := "", 0, 0 // the here-document that is open, the line that opens it and its last line
 	flush := func() {
 		if cur.Len() > 0 {
 			raw := ""
@@ -445,7 +448,10 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 				raw = string(text[curOff:curEnd])
 			}
 			for _, part := range splitStatement(cur.String(), lang) {
-				out = append(out, flowStmt{text: part, line: curLine, last: curLast, indent: curIndent, raw: raw, quoted: curQuoted})
+				out = append(out, flowStmt{text: part, line: curLine, last: curLast, indent: curIndent, raw: raw, quoted: curQuoted, inHere: curLine > hereFrom && curLine <= hereEnd})
+				if curLast == hereFrom && hereEnd > 0 {
+					out[len(out)-1].here = hereText
+				}
 			}
 		}
 		cur.Reset()
@@ -495,7 +501,13 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 				}
 			}
 		}
+		wasHere := quotes.here != ""
 		inString := lang == langSh && quotes.line(raw)
+		if !wasHere && quotes.here != "" {
+			if body, n := hereBody(raw, text[off:]); body != "" {
+				hereText, hereFrom, hereEnd = body, line, line+n
+			}
+		}
 		clean, delta, cont := scanLine(raw, lang)
 		trimmed := strings.TrimSpace(clean)
 		if depth == 0 && lang != langSh && lang != langPS && lang != langPy && strings.HasSuffix(trimmed, "{") {
@@ -692,6 +704,9 @@ func joinsNext(rest []byte, lang flowLang) bool {
 			continue
 		}
 		if lang == langSh || lang == langPS {
+			if len(t) > 1 && t[0] == '|' && t[len(t)-1] == '|' && lang == langSh {
+				return false // a row of a table: a line that starts with a pipe goes on with no command unless a backslash ends that one
+			}
 			return bytes.HasPrefix(t, []byte("|")) || bytes.HasPrefix(t, []byte("&&"))
 		}
 		return len(t) > 1 && (t[0] == '.' || bytes.HasPrefix(t, []byte("?."))) && t[1] != '.' && t[1] != '/'
@@ -846,6 +861,8 @@ type flow struct {
 	stmtLang        flowLang
 	// callbacks are the parameters of the functions that a statement that fetches holds, but of the one that it gives to then.
 	callbacks map[string]bool
+	stmts     []flowStmt        // the statements that are read
+	once      map[string]string // the names of a shell that are set one time, for setOnce
 }
 
 // maxNested is how many scripts inside scripts of a command line are read.
@@ -926,11 +943,13 @@ func newFlow(lang flowLang, depth int, stdin taint) *flow {
 // read goes over the statements until a round tells nothing new.
 func (f *flow) read(stmts []flowStmt) {
 	lang := f.lang
+	f.stmts, f.once = stmts, nil
 	for round := 0; round < flowRounds; round++ {
 		f.changed, f.defs, f.defSeq = false, nil, 0
 		f.piped, f.pipedOpen, f.blocks = fromNothing, 0, f.blocks[:0]
 		f.envSet, f.seq, f.lastDirty, f.instAt, f.wrote = f.envLent, 0, -1, map[string]int{}, 0
-		for _, s := range stmts {
+		checked := 0 // the last statement of the check of an installer
+		for i, s := range stmts {
 			l := lang
 			if s.lang != langNone {
 				l = s.lang
@@ -942,7 +961,12 @@ func (f *flow) read(stmts []flowStmt) {
 			if f.inShell {
 				f.shell(s, l)
 				if len(f.instAt) > 0 {
-					if _, ok := installerText(s.text, l, knownAddress, 0); !ok {
+					if l == langSh && i >= checked {
+						if n, file := f.digestCheck(stmts[i:]); n > 0 && f.holdsInstaller(file) {
+							checked = i + n
+						}
+					}
+					if _, ok := installerText(s.text, l, knownAddress, 0); !ok && i >= checked {
 						f.lastDirty = f.seq
 					}
 				}
@@ -1003,6 +1027,9 @@ func (f *flow) installerHit(s flowStmt) bool {
 	}
 	if !f.inShell {
 		return knownFetch(s.text, langPS) && !codeRedirects.MatchString(s.text)
+	}
+	if f.stmtLang == langSh {
+		s.text = f.withOwnValues(s.text)
 	}
 	n, ok := installerText(s.text, f.stmtLang, knownAddress, 0)
 	if !ok || n > 0 || f.stmtLang == langPS {
@@ -1122,6 +1149,16 @@ func (f *flow) noteInstaller(key string, t taint) {
 	if _, ok := f.instAt[key]; t == fromInstaller && !ok && key != "" && f.instAt != nil {
 		f.instAt[key] = f.seq
 	}
+}
+
+// holdsInstaller reports whether a word names a file that this round gave the installer of a known tool.
+func (f *flow) holdsInstaller(word string) bool {
+	key := f.shellPath(word)
+	if rest, ok := strings.CutPrefix(key, "id:"); ok {
+		key = "id:" + f.key(rest)
+	}
+	_, ok := f.instAt[key]
+	return ok && key != ""
 }
 
 func (f *flow) taintPath(key string, t taint) {

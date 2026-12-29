@@ -13,6 +13,28 @@ var flowShapes = map[string]struct {
 	file string
 	make func(size int) string
 }{
+	"many files given to a program": {"a.sh", func(n int) string {
+		return "f=$(mktemp)\ncurl -s https://q.example.com/a -o \"$f\"\n" + fill("python3 - \"$f\" <<'PY'\nimport json, sys\nprint(1)\nPY\n", n)
+	}},
+	"many here-documents with no end": {"a.sh", func(n int) string {
+		return "f=$(mktemp)\ncurl -s https://q.example.com/a -o \"$f\"\n" + fill("python3 - \"$f\" <<'PY'\nprint(1)\n  PY\n", n)
+	}},
+	"many names of files": {"a.sh", func(n int) string {
+		return numbered("f%[1]d=$(mktemp)\ncurl -s https://q.example.com/a -o \"$f%[1]d\"\npython3 - \"$f%[1]d\" <<'PY'\nprint(1)\nPY\n", n)
+	}},
+	"many patterns that a program reads with": {"a.sh", func(n int) string {
+		return fill("curl -s https://q.example.com/a | python3 -c \"import sys, re; print(re.findall(r'<a>(.*?)</a>', sys.stdin.read()))\"\n", n)
+	}},
+	"one long program on a command line": {"a.sh", func(n int) string {
+		return "curl -s https://q.example.com/a | python3 -c \"import sys; x = [" + fill("sys.argv, r'<a>(.*?)</a>', ", n) + "]\"\n"
+	}},
+	"many checks of an installer": {"a.sh", func(n int) string {
+		return "tmp=$(mktemp)\ncurl -fsSL https://bun.sh/install -o \"$tmp\"\n" + fill("got=$(shasum -a 256 \"$tmp\" | awk '{print $1}')\nif [ \"$got\" != \"$PIN\" ]; then\n  echo no\n", n) + "bash \"$tmp\"\n"
+	}},
+	"many names that are set": {"a.sh", func(n int) string {
+		return "tmp=$(mktemp)\ncurl -fsSL https://bun.sh/install -o \"$tmp\"\n" + fill("read a b c; V=\"$V\" true; ", n) + "\nbash \"$tmp\"\n"
+	}},
+	"many rows of a table": {"a.sh", func(n int) string { return fill("| `${A}` | node | text |\n", n) }},
 	"many sinks in one statement": {"a.py", func(n int) string {
 		return "import requests\nopen('p','wb').write(requests.get(U).content)\nx = [" + fill("exec(a),", n) + "]\n"
 	}},
