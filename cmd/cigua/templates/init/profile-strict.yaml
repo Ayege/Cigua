@@ -8,6 +8,9 @@ spec:
   defaultAction: block
   failOn: medium
   failureModes: {PROMPT: closed, RESPONSE: closed, TOOL_CALL: closed, TOOL_RESULT: closed}
+  # In a guard, a prompt injection blocks whoever wrote the text. By default the
+  # user's own is flagged, and one in a tool result holds later calls instead.
+  injection: {userPrompts: untrusted, untrustedContent: block}
   detections:
     - {id: CG-DLP-001, action: block, threshold: "0.5"}
     # A model file that no scanner read is low by default; here it fails the build.

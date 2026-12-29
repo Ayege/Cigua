@@ -168,6 +168,10 @@ No findings.
 skill release-notes sha256:409305b01c86: trusted (scan passed)
 ```
 
+Cigua also prints a `note:` that there is no skill indicator feed in the cache:
+no feed of [known malicious skills](../threat-intel.md#known-malicious-skills)
+is published yet.
+
 Run posture again with the same trust store:
 
 ```sh

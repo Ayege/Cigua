@@ -8,6 +8,9 @@
 # Needs: docker, kind, helm, kubectl. Creates the kind cluster if missing and
 # leaves it; it is reached through a kubeconfig in a temp dir, and the current
 # kubectl context is not touched.
+# The chart's operator ClusterRole is cluster-wide, so a cluster holds one
+# release of it: the one phase8-helm.sh left is uninstalled first, and this
+# run's own release and namespace go when it passes (they stay after a failure).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd); cd "$ROOT"
 . "$ROOT/hack/lib/e2e.sh"
@@ -27,6 +30,13 @@ kind_reuse
 log "build and load the cigua image"
 docker build -q --target cigua -t "${IMG}cigua:dev" . >/dev/null
 kind load docker-image "${IMG}cigua:dev" --name "$CLUSTER" >/dev/null
+
+# phase8's release, told by the images no published install runs.
+left=$(helm --kube-context "$CTX" get values cigua -n cigua-system -o json 2>/dev/null || true)
+if [[ $left == *'"pullPolicy":"Never"'* && $left == *'"tag":"dev"'* ]]; then
+  log "uninstall the release phase8-helm.sh left in cigua-system"
+  helm --kube-context "$CTX" uninstall cigua -n cigua-system --wait >/dev/null
+fi
 
 log "install: operator + 2 guards with shared state (no detectors needed)"
 k create namespace "$NS" --dry-run=client -o yaml | k apply -f - >/dev/null
@@ -114,4 +124,6 @@ check "maxCalls 2 holds across both pods (allowed $allowed of 4)" "[ $allowed -e
 check "GrantUsage counter recorded" "k -n $NS get grantusages -o jsonpath='{.items[*].spec.calls}' | grep -q ."
 
 [ $fail -eq 0 ] || exit 1
+helm --kube-context "$CTX" uninstall cigua -n "$NS" --wait >/dev/null
+k delete namespace "$NS" --wait=false >/dev/null
 log "Shared guard state across replicas: PASS"

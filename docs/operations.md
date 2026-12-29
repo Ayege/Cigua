@@ -331,7 +331,10 @@ up to four of its windows are with a detector at once:
 | Eleven windows, one at a time | the chart's default, 1,000 ms a window | 2.05 s | 2.08 s |
 | Eleven windows, four at a time | the chart's default | 6.6 s | 6.8 s |
 
-All 100 documents passed. One window takes about half as long again as on the
+All 100 documents passed. A second run the same day, with `coraza-crs` 0.9.0
+and that day's guard, gave the same times within 0.1 s (one window 0.59 s p50,
+0.62 s p95; eleven windows 2.05 and 2.08 s; four at a time 6.5 and 6.7 s), and
+all 100 passed again. One window takes about half as long again as on the
 laptop above, and with the chart's profile four large documents at once used
 6.8 of the 10 seconds a body of ten windows or more gets. A node that also
 runs other load, and more than four documents at once, were not measured.
@@ -430,7 +433,10 @@ the rule above is the remedy, not a larger built-in budget.
    inspect bytes ...; the failure mode applies". The plugin answered but
    skipped an id (a cloud backend down) or part of the content (over its
    size limit). That is not a degraded plugin; look at the plugin's own
-   logs for the backend or the limit.
+   logs for the backend or the limit. When the reason ends in "... did, so
+   the failure mode does not apply", another detector checked the same id on
+   the same text and the traffic went on. `cigua_detector_failures_total`
+   does not count that, so search the decisions for it.
 
 ### A detector's scores drift
 1. `CiguaDetectionScoreDrift` names a detection id and a route. The

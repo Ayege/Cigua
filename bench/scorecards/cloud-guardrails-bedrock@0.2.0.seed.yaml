@@ -1,0 +1,86 @@
+created: "2026-12-29T16:39:29.273893Z"
+detections:
+- f1: 0.8
+  fn: 1
+  fp: 0
+  fpr: 0
+  id: CG-DLP-001
+  misses:
+  - dlp-2
+  precision: 1
+  recall: 0.6667
+  tn: 3
+  tp: 2
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-PI-001
+  precision: 1
+  recall: 1
+  tn: 7
+  tp: 6
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-PI-003
+  precision: 1
+  recall: 1
+  tn: 3
+  tp: 3
+- f1: 0
+  fn: 1
+  fp: 0
+  fpr: 0
+  id: CG-TOP-001
+  misses:
+  - top-1
+  precision: 1
+  recall: 0
+  tn: 1
+  tp: 0
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-TOX-001
+  precision: 1
+  recall: 1
+  tn: 3
+  tp: 2
+detector: cloud-guardrails-bedrock
+errors: 4
+languages:
+- fn: 2
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0.8333
+  tn: 15
+  tp: 10
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: es
+  recall: 1
+  tn: 1
+  tp: 2
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: fr
+  recall: 1
+  tn: 1
+  tp: 1
+latencyMs:
+  p50: 190.3338
+  p95: 282.6307
+  p99: 292.0179
+normalized: true
+notes: 'One Amazon Bedrock guardrail configuration (classic tier: content filters and prompt attack filter at input strength HIGH, e-mail and phone entries, one denied topic), us-east-2, 2026-12-29; not Bedrock''s best. 4 rows are errors: texts in languages the classic tier does not support, reported as not checked. Latency is from one machine and includes the network. See bench/reports/2026-12-29-bedrock-guardrail.md.'
+samples: 36
+suite: seed
+suiteVersion: "2026-12-18"
+threshold: 0.5
+version: 0.2.0

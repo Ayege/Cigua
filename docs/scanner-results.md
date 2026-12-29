@@ -101,10 +101,10 @@ written before any file is fetched ([ROUND-5.md](../hack/eval/model-files/ROUND-
 
 B686 replaced the rule that let every capitalised `sklearn.` name pass, and the one
 hand-written Keras 3 name, with a list made from releases: `hack/safelist/generate.py`
-installs scikit-learn 1.3.2 to 1.10.0 (8 releases) and Keras 3.5.0 to 3.16.0 (6) one at
+installs scikit-learn 1.0.2 to 1.10.0 (11 releases, the first three added after the sixth round) and Keras 3.5.0 to 3.16.0 (6) one at
 a time, lists the classes of their modules with `inspect` (it never loads a model),
 reads the source of each in every release that defines it (as text: nothing is imported
-or run) and writes 771 names, each by the exact module and qualified name a pickle gives
+or run) and writes 838 names, each by the exact module and qualified name a pickle gives
 it, into `plugins/pickle-scanner/scanner.py` with the versions, a hash of the names and
 the hash of the records it read. Classes only, no package prefix, no function. A class
 whose constructor takes a function, code or an import path (`FunctionTransformer`,
@@ -121,7 +121,7 @@ imports by name or changes what is global. That took out the Keras TensorBoard w
 metrics (their `dtype` reaches Keras's deserializer, which imports by name),
 scikit-learn's callback `Channel` (a socket listener and a thread) and `ScoringMonitor`
 (whose `__setstate__` makes one), and `parallel_backend` (its base is joblib's). A class
-that cannot be read in every pinned release is out too. scikit-learn 1.3.2 and 1.4.2 ship
+that cannot be read in every pinned release is out too. scikit-learn 1.0.2 to 1.4.2 ship
 their Cython types compiled, with no `.pyx`, so the generator reads those modules from the
 release's sdist, pinned by PyPI's SHA-256, after checking that every `.py` of the wheel is
 the same in it; it is unpacked as text, never built. `Tree`, `KDTree`, `BallTree`, the
@@ -172,13 +172,34 @@ apart; its malicious part has not been run.
   10 MB limit. **B689 was not exercised:** no file names one of the 12 functions. Two files
   fail for `FunctionTransformer`, which is left out on purpose, and one for a Keras 2 name.
 
+A [sixth round](../bench/reports/2026-12-29-fresh-model-files-round-6.md) scored new files
+once on 2026-12-29, with the scanner frozen first
+([ROUND-6.md](../hack/eval/model-files/ROUND-6.md)). Each part has its own number:
+
+- **The false alarm rate**, on 1,126 files drawn as before: Cigua flags **5 (0.4%, 0.2 to
+  1.0)**, picklescan 0, modelscan 1. That is lower than the 37 of 3,186 of the three rounds
+  before (p = 0.034). The point estimate meets the aim of 1 in 100 and the upper limit just
+  misses it. The scanner of the fifth round flags 7 of the same files, so only part of the
+  gain is the scanner's; both files it flags alone are Go templates, which Cigua now
+  reports below the gate.
+- **28 malicious repositories that no round had used:** Cigua 28, modelscan 28, ModelAudit
+  27, picklescan 25, fickling 6. Of the first round's 56, seen before, Cigua catches all now.
+- **B685 holds** on 24 new archives with the type tag. 3 of the 37 archives are flagged for
+  other causes, all faults of the scanner.
+- **B689 does not hold:** 1 of 12 files that name one of scikit-learn's functions is flagged
+  for a class name of an older release; 3 more are flagged for `FunctionTransformer`.
+- **Fixed since, and not measured on new files:** the three TorchScript archives, the older
+  scikit-learn names and one of the two files written with dill pass now. The numbers above
+  stay as they are.
+
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
 compared on (Cigua 36, modelscan 37, picklescan 28), and flags 8 of 799 safe
 files of the second round (Cigua 11, the other two 3), none of them an attack.
 In the third round it flags 5 of 810 (Cigua 11, the other two 1), again none
 an attack. In the fifth it flags 7 of 855 (Cigua 9, the other two 5), 2 of them test
-fixtures.
+fixtures. In the sixth it
+flags 24 of 939 (Cigua 4, modelscan 1, picklescan 0), none an attack.
 
 Second, files that Cigua was improved on, so this table says what it covers
 now and not how it does on new ones. On attacks made to get past a scanner

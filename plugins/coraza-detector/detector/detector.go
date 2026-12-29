@@ -228,7 +228,7 @@ SecResponseBodyAccess Off
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.8.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.9.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil
@@ -359,17 +359,55 @@ func (s *Server) linesAlone(args [][2]string, matched []types.MatchedRule, dir p
 	if !broken {
 		return nil, nil
 	}
-	alone := map[string]bool{}
-	for part := range slices.Chunk(lines, ArgumentsLimit) {
+	return s.matchedIDs(lines)
+}
+
+// matchedIDs returns the ids of the rules that match any of args, which may be
+// more than ArgumentsLimit.
+func (s *Server) matchedIDs(args [][2]string) (map[string]bool, error) {
+	ids := map[string]bool{}
+	for part := range slices.Chunk(args, ArgumentsLimit) {
 		ms, err := s.match(part)
 		if err != nil {
 			return nil, err
 		}
 		for _, mr := range ms {
-			alone[fmt.Sprint(mr.Rule().ID())] = true
+			ids[fmt.Sprint(mr.Rule().ID())] = true
 		}
 	}
-	return alone, nil
+	return ids, nil
+}
+
+// secondReading matches the rules of sqlFormRules and codeFormRules once more
+// on what is left of args without ordinary SQL and program text (sqlRest,
+// codeRest). It returns, for each rule read again, whether it still matches; a
+// rule that is not in the map counts as it matched.
+func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, dir pluginv1.Direction) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, set := range []struct {
+		rules map[string]bool
+		rest  func(string) []string
+	}{
+		// Words around SQL are ordinary in a text and not in an argument.
+		{sqlFormRules, func(v string) []string { return sqlRest(v, dir != pluginv1.Direction_DIRECTION_TOOL_CALL) }},
+		{codeFormRules, func(v string) []string { return []string{codeRest(v)} }},
+	} {
+		if !slices.ContainsFunc(matched, func(mr types.MatchedRule) bool { return set.rules[fmt.Sprint(mr.Rule().ID())] }) {
+			continue
+		}
+		rest, changed := restOf(args, set.rest)
+		if !changed {
+			continue
+		}
+		still, err := s.matchedIDs(rest)
+		if err != nil {
+			return nil, err
+		}
+		for id := range set.rules {
+			out[id] = still[id]
+		}
+	}
+	return out, nil
 }
 
 // inspect turns the CRS matches of args into detections. dir selects the rules
@@ -392,7 +430,12 @@ func (s *Server) inspect(args [][2]string, dir pluginv1.Direction) (*pluginv1.De
 	if err != nil {
 		return nil, err
 	}
+	remains, err := s.secondReading(args, matched, dir)
+	if err != nil {
+		return nil, err
+	}
 	hits := map[string][]string{}
+	sqlSeen := false              // a rule matched SQL that is ordinary
 	var libinjectionKeys []string // arguments matched by CRS 942100 (libinjection)
 	for _, mr := range matched {
 		id := fmt.Sprint(mr.Rule().ID())
@@ -401,6 +444,10 @@ func (s *Server) inspect(args [][2]string, dir pluginv1.Direction) (*pluginv1.De
 			continue
 		}
 		if alone != nil && lineRules[id] && !alone[id] {
+			continue
+		}
+		if counts, read := remains[id]; read && !counts {
+			sqlSeen = sqlSeen || sqlFormRules[id]
 			continue
 		}
 		if id == "942100" {
@@ -413,6 +460,13 @@ func (s *Server) inspect(args [][2]string, dir pluginv1.Direction) (*pluginv1.De
 				hits[f.id] = append(hits[f.id], id+" "+f.label)
 			}
 		}
+	}
+	if sqlSeen && hits["CG-SQL-001"] == nil {
+		// Reported below the default threshold, as a statement libinjection
+		// alone matches is (cleanStatements).
+		resp.Detections = append(resp.Detections, &pluginv1.Detection{
+			DetectionId: "CG-SQL-001", Score: 0.3, Message: "OWASP CRS: SQL without injection markers",
+		})
 	}
 	ids := make([]string, 0, len(hits))
 	for id := range hits {

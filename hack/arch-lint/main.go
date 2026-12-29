@@ -65,8 +65,8 @@ var labelRule = struct {
 	imports: []string{"adapters/outbound/flowstore"},
 	names: map[string][]string{
 		"core/app": {"ClassOf", "FlowFacts", "ProvenanceOf", "ProvenanceTracker"},
-		"core/domain": {"LabelDefinition", "LabelExplains", "LabelUntrusted", "Provenance", "ProvenanceKey",
-			"ProvenanceLabel", "ProvenanceRecord", "ProvenanceView", "ProvModel", "ProvTrusted", "ProvUntrusted",
+		"core/domain": {"LabelDefinition", "LabelExplains", "LabelFlagged", "LabelUntrusted", "Provenance", "ProvenanceKey",
+			"ProvenanceLabel", "ProvenanceRecord", "ProvenanceView", "ProvModel", "ProvTrusted", "ProvUnknown", "ProvUntrusted",
 			"ProvUser", "ValueHash"},
 	},
 }

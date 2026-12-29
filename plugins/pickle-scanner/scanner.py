@@ -192,11 +192,11 @@ SAFE_EXACT |= {"torchvision.transforms.functional.InterpolationMode"} | {"torchv
     "ToPILImage ToTensor").split()}
 # BEGIN GENERATED SAFE CLASSES (hack/safelist/generate.py)
 # Classes of scikit-learn and Keras by the module and name a pickle gives them, from the releases
-#   scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
+#   scikit-learn 1.0.2, 1.1.3, 1.2.2, 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
 #   keras 3.5.0, 3.8.0, 3.10.0, 3.12.4, 3.14.1, 3.16.0
 # each class read in the source of every release that defines it, with what a load runs of it
-# 771 names, SHA-256 of the names one to a line, sorted: 574f414d8ef530337f579552e1383344bd32c674d560d8081e5a390178f03b81
-# records: hack/safelist/records/{sklearn,keras}.jsonl, SHA-256 of the files one after the other: ff2e75841a43f404f900a2d701cf32b25e05709a75b74149c688d4c543c786aa
+# 838 names, SHA-256 of the names one to a line, sorted: 3e326cdec6ad4bbd3a92e51fc3140aa90bc9b2cfab778aebcc90ac5ae1d05551
+# records: hack/safelist/records/{sklearn,keras}.jsonl, SHA-256 of the files one after the other: a3bbf803697abb4e6ad42feabe30529521edead770ddca3f2b26d9ea82a2beb8
 SAFE_CLASSES = frozenset("""
     _loss.CyAbsoluteError
     _loss.CyExponentialLoss
@@ -267,6 +267,13 @@ SAFE_CLASSES = frozenset("""
     sklearn._loss._loss.__pyx_unpickle_CyHuberLoss
     sklearn._loss._loss.__pyx_unpickle_CyLossFunction
     sklearn._loss._loss.__pyx_unpickle_CyPinballLoss
+    sklearn._loss.glm_distribution.DistributionBoundary
+    sklearn._loss.glm_distribution.ExponentialDispersionModel
+    sklearn._loss.glm_distribution.GammaDistribution
+    sklearn._loss.glm_distribution.InverseGaussianDistribution
+    sklearn._loss.glm_distribution.NormalDistribution
+    sklearn._loss.glm_distribution.PoissonDistribution
+    sklearn._loss.glm_distribution.TweedieDistribution
     sklearn._loss.link.BaseLink
     sklearn._loss.link.HalfLogitLink
     sklearn._loss.link.IdentityLink
@@ -302,6 +309,8 @@ SAFE_CLASSES = frozenset("""
     sklearn.base.OutlierMixin
     sklearn.base.RegressorMixin
     sklearn.base.TransformerMixin
+    sklearn.base._ClassNamePrefixFeaturesOutMixin
+    sklearn.base._OneToOneFeatureMixin
     sklearn.base._UnstableArchMixin
     sklearn.calibration.CalibratedClassifierCV
     sklearn.calibration.CalibrationDisplay
@@ -356,6 +365,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.covariance._graph_lasso.BaseGraphicalLasso
     sklearn.covariance._graph_lasso.GraphicalLasso
     sklearn.covariance._graph_lasso.GraphicalLassoCV
+    sklearn.covariance._graph_lasso._DictWithDeprecatedKeys
     sklearn.covariance._robust_covariance.MinCovDet
     sklearn.covariance._shrunk_covariance.LedoitWolf
     sklearn.covariance._shrunk_covariance.OAS
@@ -424,6 +434,12 @@ SAFE_CLASSES = frozenset("""
     sklearn.ensemble._hist_gradient_boosting.grower.TreeNode
     sklearn.ensemble._hist_gradient_boosting.histogram.HistogramBuilder
     sklearn.ensemble._hist_gradient_boosting.histogram.__pyx_unpickle_HistogramBuilder
+    sklearn.ensemble._hist_gradient_boosting.loss.BaseLoss
+    sklearn.ensemble._hist_gradient_boosting.loss.BinaryCrossEntropy
+    sklearn.ensemble._hist_gradient_boosting.loss.CategoricalCrossEntropy
+    sklearn.ensemble._hist_gradient_boosting.loss.LeastAbsoluteDeviation
+    sklearn.ensemble._hist_gradient_boosting.loss.LeastSquares
+    sklearn.ensemble._hist_gradient_boosting.loss.Poisson
     sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor
     sklearn.ensemble._hist_gradient_boosting.splitting.SplitInfo
     sklearn.ensemble._hist_gradient_boosting.splitting.Splitter
@@ -438,6 +454,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.ensemble._weight_boosting.AdaBoostClassifier
     sklearn.ensemble._weight_boosting.AdaBoostRegressor
     sklearn.ensemble._weight_boosting.BaseWeightBoosting
+    sklearn.exceptions.ChangedBehaviorWarning
     sklearn.exceptions.ConvergenceWarning
     sklearn.exceptions.DataConversionWarning
     sklearn.exceptions.DataDimensionalityWarning
@@ -445,6 +462,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.exceptions.EstimatorCheckFailedWarning
     sklearn.exceptions.FitFailedWarning
     sklearn.exceptions.InconsistentVersionWarning
+    sklearn.exceptions.NonBLASDotWarning
     sklearn.exceptions.NotFittedError
     sklearn.exceptions.PositiveSpectrumWarning
     sklearn.exceptions.SkipTestWarning
@@ -530,9 +548,14 @@ SAFE_CLASSES = frozenset("""
     sklearn.linear_model._glm._newton_solver.NewtonCholeskySolver
     sklearn.linear_model._glm._newton_solver.NewtonSolver
     sklearn.linear_model._glm.glm.GammaRegressor
+    sklearn.linear_model._glm.glm.GeneralizedLinearRegressor
     sklearn.linear_model._glm.glm.PoissonRegressor
     sklearn.linear_model._glm.glm.TweedieRegressor
     sklearn.linear_model._glm.glm._GeneralizedLinearRegressor
+    sklearn.linear_model._glm.link.BaseLink
+    sklearn.linear_model._glm.link.IdentityLink
+    sklearn.linear_model._glm.link.LogLink
+    sklearn.linear_model._glm.link.LogitLink
     sklearn.linear_model._huber.HuberRegressor
     sklearn.linear_model._least_angle.Lars
     sklearn.linear_model._least_angle.LarsCV
@@ -592,48 +615,81 @@ SAFE_CLASSES = frozenset("""
     sklearn.manifold._mds.MDS
     sklearn.manifold._spectral_embedding.SpectralEmbedding
     sklearn.manifold._t_sne.TSNE
+    sklearn.metrics._dist_metrics.BrayCurtisDistance
     sklearn.metrics._dist_metrics.BrayCurtisDistance32
     sklearn.metrics._dist_metrics.BrayCurtisDistance64
+    sklearn.metrics._dist_metrics.CanberraDistance
     sklearn.metrics._dist_metrics.CanberraDistance32
     sklearn.metrics._dist_metrics.CanberraDistance64
+    sklearn.metrics._dist_metrics.ChebyshevDistance
     sklearn.metrics._dist_metrics.ChebyshevDistance32
     sklearn.metrics._dist_metrics.ChebyshevDistance64
+    sklearn.metrics._dist_metrics.DatasetsPair
+    sklearn.metrics._dist_metrics.DenseDenseDatasetsPair
+    sklearn.metrics._dist_metrics.DiceDistance
     sklearn.metrics._dist_metrics.DiceDistance32
     sklearn.metrics._dist_metrics.DiceDistance64
     sklearn.metrics._dist_metrics.DistanceMetric
     sklearn.metrics._dist_metrics.DistanceMetric32
     sklearn.metrics._dist_metrics.DistanceMetric64
+    sklearn.metrics._dist_metrics.EuclideanDistance
     sklearn.metrics._dist_metrics.EuclideanDistance32
     sklearn.metrics._dist_metrics.EuclideanDistance64
+    sklearn.metrics._dist_metrics.HammingDistance
     sklearn.metrics._dist_metrics.HammingDistance32
     sklearn.metrics._dist_metrics.HammingDistance64
+    sklearn.metrics._dist_metrics.HaversineDistance
     sklearn.metrics._dist_metrics.HaversineDistance32
     sklearn.metrics._dist_metrics.HaversineDistance64
+    sklearn.metrics._dist_metrics.JaccardDistance
     sklearn.metrics._dist_metrics.JaccardDistance32
     sklearn.metrics._dist_metrics.JaccardDistance64
+    sklearn.metrics._dist_metrics.KulsinskiDistance
     sklearn.metrics._dist_metrics.KulsinskiDistance32
     sklearn.metrics._dist_metrics.KulsinskiDistance64
+    sklearn.metrics._dist_metrics.MahalanobisDistance
     sklearn.metrics._dist_metrics.MahalanobisDistance32
     sklearn.metrics._dist_metrics.MahalanobisDistance64
+    sklearn.metrics._dist_metrics.ManhattanDistance
     sklearn.metrics._dist_metrics.ManhattanDistance32
     sklearn.metrics._dist_metrics.ManhattanDistance64
+    sklearn.metrics._dist_metrics.MatchingDistance
     sklearn.metrics._dist_metrics.MatchingDistance32
     sklearn.metrics._dist_metrics.MatchingDistance64
+    sklearn.metrics._dist_metrics.MinkowskiDistance
     sklearn.metrics._dist_metrics.MinkowskiDistance32
     sklearn.metrics._dist_metrics.MinkowskiDistance64
+    sklearn.metrics._dist_metrics.PyFuncDistance
     sklearn.metrics._dist_metrics.PyFuncDistance32
     sklearn.metrics._dist_metrics.PyFuncDistance64
+    sklearn.metrics._dist_metrics.RogersTanimotoDistance
     sklearn.metrics._dist_metrics.RogersTanimotoDistance32
     sklearn.metrics._dist_metrics.RogersTanimotoDistance64
+    sklearn.metrics._dist_metrics.RussellRaoDistance
     sklearn.metrics._dist_metrics.RussellRaoDistance32
     sklearn.metrics._dist_metrics.RussellRaoDistance64
+    sklearn.metrics._dist_metrics.SEuclideanDistance
     sklearn.metrics._dist_metrics.SEuclideanDistance32
     sklearn.metrics._dist_metrics.SEuclideanDistance64
+    sklearn.metrics._dist_metrics.SokalMichenerDistance
     sklearn.metrics._dist_metrics.SokalMichenerDistance32
     sklearn.metrics._dist_metrics.SokalMichenerDistance64
+    sklearn.metrics._dist_metrics.SokalSneathDistance
     sklearn.metrics._dist_metrics.SokalSneathDistance32
     sklearn.metrics._dist_metrics.SokalSneathDistance64
+    sklearn.metrics._dist_metrics.WMinkowskiDistance
+    sklearn.metrics._dist_metrics.WMinkowskiDistance32
+    sklearn.metrics._dist_metrics.__pyx_unpickle_DatasetsPair
+    sklearn.metrics._dist_metrics.__pyx_unpickle_DenseDenseDatasetsPair
     sklearn.metrics._dist_metrics.__pyx_unpickle_DistanceMetric
+    sklearn.metrics._pairwise_distances_reduction.FastEuclideanPairwiseDistancesArgKmin
+    sklearn.metrics._pairwise_distances_reduction.FastEuclideanPairwiseDistancesRadiusNeighborhood
+    sklearn.metrics._pairwise_distances_reduction.GEMMTermComputer
+    sklearn.metrics._pairwise_distances_reduction.PairwiseDistancesArgKmin
+    sklearn.metrics._pairwise_distances_reduction.PairwiseDistancesRadiusNeighborhood
+    sklearn.metrics._pairwise_distances_reduction.PairwiseDistancesReduction
+    sklearn.metrics._pairwise_distances_reduction.__pyx_unpickle_GEMMTermComputer
+    sklearn.metrics._pairwise_distances_reduction.__pyx_unpickle_PairwiseDistancesReduction
     sklearn.metrics._pairwise_distances_reduction._argkmin.ArgKmin32
     sklearn.metrics._pairwise_distances_reduction._argkmin.ArgKmin64
     sklearn.metrics._pairwise_distances_reduction._argkmin.EuclideanArgKmin32
@@ -696,6 +752,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.metrics._plot.precision_recall_curve.PrecisionRecallDisplay
     sklearn.metrics._plot.regression.PredictionErrorDisplay
     sklearn.metrics._plot.roc_curve.RocCurveDisplay
+    sklearn.metrics._scorer._DeprecatedScorers
     sklearn.metrics._scorer._MultimetricScorer
     sklearn.metrics._scorer._PassthroughScorer
     sklearn.mixture._base.BaseMixture
@@ -770,6 +827,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.neighbors._base.RadiusNeighborsMixin
     sklearn.neighbors._classification.KNeighborsClassifier
     sklearn.neighbors._classification.RadiusNeighborsClassifier
+    sklearn.neighbors._distance_metric.DistanceMetric
     sklearn.neighbors._graph.KNeighborsTransformer
     sklearn.neighbors._graph.RadiusNeighborsTransformer
     sklearn.neighbors._kd_tree.BinaryTree
@@ -859,6 +917,8 @@ SAFE_CLASSES = frozenset("""
     sklearn.tree._partitioner.__pyx_unpickle_SparsePartitioner
     sklearn.tree._reingold_tilford.DrawTree
     sklearn.tree._reingold_tilford.Tree
+    sklearn.tree._splitter.BaseDenseSplitter
+    sklearn.tree._splitter.BaseSparseSplitter
     sklearn.tree._splitter.BestSparseSplitter
     sklearn.tree._splitter.BestSplitter
     sklearn.tree._splitter.DensePartitioner
@@ -877,13 +937,17 @@ SAFE_CLASSES = frozenset("""
     sklearn.tree._tree._PathFinder
     sklearn.tree._tree.__pyx_unpickle_TreeBuilder
     sklearn.tree._tree.__pyx_unpickle__CCPPruneController
+    sklearn.tree._utils.PriorityHeap
     sklearn.tree._utils.PytestWeightedFenwickTree
+    sklearn.tree._utils.Stack
     sklearn.tree._utils.WeightedFenwickTree
     sklearn.tree._utils.WeightedMedianCalculator
     sklearn.tree._utils.WeightedPQueue
+    sklearn.utils.Bunch
     sklearn.utils._array_api.NamespaceAndDevice
     sklearn.utils._array_api._ArrayAPIWrapper
     sklearn.utils._array_api._NumPyAPIWrapper
+    sklearn.utils._array_api._NumPyApiWrapper
     sklearn.utils._bunch.Bunch
     sklearn.utils._cython_blas.BLAS_Order
     sklearn.utils._cython_blas.BLAS_Trans
@@ -921,6 +985,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.utils._param_validation._Constraint
     sklearn.utils._param_validation._InstancesOf
     sklearn.utils._param_validation._IterablesNotString
+    sklearn.utils._param_validation._MissingValues
     sklearn.utils._param_validation._NanConstraint
     sklearn.utils._param_validation._NoneConstraint
     sklearn.utils._param_validation._PandasNAConstraint
@@ -930,6 +995,8 @@ SAFE_CLASSES = frozenset("""
     sklearn.utils._plotting._BinaryClassifierCurveDisplayMixin
     sklearn.utils._pprint.KeyValTuple
     sklearn.utils._pprint.KeyValTupleParam
+    sklearn.utils._readonly_array_wrapper.ReadonlyArrayWrapper
+    sklearn.utils._readonly_array_wrapper.__pyx_unpickle_ReadonlyArrayWrapper
     sklearn.utils._repr_html.base.ReprHTMLMixin
     sklearn.utils._repr_html.base._HTMLDocumentationLinkMixin
     sklearn.utils._repr_html.base._IDCounter
@@ -973,12 +1040,12 @@ SAFE_CLASSES = frozenset("""
 # END GENERATED SAFE CLASSES
 # BEGIN GENERATED SAFE FUNCTIONS (hack/safelist/generate.py)
 # Module-level functions that the pickles of ordinary scikit-learn estimators name, found in the releases
-#   scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
+#   scikit-learn 1.0.2, 1.1.3, 1.2.2, 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
 # and read by hand in their source (the reasons are in FUNCTIONS of the generator).
 # SAFE_FUNCTIONS: a pickle only names them; a call of one is reported. NEWOBJ_FUNCTIONS: a pickle calls them
 # with exactly one class; a call with anything else is reported.
 # 12 names (9 named, 3 called), SHA-256 of the lines `mode name`, sorted: 836f6b782084b480462fc97b00bf8622ad6a9e261e50e06f4fcf2f920558268b
-# records: hack/safelist/records/{sklearn,keras}.jsonl, SHA-256 of the files one after the other: ff2e75841a43f404f900a2d701cf32b25e05709a75b74149c688d4c543c786aa
+# records: hack/safelist/records/{sklearn,keras}.jsonl, SHA-256 of the files one after the other: a3bbf803697abb4e6ad42feabe30529521edead770ddca3f2b26d9ea82a2beb8
 SAFE_FUNCTIONS = frozenset("""
     numpy.mean
     sklearn.cluster._kmeans._kmeans_single_elkan
@@ -1120,6 +1187,10 @@ BORROWED = frozenset("""
 STRING_OPS = {"SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"}
 MODELLED_PROTOCOL = 5   # opcodes added by a later protocol are not modelled: fail closed
 UNKNOWN = "<unknown>"
+
+
+DILL_TYPE = "dill._dill._load_type"
+DILL_TYPES = frozenset({"set", "frozenset", "slice", "dict", "list", "tuple", "int", "float", "bool", "complex"})
 
 
 class _Mute:
@@ -1297,7 +1368,7 @@ class Walk:
     """What one walk over pickle bytes found. followed is true when every
     appearance of the loader on the stack ended in a call on a bytes literal;
     those literals are in payloads."""
-    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths", "shown", "built", "unread", "arrays", "members", "member_misused", "torchscript")
+    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths", "shown", "built", "unread", "arrays", "members", "member_misused", "torchscript", "types")
 
     def __init__(self, torchscript: bool = False):
         self.torchscript = torchscript     # the pickle is one that torch.jit.load unpickles in a TorchScript archive
@@ -1317,6 +1388,7 @@ class Walk:
         self.arrays = 0                    # joblib arrays whose bytes were skipped
         self.members: dict[str, int] = {}  # getattr global -> its calls that make an enum member
         self.member_misused = False        # an enum member was called, or given to a call or to BUILD
+        self.types = 0                     # calls of DILL_TYPE that give a built-in type of DILL_TYPES
 
     @property
     def followed(self) -> bool:
@@ -1521,6 +1593,20 @@ class Walk:
         value, text = args.tag
         return ((value is _EMPTY or type(value) is _Box and not value.member and not value.made)
                 and torchscript_type(text))
+
+    def dill_type(self, func, args) -> "_Ref | None":
+        """The built-in type that this call of dill gives, when it is `dill._dill._load_type(name)` with a name of
+        DILL_TYPES alone: dill writes a type it does not name by its module this way, and the function only looks the
+        name up in dill's own table. The call is then that type, and what the pickle does with it is judged as if the
+        pickle had named it. Any other name (the table also holds the types of code and functions) stays critical."""
+        if not (isinstance(func, _Ref) and func.name == DILL_TYPE and isinstance(args, _Literal) and args.text in DILL_TYPES):
+            return None
+        self.types += 1
+        return _Ref("builtins." + args.text)
+
+    def only_types(self, full: str) -> bool:
+        """Whether all the pickle does with DILL_TYPE is look up types of DILL_TYPES."""
+        return full == DILL_TYPE and not self.error and not self.unread and 0 < self.shown.get(full, 0) == self.types
 
     def only_members(self, full: str) -> bool:
         """Whether all the pickle does with getattr is make enum members of
@@ -2199,6 +2285,8 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
                     w.function_made(func)
                 if name == "REDUCE" and w.type_tag(func, args):
                     stack.append(args.tag[0])  # restore_type_tag returns its first argument
+                elif name == "REDUCE" and (made := w.dill_type(func, args)):
+                    stack.append(made)
                 else:
                     stack.append(_MEMBER if name == "REDUCE" and w.enum_member(func, args) else w.call(func, args))
             elif name == "NEWOBJ_EX":
@@ -2379,8 +2467,8 @@ def walk_findings(location: str, w: Walk, strict: bool, member: str, named_only:
         text = shown(w.given.get(full, ""))
         unknown = "high" if not lower else unknown_severity(mod, name, w.only_built(full))
         if is_dangerous(mod, name):
-            if w.only_members(full):
-                continue  # enum members of classes on the safe list, never called
+            if w.only_members(full) or w.only_types(full):
+                continue  # enum members of classes on the safe list, never called; built-in types that dill looks up
             add("critical", f"pickle imports {imp}: arbitrary code execution when loaded", evidence=imp)
         elif text and is_safe(mod, name):
             add("high", f"pickle calls {imp} with text ({text}), which no genuine pickle does: "
@@ -4504,8 +4592,8 @@ def could_hold_code(name: str, head: bytes) -> bool:
     return False
 
 
-MAX_SOURCE = 128 << 10  # TorchScript source is kilobytes (the largest of a real archive measured: 1.5 KB); a larger member is walked as before
-MAX_PARSE = 1 << 20     # bytes of source parsed in one archive, all members: ast.parse of 128 KiB takes 0.15 s and 120 MB, of 4 MiB 3 s and 2 GB
+MAX_SOURCE = 256 << 10  # bytes of one source member that is parsed: the largest of a real archive measured is 193 KB; a larger one is walked as a pickle
+MAX_PARSE = 4 << 20     # bytes of source parsed in one archive, all members (a real one holds 1.1 MB): ast.parse of 128 KiB takes 0.15 s and 120 MB, and one member at a time is in memory
 
 
 def torchscript_sources(names: list[str]) -> set[str]:
@@ -4645,6 +4733,7 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
     tensors = raw_tensors([member_name(i)[0] for i in infos if not member_name(i)[1]])
     sources, parse = torchscript_sources([r for _, r, split in named if not split]), [MAX_PARSE]
     typed = torchscript_pickles([r for _, r, _ in named], sources)
+    debug = set()  # the pickles that torch writes beside the source it was compiled from, for error messages
     for info, raw, split in named:
         if split:
             out.append(two_names(location, raw, info.filename, member))
@@ -4670,11 +4759,12 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
             out.append(not_scanned(location, f"archive member could not be read ({type(exc).__name__})", inner))
             continue
         if raw in sources and python_source(data, parse):
+            debug.add(f"{inner}.debug_pkl")
             continue  # torch.jit.load compiles it and unpickles none of it
         out += each_check(location, [lambda: scan_bytes(
             location, raw, data, legacy or model_ext(raw), depth + 1, inner, raw=raw in tensors,
             torchscript=raw in typed and not split)], inner)
-    return out + shipped_in_archive(location, [r for _, r, split in named if split or not r.endswith("/")], member, out)
+    return out + shipped_in_archive(location, [r for _, r, split in named if split or not r.endswith("/")], member, out, debug)
 
 
 def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: str) -> list[dict]:
@@ -5050,11 +5140,13 @@ class ShippedInArchive(Shipped):
         yield from reversed(found)
 
 
-def shipped_in_archive(location: str, names: list[str], member: str, found: list[dict]) -> list[dict]:
+def shipped_in_archive(location: str, names: list[str], member: str, found: list[dict], debug: "set[str]" = frozenset()) -> list[dict]:
     """Findings for the pickles in an archive (found holds what was found in
     it) whose modules lie in the same archive, its files being names. member
-    is the archive's own place in the file at location."""
-    pickles = [f for f in found if f["detection_id"] == "CG-SC-009"]
+    is the archive's own place in the file at location. debug names the pickles that are not looked at: a TorchScript
+    archive holds `D/code/x/torch.py.debug_pkl` beside the source `torch.py`, which is no module of Python: torch reads
+    the pickle with its own unpickler, which imports nothing. What such a pickle imports is still judged by name."""
+    pickles = [f for f in found if f["detection_id"] == "CG-SC-009" and f["attributes"].get("member") not in debug]
     if not pickles or (member or location).lower().endswith(".whl"):  # a wheel is installed, not run where it lies
         return []
     paths = [member_parts(n) for n in names]

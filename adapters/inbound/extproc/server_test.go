@@ -359,6 +359,16 @@ func TestGatewayInputs(t *testing.T) {
 			}
 		})
 	}
+	t.Run("the prompt's origin from any peer", func(t *testing.T) {
+		for _, gateway := range []bool{true, false} {
+			s, _ := newServer(t)
+			x := &exchange{}
+			s.requestHeaders(x, headers(":path", chatPath, "x-cigua-prompt-origin", "user", "X-Cigua-Prompt-Origin", "untrusted"), nil, gateway)
+			if x.meta.PromptOrigin != "untrusted" || len(x.meta.Untrusted) != 0 {
+				t.Fatalf("gateway %v: %+v", gateway, x.meta)
+			}
+		}
+	})
 	t.Run("session, parent session and grounding only from the gateway", func(t *testing.T) {
 		s, _ := newServer(t)
 		hm := headers(":path", chatPath, "x-cigua-session", "s1", "x-cigua-parent-session", "p1", "x-cigua-grounding", "prompt")

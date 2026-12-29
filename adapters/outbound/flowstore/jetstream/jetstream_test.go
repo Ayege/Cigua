@@ -789,3 +789,63 @@ func TestAWaitingChangeCanBeWithdrawn(t *testing.T) {
 		t.Fatalf("the key holds %q %v %v", val, ok, err)
 	}
 }
+
+// raced runs other between the first read of key and the write that follows,
+// so that write loses its compare-and-swap.
+type raced struct {
+	natsjs.KeyValue
+	key   string
+	other func()
+	reads int
+}
+
+func (r *raced) Get(ctx context.Context, key string) (natsjs.KeyValueEntry, error) {
+	e, err := r.KeyValue.Get(ctx, key)
+	if key == r.key {
+		if r.reads++; r.reads == 1 {
+			r.other()
+		}
+	}
+	return e, err
+}
+
+// The mark of a session that read a prompt injection, written by one guard,
+// is read by another, also when the write lost a swap to the other guard and
+// was made again.
+func TestFlaggedMarkSurvivesALostSwap(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	a := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	b := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	mark := func(s *Provenance, at time.Time) {
+		if err := s.Record(ctx, sess, domain.ProvenanceRecord{Label: domain.LabelFlagged}, at, 30*time.Minute); err != nil {
+			t.Error(err)
+		}
+	}
+	idx, err := labelIndex(domain.LabelFlagged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	race := &raced{KeyValue: a.b.kv, key: labelKey(keyID(mac(key1, "session", sess.Agent, sess.Session)), idx),
+		other: func() { mark(b, t0) }}
+	a.b.kv = race
+	mark(a, t0.Add(10*time.Minute))
+	if race.reads < 2 {
+		t.Fatalf("the key was read %d times: the swap was not lost", race.reads)
+	}
+	// Only the write of a covers 35 minutes: it must have gone in after the
+	// one of b.
+	for name, s := range map[string]*Provenance{"a": a, "b": b} {
+		v, err := s.Lookup(ctx, sess, nil, t0.Add(35*time.Minute))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if v.Live != domain.LabelFlagged || v.AgentLive != 0 {
+			t.Errorf("guard %s sees live %b, agent-wide %b", name, v.Live, v.AgentLive)
+		}
+	}
+	other := domain.ProvenanceKey{Agent: sess.Agent, Session: "another"}
+	if v, err := b.Lookup(ctx, other, nil, t0); err != nil || v.Live != 0 || v.AgentLive != 0 {
+		t.Errorf("another session of the agent sees the mark: %+v, %v", v, err)
+	}
+}

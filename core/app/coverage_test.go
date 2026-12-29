@@ -302,6 +302,9 @@ func TestCoverageConfiguredOnlyIsNotCovered(t *testing.T) {
 	if r := down.Rows[0]; r.Status != CovConfigured || !strings.Contains(r.Reason, "not verified to answer") {
 		t.Fatalf("a plugin not known to answer is covered: %+v", r)
 	}
+	if r := down.Rows[0].Reason; r != "plugin not verified to answer" {
+		t.Errorf("a reason with nothing more to say: %q", r)
+	}
 	if len(down.Findings) == 0 || down.Findings[0].DetectionID != IDNotCovered {
 		t.Errorf("configured only raises no CG-POS-021: %+v", down.Findings)
 	}

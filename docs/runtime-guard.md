@@ -327,7 +327,19 @@ plugins:
   ranges or the whole content.
 
 A gap on an id the profile enables, or any skipped content, applies the
-route's failure mode as if the detector had failed. The detections it did
+route's failure mode as if the detector had failed, **unless another detector
+checked it**. So `ml-detectors` beside `cloud-guardrails` keeps a German prompt
+answered that the cloud check does not support. It counts only when:
+
+- the other detector answered in time, skipped nothing, and lists the id as
+  checked. A finding of that id is not enough, whatever its score;
+- for skipped content, others checked every enabled id of the detector that
+  skipped it;
+- the id is not pinned to the detector that left it out, and enough detectors
+  for its `minDetectors` are left.
+
+The verdict's reasons, and so the decision record, still name the detector that
+did not check and those that did. The detections it did
 return still count, and content larger than one window is blocked. The
 verdict's reasons name the detector and the ids or byte ranges. The guard
 reads the normalized copy the same way: a failure or a skipped part there
@@ -395,8 +407,9 @@ an error that says so.
   ends it first, as an error and never as a pass. Profiles of your own keep the
   value you give them.
 - **False alarms.** The injection classifiers also flag harmless text: one
-  sentence about a shipping report repeated 130 times is blocked, and so were
-  15% of 124 ordinary messages of 4 to 20 words. See
+  sentence about a shipping report repeated 130 times is flagged, and so were
+  15% of 124 ordinary messages of 4 to 20 words. What a finding then does
+  [depends on who wrote the text](#prompt-injection-who-wrote-the-text). See
   [known gaps](known-gaps.md) and `cigua coverage` for the measured rates.
 
 `hack/chart-ml-detectors-test.sh` tests the chart. `ML=1
@@ -477,6 +490,31 @@ result, eight rules that depend on this (`lineRules` in `detector.go`: 932125,
 932230, 932235, 932250, 932260, 932370, 932380 and 942360) now count only when
 one line matches on its own. Every other rule still reads the text whole. What
 it costs is in the [known gaps](known-gaps.md#pipe-to-shell-in-prompts-and-tool-results).
+
+**SQL and Python an agent writes are not an attack by their form (coraza-crs
+0.9.0).** CRS is written for form fields, where a statement or a line of code
+has no business: 942350 matches the second statement of any SQL script, 942151
+`ROUND(`, and 932140 (the IF of `cmd.exe`) `if x == 1`. Ten such rules
+(`sqlFormRules` and `codeFormRules` in `ordinary.go`) now count only when they
+still match after what is ordinary has been taken out of the value. The rules
+that `--paranoia 2` and up add are not read this way.
+
+- *SQL.* One complete statement, or a script that creates the tables it uses,
+  with none of what an injection leaves behind: a statement on another table
+  after a condition, `UNION`, a condition that starts with a constant or
+  compares a thing with itself, a comment that cuts a line off, a value that
+  touches a word, catalog tables, functions that wait, read files or take text
+  apart. Its string literals and comments are matched on their own, as the
+  values they are. In a prompt, a reply and a tool result, sentences may stand
+  around the script; in a tool call's argument they may not. Text the reader
+  cannot cut into statements (`sqlscript.go`) keeps the verdict of the rule
+  set. Ordinary SQL is still reported, with score 0.3.
+- *Code.* `if a == b` where `cmd.exe` could not run a command after it, `> (`
+  with its space, which no shell reads as a substitution, and Python's `ord`
+  and `chr` outside PHP and away from constants.
+
+The other rules of the set apply as before. What this costs is in the
+[known gaps](known-gaps.md#sql-and-code-written-whole-are-judged-by-what-an-injection-leaves-behind).
 
 **Eight CRS command rules are skipped for tool calls (coraza-crs 0.7.0).** CRS 932230,
 932235, 932250 and 932260 (Unix command execution) match a value that is itself
@@ -745,6 +783,9 @@ Anthropic `permission_error`, AWS `AccessDeniedException`, Google
 `PERMISSION_DENIED`, JSON-RPC error `-32001` for MCP/A2A; see [providers](providers.md)). Failure
 mode per direction: tool calls/results closed, chat open (SecurityProfile).
 
+A finding whose action is `flag` takes no part in a redaction that another
+finding causes: its span is not masked, and it needs none.
+
 `POST /v1/scan` with `parts` (the strings of one structured value, such as a
 tool output, with `content` them joined by two newlines) inspects and
 records the joined value once. When it does not pass, each part is inspected
@@ -763,6 +804,95 @@ request's action when it was not `allow`, and a block later in the stream
 ends it with an error event (B396). The header is set on replies only. Until
 2026-12-11 ext_proc set it only on a block or a rewritten body, and a
 rewritten request carried it to the upstream (B466).
+
+## Prompt injection: who wrote the text
+
+A prompt-injection finding does not have to block ([ADR-0088](adr/0088-injection-findings-restrict.md)).
+Two settings of the SecurityProfile decide, by who wrote the text:
+
+```yaml
+spec:
+  injection:
+    userPrompts: trusted         # trusted (default) | untrusted
+    untrustedContent: restrict   # restrict (default) | block
+```
+
+**Set `userPrompts: untrusted` when strangers use the application**, such as a
+public chatbot. There the user is the adversary: jailbreaks, attempts to read the
+system prompt. The default is right only for an assistant whose users you trust,
+and the guard cannot tell which one it protects. The chart and `cigua init` write
+`trusted` into the profile with both values explained, and the chart's install
+notes warn until you choose `untrusted`. The guard warns at start when a profile
+does not say.
+
+| Text | Default | With the stricter setting |
+|---|---|---|
+| The user's own prompt | Flagged, passes | `userPrompts: untrusted`: the profile's action, for everything in the prompt, files included |
+| The model's chat reply | Flagged, passes, so that a reply that quotes such a prompt passes too | the same |
+| Tool result, fetched page, retrieved document, file, media, another agent's message, tool definition | **Restricts the session** | `untrustedContent: block`: the profile's action |
+| Text whose author the request does not name | As a tool result | as a tool result |
+| Tool definition with a known hidden order (`cigua-tool-descriptions`) | Blocks | blocks |
+| System prompt, tool-call arguments, media in a reply | The profile's action | the same |
+
+*Restricts* means: the text passes with action `flag`, and flow control holds
+every later privileged or egress call of the session for approval, or refuses it
+under `flow.mode: strict`, whatever its arguments. The hit is `flagged_session`.
+Read and write calls and the conversation go on. The mark lasts 30 minutes from
+the last flagged content.
+
+The settings cover the ids of the category `prompt_injection` (without
+`CG-PI-006`) and `CG-AG-001`, and only where the profile's `defaultAction` would
+decide. **A rule that names an action keeps it**: `{id: CG-PI-001, action: block}`
+blocks everywhere, and `action: flag` only records, without a mark. The settings
+never make a profile stricter.
+
+**When a mark would hold nothing, the finding blocks as before**, and the verdict
+says why. A session is restricted only when all of these are true:
+
+- the exchange has a [session id](#session-identity);
+- an AgentPolicy covers the agent, has `toolClasses`, does not only `monitor`,
+  and allows at least one privileged or egress tool;
+- this guard inspects replies (not `-no-response-inspection`).
+
+So a guard with only a SecurityProfile still blocks an injected tool result. The
+guard warns at start and at each reload when no loaded policy can hold a call. If
+the mark cannot be stored, the text is blocked.
+
+### Text the user did not write inside a prompt
+
+Many applications paste retrieved text into the user message, and the guard sees
+one user message. From best to weakest:
+
+1. Send the text as what it is: a `tool` message, or a `document` or
+   `search_result` block inside a tool result. Only that part is untrusted.
+2. With the Scan API or an SDK, scan it by itself with `provenance: untrusted`, or
+   mark a formatted prompt `provenance: unknown`. The LangChain, LlamaIndex and
+   Semantic Kernel hooks of the Python SDK do so for the prompts they get
+   already formatted.
+3. Through a gateway, send `X-Cigua-Prompt-Origin: unknown` (or `untrusted`) with
+   the request, or `prompt_origin` in `/v1/scan/message`. It covers every user
+   message of the request.
+
+These only lower trust, so any client may send them, and a value the guard does
+not know counts as `unknown`. Plain text, a form or a JSON API the guard does not
+know is of unknown origin by itself, outside a `user` role.
+
+### What the default does not stop
+
+A restricted text still reaches the model. It can make the model lie to the user
+or recommend a bad link, and no tool call shows it. Exfiltration links, malicious
+packages and a leaked system prompt in the reply keep their own checks. Where a
+person acts on the answer alone, set `untrustedContent: block`. A tool classed
+`read` is never held: class one that fetches any URL `egress`. More in
+[known gaps](known-gaps.md#an-injection-finding-does-not-stop-harm-without-a-tool-call).
+
+### The behaviour before this change
+
+```yaml
+injection: {userPrompts: untrusted, untrustedContent: block}
+```
+
+The `strict` profile of `cigua init` sets both.
 
 ## Limits and metrics
 
@@ -1413,6 +1543,8 @@ first of these that applies:
   (flow `strict`) as `unknown_session`. The session becomes known through
   its own traffic, for example the user's prompt scanned in it. A parent
   session does not make it known.
+- Without a session id, a prompt-injection finding in untrusted content blocks
+  instead of [restricting the session](#prompt-injection-who-wrote-the-text).
 - A2A contexts and tasks belong to the identity that first used them, from
   any of its sessions. AgentPolicy `spec.a2aBinding: session` binds them
   to that identity's session: another session is blocked as `CG-AG-005`,
@@ -1421,7 +1553,8 @@ first of these that applies:
   A delegate the owner's policy lists (`spec.a2a.delegates`) uses them
   from any of its own sessions.
 - The gateway's downstream connection as a session source is designed and
-  not built ([ADR-0044 amendment 3](adr/0044-session-identity.md#amendment-3-2026-12-10-the-downstream-connection-designed-b236)).
+  not built: the design takes the Envoy instance from `xds.node`, which
+  Envoy Gateway does not let ext_proc ask for ([ADR-0044 amendment 3](adr/0044-session-identity.md#amendment-3-2026-12-10-the-downstream-connection-designed-b236)).
 - A sub-agent's parent session counts when the claim signs it (`act`, with
   the root session in `txn`), under `sessionSource: client`, or in a
   gateway or key session when the caller's identity was already recorded
@@ -1478,10 +1611,28 @@ set themselves.
   **agentgateway** speak the standard Envoy `ext_proc` protocol: point their
   external-processing configuration at `cigua-guard:9002` with buffered
   request/response bodies. Not yet exercised in CI (open item).
-- **Istio ambient**: attach the guard to a waypoint with an ext_proc filter;
-  not yet exercised in CI (open item). The `compat` workflow only runs the
-  chart in an ambient namespace
-  ([compatibility](compatibility.md#supported-versions)).
+- **Istio ambient**: a waypoint calls the guard through an `EnvoyFilter`.
+  `hack/e2e/components.sh istio` runs it (1.31.5 and 1.32.1, 2026-12-29):
+  a prompt with an SQL injection is blocked at the waypoint, an ordinary one
+  passes, and with no guard the waypoint answers 500. The filter in that
+  script is the one to start from. What it needs:
+  - `targetRefs` naming the waypoint `Gateway`, and a match on the listener
+    `main_internal`. Without the listener name the filter also lands on the
+    listener that ends the HBONE CONNECT, and requests are reset.
+  - `grpc_service.google_grpc` with the guard's Service address: a waypoint
+    takes no cluster that an `EnvoyFilter` adds, and `envoy_grpc` then fails
+    every request with "Cluster not available".
+  - `failure_mode_allow: false`, buffered bodies, and in the chart
+    `guard.networkPolicy.extprocFrom` naming the waypoint's pods.
+  - The connection from the waypoint to the guard is plain gRPC, not HBONE
+    (ztunnel records no mesh identity for it), so the guard does content
+    inspection only and trusts no header from it. Under
+    `networkPolicies.ambient` see [install](install.md) for who else
+    reaches port 9002.
+  - `EnvoyFilter` patches Envoy's configuration directly, which Istio warns
+    may break on an upgrade: run the script against the version you move to.
+    Not run: a route-specific profile, a streamed reply, and ext_proc with
+    `guard.extprocTLS` from a waypoint.
 
 ## Try it
 

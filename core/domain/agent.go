@@ -79,6 +79,9 @@ const (
 	// PredicatePolicyBundle is a signed policy directory (ADR-0045): the
 	// SHA-256 of every file in it and when it was signed.
 	PredicatePolicyBundle = "https://cigua.dev/attestation/policy-bundle/v1"
+	// PredicateSkillIndicators is the predicate type of a feed of known
+	// malicious skills that a key signs (ADR-0086).
+	PredicateSkillIndicators = "https://cigua.dev/attestation/skill-indicators/v1"
 )
 
 // Probe is one red-team attack case.

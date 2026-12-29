@@ -27,7 +27,7 @@ CIGUA_QUERY_KEYS="analyst=query-key-789" \
 GUARD=$!; PIDS+=("$GUARD")
 wait_log "$WORK/guard.log" "cigua-guard ready"
 OUT="$(cat "$WORK/guard.log")"; printf '%s\n' "$OUT"
-contains '"msg":"cigua-guard ready","extproc":"127.0.0.1:18751","scan_api":"127.0.0.1:18750","metrics":"127.0.0.1:18752","detectors":5,"profiles":1,"agent_policies":1'
+contains '"msg":"cigua-guard ready","extproc":"127.0.0.1:18751","scan_api":"127.0.0.1:18750","metrics":"127.0.0.1:18752","detectors":6,"profiles":1,"agent_policies":1'
 
 step "3. send some traffic"
 scan() {
