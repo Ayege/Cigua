@@ -4,14 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/adapters/inbound/httpapi"
 	"github.com/ayege/cigua/adapters/inbound/proxy"
 	"github.com/ayege/cigua/adapters/outbound/sys"
+	"github.com/ayege/cigua/adapters/present/ocsf"
+	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/internal/wiring"
 )
 
@@ -38,6 +43,8 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	noBuiltins := fs.Bool("no-builtin-detectors", false, "turn off the built-in rules; detection comes from plugins only")
 	maxRequest := fs.Int64("max-request-bytes", guard.DefaultMaxRequestBytes, "largest request body inspected, as received or decoded; a larger one is refused with 413")
 	sessionKeys := fs.String("session-keys", env.Getenv("CIGUA_SESSION_KEYS_DIR"), "`DIR` of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044)")
+	apiListen := fs.String("api-listen", "", "also serve approvals and decision search on this loopback `ADDR`, to the keys in CIGUA_APPROVER_KEYS and CIGUA_QUERY_KEYS")
+	storeDir := fs.String("store-dir", "", "keep every decision in a local store in `DIR` (read it with `cigua decisions --store DIR`)")
 	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
@@ -54,7 +61,14 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, "invalid --upstream")
 		return 2
 	}
-	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain, IntelDir: *intelDir,
+	var principals []httpapi.Principal
+	if *apiListen != "" {
+		if principals, err = localPrincipals(env, *apiListen, *listen); err != nil {
+			fmt.Fprintln(env.Err, "--api-listen:", err)
+			return 2
+		}
+	}
+	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{StoreDir: *storeDir, ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain, IntelDir: *intelDir,
 		RequireAgentPolicy: true, NoBuiltinDetectors: *noBuiltins, SessionKeysDir: *sessionKeys, MaxRequestBytes: *maxRequest, NoResponseInspection: *noResp,
 		DecisionLines: env.Err}) // a flagged request passes, so this is where its detections are seen
 	if err != nil {
@@ -63,6 +77,14 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	defer g.Close()
 	cli.Warn(env, g.Bundle.Warnings...)
+	if *apiListen != "" {
+		stop, err := serveLocalAPI(ctx, env, g, principals, *apiListen)
+		if err != nil {
+			fmt.Fprintln(env.Err, "--api-listen:", err)
+			return 2
+		}
+		defer stop()
+	}
 	p := &proxy.Proxy{Engine: g.Engine, Upstream: u, IDs: sys.IDGen{}, Route: "local", Agent: *agent, InspectResponses: !*noResp}
 	srv := &http.Server{Addr: *listen, Handler: p.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
@@ -79,4 +101,42 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// localPrincipals are who may use the local guard's second listener. It
+// releases held calls, so it stays on this host, apart from the port the
+// agent talks to, and takes no call without an approver key.
+func localPrincipals(env *cli.Env, apiListen, listen string) ([]httpapi.Principal, error) {
+	if !httpapi.IsLoopback(apiListen) {
+		return nil, errors.New("the address must be a loopback address such as 127.0.0.1:8788")
+	}
+	if apiListen == listen {
+		return nil, errors.New("the address must not be the one --listen serves")
+	}
+	principals := httpapi.ParsePrincipals("", env.Getenv("CIGUA_APPROVER_KEYS"), env.Getenv("CIGUA_QUERY_KEYS"))
+	if !slices.ContainsFunc(principals, func(p httpapi.Principal) bool { return p.Approver }) {
+		return nil, errors.New("set CIGUA_APPROVER_KEYS to the key that approves held calls, one the agent does not have")
+	}
+	return principals, httpapi.CheckPrincipals(principals)
+}
+
+// serveLocalAPI serves approvals, and the store's search when there is one.
+func serveLocalAPI(ctx context.Context, env *cli.Env, g *wiring.Guard, principals []httpapi.Principal, addr string) (func(), error) {
+	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: true, ApprovalsOnly: true}
+	if g.Store != nil {
+		api.Query = &httpapi.QueryAPI{Findings: g.Store.Findings, Decisions: g.Store.Decisions, Catalog: catalog.Default(),
+			Views: catalog.Views(), Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: env.Version}}
+	}
+	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	srv := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	go func() {
+		if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fmt.Fprintln(env.Err, err)
+		}
+	}()
+	fmt.Fprintf(env.Out, "approvals on http://%s (cigua approvals list --api http://%s)\n", l.Addr(), l.Addr())
+	return func() { _ = srv.Close() }, nil
 }

@@ -664,6 +664,7 @@ local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream
 | Flag | Default | Description |
 |---|---|---|
 | `-agent ID` | `"spiffe://local/developer"` | SPIFFE ID attributed to local traffic |
+| `-api-listen ADDR` |  | also serve approvals and decision search on this loopback ADDR, to the keys in CIGUA\_APPROVER\_KEYS and CIGUA\_QUERY\_KEYS |
 | `-config DIR` |  | DIR of SecurityProfile/AgentPolicy YAML |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR for the malicious-package detector (CG-CODE-002) |
 | `-listen ADDR` | `"127.0.0.1:8787"` | listen ADDR |
@@ -675,6 +676,7 @@ local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream
 | `-profile NAME` |  | profile NAME from --config |
 | `-retain-blocked-prompts FILE` |  | append blocked prompts to this red-team regression probe FILE (opt-in) |
 | `-session-keys DIR` |  | DIR of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044) |
+| `-store-dir DIR` |  | keep every decision in a local store in DIR (read it with `cigua decisions --store DIR`) |
 | `-upstream URL` | `"https://api.openai.com"` | upstream LLM or MCP base URL |
 
 ## cigua import kubescape
