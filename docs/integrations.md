@@ -611,6 +611,17 @@ the model, and no backend reports injection in system instructions (nor
 Bedrock a denied topic), while third-party text in a system message is
 still checked
 ([what each backend checks](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#what-each-backend-checks)).
+**Text in a language a check does not support is reported as not checked**,
+and the route's failure mode applies: a Bedrock guardrail on the classic tier
+reads English, French and Spanish, Azure's Prompt Shields English. The
+language is told offline and approximately. Set `CIGUA_BEDROCK_TIER=standard`
+for a guardrail on that tier, `CIGUA_<backend>_LANGUAGES` for a list of your
+own (`CIGUA_BEDROCK_LANGUAGES`, `CIGUA_AZURE_CONTENT_SAFETY_LANGUAGES`,
+`CIGUA_MODEL_ARMOR_LANGUAGES`, `CIGUA_OPENAI_MODERATION_LANGUAGES`),
+`CIGUA_CLOUD_GUARDRAILS_LANGUAGE_GAPS=warn` or `off` to report such text as
+checked, and `CIGUA_CLOUD_GUARDRAILS_UNIDENTIFIED` for text that shows no
+language
+([languages, sources and limits](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#languages)).
 Each backend gets the text in overlapping chunks of at most 10,000
 characters (5,000 for Bedrock with a grounding source); text that needs
 more than 16 chunks fails the backend without a call. With a grounding

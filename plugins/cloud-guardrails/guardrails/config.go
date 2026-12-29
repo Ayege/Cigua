@@ -6,12 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
-	"time"
-
-	"github.com/ayege/cigua/adapters/outbound/credentials"
 )
 
 // configReader is a backend that can read what its cloud configuration
@@ -101,17 +97,7 @@ func getJSON(ctx context.Context, u string, headers map[string]string, sign func
 // configured reads the guardrail's version with GetGuardrail (bedrock:GetGuardrail)
 // and maps its policies as Check maps their assessments.
 func (b *Bedrock) configured(ctx context.Context) ([]string, error) {
-	if b.ControlEndpoint == "" {
-		return nil, errors.New("no control plane endpoint")
-	}
-	u := strings.TrimRight(b.ControlEndpoint, "/") + "/guardrails/" + url.PathEscape(b.ID) + "?guardrailVersion=" + url.QueryEscape(b.Version)
-	now := time.Now
-	if b.Now != nil {
-		now = b.Now
-	}
-	raw, err := getJSON(ctx, u, nil, func(r *http.Request, body []byte) error {
-		return credentials.SigV4{Region: b.Region, Service: bedrockService}.Sign(r.Method, r.URL, r.Header, body, b.Creds, now())
-	})
+	raw, err := b.getGuardrail(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -181,11 +167,7 @@ func (b *Bedrock) configured(ctx context.Context) ([]string, error) {
 // configured reads the template with GetTemplate (modelarmor.templates.get)
 // and maps its filter settings as sanitize maps their results.
 func (m *ModelArmor) configured(ctx context.Context) ([]string, error) {
-	tok, err := m.Token()
-	if err != nil {
-		return nil, err
-	}
-	raw, err := getJSON(ctx, strings.TrimRight(m.Endpoint, "/")+"/v1/"+m.Template, map[string]string{"Authorization": "Bearer " + tok}, nil)
+	raw, err := m.getTemplate(ctx)
 	if err != nil {
 		return nil, err
 	}
