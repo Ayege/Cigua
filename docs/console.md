@@ -316,7 +316,17 @@ to a hash of that call and the detail is no part of it.
 (words) and `held` (facts). The limits are in
 [ADR-0016](adr/0016-agent-information-flow-control.md), amendment 13.
 
-## In the cluster
+A refund held by flow control, from
+[guide 7](guides/07-console.md#13-hold-a-call-for-what-the-agent-read): the
+card, then the confirm page of a tool its policy classes `privileged`. The
+Approvals picture under [Pages](#pages) shows a hold by the AgentPolicy over one
+by flow control.
+
+![A held refund: flow control names the account and order arguments as coming from a result of tool read_ticket](assets/guides/07-approvals-flow.png)
+
+![Confirm page of the same refund with its explanation and exact arguments](assets/guides/07-confirm-flow.png)
+
+
 
 ```sh
 helm upgrade --install cigua deploy/helm/cigua \
