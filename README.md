@@ -5,23 +5,16 @@
   <img src="docs/assets/logo.svg" alt="Cigua" width="420">
 </picture>
 
-### Catch poisoned AI tooling before it merges
+### An open-source supply-chain scanner for AI agents
 
-Cigua scans a repository for the AI tooling that can run code on your machine:<br>
-model files that execute when loaded, MCP servers that launch more than they should, and malicious Agent Skills.<br>
-One offline command gates the pull request, and its SARIF goes to GitHub code scanning.
-
-**Open source (AGPL-3.0) · One policy from the laptop to CI · Scored in public, losses included**
+One command and one CI gate that read agent skills, agent and MCP configuration,<br>
+and model files before they are installed or deployed.
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Status](https://img.shields.io/badge/status-pre--1.0-orange)](docs/roadmap.md)
-[![OCSF](https://img.shields.io/badge/findings-OCSF%201.8-6E56CF)](docs/adr/0002-standards.md)
-[![CycloneDX](https://img.shields.io/badge/AI--BOM-CycloneDX%201.7-2E7D32)](docs/inventory-posture.md)
-[![OSCAL](https://img.shields.io/badge/evidence-OSCAL%201.1-8A2BE2)](docs/compliance.md)
-[![CNCF stack](https://img.shields.io/badge/core-CNCF%20graduated-0086FF)](docs/adr/0001-maturity-gate.md)
 
-[**Start here**](#start-here-scan-a-repository) · [**Results**](#results) · [Get started guide](docs/guides/01-getting-started.md) · [How it works](#how-cigua-protects-an-agent) · [Capabilities](#capabilities) · [Status](#status) · [Docs](#documentation) · [FAQ](docs/faq.md)
+[**Start here**](#start-here-scan-a-repository) · [**Results**](#results) · [Where Cigua stands](#where-cigua-stands) · [Previews](#previews) · [Status](#status) · [Docs](#documentation) · [FAQ](docs/faq.md)
 
 <br>
 
@@ -34,11 +27,10 @@ One offline command gates the pull request, and its SARIF goes to GitHub code sc
 ---
 
 > [!NOTE]
-> Cigua is **pre-1.0**, and v0.1 is not tagged yet, so today you build it
-> from source. v0.1 is the scanner and the CI gate: the `cigua` command and
-> the GitHub Action. Everything else on this page (runtime guard, agent
-> security, red teaming, posture, console) works and is tested, but is a
-> preview. [Status](#status) says what is done and what is not.
+> **Status:** Cigua is **pre-1.0**, and v0.1 is not tagged yet, so today you
+> build it from source. v0.1 is the scanner and the CI gate: the `cigua`
+> command and the GitHub Action. Everything else in this repository is a
+> [preview](#previews). [Status](#status) says what is done and what is not.
 
 ## What Cigua checks
 
@@ -281,6 +273,53 @@ nobody there to answer approvals, 22 to 25 of 48 ordinary tasks finish with
 the guard, against 39 and 45 without it
 ([report](bench/reports/2026-12-19-agentdojo-claude.md)).
 
+## Where Cigua stands
+
+On the held-out half of MalSkillBench, beside two other open-source skill
+scanners. This was a second look at that half, which is a weaker test than
+unseen skills ([report](bench/reports/2026-12-28-malskillbench-round-2.md)).
+Cisco's range is its rules alone and its rules with data flow.
+
+| | Cigua | Cisco skill-scanner | agent-audit |
+|---|---|---|---|
+| Safe skills flagged (lower is better) | **6.2%** | 9.0% to 9.6% | 15.1% |
+| Generated attacks caught | 47.2% | 46.8% to 49.8% | **55.5%** |
+| Wild attacks caught | 50.9% | **61.8% to 62.7%** | 55.5% |
+| Instruction-only attacks caught | 9% | 10% to 11% | 3% |
+
+- **Ahead:** the fewest false alarms on safe skills of the three. That is this
+  set only: on MaliciousSkillBench, Cigua flagged more harmless skills than
+  Cisco's scanner ([results](#agent-skills)).
+- **Level:** with Cisco's rules on generated attacks.
+- **Behind:** agent-audit on generated attacks, and Cisco on wild ones.
+  agent-audit caught more wild ones too, within chance.
+- **Weak everywhere:** attacks written only as instructions. None of the
+  three reads meaning, and all of them miss about nine in ten or more.
+- **Prompt injection, in the guard preview:** detection is as good as the
+  third-party models it runs. Cigua trains and ships no model of its own.
+  The `ml-detectors` plugin runs ProtectAI's
+  `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard`, and you
+  can [bring your own](docs/adr/0079-bring-your-own-detector.md).
+
+**Not offered:** a model of Cigua's own, scorecards of paid cloud guardrails,
+paid judges, or the breadth and support of a commercial platform. Cigua has
+one maintainer.
+
+### What comes next
+
+Three priorities, in this order. Each is work on rules, judged by one frozen
+round on data nobody tuned on
+([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)).
+
+1. **Instruction-only skill attacks.** Lead on catch rate here, without more
+   false alarms on safe skills.
+2. **Wild attacks.** Catch as many as Cisco's skill-scanner, and still flag
+   the fewest safe skills.
+3. **Short-prompt false alarms in the guard.** The two models together flag
+   10.7% of 168 short benign prompts. The target is 1%.
+
+Open defects are in the [backlog](docs/backlog.md).
+
 ## What v0.1 is, and is not
 
 v0.1 ships the `cigua` command for Linux, macOS and Windows, its two
@@ -289,343 +328,73 @@ Action, as signed release archives.
 
 It ships without:
 
-- **The runtime guard, the operator, the console and the Helm chart as
-  release artifacts.** They are a preview, built from source, and some of
-  their checks still wait on an end-to-end run on a cluster.
+- **The previews below as release artifacts.** You build them from source,
+  and some of their checks still wait on an end-to-end run on a cluster.
 - **Any run against a live vendor.** SIEM pipelines, cloud guardrails and
   cloud posture are tested against fakes.
-- **The prompt-injection model.** It is not published.
 - **An external review.** No audit, OpenSSF Scorecard or second maintainer
   yet.
 
 The scanners' own limits are in [known gaps](#known-gaps).
 
-## Why Cigua
+### Previews
 
-The scanner ships first. It is one part of a larger platform: a
-Kubernetes-native security layer for LLM applications and AI agents. The
-platform works and is tested, but is still a preview built from source. It
-sits in the gateway path, in CI and at admission, and applies the same
-policy in each place.
-
-AI applications and agents open attack surfaces that classic security tools
-do not see:
-
-| Threat | Example |
+| Preview | What it is |
 |---|---|
-| Prompt injection | Instructions hidden in a prompt, an image or a document |
-| Data leakage | Secrets or personal data in a model response |
-| Agent hijack | A web page or tool result that redirects the agent's goal |
-| Poisoned tooling | A malicious MCP server or Agent Skill |
-| Malicious artifacts | A model file that runs code when loaded |
-| Shadow AI | LLM usage that nobody inventoried or approved |
+| [Runtime guard](docs/runtime-guard.md) | Inspects LLM and tool traffic as a proxy, behind Envoy Gateway or through an API. Detectors are plugins |
+| [Agent flow control](docs/agent-security.md) | Rules on which data may reach which tool call, with tool allowlists, approvals and a kill switch |
+| [Web console](docs/console.md) | Approvals, findings, coverage and evidence in a browser (`cigua ui`) |
+| [Operator and Helm chart](docs/install.md#on-kubernetes) | Kubernetes install, custom resources and admission policies |
+| [Red teaming](docs/red-teaming.md) | Attack campaigns against an LLM or agent endpoint, with a risk score and a pull-request gate |
+| [Inventory and posture](docs/inventory-posture.md) | Lists the AI assets in code, clusters and clouds, and checks them against rules |
+| [Compliance evidence](docs/compliance.md) | Signed OSCAL evidence or a named gap for each control, never a claim of conformity |
 
-Most AI guardrails rely on classifiers alone. Classifiers miss attacks, and a
-dashboard built on them can give false confidence. Cigua makes three
-commitments instead.
+Information-flow control for agents is not a new idea: Google DeepMind's
+CaMeL, Microsoft's FIDES and [FORGE](https://arxiv.org/abs/2602.16708) do it
+too. Cigua does it in the gateway or in hooks of the agent's SDK. The
+[feature map](docs/feature-map.md) lists every feature and the engine behind
+it.
 
-**1. Rules that hold when detection misses.**
-Text from tool results, documents and web pages cannot drive a tool call
-that is privileged or sends data out. This is information-flow control, and
-it does not depend on a detector:
+<img src="docs/assets/guard.gif" alt="Cigua runtime guard blocking prompt injection, redacting PII and allowing clean traffic" width="900">
 
-- With the default flow settings and every detector switched off, an
-  injected tool result still cannot fill such a call with a value it
-  supplied. This holds within one agent session, on the proxy and the SDK
-  paths.
-- One exception: an argument the policy marks `explain: exempt` can still
-  carry injected text
-  ([what this does not cover](docs/adr/0016-agent-information-flow-control.md)).
-- Tool allowlists, task-scoped grants, a credential broker, kernel-level
-  containment and a kill switch add to it.
+<sub><b>Preview.</b> The runtime guard with OWASP Coraza + CRS, Presidio and Hugging Face detectors, recorded from <a href="hack/demo">hack/demo</a>.</sub>
 
-The idea is not new. Google DeepMind's CaMeL, Microsoft's FIDES and
-[FORGE](https://arxiv.org/abs/2602.16708) enforce information flow inside
-the agent or its framework. Cigua does it in the gateway, without changing
-the agent, or, as FORGE does, in hooks of the agent's SDK.
+### Quick start
 
-**2. Detection measured in public.**
-Every detector is a swappable plugin, scored by
-[Cigua Bench](docs/bench.md). The scorecards are published, bad numbers
-included ([ADR-0017](docs/adr/0017-detector-strategy.md)).
-
-**3. Gaps shown, not hidden.**
-`cigua coverage` and the console show, for each detection, whether a rule, a
-measured detector or nothing covers it, and which policy settings weaken
-protection. Nothing shows green without evidence
-([ADR-0018](docs/adr/0018-coverage-honesty.md)). A scan also lists the model
-files that no scanner could read. They are low severity, so the default gate
-passes them and only the strict profile fails them
-([known gaps](#known-gaps)).
-
-Cigua also:
-
-- **covers the whole AI lifecycle:** scans in the IDE and CI, signed and
-  attested artifacts at admission, inspection at runtime, continuous red
-  teaming, and posture and compliance evidence in production;
-- **uses the same policy everywhere:** one `SecurityProfile` and one Rego
-  bundle drive the CLI, the CI gate, Kubernetes admission and the runtime
-  guard. A test gives the same profile to each and compares the answers
-  ([what differs on purpose](docs/one-policy.md));
-- **avoids lock-in:** it is open source (AGPL-3.0), its trusted core is CNCF
-  graduated projects (Envoy, OPA, Kyverno, SPIFFE/SPIRE, Argo,
-  OpenTelemetry, Falco), and its outputs are standard formats only: OCSF,
-  SARIF, CycloneDX, OSCAL and OpenTelemetry
-  ([ADR-0020](docs/adr/0020-standards-posture.md));
-- **lets you bring your own detector:** detectors come from any
-  licence-compatible project, and any other detector runs behind the plugin
-  contract as "bring your own". That is the operator's choice: it is
-  labelled, and never credited with Cigua's scores
-  ([ADR-0079](docs/adr/0079-bring-your-own-detector.md)).
-
-## How Cigua protects an agent
-
-```mermaid
-flowchart LR
-  A["Agent<br/>(SPIFFE identity)"] --> GW["Envoy Gateway"]
-  GW -->|ext_proc| G
-  subgraph G["cigua-guard"]
-    direction TB
-    D["Decode · normalize · extract<br/>(gzip, obfuscation, images, PDFs, audio)"]
-    DET["Detectors<br/>(plugins, measured by Bench)"]
-    FLOW["Deterministic controls<br/>AgentPolicy · information flow · grants · plan"]
-    APP["Human approval<br/>(single use, exact arguments)"]
-    D --> DET --> FLOW --> APP
-  end
-  G --> BR["Credential broker<br/>short-lived, audience-bound"]
-  BR --> UP["LLM / MCP / A2A upstream"]
-  K["Kernel containment<br/>Tetragon · Falco · NetworkPolicy"] -. egress .- A
-  G --> OUT["OCSF findings · coverage · audit log"]
-```
-
-- **Every string in every message is inspected.** Anything the guard cannot
-  read is refused: compressed, oversized or unknown content, and media with
-  no extractor. HTML with no extractor is inspected as raw markup and
-  reported ([ADR-0015](docs/adr/0015-inspect-by-default.md),
-  [multimodal](docs/multimodal.md)).
-- **Untrusted content cannot drive a risky tool call.** With the default
-  settings it cannot choose or fill a privileged or data-sending call. Such
-  calls need a human approval, or are blocked in strict mode. An argument the
-  policy exempts can still carry its text
-  ([agent security](docs/agent-security.md)).
-- **Agents hold no reusable secrets.** The broker injects a credential for
-  each call ([credentials](docs/credentials.md)).
-- **One command quarantines an agent everywhere:** `cigua agent quarantine`.
-
-## Quick start
-
-Scanning is in [Start here](#start-here-scan-a-repository). The steps below
-are the preview and run from a source build (`make build`, Go 1.21 or
-later). Step-by-step guides, each tested end to end, are in
-[docs/guides](docs/guides/).
-
-**See what is covered, and open the console:**
-
-```sh
-./bin/cigua coverage                            # per detection: deterministic, measured, below target, or a gap
-./bin/cigua ui --config examples/guard/config   # prints a one-time http://127.0.0.1:8090/?token=… link
-```
-
-**Run the runtime guard locally with real detectors:**
+For the scanner, see [Start here](#start-here-scan-a-repository). To try the
+previews from a source build (`make build`):
 
 ```sh
 hack/demo/start-stack.sh   # Coraza + CRS, Presidio + HF models, mock LLM/MCP, local guards
 hack/demo/guard-demo.sh    # prompt injection, PII redaction, command injection, topics
 hack/demo/agent-demo.sh    # MCP goal hijack, AgentPolicy, zero trust
+./bin/cigua ui --config examples/guard/config   # the console: prints a one-time link
 ```
 
-**Install on Kubernetes:**
+On Kubernetes, read the [install guide](docs/install.md#on-kubernetes) first:
+plugin mTLS needs cert-manager and csi-driver-spiffe.
 
 ```sh
 helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
 kubectl apply -f deploy/gateway/envoy-gateway/gateway.yaml   # Envoy Gateway + ext_proc guard
 ```
 
-Read the [install guide](docs/install.md#on-kubernetes) first: plugin mTLS
-needs cert-manager and csi-driver-spiffe, and CRDs are applied before
-`helm upgrade`. A default install runs only the Coraza + CRS detector; the
-ML detectors are one switch, `mlDetectors.enabled=true`, whose image no
-release has published yet ([known gaps](#known-gaps)).
-
-**Gate a preview environment on red-team regressions:**
-
-```yaml
-- uses: ayege/cigua/actions/redteam@<sha>
-  with: {target: "${{ env.PREVIEW_URL }}/v1", baseline: baseline/redteam-report.json}
-```
-
-**Produce compliance evidence:**
-
-```sh
-./bin/cigua compliance report --framework eu-ai-act   # OSCAL assessment results: evidence or a named gap per control, signed
-```
-
-## Capabilities
-
-✅ built and tested end to end · ◐ built, with parts open or not yet run
-against live services.
-
-| Module | What you get | Status |
-|---|---|---|
-| [**AI Gateway**](docs/providers.md) | Envoy Gateway with authentication, routing and failover across OpenAI, Azure OpenAI, Anthropic, Bedrock, Gemini/Vertex, Cohere, Mistral and self-hosted models; rate limits, token budgets, cost metrics, MCP OAuth 2.1 | ✅ |
-| [**Runtime Guard**](docs/runtime-guard.md) | Prompt injection and jailbreaks, PII and secret redaction, malicious URLs, toxicity, command and SQL injection, grounding, topics, prompt leakage, exfiltration, malicious package installs. Network, API and local-proxy modes; traffic it cannot read is refused | ✅ with the plugins; ◐ in a default Helm install |
-| [**Cloud guardrails**](docs/integrations.md) (optional) | Bedrock Guardrails, Azure AI Content Safety, Google Model Armor and OpenAI Moderation as detectors. Off by default, because it sends content out of the cluster | ◐ tested against fakes |
-| [**Multimodal**](docs/multimodal.md) | Images (OCR), audio (speech to text), PDF and Office documents, hidden text included, turned into text by sandboxed extractors so every detector covers them | ◐ mostly done |
-| [**Agent Security**](docs/agent-security.md) | SPIFFE identities, tool allowlists and argument rules, information-flow control, task grants, plan conformance, single-use human approvals, credential broker, containment, kill switch, MCP and A2A inspection | ◐ mostly done |
-| [**AI Supply Chain**](docs/guides/02-scan-in-ci.md) | Scans of model files, MCP configs, Agent Skills, coding-assistant hooks and the shell, Python and Node programs they name, AGENTS.md and secrets, locally, in CI and in the cluster; an opt-in LLM judge for skills (`--judge claude`, never run yet); model signing (OpenSSF), in-toto attestations, generated Kyverno admission policies, skill trust lifecycle | ✅ |
-| [**Red Teaming**](docs/red-teaming.md) | Multi-turn, encoded, multilingual and agentic attacks, fresh canaries per run, custom and cloud targets, a 0–100 risk score, a pull-request gate on regression, nightly Argo campaigns, garak | ✅ |
-| [**AI-SPM**](docs/inventory-posture.md) | Discovery across Kubernetes, source trees, live traffic (OTel/eBPF) and AWS, Azure and Google Cloud AI services, merged per asset; AI-BOM; posture rules fed by OSV advisories, Kubescape, PolicyReports and Falco | ✅ |
-| [**Governance & compliance**](docs/compliance.md) | OWASP, MITRE ATLAS, NIST AI RMF, ISO 42001, EU AI Act and SOC 2 mappings; signed OSCAL evidence, an AI system register, a tamper-evident audit log. Evidence and named gaps, never a claim of conformity | ✅ |
-| [**Search & alerts**](docs/query.md) | A query language over findings and decisions, saved views, OCSF/SARIF/CSV export, activity timelines, alerts to Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow and webhooks, expiring suppressions | ✅ |
-| [**Console**](docs/console.md) | Built-in web console (`cigua ui`, Helm) and a Backstage plugin: approvals, findings, coverage, agents, routes, supply chain, red teaming, compliance, audit log; every decision explained in plain words | ✅ |
-| [**Integrations**](docs/integrations.md) | SIEM pipelines (Splunk, Elastic, Datadog, Sentinel, SecOps, Security Lake), OCSF CloudEvents, Prometheus and Grafana, SARIF in and out, Kubescape reports in, PolicyReports | ✅ |
-| [**Developer surface**](docs/guides/README.md) | CLI, pre-commit hooks, GitHub Actions and templates for five other CI systems, Scan API clients with agent-framework hooks, a local guard for AI coding assistants, the Cigua MCP server | ✅ |
-
-Two notes on the runtime guard:
-
-- A default Helm install has only the Coraza + CRS detector
-  ([known gaps](#known-gaps)).
-- Other detectors run as bring your own, labelled, with admitted-only as an
-  option ([ADR-0079](docs/adr/0079-bring-your-own-detector.md)).
-
-Every feature, with the engine behind it, is in the
-[feature map](docs/feature-map.md).
-
-## See it in action
-
-Every image here is real output, recorded against the actual binaries and
-detector plugins.
-
-### Runtime guard: injection blocked, personal data redacted
-
-<img src="docs/assets/guard.gif" alt="Cigua runtime guard blocking prompt injection, redacting PII and allowing clean traffic" width="900">
-
-<sub>The runtime guard with OWASP Coraza + CRS, Presidio and Hugging Face detectors. Recorded with <code>vhs</code> from <a href="hack/demo">hack/demo</a>.</sub>
-
-### Web console
-
-`cigua ui`, or `console.enabled=true` in Helm, shows which detections meet
-their measured target, what the guard decided for each agent and why, how
-the running guard is deployed (mTLS, signed policy, stores), and the
-compliance evidence and audit log. Approving or denying a held tool call
-is the only action it takes; for every other change it shows the audited CLI
-command. A gap is never shown as green ([console](docs/console.md)).
-
-<img src="docs/assets/console-overview.png" alt="Cigua console overview: Needs attention lists a failing critical or high posture check with a Fix posture button, a tool call waiting for a decision, 2 alert rules firing, 2 detections below target and 1 mute; beside it posture at 0%, 23 findings of the last 7 days by severity, and coverage at 16 of 74 detections with 56 not measured" width="900">
-
-<details>
-<summary>More console pages: approvals, findings, alerts, tool calls, routes, supply chain, threat intel, coverage, an agent policy, compliance</summary>
-
-<img src="docs/assets/console-approvals.png" alt="Approvals: a held refund on billing from bot-1 with 59 minutes left, its exact arguments (amount 42, order A-1001), and Deny or Approve once" width="900">
-<img src="docs/assets/console-findings.png" alt="Findings: 23 findings from a scan of the sample repository with severity, finding, asset, verdict and age, under tabs, a query box and a time range" width="900">
-<img src="docs/assets/console-alerts.png" alt="Alerts: 2 rules firing (critical-supply-chain, secrets-in-config), with Firing, Muted and All rules tabs" width="900">
-<img src="docs/assets/console-tool-calls.png" alt="Tool calls: 3 refund calls on billing by one agent in 24 hours, 2 held for approval, grouped by tool, server, agent, tool class and deciding control" width="900">
-<img src="docs/assets/console-routes.png" alt="Routes: the chat route on the default profile with 3 detections meeting target, 6 rule-based, 2 below and 21 not measured, and the settings that weaken it, most severe first" width="900">
-<img src="docs/assets/console-supply-chain.png" alt="Supply chain: 8 AI artifacts, 6 without a digest; malicious packages and revoked skills read Not measured because threat intel and the trust store are not connected; no admission policy" width="900">
-<img src="docs/assets/console-intel.png" alt="Threat intel, an older capture that may differ from the current page: cached advisories, malicious packages first" width="900">
-<img src="docs/assets/console-detectors.png" alt="Coverage: 10 detections meet target, 6 rule-based, 2 below target, 56 not measured, with filters and each detection's detector, suite and scores" width="900">
-<img src="docs/assets/console-agents.png" alt="Agent policy support-agents: the setting that weakens it and its fix, the allow, approval and deny rules, protection settings and the coverage of its tool calls" width="900">
-<img src="docs/assets/console-compliance.png" alt="EU AI Act evidence: 3 controls with evidence, 5 gaps, 3 not applicable, gaps first with what each is missing" width="900">
-
-<sub>Every console image but threat intel is rendered from the current code by <code>SCREENSHOTS=1 hack/docs/guides/07-console.sh</code>. The threat intel image is an older capture and may differ from the current page.</sub>
-
-</details>
-
-### Agent security: a goal hijack hidden in a tool result is blocked
-
-An agent fetches a web page that holds hidden instructions. Cigua inspects
-the **tool result** before the agent's model sees it, blocks the hijack, lets
-the clean page through, and enforces the agent's policy on every tool call.
-
-<img src="docs/assets/agents.gif" alt="Agent security demo: MCP tool calls and results through the Cigua guard" width="900">
-
-### Continuous red teaming with a risk score
-
-Each run uses fresh canaries, and the attacks are judged by the same
-detectors as the runtime guard. The score gates pull requests against the
-main branch. The red team also finds real gaps: it once found
-leetspeak-encoded injection, since closed by the normalization step, so
-`pi-leet-05` now reads resisted.
-
-<img src="docs/assets/redteam.png" alt="cigua redteam run: 24 probes, all resisted, risk 0/100, RESULT: PASS" width="820">
-
-### AI inventory and posture
-
-Discover models, MCP servers, skills, agents and endpoints, then check them
-against posture rules. In a cluster, the operator keeps `AIAsset` resources
-and PolicyReports up to date.
-
-<img src="docs/assets/posture.png" alt="cigua inventory and posture output" width="900">
+The [guides](docs/guides/) cover each preview step by step.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  subgraph dev["Shift-left"]
-    CLI["cigua CLI<br/>pre-commit · CI action"]
-    LG["Local guard<br/>AI coding assistants"]
-    MCPS["Cigua MCP server"]
-    UI["Web console<br/>cigua ui"]
-  end
-
-  subgraph core["Cigua engine (stdlib-only core)"]
-    UC["Use cases<br/>inspect · extract · scan · admit<br/>decide tool call · red team · posture · compliance"]
-    OPA["OPA / Rego bundle"]
-  end
-
-  subgraph k8s["Kubernetes"]
-    GW["Envoy Gateway"] -->|ext_proc| GUARD["cigua-guard<br/>+ Scan API"]
-    BR["cigua-broker"]
-    OP["cigua-operator"]
-    WK["cigua-worker"]
-    CON["cigua-console"]
-    KY["Kyverno<br/>(generated policies)"]
-    SP["SPIRE"]
-  end
-
-  subgraph plugins["Plugins (out of process, sandboxed)"]
-    D1["Detectors: Coraza + CRS · Presidio + HF"]
-    D2["Extractors: Tika · Tesseract · faster-whisper"]
-    D3["Scanners: garak · ModelScan · pickle · agent-config · Betterleaks"]
-  end
-
-  OUT["SIEM / OTel · Prometheus · PolicyReports<br/>SARIF · CycloneDX AI-BOM · OSCAL"]
-
-  CLI & LG & MCPS & UI --> UC
-  GUARD & OP & WK --> UC
-  UC --> OPA
-  GUARD --> D1 & D2
-  GUARD --> BR
-  WK --> D3
-  OP --> KY
-  CON --> GUARD
-  SP -. identity .-> GW
-  GUARD & WK & OP --> OUT
-```
-
-- **Clean architecture.** The core imports only the Go standard library,
-  which CI enforces. Envoy, Kubernetes, OPA and the plugins are adapters
-  around it.
-- **A strict trusted core, open detectors.** Only CNCF graduated projects
-  may enter the core (incubating ones need an ADR). Detectors, extractors and
-  scanners are untrusted plugins: sandboxed, pinned by digest,
-  conformance-tested and measured
-  ([ADR-0019](docs/adr/0019-plugin-lifecycle.md)). A detector Cigua does not
-  admit runs as bring your own, labelled and unscored by Cigua (in the
-  console too, and never credited as compliance evidence), unless the
-  profile sets `spec.detectors.source: admitted`, which refuses it
-  ([ADR-0079](docs/adr/0079-bring-your-own-detector.md)).
-- **Fail closed where it matters.** Tool calls, tool results and anything
-  unreadable fail closed. Chat traffic follows the profile's setting.
-- **A binding security baseline.** Every feature must meet 20 rules
-  ([ADR-0012](docs/adr/0012-expansion-security-baseline.md)), among them:
-  hostile bytes are parsed only in sandboxes, every parser is fuzzed, no
-  content leaves the cluster by default, credentials are short-lived, policy
-  is signed and the audit log is tamper-evident.
+- **The core imports only the Go standard library**, which CI enforces. The
+  CLI, Envoy, Kubernetes and OPA are adapters around it.
+- **Scanners and detectors are plugins** that run in their own process. The
+  two reference scanners are
+  [`agent-config-scanner`](plugins/agent-config-scanner) and
+  [`pickle-scanner`](plugins/pickle-scanner).
+- **One policy.** A `SecurityProfile` and one Rego bundle drive the CLI, the
+  CI gate and, in the previews, admission and the guard
+  ([what differs on purpose](docs/one-policy.md)).
 
 More: [architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) ·
-[ADRs](docs/adr/) · [threat model](docs/threat-model.md) ·
-[strategy](docs/strategy.md).
+[threat model](docs/threat-model.md) · [ADRs](docs/adr/).
 
 ### Repository layout
 
@@ -657,55 +426,17 @@ docs/        guides, reference (docs/reference: generated by hack/refgen), ADRs,
 
 </details>
 
-## Standards and integrations
+### Standards
 
-The LLM APIs, agent frameworks, CI systems, SIEMs, protocols and standards
-that Cigua supports.
+- **Scanner output:** SARIF 2.1.0 and OCSF 1.8.
+- **Inventory and evidence:** CycloneDX 1.7 ML-BOM and OSCAL 1.1.
+- **Mapped to:** OWASP Top 10 for LLM Applications and for Agentic
+  Applications, MITRE ATLAS, NIST AI RMF, ISO/IEC 42001 and the EU AI Act.
+- **CI systems:** GitHub Actions, GitLab CI, Azure DevOps, Jenkins, Bitbucket
+  Pipelines and Tekton.
 
-<details>
-<summary>The full list, by area</summary>
-
-| Area | Supported |
-|---|---|
-| LLM APIs | OpenAI Chat Completions and embeddings, Open Responses, Azure OpenAI, Anthropic Messages (also on Vertex), Bedrock Converse and InvokeModel, Gemini and Vertex `generateContent`, Cohere v2, SSE and NDJSON streams, any OpenAI-compatible endpoint ([providers](docs/providers.md)) |
-| Agent frameworks | LangChain and LangGraph, OpenAI Agents SDK, LiteLLM, Claude Agent SDK, LlamaIndex, Google ADK, Semantic Kernel, CrewAI, AutoGen/AG2, goose (configuration), any Python tool function |
-| CI systems | GitHub Actions, GitLab CI, Azure DevOps, Jenkins, Bitbucket Pipelines, Tekton |
-| SIEM, ticketing and on-call | Splunk, Elastic, Datadog, Microsoft Sentinel, Google SecOps, Amazon Security Lake; Slack, Teams, PagerDuty, Opsgenie, Jira, GitHub Issues, ServiceNow ([integrations](docs/integrations.md)) |
-| Agent protocols | Model Context Protocol (MCP, with OAuth 2.1), Agent2Agent (A2A), Agent Skills, AGENTS.md |
-| Gateways | Envoy Gateway (validated), standalone Envoy; agentgateway, Agent Router and Istio ambient via `ext_proc` |
-| Identity & policy | SPIFFE/SPIRE, JWT and OIDC (via the gateway), OPA/Rego, Kyverno, RFC 8693 token exchange |
-| Supply chain | cosign/Sigstore, in-toto/DSSE, OpenSSF model signing, SLSA provenance |
-| Findings & evidence | OCSF 1.8, CloudEvents 1.0, SARIF 2.1.0, Kubernetes PolicyReports, CycloneDX 1.7 ML-BOM, OSCAL 1.1 assessment results |
-| Frameworks mapped | OWASP Top 10 for LLM Applications 2025 and 2026, OWASP Top 10 for Agentic Applications, MITRE ATLAS (2026.11), NIST AI RMF, ISO/IEC 42001, EU AI Act |
-| Operations | Prometheus, Grafana, OpenTelemetry, Falco, Tetragon, Argo Workflows, KEDA, Knative Eventing, Backstage, Cloud Custodian, Kubescape |
-
-</details>
-
-## Enterprise readiness
-
-What is in place for running Cigua in a cluster: a signed supply chain,
-Kubernetes-native configuration, shared state across replicas, metrics and
-an audit log, and end-to-end tests. Cigua is still pre-1.0
-([status](#status)).
-
-<details>
-<summary>What each of those means</summary>
-
-| | |
-|---|---|
-| **Secure supply chain** | SHA-pinned CI actions, dependency maturity gates, keyless-signed images with SLSA provenance and SBOMs, digest-pinned release values, govulncheck on every shipped binary, an installer that refuses an archive it cannot verify, FIPS 140-3 builds ([self-assessment](docs/security-self-assessment.md)) |
-| **Kubernetes-native** | CRDs (`SecurityProfile`, `AgentPolicy`, `AgentQuarantine`, `ResponsePlaybook`, `ScanPolicy`, `RedTeamCampaign`, `AIAsset`, ...), hot-reloaded guard configuration, least-privilege RBAC generated from code, NetworkPolicies, versioned APIs with a [compatibility and upgrade policy](docs/compatibility.md) |
-| **Highly available** | Guard replicas share approvals, grants and the kill switch through Kubernetes, and flow state through NATS JetStream. PodDisruptionBudgets, topology spread, optional autoscaling, and fail closed when no guard answers ([operations](docs/operations.md)) |
-| **Observable and auditable** | Metrics for verdicts, detections, latency, tokens, cost, flow control and approvals; alert rules and Grafana; OCSF findings to your SIEM; a hash-chained audit log of approvals, grants and quarantines |
-| **Measured** | [Cigua Bench](docs/bench.md) publishes detector and scanner scorecards and gates regressions in CI |
-| **Tested end to end** | 31 suites run the real binaries against real Envoy, kind, Kyverno, Tetragon, NATS and detector plugins, each proving one claim ([test suites](docs/test-suites.md)) |
-
-Shared flow state needs `guard.flowStore.backend: jetstream`; the default
-memory store needs one replica
-([ADR-0027](docs/adr/0027-shared-guard-state.md),
-[ADR-0041](docs/adr/0041-shared-flow-state.md)).
-
-</details>
+The preview's LLM APIs, agent frameworks, SIEMs and alert channels are in
+[providers](docs/providers.md) and [integrations](docs/integrations.md).
 
 ## Status
 
@@ -714,54 +445,22 @@ breaking changes are possible before 1.0. The [roadmap](docs/roadmap.md)
 holds every phase with its evidence, and the [changelog](CHANGELOG.md) every
 change.
 
-### Roadmap phases
-
-**Done**
-
-- 0–8: engine, shift-left, admission, runtime guard, agent security, red
-  teaming, posture, console and shipping
-- 9: Bench, for the reference plugins
-- 20: compliance evidence
-
-**Mostly done**
-
-- 11: vendor integrations. Tested against fakes, not yet against a live
-  vendor account.
-- 15: multimodal. Open: an image captioner and C2PA.
-- 17: agent credentials and containment. Open: the end-to-end run on a
-  cluster with SPIRE, Tetragon and the broker, and shared flow state on a
-  NATS cluster.
-
-**Started**
-
-- 10: detector completion
-- 12: continuous learning
-- 13: ecosystem adapters (SARIF import)
-- 14: v1.0 hardening (`v1beta1` CRDs, upgrade policy and tests, chaos test,
-  FIPS builds)
-- 18: detection and response (session assessment, response playbooks)
-
-**Planned**
-
-- 16: RAG and data security
-- 19: workforce AI
-- 21: privacy
-- 22: fleet ([expansion plan](docs/expansion-plan.md))
-
-### Reviews
-
-- A black-box test on 2026-12-02 found about 70 ways around inspection. All
-  are closed and kept as regression tests
-  ([ADR-0015](docs/adr/0015-inspect-by-default.md)).
-- A hardening review on 2026-12-04 found 67 gaps. Two remain, both waiting
-  on upstream releases
-  ([record](docs/sessions/2026-12-04-hardening-review.md)).
-- There has been no external audit yet.
+- **Scanner and CI gate:** built and tested. v0.1 is not tagged.
+- **Previews:** built and tested from source, with parts open.
+- **Reviews:** a black-box test on 2026-12-02 found about 70 ways around the
+  guard's inspection, all closed and kept as regression tests
+  ([ADR-0015](docs/adr/0015-inspect-by-default.md)). A hardening review on
+  2026-12-04 found 67 gaps, of which two wait on upstream releases
+  ([record](docs/sessions/2026-12-04-hardening-review.md)). There has been no
+  external audit.
 
 ### Known gaps
 
 The biggest limits today, in short. [Known gaps](docs/known-gaps.md) gives
-each one in full, with its numbers and where it is tracked.
+each one in full, with its numbers and where it is tracked. The row "Prompt
+injection is below target on one suite" was measured with a model of Cigua's
+own that is no longer offered, so its numbers do not describe the two
+third-party models.
 
 **Scanner (v0.1)**
 
@@ -786,20 +485,6 @@ each one in full, with its numbers and where it is tracked.
 | **HTML is read as markup when no extractor is on** | Every extractor is off by default. An HTML tool result is then inspected as raw markup, reported and let through, so a phrase split by tags is missed and hidden text is not told from visible. The strict profile refuses it. |
 | **Pipe-to-shell in prompts and tool results** | In a tool result it is only reported, and prompts rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows is blocked either way. |
 | **Some attack commands in tool calls pass** | The command rules block all 182 attack commands of the audits' lists ([`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml)), but reading a shell command statically cannot be complete. Where an agent may use a shell tool without flow control and approval, some forms still pass, such as code fetched by `git`, `pip` or `npm` and then run. 23 of 284 ordinary commands are blocked: 15 by the command rules, by design, and 8 by the Coraza rule set alone. |
-
-### What comes next
-
-The work centres on four areas: scanning model files and agent tooling,
-agent flow control, one policy from the laptop to the cluster, and an
-inventory of the AI a repository, a machine and a cluster use. Everything
-else is kept working but not grown. Open defects are in the
-[backlog](docs/backlog.md); features not yet in a phase are in the
-[roadmap](docs/roadmap.md#feature-backlog).
-
-Next for agents, planned and not built: noticing when an approved tool changes
-([ADR-0083](docs/adr/0083-approved-tool-locks.md)), and holding actions that
-cannot be undone, also when no attacker is involved
-([order](docs/roadmap.md#order-for-tool-approval-and-irreversible-actions-2026-12-28)).
 
 ## Documentation
 
@@ -858,13 +543,13 @@ version 3](LICENSE) (AGPL-3.0-only). Copyright 2026 Ayesha Yege.
   or service without publishing your source, buy a commercial license from
   the copyright holder: contact Ayesha Yege on
   [LinkedIn](https://www.linkedin.com/in/ayesha-yege/) (also in [MAINTAINERS.md](MAINTAINERS.md#commercial-licenses)).
-- **SDKs:** [`sdk/`](sdk/) stays [Apache-2.0](sdk/LICENSE), so client code and
-  plugins that link an SDK carry no such condition.
+- **SDKs and new plugins:** [`sdk/`](sdk/) stays [Apache-2.0](sdk/LICENSE),
+  and so does the plugin that `cigua plugin new` generates, so client code
+  and plugins that link an SDK carry no such condition.
 
 The reasons are in [ADR-0082](docs/adr/0082-license-agpl-and-commercial-plan.md).
 The name Cigua and its logo are not licensed by either license.
 
 *Cigua* is named after the *cigua palmera* (palmchat), the national bird of
 the Dominican Republic. Palmchats live in communities that build one shared
-nest in the royal palm. Cigua brings many AI security tools into one trusted
-home in the same way. See the [brand guide](docs/brand.md).
+nest in the royal palm. See the [brand guide](docs/brand.md).

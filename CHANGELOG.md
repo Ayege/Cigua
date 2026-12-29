@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the README is rewritten around the scanner, 2026-12-28)
+
+- **The README presents Cigua as what is released:** a supply-chain scanner for AI agents and its CI gate. The previews (runtime guard, flow control, console, operator and Helm chart, red teaming, inventory and posture, compliance) are in one table that links to their pages.
+- **A section "Where Cigua stands"** says where Cigua is ahead of, level with and behind Cisco's skill-scanner and agent-audit, that it ships no model of its own, what is not offered, and the three priorities that come next. The results and the known-gaps rows are unchanged.
+
 ### Changed (direction: a supply-chain scanner for AI agents, no model of Cigua's own, three priorities, 2026-12-28)
 
 - **Decided by the maintainer:** Cigua is released as an open-source supply-chain scanner for AI agents (skills, agent and MCP configuration, model files) with a CI gate; the runtime guard, flow control, the console and the operator are previews.
