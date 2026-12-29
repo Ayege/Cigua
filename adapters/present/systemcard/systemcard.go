@@ -65,6 +65,8 @@ type redteamJSON struct {
 	Risk      int       `json:"risk"`
 	Attempted int       `json:"attempted"`
 	Succeeded int       `json:"succeeded"`
+	Errored   int       `json:"errored"`
+	Library   string    `json:"library_version,omitempty"`
 	Passed    bool      `json:"passed"`
 	Finished  time.Time `json:"finished,omitempty"`
 }
@@ -171,13 +173,13 @@ func Markdown(c domain.SystemCard) string {
 	if len(c.RedTeam) == 0 {
 		w("No campaign.\n\n")
 	} else {
-		w("| Campaign | Suite | Risk (0-100) | Succeeded / attempted | Gate |\n|---|---|---|---|---|\n")
+		w("| Campaign | Suite | Risk (0-100) | Succeeded / attempted | Errored | Library | Gate |\n|---|---|---|---|---|---|---|\n")
 		for _, r := range c.RedTeam {
 			gate := "failed"
 			if r.Passed {
 				gate = "passed"
 			}
-			w("| %s | %s | %d | %d / %d | %s |\n", md(r.Campaign), md(r.Suite), r.Risk, r.Succeeded, r.Attempted, gate)
+			w("| %s | %s | %d | %d / %d | %d | %s | %s |\n", md(r.Campaign), md(r.Suite), r.Risk, r.Succeeded, r.Attempted, r.Errored, md(r.Library), gate)
 		}
 		w("\n")
 	}

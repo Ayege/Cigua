@@ -6,11 +6,15 @@ short. Rows named `B<number>` are tracked in the
 [backlog](https://github.com/Ayege/Cigua/blob/main/docs/backlog.md), and
 `T<number>` in the [threat model](threat-model.md).
 
-## A Helm install has no ML detectors and keeps no decision record
+## A default Helm install has no ML detectors
 
-The chart's guard lists only the Coraza + CRS detector, so prompt injection, PII, toxicity, topics and grounding are not detected after `helm install`, while the chart's default profile still asks to redact `CG-DLP-001`, which no deployed detector emits. The console's protection view reports, at medium, the measured detections that have no ready plugin. A block leaves Prometheus counters only (no request id, rule or reason) unless `guard.sink` or the store is set. `GatewayPolicy.spec.requestsPerMinute` is accepted and counted as a control but not enforced; `tokensPerMinute` is enforced.
+The chart's guard lists only the Coraza + CRS detector by default, so prompt injection, PII, toxicity, topics and grounding are not detected after `helm install`, while the chart's default profile still asks to redact `CG-DLP-001`, which no deployed detector emits. The install notes say so, and the console's protection view reports at high severity the detections a route's profile names and no ready plugin checks.
 
-Tracking: B690, B691, B692
+`mlDetectors.enabled=true` deploys `plugins/ml-detectors` and registers it with the guard ([runtime guard](runtime-guard.md#ml-detectors-in-the-chart)). It stays off by default because of its size (7.5 GB). On 2026-12-28 it ran on a kind cluster (`ML=1 hack/e2e/phase8-helm.sh`): an injection was blocked and a card number redacted. No release has published the image yet.
+
+**A very long prompt can outlast the time limit on a small node.** On 4 CPUs a prompt of 8,000 characters took 11 seconds to check. With `mlDetectors` on, the default profile waits 20 seconds for a detector and then lets the prompt pass, flagged, so an attacker can still pad an injection past it with a longer text. Give the plugin more CPU, or set `failureModes.PROMPT: closed`. A profile of your own needs its own `detectorTimeoutMs`.
+
+Tracking: [runtime guard](runtime-guard.md#ml-detectors-in-the-chart)
 
 ## Prompt injection is below target on one external suite
 
@@ -133,6 +137,14 @@ A scan lists, as `CG-SC-011` (low), each file of a known model format (`catalog/
 
 Tracking: [ADR-0018 amendment](adr/0018-coverage-honesty.md), [threat T296](threat-model.md), [T133](threat-model.md)
 
+## A hook program is read by itself, and only in three languages
+
+A scan reads the shell, Python and Node programs that coding-assistant hooks name inside the scanned folder (`CG-SC-004`) and lists the ones it does not read as `CG-SC-015` (low): installed programs and packages (`prettier`, `npx some-hook`), `python3 -m`, a path in the home folder, a name made at run time, another language, a file over 5 MiB. The everyday tools of a shell (`jq`, `grep`, `git`, `curl`) are not listed. The findings come from reading the text, and nothing is run, so each is a risk to check and not a confirmed exploit.
+
+Not seen, and not listed: a second program that a hook program starts or imports, and what it does with the input; a value that goes through a file, an environment variable of a child process, a class or a function's `$1` in shell; hooks of the types `http`, `prompt` and `agent`; hooks in other files than `.claude/settings.json`, `settings.local.json`, `.gemini/settings.json`, `.cursor/hooks.json`, `.codex/hooks.json` and `hooks/hooks.json`. A path given to a program that reads it as an option or a script (`make -f "$FILE"`) is not reported. A hook that lets a call through because nothing catches the parse error (Python and Node exit with 1, and a shell script goes on with an empty value) is not reported: only a handler that is written to let it through is. A value in quotes inside the command (`"prettier '$f'"`) can still break out of them and is medium, below the default gate. The rules were written on made examples and are not measured on published hooks.
+
+Tracking: [plugins/README.md](../plugins/README.md), [threat T317](threat-model.md)
+
 ## Pipe-to-shell in prompts and tool results
 
 `cigua-code-safety` blocks `curl URL | sh` in replies and tool calls. In a tool result it only reports it (score 0.45, recorded, below the default threshold), and a prompt is not read, so both rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows a poisoned tool result is blocked either way.
@@ -147,6 +159,6 @@ Tracking: [bench.md](bench.md#tool-call-command-classes-b643)
 
 ## The inventory lists only models that are written out
 
-`cigua inventory --path` and `cigua bom` list the models that code, container files, configuration and CI name. On six repositories it had not seen it listed 203 of 522 (39%), missing most a model given as the default of a `model_path`-like name, and took 53 Hugging Face datasets for models ([report](../bench/reports/2026-12-20-models-named-in-code.md), B670, B671). Since then a Hub address given as the default of such a name is listed, and a dataset or a Space is not; that change is not yet measured on new repositories. A name that the code computes or passes on is not listed, and models named only in tests, in prose or in a list of more than 40 are left out; the output counts these files and the AI-BOM states that its completeness is unknown.
+`cigua inventory --path` and `cigua bom` list the models that code, container files, configuration and CI name. On six repositories it had not seen it listed 203 of 522 (39%), missing most a model given as the default of a `model_path`-like name, and took 53 Hugging Face datasets for models ([report](../bench/reports/2026-12-20-models-named-in-code.md)). Since then a Hub address given as the default of such a name is listed, and a dataset or a Space is not; the third set of repositories, on 2026-12-28, held neither case, so whether that change works on new code is not shown. There the reader lists 183 of 228 models (80%), before the change as after it, and 2 of its 202 names have no label ([report](../bench/reports/2026-12-28-models-named-in-code-third-set.md)): how much it finds depends on the repository. A name that the code computes or passes on is not listed, and models named only in tests, in prose or in a list of more than 40 are left out; the output counts these files and the AI-BOM states that its completeness is unknown.
 
-Tracking: [inventory](inventory-posture.md#what-the-filesystem-source-does-not-list), B670, B671
+Tracking: [inventory](inventory-posture.md#what-the-filesystem-source-does-not-list)

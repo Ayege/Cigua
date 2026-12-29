@@ -20,7 +20,7 @@ plugins:
     source: plugins/agent-config-scanner
     upstream: cigua
     license: AGPL-3.0-only
-    detections: [CG-SC-004, CG-SC-005, CG-SC-006, CG-SC-007, CG-SC-008, CG-SC-010]
+    detections: [CG-SC-004, CG-SC-005, CG-SC-006, CG-SC-007, CG-SC-008, CG-SC-010, CG-SC-015]
     bench: bench/scorecards/all-scanners@unversioned.scanners-seed.yaml
     status: reference
     tier: supported  # deterministic reference scanner

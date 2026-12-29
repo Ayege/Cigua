@@ -11,7 +11,8 @@
 </section>
 <div class="card"><h2>Configuration</h2>
   <div class="ag"><span class="muted">HTTPRoute</span> <code>{{$p.Spec.TargetRef}}</code></div>
-  <div class="ag"><span class="muted">profile</span> {{if $d.Profile}}{{$d.Profile.Name}} <span class="muted small">default action {{if $d.Profile.Spec.DefaultAction}}{{$d.Profile.Spec.DefaultAction}}{{else}}block{{end}}</span>{{else if $d.ProfileMissing}}<span class="bad">{{$p.Spec.Profile}} is not loaded</span>{{else}}default{{end}}</div>
+  <div class="ag"><span class="muted">profile</span> {{if $d.Profile}}{{$d.Profile.Name}} <span class="muted small">default action {{if $d.Profile.Spec.DefaultAction}}{{$d.Profile.Spec.DefaultAction}}{{else}}block{{end}}</span>{{else if $d.ProfileMissing}}<span class="bad">{{$d.Runs.Name}} is not loaded</span>{{else}}{{$d.Runs.Name}} <span class="muted small">(built in)</span>{{end}}</div>
+  {{if $d.RunsDefault}}{{template "guard-profile" .Snap.DefaultProfile}}{{end}}
   <div class="ag"><span class="muted">protocols</span> {{range $p.Spec.Protocols}}<span class="pill">{{.}}</span> {{else}}LLM_CHAT{{end}}</div>
   <div class="ag"><span class="muted">failure mode</span> {{if eq $p.Spec.FailureMode "open"}}<span class="warnc">open</span>{{else}}closed{{end}}</div>
   <div class="ag"><span class="muted">limits</span> {{if $p.Spec.RequestsPerMinute}}{{$p.Spec.RequestsPerMinute}} requests/min {{end}}{{if $p.Spec.TokensPerMinute}}{{$p.Spec.TokensPerMinute}} tokens/min{{end}}{{if not (or $p.Spec.RequestsPerMinute $p.Spec.TokensPerMinute)}}<span class="muted">none</span>{{end}}</div>

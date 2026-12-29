@@ -61,6 +61,8 @@ func decisionFlash(decision, id string, err error) string {
 	switch {
 	case strings.Contains(msg, app.ErrApprovalExpired.Error()):
 		return "Approval " + id + " expired before your decision, so the call did not run. It is listed under Recent decisions as expired."
+	case decision == "deny" && strings.Contains(msg, app.ErrReasonRequired.Error()):
+		return "Approval " + id + " was not denied: give a reason. It is recorded with your name."
 	case strings.Contains(msg, app.ErrApprovalNotPending.Error()):
 		return "Approval " + id + " was already decided, so your decision was not recorded. Recent decisions shows who decided it."
 	}

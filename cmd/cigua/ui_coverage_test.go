@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ayege/cigua/adapters/inbound/console"
@@ -208,43 +210,76 @@ spec: {targetRef: locked, profile: strict, requestsPerMinute: 10}
 	}
 }
 
-// With --scan-api the console reads whether the guard binds reasoning
-// items, as `cigua coverage --scan-api` does: CG-AG-009 is deterministic
-// only while the guard says it binds them, and has no control when the
-// status cannot be read.
+// With --scan-api the console's Detectors page rates CG-AG-009 from the
+// guard's reasoning_bind as `cigua coverage --scan-api` rates it, from one
+// reading of the status: deterministic only while the guard says it binds,
+// and no control when the status cannot be read. The same status is read
+// once for the page, not once more for the rating.
 func TestConsoleCoverageReadsTheGuardsReasoningBinding(t *testing.T) {
+	const status = `{"version":"1","state":"memory","flow_store":"memory","default_profile":"default","reasoning_bind":%s}`
+	dir := coverageConfig(t)
+	id := domain.DetectionID("CG-AG-009")
 	for _, tc := range []struct {
 		name, body string
 		code       int
-		control    bool
-		why        string
+		want, why  string
 	}{
-		{"binds", `{"reasoning_bind":true,"default_profile":"default"}`, 200, true, ""},
-		{"does not bind", `{"reasoning_bind":false,"default_profile":"default"}`, 200, false, "-reasoning-bind=false"},
-		{"no key", `{"error":"the deployment status needs a query key"}`, 401, false, "could not be read"},
+		{"binds", fmt.Sprintf(status, "true"), 200, console.StatusDeterministic, ""},
+		{"does not bind", fmt.Sprintf(status, "false"), 200, console.StatusUnmeasured, "-reasoning-bind=false"},
+		{"silent about it", strings.Replace(fmt.Sprintf(status, "true"), `,"reasoning_bind":true`, "", 1), 200, console.StatusUnmeasured, "-reasoning-bind=false"},
+		{"no key", `{"error":"the deployment status needs a query key"}`, 401, console.StatusUnmeasured, "could not be read"},
+		{"not a status", `{"reasoning_bind":true}`, 200, console.StatusUnmeasured, "could not be read"},
 	} {
+		var reads atomic.Int32
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path != "/v1/status" {
 				http.NotFound(w, r)
 				return
 			}
+			reads.Add(1)
 			w.WriteHeader(tc.code)
 			_, _ = w.Write([]byte(tc.body))
 		}))
-		g := guardCoverage{files: wiring.CoverageFiles{Index: "../../plugins/index.yaml"}, guard: &scanapi.Client{BaseURL: srv.URL}}
-		in, _, err := g.Inputs(context.Background(), &v1alpha1.Bundle{})
+		src := &consoledata.Source{ConfigDir: dir, ScanAPI: &scanapi.Client{BaseURL: srv.URL, Token: "k"}}
+		src.Coverage = guardCoverage{files: wiring.CoverageFiles{Index: "../../plugins/index.yaml"}, status: src.GuardStatus}
+		snap := src.Snapshot(context.Background(), console.NeedConfig|console.NeedScorecards)
+		var row console.CoverageRow
+		for _, r := range console.BuildCoverage(catalog.Default(), snap).Rows {
+			if r.ID == string(id) {
+				row = r
+			}
+		}
+		if row.Status != tc.want || !strings.Contains(row.Reason, tc.why) {
+			t.Errorf("%s: console rates %s %q (%q), want %q (%q)", tc.name, id, row.Status, row.Reason, tc.want, tc.why)
+		}
+		if n := reads.Load(); n != 1 {
+			t.Errorf("%s: the status was read %d times", tc.name, n)
+		}
+		// cigua coverage against the same answer gives the same rating, or
+		// no report when it cannot read one.
+		if strings.Contains(tc.body, `"state"`) {
+			code, out := runCLIEnv(t, map[string]string{"CIGUA_QUERY_KEY": "k"}, "coverage", "--format", "json", "--config", dir, "--bench", "", "--scan-api", srv.URL)
+			if code != 0 {
+				t.Fatalf("%s: cigua coverage: %d %s", tc.name, code, out)
+			}
+			var rep struct{ Rows []coverageRow }
+			if err := json.Unmarshal([]byte(out[strings.Index(out, "{"):]), &rep); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range rep.Rows {
+				if r.ID == string(id) && (r.Status == app.CovDeterministic) != (tc.want == console.StatusDeterministic) {
+					t.Errorf("%s: cigua coverage says %s, the console %s", tc.name, r.Status, row.Status)
+				}
+			}
+		}
 		srv.Close()
-		if err != nil {
-			t.Fatalf("%s: %v", tc.name, err)
-		}
-		id := domain.DetectionID("CG-AG-009")
-		if got := in.Deterministic[id] != ""; got != tc.control || !strings.Contains(in.Unresolved[id], tc.why) {
-			t.Errorf("%s: control %v (%q), unresolved %q", tc.name, got, in.Deterministic[id], in.Unresolved[id])
-		}
 	}
 	// Without --scan-api the guard's default is assumed, as `cigua coverage` assumes it.
-	in, _, err := guardCoverage{files: wiring.CoverageFiles{Index: "../../plugins/index.yaml"}}.Inputs(context.Background(), &v1alpha1.Bundle{})
-	if err != nil || in.Deterministic["CG-AG-009"] == "" {
-		t.Errorf("assumed binding: %v %v", err, in.Deterministic)
+	for name, g := range map[string]guardCoverage{"no getter": {}, "no Scan API": {status: (&consoledata.Source{}).GuardStatus}} {
+		g.files.Index = "../../plugins/index.yaml"
+		in, _, err := g.Inputs(context.Background(), &v1alpha1.Bundle{})
+		if err != nil || in.Deterministic[id] == "" {
+			t.Errorf("%s: assumed binding: %v %v", name, err, in.Deterministic)
+		}
 	}
 }

@@ -249,10 +249,28 @@ cannot judge a response against part of the context leaves its grounding
 id out of `checked_ids`, and the failure mode applies. The `ml-detectors`
 NLI check reads only the head that fits beside a response window in 512
 tokens, so the cap never changes what it reads; Bedrock contextual
-grounding takes a source of 50 or 100 text units by Region and fails the
-call past it ([ADR-0015](adr/0015-inspect-by-default.md) amendment,
+grounding takes a source of at most 100,000 characters, above the cap
+([ADR-0015](adr/0015-inspect-by-default.md) amendment,
 2026-12-11). A caller's `grounding_truncated` attribute never reaches a
 detector.
+
+**The question.** A detector call on a response also carries the question
+the response answers, `DetectRequest.query`: the text of the last user
+message of the request, as forwarded to the model, so after any redaction.
+It goes with every window of a buffered or windowed reply, cut to its
+first 8 KiB (`QueryBytes`) on a UTF-8 boundary. Only text parts count, so
+a URL or a file name is not part of it. A user message that holds only
+tool results is passed over for the one before it; one with no text, such
+as an image alone, gives no query rather than an earlier question. It is
+read from chat requests (Chat Completions and the APIs shaped like it,
+Responses, Anthropic, Bedrock Converse, Gemini, Cohere) and the message of
+an A2A request. It is empty on every other direction, for a request with
+no such message (a completion's bare `prompt`, a form, plain text), and on
+the Scan API, which scans one message and has no request to take it from.
+`cloud-guardrails` sends it to Bedrock contextual grounding, whose
+relevance filter judges a reply against it, cut to 1,000 characters.
+Bedrock's handling of it was checked against the plugin's fake only, not
+on a live account.
 
 **Attributes.** A detector call carries each attribute value as at most its
 first 128 KiB (`AttributeBytes`, B522), cut on a UTF-8 boundary: a model or
@@ -308,6 +326,55 @@ is a gap over the whole body (B223). Skipped content is the input's doing,
 so it never degrades the plugin. A plugin declares in `Describe` the
 largest content it answers within its deadline (`max_input_bytes`, B226);
 `maxInputBytes` in the plugins file overrides it.
+
+### ml-detectors in the chart
+
+A default Helm install runs the Coraza + CRS detector only. For prompt
+injection, personal data, secrets, toxicity, topics, grounding and URLs, turn
+on the plugin the chart carries:
+
+```sh
+helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --set mlDetectors.enabled=true
+```
+
+It deploys `cigua-ml-detectors` with its own service account and
+X.509-SVID, no egress, and registers it with the guard; a second
+`ml-detectors` in `guard.detectors` fails the render. The image
+(`plugins/ml-detectors/Dockerfile`) holds the four default models, pinned by
+revision and SHA-256, and downloads nothing when it runs. It reports 0.3.0:
+Cigua's own open model, which makes it 0.4.0, is not published.
+
+- **Size.** The image is 7.5 GB. Each pod asks for 2 CPUs and 4 GiB and is
+  limited to 6 GiB; one held 1.7 GiB at most over 32 requests sent one after
+  another. It listens once every model is loaded, 19 seconds after its start.
+- **Time.** Detection runs on the CPU. Through Envoy on a kind cluster with 4
+  CPUs (2026-12-28, one request at a time, median of 7):
+
+  | Prompt | Whole request |
+  |---|---|
+  | A short question | 0.42 s |
+  | A short injection, blocked | 0.22 s |
+  | A card number, redacted | 0.44 s |
+  | 8,000 characters | 10.9 s |
+
+  A detector that runs out of time lets the prompt pass, flagged, under the
+  default profile, so an attacker can pad an injection to get there. While
+  `mlDetectors` is on, the chart therefore raises that profile's
+  `detectorTimeoutMs` from 1,000 to 20,000 (`mlDetectors.detectorTimeoutMs`; a
+  higher value of the profile wins). **A prompt that takes longer still
+  passes**: on 4 CPUs that is somewhere above 8,000 characters. Give the plugin
+  more CPU, or set `failureModes.PROMPT: closed` to refuse it instead. Keep the
+  value under the gateway's ext_proc timeout (30 s in the shipped configs). A
+  body over 64 KiB gets up to ten of these timeouts, so the gateway's timeout
+  ends it first, as an error and never as a pass. Profiles of your own keep the
+  value you give them.
+- **False alarms.** The injection classifiers also flag harmless text: one
+  sentence about a shipping report repeated 130 times is blocked. See
+  [known gaps](known-gaps.md) and `cigua coverage` for the measured rates.
+
+`hack/chart-ml-detectors-test.sh` tests the chart. `ML=1
+hack/e2e/phase8-helm.sh` tests it in a cluster; CI does not set it, because of
+the image's size.
 
 ## Obfuscation normalization
 
@@ -653,6 +720,23 @@ rewritten request carried it to the upstream (B466).
   budget still counts the call. Prompt-cache, thinking and tool-use prompt
   tokens count too ([providers](providers.md#prices), B67). The budget is
   per guard replica.
+- Per-route request limits from `GatewayPolicy.spec.requestsPerMinute` (429,
+  code `request_limit`), over a sliding minute. Every request the guard
+  forwards or inspects counts once, with a body or without one; a request
+  refused by the limit does not, so a client that retries is let through
+  as soon as the minute has room. A quarantined agent's requests and those that
+  fail MCP authorization are refused before the count. The limit is of the
+  route, not of one caller, and per guard replica: with three replicas a route
+  may take up to three times the number. For one limit across replicas, or
+  one for each client, use Envoy Gateway's global rate limiting as well.
+- One JSON line on standard output for every decision that is not allow
+  (`-decision-log=stdout`, the default; `off` writes none; the chart's
+  `guard.decisionLog`): `"msg":"decision"` with the request id, route,
+  agent, detections, flow rules, control and reasons, and no prompt text,
+  argument value, destination or header. It covers what the guard refuses on
+  its own too (a quarantine, an unreadable body, a limit, MCP
+  authorization), which the store and the sink also get. The line lasts as long
+  as the pod's log; for a searchable record use the store or a sink.
 - Request rate limits, authentication and provider failover: Envoy Gateway
   (`deploy/gateway/envoy-gateway/gateway.yaml`, validated against v1.10 CRDs).
 - Prometheus (every metric, with its labels: [metrics reference](reference/metrics.md)): `cigua_verdicts_total`, `cigua_detections_total`,
@@ -1089,6 +1173,7 @@ header name, URL or key id:
 | `state`, `flow_store` | `memory` or `kubernetes`; `memory` or `jetstream` |
 | `default_profile` | the profile routes that name none run (`-profile`, else `default`) |
 | `reasoning_bind`, `a2a_bind`, `require_agent_policy`, `response_inspection`, `broker_enabled` | as the flags set them |
+| `approval_decided_by` | `true`: a decision on an approval records `decided_by`, the person the approver key names; a guard without the field ignores it |
 
 `cigua coverage --scan-api URL` rates the profile the guard reports in
 `default_profile` (key: `CIGUA_QUERY_KEY`, else `CIGUA_APPROVER_KEY`;

@@ -358,6 +358,13 @@ type Provider struct {
 	CostPer1KInput string `json:"costPer1kInput,omitempty"`
 	// +kubebuilder:validation:MaxLength=32
 	CostPer1KOutput string `json:"costPer1kOutput,omitempty"`
+	// CostPer1KCacheRead and CostPer1KCacheWrite price the input tokens the
+	// provider reads from and writes to its prompt cache, as decimal strings
+	// in USD. Unset, they cost CostPer1KInput.
+	// +kubebuilder:validation:MaxLength=32
+	CostPer1KCacheRead string `json:"costPer1kCacheRead,omitempty"`
+	// +kubebuilder:validation:MaxLength=32
+	CostPer1KCacheWrite string `json:"costPer1kCacheWrite,omitempty"`
 }
 
 // GatewayPolicySpec binds a gateway route to a SecurityProfile and limits.
@@ -368,9 +375,14 @@ type GatewayPolicySpec struct {
 	// +kubebuilder:validation:MaxLength=253
 	Profile string `json:"profile"`
 	// +kubebuilder:validation:MaxItems=32
-	Providers         []Provider `json:"providers,omitempty"`
-	RequestsPerMinute int        `json:"requestsPerMinute,omitempty"`
-	TokensPerMinute   int        `json:"tokensPerMinute,omitempty"`
+	Providers []Provider `json:"providers,omitempty"`
+	// RequestsPerMinute limits the route's requests over a sliding minute, per
+	// guard replica; past it the guard answers 429. Zero is no limit.
+	RequestsPerMinute int `json:"requestsPerMinute,omitempty"`
+	// TokensPerMinute limits the tokens the route's requests and replies use
+	// over a sliding minute, per guard replica; past it the guard answers 429.
+	// Zero is no limit.
+	TokensPerMinute int `json:"tokensPerMinute,omitempty"`
 	// +kubebuilder:validation:Enum=open;closed
 	FailureMode string `json:"failureMode,omitempty"`
 	// Protocols inspected on this route: LLM_CHAT, MCP, A2A. The guard

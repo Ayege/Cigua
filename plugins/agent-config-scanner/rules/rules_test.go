@@ -3,6 +3,7 @@ package rules
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -240,6 +241,8 @@ func TestStructureHardNegatives(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// gofmt in a hook is named as a program that the scan does not read, below any gate, and as nothing else
+		fs = slices.DeleteFunc(fs, func(f Finding) bool { return f.DetectionID == idHookNotRead && f.Severity == sevLow })
 		if len(fs) != 0 {
 			t.Errorf("%s: expected no findings, got %+v", rel, fs)
 		}

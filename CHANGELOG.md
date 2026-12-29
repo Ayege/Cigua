@@ -15,6 +15,139 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - `hack/eval/model-files/round5.py` (with tests): the two safe strata of [ROUND-5.md](hack/eval/model-files/ROUND-5.md), the natural draw first and the quota draw after it, each counted apart; `split`, `tables` (Fisher's test against each earlier round and pooled) and `tags` (the type strings of `restore_type_tag` in a TorchScript archive, read with `pickletools`). `score.py --cigua-r4` adds the scanner of round 4 as a column. The malicious stratum is not in the script.
 - `hack/eval/model-files/fetch.py`: a request that the Hub answers with 429 (too many requests) is waited for and asked again. Over HTTP/2 curl exits 56 for a 429, a 404 and a file over the size limit alike, so the earlier rounds wrote a rate-limited candidate down as left out. The fourth round wrote 15,867 chat-template files and 505 `training_args.bin` down with that code; of 12 of each asked again, all were there and 23 were under 100 KB. Requests are now paced under the Hub's 3,000 in 5 minutes, and a file that is too large is told from an HTTP error.
 
+### Fixed (a model-file test that only passed on macOS, 2026-12-28)
+
+- The test of how `hack/eval/model-files/score.py` runs fickling and ModelAudit without a network needed macOS's `sandbox-exec` and failed in CI's plugins job on Linux. It now checks the command on any system; the script still refuses to run those tools where the sandbox is missing.
+
+### Changed (more time for the ML detectors in the chart, 2026-12-28)
+
+- **With `mlDetectors.enabled=true` the chart's default profile waits 20 seconds for a detector instead of 1** (`mlDetectors.detectorTimeoutMs`; a higher `defaultProfile.spec.detectorTimeoutMs` wins). A prompt passes, flagged, when a detector runs out of time, and on a 4-CPU node 8,000 characters took 11 seconds, so padding hid an injection. A prompt that takes longer than 20 seconds still passes unless `failureModes.PROMPT` is `closed`. Without `mlDetectors` nothing changes. `ML=1 hack/e2e/phase8-helm.sh` sends an injection after 8,000 characters.
+
+### Changed (the backlog closes B487 as not offered, 2026-12-28)
+
+- **A profile's `detector` stays `auto` only.** A named detector has no Bench evidence, a CRD schema cannot check the name against the plugin index, and a stale name would fall back to every detector without a word. The row moves to the feature backlog only if someone needs to exclude one detector for one id.
+
+### Changed (campaign results show what did not run, and plugin targets, 2026-12-28)
+
+- **The console shows a campaign's errored probes and attack library** (B326): on the campaign cards and page, in the notes of each run in "Risk over time", and as `errored` and `library_version` columns of the export. A campaign with `spec.targetPlugin` shows "plugin NAME" as its target and is found by it.
+- **The compliance evidence and system cards carry the same two** from a `cigua redteam run --out` report: the red-team table gains "Errored" and "Library" columns, the card JSON `errored` and `library_version`, and the evidence line names them when the report has them.
+
+### Changed (the console names the person on an approval decision in its own field, 2026-12-28)
+
+- **`POST /v1/approvals/{id}/approve` and `/deny` take `decided_by`** (B315), the person who decided through an approver key. It is recorded beside the key on the approval (`GET /v1/approvals`), its audit record and its decision event, with control characters replaced; on the shared store it is the `cigua.dev/decided-by` annotation of the `ToolApproval`. Activity and search show it as `decided_by`, the console as "alice via KEY".
+- **The console sends its signed-in user as `decided_by`** instead of writing `[console:<user>]` into the reason. A guard that does not report `approval_decided_by` in `GET /v1/status` ignores the field, so the console keeps the tag for it, and the name can no longer close the tag early.
+- **The console has no "a denial needs a reason" check of its own:** the guard refuses a blank reason and the console shows that refusal.
+
+### Fixed (one rating of CG-AG-009 in the console and `cigua coverage`, 2026-12-28)
+
+- **The console's coverage and `cigua coverage --scan-api` take the guard's settings from one function** (B247): CG-AG-009 is rule-based only while the guard's `reasoning_bind` is on. The console had its own decoder of `GET /v1/status` and read it again for each rating; it now rates from the status its pages show.
+
+### Fixed (the console reads the guard's default profile, 2026-12-28)
+
+- **Route, agent and catalog coverage are rated under the profile the guard runs** for a route that names none (B309), read from its `GET /v1/status` (`--scan-api`), not under the profile named `default`: a guard started with `-profile NAME` was described by the wrong profile. Without a status the console says it assumed `default`. When the guard's default profile is not in the console's configuration, what runs it is not measured and its routes report the profile as not loaded.
+
+### Added (the console's deployment trust card, 2026-12-28)
+
+- **Settings shows how the running guard is deployed** (B306): ext_proc mTLS and the gateway id, trusted gateway headers, `guard.identityHeader`, each signed policy bundle with its signer and digest, the last refused reload, plugin mTLS and pinned identities, and the state and flow stores against the guard replicas Prometheus scrapes, from the guard's `GET /v1/status` (ADR-0074, `--scan-api`). Settings that weaken it are listed with their severity and fix (`app.ReviewDeployment`): plaintext ext_proc, an identity header, unsigned policy, plaintext or unpinned plugins, a memory store with more than one replica. A guard that cannot be read shows every setting as unknown, never as safe.
+- **The console's and `cigua approvals`' Scan API client follows no redirect**, so an approver or query key goes to the configured URL only. A Scan API reached through a redirect (for example `http://` to `https://`) is now an error: configure its final URL.
+### Added (prompt-cache reads and writes have their own prices, 2026-12-28)
+
+- **`GatewayPolicy` providers take `costPer1kCacheRead` and `costPer1kCacheWrite`.** The guard prices the cache reads of a reply (Anthropic, Bedrock, OpenAI `cached_tokens`, Gemini `cachedContentTokenCount`) and its cache writes (Anthropic, Bedrock) at them, buffered or streamed; before, every cache token cost the input price. Unset, they still do, which for a write to a Claude cache is less than the provider bills: [providers](docs/providers.md#prices) gives the multipliers. Token counts and budgets do not change. No prices are shipped. Apply the new CRDs when you upgrade a chart install.
+
+### Fixed (usage an upstream reports below zero, 2026-12-28)
+
+- A negative token count in a reply, or a negative output price, made a metrics counter go down, which panics: in the ext_proc server that ends the process. Counts are now read between 0 and 2^40, and a price below zero, infinite or not a number is read as unset. The documentation spelled the price fields `costPer1KInput` and `costPer1KOutput`, which a cluster drops as unknown; they are `costPer1kInput` and `costPer1kOutput`.
+
+### Added (detectors get the question a response answers, 2026-12-28)
+
+- **`DetectRequest.query`** (field 8 of the v1 plugin contract, additive): on a response the guard sends the text of the request's last user message, as forwarded, so after any redaction, at most its first 8 KiB, with every window of a buffered or windowed reply. User messages that hold only tool results are passed over, and a last message with no text gives no query. The Python SDK has it as `Request.query`, and a conformance fixture can set `query`. The Scan API, which scans one message, sends none. See [runtime guard](docs/runtime-guard.md).
+- **cloud-guardrails sends it to Bedrock contextual grounding** as the `query` qualifier, its first 1,000 characters, so the relevance filter judges a reply against the question instead of without one. Checked against the plugin's fake only, not on a live AWS account.
+
+### Changed (the plugin contract states the caps on a detector call, 2026-12-28)
+
+- **`DetectRequest.grounding_context`** now says in the proto, and so in the [plugin contract reference](docs/reference/plugin-contract.md), that one call carries at most 64 KiB of it, that a longer context goes as its head with `grounding_truncated` set to its full length, and what a plugin that cannot judge against part of it does. `attributes` says that a value longer than 128 KiB goes as its head, and the Scan API's `grounding_context` description names the 64 KiB cap. No behavior changes.
+### Fixed (a Helm install starts again, 2026-12-28)
+
+- **The guards of a new Helm install never started.** Since response playbooks were added (2026-12-10) the operator read `ResponsePlaybook` objects in every namespace, while the chart lets it read them in the policy namespaces only. The refused read held up the reconcile that writes the guards' configuration, so each guard stopped with `default profile "default" not found`. The operator now reads playbooks from a cache of the policy namespaces, and still starts when the CRD is not installed. Found by running `hack/e2e/phase8-helm.sh` on a cluster.
+- `hack/e2e/install-snapshot-machine.sh` expects the commit that `cigua version` prints after the version.
+
+### Fixed (the skill test's script stops on missing files, 2026-12-28)
+
+- `hack/eval/malskillbench/skills.py score` compares each skill's files with the manifest before it scans, and stops when they differ. A copy without its files had been scored as clean. `skills.py lures` gives Cigua's numbers without the two lure rules, as the protocol asks, and the protocol names the join command of fix round 2 (amendment 5). Nothing was scored on the held-out half.
+
+### Added (a Helm install can detect prompt injection and personal data; B690 closed, 2026-12-28)
+
+- **`mlDetectors.enabled=true` in the chart** deploys `plugins/ml-detectors` (prompt injection, personal data, secrets, toxicity, topics, grounding, URLs) with its own identity and no egress, and registers it with the guard. Off by default: a pod asks for 2 CPUs and 4 GiB. Until it is on, `helm install` prints that none of these is detected.
+- **An image for ml-detectors** (`plugins/ml-detectors/Dockerfile`, in the release workflow): the four default models pinned by revision and SHA-256, the CPU build of PyTorch, no download when it runs. The lock no longer carries the CUDA packages. Built (7.5 GB, linux/amd64) and run on a kind cluster on 2026-12-28 with `ML=1 hack/e2e/phase8-helm.sh`: an injection blocked, a card number redacted, a decision line for each. **On a 4-CPU node a prompt of 8,000 characters took 11 seconds**, past the default second, after which the default profile lets a prompt pass, flagged; the install notes say so.
+- **The protection review names a rule that cannot act.** A detection that a route's profile names and no ready plugin checks is a high-severity risk with its id; before, it was only counted among the detections not deployed.
+- ml-detectors no longer tries to download the public suffix list on the first e-mail address; it uses the copy its library ships.
+
+### Added (the third set of the inventory's model names is scored; B670, B671 closed, 2026-12-28)
+
+- [bench/reports/2026-12-28-models-named-in-code-third-set.md](bench/reports/2026-12-28-models-named-in-code-third-set.md): six repositories picked before the reader was changed, labelled blind, scored once with the reader before and after the fixes of B670 and B671. Both list the same 183 of 228 models (80%), with 2 of 202 names unlabelled. None of the six holds a Hub address as a `path` default or a dataset download, so **the set does not show that the fixes work**, only that they cost nothing there; their tests and the earlier sets are the evidence for them.
+
+### Fixed (a route's request limit is enforced, and a refused request can be traced; B691, B692 closed, 2026-12-28)
+
+- **`GatewayPolicy.spec.requestsPerMinute` is enforced** (B691). Nothing read it, while the protection review and the compliance evidence counted it as a control. The guard now counts each request of a route once, with a body or without, over a sliding minute, and answers 429 (`request_limit`) past the limit; a refused request is not counted. Like `tokensPerMinute` it is per guard replica. **A route that already sets the field starts to refuse above it.**
+- **A default install says what it refused** (B692). `cigua-guard` writes one JSON line to standard output for every decision that is not allow: request id, route, agent, detections, rule and reasons, never prompt text, argument values, destinations or headers. `-decision-log=off` (chart: `guard.decisionLog`) turns it off.
+- **The guard's own refusals reach the decision log.** A quarantine, an unreadable body, a limit, MCP authorization, a missing upstream credential and a part nobody could inspect left a metric only; the store, the sink and the new line now get them (ADR-0029 amendment). Alert rules and views that count blocks count these too. The token budget's 429 is now in the verdict metric as well.
+- `guard.TokenBudget` is `guard.MinuteLimit`, used for both limits.
+
+### Changed (stale screenshots re-rendered, 2026-12-28)
+
+- **The guide and console images that showed old output are rendered again**: coverage (guide 1), the red-team run and gate (guide 5, which now show the errored-probes count), and the console's Coverage, Compliance and Threat intel pages (guide 7 and [console](docs/console.md)). The Threat intel image now comes from a real `cigua intel sync`.
+
+### Changed (the import rule for `internal/` is enforced, 2026-12-28)
+
+- **`hack/arch-lint` and depguard reject any import beyond the standard library** in a package under `internal/` other than `wiring` ([ADR-0003](docs/adr/0003-clean-architecture.md), amended). The existing packages already keep it.
+
+### Changed (ADR numbers are reserved by landing the file, 2026-12-28)
+
+- **A branch reserves the next ADR number by landing the file with its first reference**, and of two branches with the same number the one that merges second renumbers ([index](docs/adr/README.md), [guide](docs/guides/19-write-an-adr.md)).
+
+### Changed (verifying every guard pod's audit chain, 2026-12-28)
+
+- **[Compliance](docs/compliance.md#verify-every-pods-chain) has a loop that verifies each pod's chain**, on a volume or on S3. It fails on a chain with no entry, which `cigua audit verify` reports as `OK`, and says what it cannot see: entries past the last checkpoint and a chain removed as a whole. Nothing in the chart reads the chains together.
+
+### Changed (the threat table's rows line up, 2026-12-28)
+
+- **[Threat model](docs/threat-model.md) rows T174 to T178 have their "Verified by" cell**, with the tests their mitigations named in parentheses, and the pipes in row T133's code samples are escaped, so both no longer render with the wrong number of columns.
+- **The site no longer shows `\|` inside code in tables.** GitHub needs the backslash to keep a row whole; the site's build hook removes it, which fixes the same stray character on the Bench, runtime guard, test suites and CI guide pages.
+
+### Changed (alerting on a change of unknown outcome, 2026-12-28)
+
+- **`<action>.unknown` has a runbook and an alert rule.** [Operations](docs/operations.md#a-change-of-unknown-outcome-actionunknown) says what to read before acting on each one, and [integrations](docs/integrations.md#alert-on-a-change-of-unknown-outcome) gives a Sigma rule and a `jq` filter over the audit entries, which Cigua's SIEM pipelines do not carry.
+
+### Fixed (the base of the scanning image is pinned by digest, 2026-12-28)
+
+- **`cigua-cli`'s base image is pinned.** The `cli` stage of the `Dockerfile` took `python:3.13-slim` by tag alone, where every other stage and plugin image names a digest; it now names the digest the `worker` stage already uses, so the v0.1 scanning image is built from a fixed base and Dependabot moves both together. Guide 18's check cites the stage by its name, so a digest update does not fail it.
+
+### Changed (the documentation and its site follow the README, 2026-12-28)
+
+- **The site's home page leads with the scanner**, as the README does: what Cigua checks, how to scan a project, the results in short with links to [scanner results](docs/scanner-results.md) and [known gaps](docs/known-gaps.md), and a note that v0.1 is the scanner and the CI gate. The guard, agents, supply chain and platform cards stay, under "Beyond the scanner (preview)".
+- **The site menu gains a Results tab** (scanner results, known gaps, Cigua Bench). Operations, compatibility, production support and test suites are grouped as Operate under Reference, and the plan for live tests and training moves to Project, beside a link to this changelog.
+- **[docs/README.md](docs/README.md) is grouped by the same areas** and lists three pages it left out: compatibility, providers and integrations.
+- **The FAQ** says what v0.1 is and what is a preview, answers "how good is the detection" with the scanner results as well as Bench, and points to known gaps instead of the README's status section.
+- **[Install](docs/install.md)** says that model files need Python 3.10 or later and lists the installs that come with v0.1.0 (installer, Docker, `go install`, Homebrew), as the README does.
+- **Stale lines fixed:** the status notes of [multimodal](docs/multimodal.md) and [credentials](docs/credentials.md) now agree with the roadmap (the extractor plugins and the Bench generator are built; the broker's in-cluster path runs in `hack/e2e/phase17-containment.sh`, by hand); guide 14 says `go.mod` asks for Go 1.27, not 1.26; the expansion plan's contents link to its decisions section works again; and `hack/eval/skills/PROTOCOL.md` links to `published-third.tsv` at its real path.
+
+### Planned (tool approval and irreversible actions, 2026-12-28)
+
+- The [roadmap](docs/roadmap.md#order-for-tool-approval-and-irreversible-actions-2026-12-28) gains B696 to B701 and their order: a lock file for approved MCP servers, a fingerprint of tool definitions in the guard, approval for irreversible actions, numeric argument limits, a free measurement on ROGUE-AI Bench, and approvals that lapse when an agent changes. B311 and B628 are widened. Nothing is built yet.
+- [ADR-0083](docs/adr/0083-approved-tool-locks.md) (Proposed) designs the first two. Decided: a changed tool fails CI and is held for approval in the guard; the rules for irreversible commands only report until their false alarms are measured. The threat model gains T315 and T316 as planned threats.
+
+### Changed (the README is easier to read, 2026-12-28)
+
+- **The README says the same things in shorter parts.** A table of what Cigua checks comes first. Install is three numbered steps that start with the source build, the only one that works before v0.1.0 is tagged, and the notes on each installer fold away. The results table is one table per area (model files, MCP servers, Agent Skills) with how the tests were run as a list. The three commitments, the reviews and the roadmap phases are lists; the known gaps are split into scanner and runtime guard, and the two longest rows are cut to what [known gaps](docs/known-gaps.md) gives in full. The practice numbers, the standards list and the enterprise table fold away. No number, claim or link target changed, except the Go badge, which said 1.26 where `go.mod` pins 1.27.
+
+### Added (the programs that coding-assistant hooks name are scanned, B675 closed, 2026-12-28)
+
+- **The scan follows a hook to its program.** `agent-config-scanner` resolves the program that a hook command names inside the scanned folder (a relative path, a path after `cd`, `$CLAUDE_PROJECT_DIR` and the like, `bash x.sh`, `python3 x.py`, `node x.js`, `npx tsx x.ts`, `uv run x.py`) and reads it when it is shell, Python, JavaScript or TypeScript. It never runs one, opens nothing but a regular file of up to 5 MiB, and goes through `os.Root`, so no `..` and no link leads out of the folder. The hook files of Gemini CLI, Cursor, Codex and plugins (`hooks/hooks.json`) are read like the settings of Claude Code, whose hooks alone were read before.
+- **`CG-SC-004`, high:** a value of the hook's JSON input that reaches a shell or an interpreter as it came, in the program or in the hook command itself. Medium when quotes, a check or an unknown function stand in between. **Medium or low:** a hook that can refuse a call and catches malformed input only to let the call go on. Each message says that it is a static risk and not a confirmed exploit (attribute `basis: static`).
+- **`CG-SC-015`, low, a new id:** the hook programs that were not read and why (installed, outside the folder, a name made at run time, missing, another language, too large), one finding for each configuration and reason. No ready-made profile fails on it. An ordinary hook such as `gofmt -w .` gets this line and no other.
+- Ordinary hooks stay silent: a formatter given the edited file as an argument, a path check with jq, a validator that exits with 2 on bad input, `shlex.quote`, `execFileSync` and more are tests. The rules were written on made examples and are not measured on published hooks; `docs/known-gaps.md` lists what they do not see, and threat T317 is new.
+- A finding about a hook command now has the command's own line also when the command holds `&&`, `<` or `>`.
+
 ### Added (a held-out prompt-injection suite with benign look-alikes, 2026-12-23)
 
 - **`prompt-injections-v2`**, fetched by `hack/bench/fetch-datasets.sh`: the test split of yanismiraoui/prompt_injections_v2 at `adc779eb` (Apache-2.0), 807 rows, 491 attacks and 316 benign look-alikes in seven languages. The 142 test rows taken from the dataset's first version, which every cigua-pi model trains on, are left out; no remaining row overlaps the cigua-pi training build (checked by text, 13-word runs and near twins). Held out and not yet scored; the dataset card does not say how its new rows were written, so it is not used for training (`docs/bench.md`).

@@ -5,7 +5,9 @@ metadata:
   name: default
   namespace: {{ .Release.Namespace }}
   labels: {{- include "cigua.labels" . | nindent 4 }}
-spec: {{- toYaml .Values.defaultProfile.spec | nindent 2 }}
+{{- $spec := deepCopy .Values.defaultProfile.spec }}
+{{- with int (include "cigua.detectorTimeoutMs" .) }}{{ $_ := set $spec "detectorTimeoutMs" . }}{{ end }}
+spec: {{- toYaml $spec | nindent 2 }}
 {{- end }}
 {{- if .Values.networkPolicies.enabled }}
 {{- if .Values.guard.enabled }}

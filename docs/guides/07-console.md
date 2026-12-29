@@ -138,7 +138,7 @@ that `cigua ui` printed.
 
 The overview answers "does anything need me, and how protected are we?"
 
-![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button, then 2 detections below target with a Close gaps button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 16 of 74 detections with 56 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
+![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button, then 2 detections below target with a Close gaps button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 16 of 75 detections with 57 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
 
 **Needs attention** is the largest panel: one line per thing a person
 should act on, most urgent first, each with a button to the page that
@@ -195,7 +195,8 @@ Check the arguments: they are what will run. Type a reason, for example
 reason; an approval does not (Enter in the reason field denies, so select
 the button). The call moves to **Recent decisions** with `local via oncall`
 under **Decided by**, and your reason. The guard records the console's
-approver key, `oncall`, with your name in the reason; the page names both.
+approver key, `oncall`, as the approver and your name beside it in
+`decided_by`; the page names both.
 
 Back in the third terminal, run the same `curl` command again. This time the
 guard allows it:
@@ -244,7 +245,7 @@ version than the one that runs, or of a plugin the console has not asked
 (it does not probe; `cigua coverage --probe` does) does not make an id
 covered; the id's page says why.
 
-![Coverage page: 10 meet target, 6 rule-based, 2 below target, 56 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Coverage page: 10 meet target, 6 rule-based, 2 below target, 57 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the

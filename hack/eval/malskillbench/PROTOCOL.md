@@ -409,6 +409,15 @@ rules apart from the rest, so a reader can leave them out.
 be added by a dated note in this section, committed before the freeze and
 before anything is scored. A later change of that kind is not allowed.
 
+**Amendment 5, 2026-12-28, before the freeze and before any scoring of the
+held-out half.** Three things about the script, none about a rule, a sample or
+a number to quote. `score` compares the files of every skill it is about to
+score with the manifest's digest and stops when one differs; a run on a copy
+whose files were gone had read every skill as clean. `lures` gives the numbers
+without the two lure rules, as the deviation note above asks. The table of the
+B669 round already has a column `cigua-first`, so this round's join names the
+B669 answers `cigua-b669`.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
@@ -444,6 +453,9 @@ python3 -I skills.py score OUT DEV.tsv --cigua CIGUA-DIR --only-cigua --half dev
 # the fix round: the frozen Cigua as the column cigua beside the first run's columns
 python3 -I skills.py score OUT FROZEN.tsv --cigua FROZEN-DIR --only-cigua
 python3 -I skills.py join OUT/both.tsv FROZEN.tsv --lead --as cigua-first > HELD.tsv
+# fix round 2: the same beside the table of the fix round, and the numbers without the two lure rules
+python3 -I skills.py join ../../../bench/reports/2026-12-22-malskillbench-b669/scores.tsv FROZEN.tsv --lead --as cigua-b669 > HELD2.tsv
+python3 -I skills.py lures FROZEN.tsv
 ```
 
 The result of the fix round is in

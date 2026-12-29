@@ -128,6 +128,7 @@ const (
 	wordBash     = "bash"
 	wordChmod    = "chmod"
 	wordParallel = "parallel"
+	devStdin     = "/dev/stdin"
 )
 
 type shellSeg struct {
@@ -1553,7 +1554,7 @@ func stdinScript(cmd string, args []string) bool {
 			return true // pwsh -Command - reads its commands from the input
 		}
 		switch a {
-		case "-", "--", "-s", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0":
+		case "-", "--", "-s", devStdin, "/dev/fd/0", "/proc/self/fd/0":
 			return true
 		case "-u", "-x", "-l", "-i", "-q", "-w", "-B", "-I", "-O", "-S", "-T", "-NoProfile", "-NonInteractive", "-nologo", "-NoLogo", "Bypass", "Unrestricted", "-ExecutionPolicy", "-noprofile":
 			continue

@@ -89,6 +89,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `guard.auditLog.checkpointEvery` | `"5m"` |  |
 | `guard.auditLog.rekor` | `""` | Rekor URL: anchor every signed checkpoint (needs keySecret) |
 | `guard.credentialRoutes` | `[]` | With broker.enabled: routes whose upstream credential the guard injects (the agent never holds it). Example: \[{route: crm, audience: api.crm.example}\] |
+| `guard.decisionLog` | `"stdout"` | One JSON line on the guard's standard output for every decision that is not allow (block, redact, flag, approval): request id, route, agent, detections, rule and reasons, never prompt text or argument values. Read it with <code>kubectl logs deploy/cigua-guard &#124; grep '"msg":"decision"'</code>. "off" writes none. It is not searchable and ends with the pod's log: for a record that stays, set guard.sink or store.enabled. |
 | `guard.sink` | `""` | CloudEvents sink for findings (Knative Broker URL) |
 | `guard.sinkHeaders` | `{}` | Headers sent with every event to guard.sink, each value from a key of a Secret: {Header: {secret: NAME, key: KEY}}. For the SIEM collector (deploy/otel/siem): {Authorization: {secret: cigua-siem, key: authorization}}. Use this, not user:password in the sink URL, which puts the credential in the Helm values; the guard refuses an Authorization header next to URL credentials. Needs guard.sink: the headers never go to the store. |
 | `guard.sinkCA` | `{}` | The CA that signs an https guard.sink's certificate, when it is your own: the images trust only public CAs. One of secret or configMap, and the key holding the PEM bundle (default ca.crt), e.g. for the collector in deploy/otel/siem/kubernetes: {configMap: cigua-siem-ca, key: ca.crt}. The guard checks the sink's host name against the certificate and re-reads the bundle on every new connection, so a rotated CA needs no restart. |
@@ -235,6 +236,19 @@ Scheduled Bench checks (ADR-0035): nightly `cigua bench check` against the runni
 | `coraza.image.tag` | `""` |  |
 | `coraza.image.digest` | `""` |  |
 | `coraza.paranoia` | `1` |  |
+
+## mlDetectors
+
+Prompt injection, personal data, secrets, toxicity, topics, grounding and URL checks on live traffic (plugins/ml-detectors: Presidio and open classifiers, on the CPU). Without it, or a detector of your own in guard.detectors, none of these is detected: Coraza reads for SQL and command injection only. Off by default because of its size: the image holds the model weights (no egress is needed), and each pod loads all of them. detectorTimeoutMs: while this is on, the default profile waits at least this long for a detector (a higher defaultProfile.spec.detectorTimeoutMs wins). The profile lets a prompt pass, flagged, when a detector runs out of time, and 8,000 characters took 11 s on 4 CPUs. Keep it under the gateway's ext\_proc message timeout (30 s in the shipped configs). Profiles of your own set their own: measure on your nodes (docs/runtime-guard.md).
+
+| Key | Default | Description |
+|---|---|---|
+| `mlDetectors.enabled` | `false` |  |
+| `mlDetectors.replicas` | `1` |  |
+| `mlDetectors.image` | `{"digest":"","repository":"ghcr.io/ayege/cigua-ml-detectors","tag":""}` |  |
+| `mlDetectors.detectorTimeoutMs` | `20000` |  |
+| `mlDetectors.env` | `[]` | e.g. \[{name: CIGUA\_TORCH\_THREADS, value: "4"}\] |
+| `mlDetectors.resources` | `{"limits":{"memory":"6Gi"},"requests":{"cpu":"2","memory":"4Gi"}}` |  |
 
 ## defaultProfile
 

@@ -282,7 +282,7 @@ flowchart LR
   appsdk -->|"POST /v1/scan, /v1/scan/message,<br/>/v1/toolcall: application key"| guard
   sec -->|"HTTPS via gateway OIDC"| gw
   gw -->|"HTTP :8090 + identity headers"| console
-  console -->|"GET and POST /v1/approvals,<br/>GET /v1/quarantine: approver key"| guard
+  console -->|"GET and POST /v1/approvals,<br/>GET /v1/quarantine, GET /v1/status:<br/>approver key"| guard
 
   classDef person fill:#245A37,stroke:#183D25,color:#FFFFFF
   classDef cigua fill:#0A6670,stroke:#074A51,color:#FFFFFF
@@ -484,7 +484,7 @@ audit log. The local guard's route is `local` and its agent comes from
 | **cigua-console** | `cigua ui --cluster`; Deployment; `console.enabled` | `:8090` HTTP | Server-rendered pages and read-only `/api/v1/` JSON ([ADR-0025](adr/0025-built-in-console.md), [ADR-0033](adr/0033-console-pages-and-api-tokens.md)) | None | `cmd/cigua/wire_ui.go`, `adapters/inbound/console/` |
 | **cigua-bench** | `cigua bench check`; CronJob, `concurrencyPolicy: Forbid`; `bench.enabled` | None | Nightly detector quality checks; publishes `bench_regression` decisions ([ADR-0035](adr/0035-detector-lifecycle.md)) | emptyDir | `templates/bench.yaml`, `cmd/cigua/wire_bench_check.go` |
 | **Red-team runner** | `cigua redteam run` in an Argo Workflow pod, service account `cigua-redteam` with no token (Argo's executor uses `cigua-redteam-executor`); created by the operator only in a campaign namespace, from a listed image by digest ([ADR-0051](adr/0051-campaign-images-and-namespaces.md)) | None | Runs a campaign, scores risk, applies the gate | Workflow output parameter `report` | `adapters/inbound/k8s/campaign.go`, [red teaming](red-teaming.md) |
-| **Detector plugins** | gRPC containers, label `cigua.dev/plugin=detector`. Coraza + CRS ships in the chart; others from `plugins/index.yaml` | gRPC `cigua.plugin.v1.Detector` | Detect; return detections and spans | None; no egress | `plugins/`, `templates/coraza.yaml` |
+| **Detector plugins** | gRPC containers, label `cigua.dev/plugin=detector`. Coraza + CRS ships in the chart, ml-detectors too (off by default); others from `plugins/index.yaml` | gRPC `cigua.plugin.v1.Detector` | Detect; return detections and spans | None; no egress | `plugins/`, `templates/coraza.yaml`, `templates/ml-detectors.yaml` |
 | **Extractor plugins** | gRPC containers, label `cigua.dev/plugin=extractor` | gRPC `cigua.plugin.v1.Extractor` | Turn images, audio and documents into text ([ADR-0014](adr/0014-multimodal-extraction.md)) | Memory-backed emptyDir; no egress | `templates/extractors.yaml` |
 | **Scanner plugins** | Processes or containers run by the CLI; in the cluster, Jobs the worker launches (account `cigua-scanner`, no token, SEC-02 pod, ADR-0046 amendment, B274) | stdout JSON lines (a Job's pod log), or CloudEvents to `K_SINK` | Batch scans of models, MCP configs, skills, endpoints | None | `plugins/index.yaml`, `adapters/outbound/pluginrt` |
 | **TargetAdapter plugins** | gRPC | gRPC `cigua.plugin.v1.TargetAdapter` | Red-team connector for a custom target | None | `contracts/proto/cigua/plugin/v1/plugin.proto` |
@@ -789,7 +789,7 @@ flowchart TB
 | Decoding | `encoding.go`, `eventstream.go`, `protocol.go` | Content-Encoding under `DecodeLimits`; AWS event stream, SSE and NDJSON. What cannot be read is refused ([ADR-0015](adr/0015-inspect-by-default.md)) |
 | `Stream` | `stream.go` | Windowed inspection of OpenAI chat, Responses, Anthropic, Gemini and Cohere SSE and Bedrock event streams ([ADR-0031](adr/0031-windowed-streaming-inspection.md)) |
 | `MCPAuthPolicy` | `mcpauth.go` | MCP OAuth 2.1 resource-server checks with offline JWKS, RFC 9728 metadata, client token stripped before forwarding |
-| `TokenBudget` | `budget.go` | Per-route tokens per minute, per replica; 429 when over |
+| `MinuteLimit` | `budget.go` | Per-route tokens and requests per minute, per replica; 429 when over |
 | Credential injection | `credentials.go`, `sigv4.go` | Removes the agent's own credential headers, mints through the broker, sets the header or SigV4-signs |
 | `httpapi.API` | `adapters/inbound/httpapi` | Scan API. Key roles: `agentAuth` (application keys only), `auth` (any key but query keys), `queryAuth` (query or approver keys). Locked when there are no keys and it listens beyond loopback. Audits state changes before making them |
 | `Metrics` | `metrics.go` | Verdicts, latency, detections, failed calls, tokens, cost, shadow results, store errors |
@@ -1502,6 +1502,7 @@ flowchart TB
     subgraph rel["Cigua release namespace"]
       guard["Deployment cigua-guard<br/>HPA, PDB, NetworkPolicy<br/>Service: 9002 h2c, 8080, 9090"]:::cigua
       coraza["Deployment cigua-coraza<br/>PDB, label detector"]:::plugin
+      mldet["Deployment cigua-ml-detectors<br/>label detector, off by default"]:::plugin
       extr["Deployments cigua-doc-extractor,<br/>cigua-ocr-extractor, cigua-asr-extractor<br/>label extractor, off by default"]:::plugin
       broker["Deployment cigua-broker<br/>PDB, NetworkPolicy<br/>Service: 8443, 9090"]:::cigua
       op["Deployment cigua-operator<br/>leader election"]:::cigua
@@ -1531,6 +1532,7 @@ flowchart TB
 
   ag --> gwp --> guard
   guard --> coraza
+  guard --> mldet
   guard --> extr
   guard --> broker
   store --- pv1
@@ -1550,7 +1552,7 @@ flowchart TB
 | Workload | Chart switch (default) | Ingress (NetworkPolicy) | Egress (NetworkPolicy) |
 |---|---|---|---|
 | cigua-guard | `guard.enabled` (on) | 9002 from `guard.networkPolicy.extprocFrom` (default `envoy-gateway-system`; empty fails the chart); 8080 from the console and `scanAPIFrom`, or the cluster when unset; 9090 from `guard.networkPolicy.metricsFrom` (default `monitoring`; empty fails the chart) | Not restricted |
-| Detector and extractor plugins | `coraza.enabled` (on); `extractors.<name>.enabled` (off) | From the guard only | None |
+| Detector and extractor plugins | `coraza.enabled` (on); `mlDetectors.enabled` (off); `extractors.<name>.enabled` (off) | From the guard only | None |
 | cigua-broker | `broker.enabled` (off) | 8443 from the guard; 9090 from `guard.networkPolicy.metricsFrom` | DNS; 443 and 6443 |
 | cigua-store | `store.enabled` (off) | 8080 from the guard, the console and `store.allowFrom` | None, unless alert rules (DNS, 443, `alerts.egressTo`) or a masking plugin |
 | cigua-worker | `worker.enabled` (on) | 8080 from the namespace and `worker.allowFrom` | DNS; 443; the namespace; `worker.egressTo`; 6443 with `worker.scannerJobs` |

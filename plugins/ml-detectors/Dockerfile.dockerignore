@@ -1,0 +1,9 @@
+# Build context is the repository root; send only what this image needs.
+*
+!sdk/python/pyproject.toml
+!sdk/python/README.md
+!sdk/python/src/**
+!plugins/ml-detectors/pyproject.toml
+!plugins/ml-detectors/uv.lock
+!plugins/ml-detectors/detector.py
+**/__pycache__

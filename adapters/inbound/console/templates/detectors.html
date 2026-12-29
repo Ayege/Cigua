@@ -1,5 +1,6 @@
 {{define "lead"}}<p class="lead">Which detections are proven to work, and which are not measured? Each detection is rated as <code>cigua coverage</code> rates it: the Bench scorecard of the detector version that runs, against the quality target of its category (for prompt injection, F1 ≥ 90% and a false-positive rate (FPR) ≤ 1%). A detection with no scorecard reads Not measured and never counts as covered. Open one to see its target and why it has its status.</p>{{end}}
 {{define "content"}}{{$c := .Body}}
+{{template "guard-profile" .Snap.DefaultProfile}}
 <section class="kpis small" aria-label="Coverage counts">
   <div class="kpi"><div class="k">Meets target</div><div class="v good"><a href="{{qset $c.Query "status" "meets target" "page" ""}}">{{index $c.Counts "meets target"}}</a></div></div>
   <div class="kpi"><div class="k">Rule-based</div><div class="v good"><a href="{{qset $c.Query "status" "deterministic" "page" ""}}">{{index $c.Counts "deterministic"}}</a></div></div>

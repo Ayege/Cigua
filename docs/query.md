@@ -69,7 +69,7 @@ from disk. Indexed fields are answered from in-memory postings.
 **Decisions:**
 - Indexed: `kind`, `action`, `control`, `agent`, `session`, `route`, `tool`,
   `server`, `class`, `detection`, `coverage`, `untrusted`, `off_plan`,
-  `actor`, `detector`, `direction`, `flow_mode`, `flow_match`,
+  `actor`, `decided_by`, `detector`, `direction`, `flow_mode`, `flow_match`,
   `provenance`, `provenance_error`, `session_source`, `parent_source`,
   `parent_agent`, `parent_session`, `root_session`, `a2a_delegated_by`.
 - Not indexed: `live_action`, `protocol`, `profile`, `tainted_name`,

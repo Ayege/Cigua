@@ -96,6 +96,7 @@ jobs:
           - {name: cigua-doc-extractor, target: "", file: plugins/doc-extractor/Dockerfile}
           - {name: cigua-ocr-extractor, target: "", file: plugins/ocr-extractor/Dockerfile}
           - {name: cigua-asr-extractor, target: "", file: plugins/asr-extractor/Dockerfile}
+          - {name: cigua-ml-detectors, target: "", file: plugins/ml-detectors/Dockerfile}  # several GB: the model weights are in it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -150,7 +151,7 @@ jobs:
       - name: Assemble values-digests.yaml
         env: {GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}", TAG: "${{ github.ref_name }}", REPO: "${{ github.repository }}"}
         run: |
-          for n in cigua cigua-worker cigua-coraza cigua-doc-extractor cigua-ocr-extractor cigua-asr-extractor; do
+          for n in cigua cigua-worker cigua-coraza cigua-doc-extractor cigua-ocr-extractor cigua-asr-extractor cigua-ml-detectors; do
             gh release download "$TAG" -R "$REPO" -p "$n.digest"
           done
           cat > values-digests.yaml <<EOF
@@ -158,6 +159,7 @@ jobs:
           image: {digest: "$(cat cigua.digest)", requireDigest: true}
           worker: {image: {digest: "$(cat cigua-worker.digest)"}}
           coraza: {image: {digest: "$(cat cigua-coraza.digest)"}}
+          mlDetectors: {image: {digest: "$(cat cigua-ml-detectors.digest)"}}
           extractors:
             doc-extractor: {image: {digest: "$(cat cigua-doc-extractor.digest)"}}
             ocr-extractor: {image: {digest: "$(cat cigua-ocr-extractor.digest)"}}
@@ -227,6 +229,7 @@ jobs:
           - {name: cigua-doc-extractor, target: "", file: plugins/doc-extractor/Dockerfile}
           - {name: cigua-ocr-extractor, target: "", file: plugins/ocr-extractor/Dockerfile}
           - {name: cigua-asr-extractor, target: "", file: plugins/asr-extractor/Dockerfile}
+          - {name: cigua-ml-detectors, target: "", file: plugins/ml-detectors/Dockerfile}  # several GB: the model weights are in it
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}

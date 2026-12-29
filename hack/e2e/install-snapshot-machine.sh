@@ -70,8 +70,17 @@ if [ -s /tmp/cosign.args ]; then ok "cosign ran: $(sed 's/ .*//' /tmp/cosign.arg
 for b in cigua cigua-agent-config-scanner cigua-pickle-scanner; do
   if [ -x "$signed/$b" ]; then ok "$b is installed"; else ko "$b is missing from $signed"; fi
 done
+# is_version TEXT: the version, then the commit the snapshot was built from.
+is_version() {
+  commit=${1#"cigua $version (commit "}
+  commit=${commit%")"}
+  case $commit in
+    "" | *[!0-9a-f]*) ko "cigua version printed '$1'" ;;
+    *) if [ "$1" = "cigua $version (commit $commit)" ]; then ok "cigua version is $version, with its commit"; else ko "cigua version printed '$1'"; fi ;;
+  esac
+}
 got=$("$signed/cigua" version 2>&1 || true)
-if [ "$got" = "cigua $version" ]; then ok "cigua version is $version"; else ko "cigua version printed '$got'"; fi
+is_version "$got"
 
 # scans BIN: the documented behaviour on the example repositories.
 scans() {
@@ -101,7 +110,7 @@ else ko "installer: exit $code"; sed 's/^/      /' /tmp/inst.err; fi
 has "the installer warns that the signature was not verified" "the release signature is NOT verified" /tmp/inst.err
 checksum_only=$dest/bin
 got=$("$checksum_only/cigua" version 2>&1 || true)
-if [ "$got" = "cigua $version" ]; then ok "cigua version is $version"; else ko "cigua version printed '$got'"; fi
+is_version "$got"
 scans "$checksum_only/cigua"
 
 log "the installer refuses what it must refuse"

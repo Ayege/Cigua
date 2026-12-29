@@ -19,7 +19,7 @@ How to read this plan:
 | [3. Open-source component register](#3-open-source-component-register) | Every component, its license, its governance, its tier and how it runs |
 | [4. Phase plans](#4-phase-plans) | One block per phase with the same structure: goal, dependencies, work packages, contracts, threats and controls, security gates, tests, exit criteria, docs |
 | [5. Milestones and order](#5-milestones-and-order) | What ships before v1.0 and what ships after |
-| [6. Decisions needed](#6-decisions-needed) | Open choices for the maintainers |
+| [6. Decisions](#6-decisions-resolved-2026-12-02) | The choices the maintainers made on 2026-12-02 |
 
 ---
 

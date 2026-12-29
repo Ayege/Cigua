@@ -86,6 +86,10 @@ data:
     {{- range .Values.guard.detectors }}
       - {name: {{ .name }}, kind: Detector, endpoint: {{ .endpoint | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" .endpoint "identity" .identity "plaintext" .plaintext) }}{{ with .bringYourOwn }}, bringYourOwn: {{ . | quote }}{{ end }}}
     {{- end }}
+    {{- if .Values.mlDetectors.enabled }}
+    {{- range .Values.guard.detectors }}{{ if eq .name "ml-detectors" }}{{ fail "mlDetectors.enabled deploys and registers ml-detectors: remove it from guard.detectors" }}{{ end }}{{ end }}
+      - {name: ml-detectors, kind: Detector, endpoint: "cigua-ml-detectors:50062", {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" "cigua-ml-detectors:50062") }}}
+    {{- end }}
     {{- range $name, $x := .Values.extractors }}
     {{- if $x.enabled }}
     {{- $ep := printf "cigua-%s:%v" $name $x.port }}
@@ -140,6 +144,7 @@ spec:
             {{- if .Values.guard.sessionKeysSecret }}
             - -session-keys=/var/run/cigua/session-keys
             {{- end }}
+            - -decision-log={{ .Values.guard.decisionLog }}
             - -require-agent-policy={{ .Values.guard.requireAgentPolicy }}
             - -state={{ .Values.guard.state }}
             {{- if eq .Values.guard.state "kubernetes" }}

@@ -15,6 +15,8 @@ Add a helper here only when two or more packages need it and the standard
 library has no equivalent (`cmp.Or`, `slices.Contains`, `strings.Cut`). A
 package under `internal/` other than `wiring` imports no other package of
 this module (the standard library only), so any
-adapter, presenter or binary can use it without a cycle.
+adapter, presenter or binary can use it without a cycle. `hack/arch-lint`
+and depguard (`internal-stdlib-only`) reject anything else
+([ADR-0003](../docs/adr/0003-clean-architecture.md), amendment of 2026-12-28).
 The gRPC shutdown drain is not here: it is `sdk/go/pluginserve` (`Drain`,
 B555), which a plugin in its own module can import.

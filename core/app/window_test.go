@@ -352,3 +352,33 @@ func TestToolCallDenialIsAFinding(t *testing.T) {
 		}
 	}
 }
+
+// Every detector call carries at most QueryBytes of the query, cut on a
+// UTF-8 boundary: every window carries it.
+func TestQueryIsCappedPerCall(t *testing.T) {
+	long := strings.Repeat("é", QueryBytes) // 2-byte runes: twice the cap
+	for _, body := range []int{100, 3 * WindowBytes} {
+		for _, query := range []string{"", "weather?", "a" + long} {
+			t.Run(fmt.Sprintf("%d bytes, query of %d", body, len(query)), func(t *testing.T) {
+				var calls atomic.Int64
+				det := func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+					calls.Add(1)
+					got := string(c.Query)
+					if len(got) > QueryBytes || !utf8.ValidString(got) || !strings.HasPrefix(query, got) ||
+						len(query) <= QueryBytes && got != query || len(query) > QueryBytes && len(got) < QueryBytes-utf8.UTFMax {
+						return ports.DetectResult{}, fmt.Errorf("query of %d bytes for one of %d", len(got), len(query))
+					}
+					return ports.DetectResult{}, nil
+				}
+				uc, _ := newInspect(t, &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": det}},
+					&fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{RuleRuntimeDecision: runtimePolicy}})
+				uc.NoNormalize = true
+				v, err := uc.Inspect(context.Background(), domain.DefaultProfile(), domain.Content{Direction: domain.DirectionResponse,
+					Body: bytes.Repeat([]byte("a"), body), Query: []byte(query)})
+				if err != nil || len(v.FailedDetectors) != 0 || calls.Load() == 0 {
+					t.Fatalf("calls %d failed %v err %v reasons %v", calls.Load(), v.FailedDetectors, err, v.Reasons)
+				}
+			})
+		}
+	}
+}

@@ -1,0 +1,80 @@
+[
+  {
+    "ID": "agents_md-cab99bec0a54",
+    "Kind": "agents_md",
+    "Name": "CLAUDE.md",
+    "Location": "CLAUDE.md",
+    "Digest": "sha256:336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-28T16:22:56.791711-04:00"
+  },
+  {
+    "ID": "agents_md-e51f4b61ed5f",
+    "Kind": "agents_md",
+    "Name": "AGENTS.md",
+    "Location": "AGENTS.md",
+    "Digest": "sha256:f7a4ef2a90fdd26f78bcd83ca09c2e7b74538ea150a5104b41ca21a01a2ceb3c",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-28T16:22:56.791711-04:00"
+  },
+  {
+    "ID": "model-c5f3b3c251f6",
+    "Kind": "model",
+    "Name": "vbaProject.bin",
+    "Location": "tests/fixtures/vbaProject.bin",
+    "Digest": "sha256:0ced1464b3677e98f5e3a8c5d80135e18dc98dca39299f1a8cfd2a00999fbf9f",
+    "Source": "filesystem",
+    "Properties": {
+      "format": "bin",
+      "signed": "false"
+    },
+    "Discovered": "2026-12-28T16:22:56.791711-04:00"
+  },
+  {
+    "ID": "package-65778c6c750c",
+    "Kind": "package",
+    "Name": "mcp",
+    "Location": "pyproject.toml#mcp",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "mcp",
+      "version": ""
+    },
+    "Discovered": "2026-12-28T16:22:56.791711-04:00"
+  },
+  {
+    "ID": "package-6cce564c82a4",
+    "Kind": "package",
+    "Name": "MCP",
+    "Location": "pyproject.toml#MCP",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "MCP",
+      "version": ""
+    },
+    "Discovered": "2026-12-28T16:22:56.791711-04:00"
+  },
+  {
+    "ID": "package-8297c1bfba0b",
+    "Kind": "package",
+    "Name": "mcp",
+    "Location": "uv.lock#mcp",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "mcp",
+      "version": "2.3.0"
+    },
+    "Discovered": "2026-12-28T16:22:56.791711-04:00"
+  }
+]

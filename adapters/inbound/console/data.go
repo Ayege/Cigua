@@ -10,6 +10,7 @@ import (
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	sdk "github.com/ayege/cigua/sdk/go/scanapi"
 )
 
 // ErrNotConfigured is returned by a Data method whose source the console was
@@ -103,7 +104,7 @@ type Need uint8
 
 // Snapshot sources.
 const (
-	NeedConfig     Need = 1 << iota // SecurityProfiles, AgentPolicies, RedTeamCampaigns, GatewayPolicies, ScanPolicies, CiguaPlugins
+	NeedConfig     Need = 1 << iota // SecurityProfiles, AgentPolicies, RedTeamCampaigns, GatewayPolicies, ScanPolicies, CiguaPlugins and the guard's status
 	NeedInventory                   // AIAssets and PolicyReports (cluster mode)
 	NeedScorecards                  // Bench scorecards
 	NeedMetrics                     // Prometheus aggregates
@@ -124,6 +125,11 @@ type Snapshot struct {
 	Findings      []ReportResult
 	Scorecards    []domain.Scorecard
 	Metrics       *Metrics // nil without Prometheus
+	// Guard is how the guard behind --scan-api is deployed (its GET
+	// /v1/status, ADR-0074); nil when it was not read. GuardError says why
+	// a configured guard could not be read, and is "" without one.
+	Guard      *sdk.DeploymentStatus
+	GuardError string
 	// Coverage is what the configuration is rated with, as `cigua coverage`
 	// and the operator build it (CoverageInputs). Nil: the console rates
 	// the detectors its scorecards name (BuildCoverage).
@@ -146,6 +152,7 @@ type Metrics struct {
 	Verdicts      map[string]float64 // action -> count
 	TopDetections []Count
 	Hourly        []Bucket // oldest first; empty when the range query failed
+	GuardReplicas int      // guard replicas Prometheus scrapes; 0: not known
 }
 
 // Count is a labeled number.

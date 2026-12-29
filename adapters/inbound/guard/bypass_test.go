@@ -237,7 +237,7 @@ func TestRequireAgentPolicyBlocksUnknownIdentity(t *testing.T) {
 
 func TestUnreportedUsageIsEstimatedForTheBudget(t *testing.T) {
 	e, _ := newEngine(t)
-	e.Budget = &TokenBudget{Limits: map[string]int{"r": 10}}
+	e.Budget = &MinuteLimit{Limits: map[string]int{"r": 10}}
 	body := "data: {\"choices\":[{\"delta\":{\"content\":\"" + strings.Repeat("word ", 40) + "\"}}]}\n\n"
 	e.Response(context.Background(), Meta{Path: "/v1/chat/completions", Route: "r"}, FormatChatCompletions, "text/event-stream", []byte(body))
 	if e.Budget.Allow("r") {

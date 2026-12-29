@@ -487,6 +487,7 @@ func (e *Engine) refuseMCPAuth(m Meta, pol *MCPAuthPolicy, host string, aerr *MC
 		}
 	}
 	e.observe(m.Route, domain.ProtocolMCP, domain.DirectionToolCall, v)
+	e.record(context.Background(), m, domain.ProtocolMCP, domain.DirectionToolCall, v)
 	body, _ := json.Marshal(map[string]any{"error": map[string]any{"message": "Cigua: " + aerr.Reason, "type": "mcp_unauthorized"}})
 	return AuthOutcome{Refused: true, Status: aerr.Status(), Body: body,
 		Headers: map[string]string{"content-type": contentTypeJSON, "www-authenticate": pol.Challenge(aerr, metaURL)}}

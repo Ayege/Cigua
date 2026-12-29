@@ -7,9 +7,11 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/adapters/outbound/flowstore"
 	"github.com/ayege/cigua/adapters/outbound/sessionstore"
 	"github.com/ayege/cigua/core/app"
@@ -358,5 +360,49 @@ func TestPolicyGrants(t *testing.T) {
 	defer g.Close()
 	if got, want := g.PolicyGrants(), map[string]string{"support/refund": "", "support/task": "t7"}; !maps.Equal(got, want) {
 		t.Fatalf("policy grants %v, want %v", got, want)
+	}
+}
+
+// An install with no sink and no store still says what it refused, and the
+// request limit of a GatewayPolicy is enforced and reloaded.
+func TestDecisionLinesAndRequestLimitAreWired(t *testing.T) {
+	dir := t.TempDir()
+	write := func(limit string) {
+		y := "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata:\n  name: default\nspec:\n  defaultAction: block\n---\n" +
+			"apiVersion: cigua.dev/v1beta1\nkind: GatewayPolicy\nmetadata:\n  name: chat\nspec:\n  targetRef: chat\n  profile: default\n  requestsPerMinute: " + limit + "\n"
+		if err := os.WriteFile(filepath.Join(dir, "p.yaml"), []byte(y), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("1")
+	empty := filepath.Join(t.TempDir(), "plugins.yaml")
+	if err := os.WriteFile(empty, []byte("plugins: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var lines bytes.Buffer
+	g, err := BuildGuard(context.Background(), GuardOptions{ConfigDir: dir, PluginsFile: empty, DecisionLines: &lines})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	send := func(id string) int {
+		return g.Engine.Request(context.Background(), guard.Meta{RequestID: id, Path: "/v1/chat/completions", Route: "chat"},
+			[]byte(`{"model":"m","messages":[{"role":"user","content":"private words"}]}`)).Status
+	}
+	send("one")
+	if got := send("two"); got != 429 {
+		t.Fatalf("second request: status %d, want 429", got)
+	}
+	if s := lines.String(); !strings.Contains(s, `"request_id":"two"`) || !strings.Contains(s, "request limit exceeded") || strings.Contains(s, "private words") {
+		t.Fatalf("decision lines: %s", s)
+	}
+	write("5")
+	future := time.Now().Add(2 * time.Second)
+	_ = os.Chtimes(filepath.Join(dir, "p.yaml"), future, future)
+	if changed, err := g.Reload(); err != nil || !changed {
+		t.Fatalf("reload: %v %v", changed, err)
+	}
+	if got := send("three"); got == 429 {
+		t.Fatal("a raised limit must apply on reload")
 	}
 }

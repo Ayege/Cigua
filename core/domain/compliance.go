@@ -215,8 +215,12 @@ type CardRedTeam struct {
 	Campaign, Target, Suite string
 	Risk                    int
 	Attempted, Succeeded    int
-	Passed                  bool
-	Finished                time.Time
+	// Errored counts the probes that could not be run, which the risk leaves
+	// out; Library is the attack library the campaign ran.
+	Errored  int
+	Library  string
+	Passed   bool
+	Finished time.Time
 }
 
 // AuditRecord is one event in the audit log (who allowed what, when).

@@ -10,6 +10,9 @@ nobody edits pages for the site:
 - Links to files outside docs/ (../../examples/, ../hack/) or to pages left
   out of the site (exclude_docs) point to the file on GitHub. Folder links
   (guides/) point to the folder's README.md, as GitHub shows it.
+- Tables: GitHub splits a row at every pipe, so a pipe inside code is written
+  \\| there; Python-Markdown keeps code whole and would show the backslash.
+  The hook removes it.
 """
 import os
 import re
@@ -18,6 +21,8 @@ LINK = re.compile(r"(\]\()([^)\s#]+)(#[^)\s]*)?((?:\s+\"[^\"]*\")?\))")
 FENCE = re.compile(r"^(```|~~~)")
 ITEM = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+\S")
 QUOTED_ITEM = re.compile(r"^(>\s?)(?:[-*+]|\d+[.)])\s+\S")
+# A code span: a run of backticks, up to the next run of the same length.
+CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 
 
 def _indent(line):
@@ -69,6 +74,13 @@ def normalize_lists(markdown):
     return "\n".join(out)
 
 
+def unescape_table_code(line):
+    """Turn \\| into | inside the code spans of a table row."""
+    if not line.lstrip().startswith("|"):
+        return line
+    return CODE.sub(lambda m: m.group(0).replace("\\|", "|"), line)
+
+
 def on_page_markdown(markdown, page, config, files):
     markdown = normalize_lists(markdown)
     docs_dir = os.path.abspath(config["docs_dir"])
@@ -105,5 +117,6 @@ def on_page_markdown(markdown, page, config, files):
     for line in markdown.split("\n"):
         if FENCE.match(line.lstrip()):
             in_fence = not in_fence
-        out.append(line if in_fence else LINK.sub(rewrite, line))
+        out.append(line if in_fence else
+                   LINK.sub(rewrite, unescape_table_code(line)))
     return "\n".join(out)

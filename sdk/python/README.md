@@ -65,7 +65,9 @@ head of a longer context, with `req.attributes["grounding_truncated"]`
 (`cigua_sdk.detector.GROUNDING_TRUNCATED`) set to its full length in bytes
 (B508). A detector that cannot judge a response against part of the context
 leaves its grounding id out of `checked_ids`, and the guard applies the
-failure mode. The server accepts requests up to `MAX_RECEIVE_BYTES` (8 MiB),
+failure mode. On a response, `req.query` is the question it answers, the
+text of the request's last user message (at most its first 8 KiB); it is
+empty on any other direction, and when the guard has none. The server accepts requests up to `MAX_RECEIVE_BYTES` (8 MiB),
 far above what the guard sends.
 
 `serve` and `serve_extractor` serve mTLS when `CIGUA_TLS_CERT` is set

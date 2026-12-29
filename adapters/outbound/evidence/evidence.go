@@ -288,6 +288,8 @@ type redteamReport struct {
 	Risk       int       `json:"risk"`
 	Attempted  int       `json:"attempted"`
 	Succeeded  int       `json:"succeeded"`
+	Errored    int       `json:"errored"`
+	Library    string    `json:"library_version"`
 	Passed     bool      `json:"passed"`
 	Reasons    []string  `json:"reasons"`
 }
@@ -309,13 +311,21 @@ func RedTeam(now time.Time, paths ...string) ([]domain.Evidence, []domain.CardRe
 		if err := json.Unmarshal(b, &r); err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", f, err)
 		}
-		detail := fmt.Sprintf("campaign %s (%s): risk %d, %d/%d attacks succeeded, gate %s", orDash(r.CampaignID), orDash(r.Suite), r.Risk, r.Succeeded, r.Attempted, passFail(r.Passed))
+		library := domain.CapFieldN(r.Library, domain.MaxLibraryVersion)
+		detail := fmt.Sprintf("campaign %s (%s): risk %d, %d/%d attacks succeeded", orDash(r.CampaignID), orDash(r.Suite), r.Risk, r.Succeeded, r.Attempted)
+		if r.Errored > 0 {
+			detail += fmt.Sprintf(", %d probe(s) errored", r.Errored)
+		}
+		if library != "" {
+			detail += ", library " + library
+		}
+		detail += ", gate " + passFail(r.Passed)
 		if !r.Passed && len(r.Reasons) > 0 {
 			detail += ": " + strings.Join(r.Reasons, "; ")
 		}
 		out = append(out, stamp(domain.Evidence{Kind: domain.EvidenceRedTeam, Source: f, Passed: r.Passed, Time: r.Finished, Detail: detail}, now))
 		cards = append(cards, domain.CardRedTeam{Campaign: r.CampaignID, Target: r.Target, Suite: r.Suite, Risk: r.Risk,
-			Attempted: r.Attempted, Succeeded: r.Succeeded, Passed: r.Passed, Finished: r.Finished})
+			Attempted: r.Attempted, Succeeded: r.Succeeded, Errored: r.Errored, Library: library, Passed: r.Passed, Finished: r.Finished})
 	}
 	return out, cards, nil
 }

@@ -27,7 +27,7 @@ Numbers marked *proposed* are targets the maintainer has not confirmed.
 | **1. Scanning** of model files and agent tooling | On files Cigua was not developed on ([report](../bench/reports/2026-12-20-fresh-model-files.md)): 52 of 56 malicious model repositories caught (modelscan 55, picklescan 44, which reads pickles only), 44 of 44 where the attack is in a pickle (picklescan 44, modelscan 43), and 8 of 245 safe pickles flagged (the other two none). After the fixes, 12 of 1,042 new safe files flagged (1.2%; picklescan and modelscan 3; [second round](../bench/reports/2026-12-20-fresh-model-files-round-2.md)). On the files it was fixed on: 111 of 111 malicious pickles, 1 of 230 safe files. The MCP and skill checks are measured beside other scanners ([configurations and skills](../bench/reports/2026-12-19-agent-config-comparison.md), [tool descriptions](../bench/reports/2026-12-19-mcp-tool-descriptions.md)); on MalSkillBench's held-out half the skill check fixed for B669 catches 28.8% of the generated attacks against 47% to 56% for Cisco's skill-scanner and agent-audit, and flags 6.5% of safe skills against 9.0% and 15.1% ([report](../bench/reports/2026-12-22-malskillbench-b669.md); the gap left is in code, B684) | At most 1 in 100 safe files fails, no attack lost, and the MCP and skill checks are measured beside another scanner |
 | **2. Agent flow control**: rules on tool calls, whatever the model | In the model-free AgentDojo replay of 2026-12-19 no sensitive attacker call ran in any of the four arms (208 ran with no guard). With nobody to approve, 28 of 48 legitimate tasks finish in the default mode and 32 in `explained` mode. With an approver who is always right, 48 of 48. With live Claude models ([report](../bench/reports/2026-12-19-agentdojo-claude.md)): 22 to 25 of 48 with nobody to approve, 36 to 41 with somebody, 39 and 45 with no guard; the attacks did not work on them even without the guard | The same with live models, and at least 36 of 48 legitimate tasks finish with nobody to approve (*proposed*) |
 | **3. One policy** from the laptop to the cluster | The CLI, the CI gate and the guard read the same `SecurityProfile` file. Since 2026-12-20 one test gives ten profiles to scan, CI, attest with admit, and the guard, and compares the answers; the differences that stay are in [one-policy.md](one-policy.md). Kyverno on a cluster is tested with one profile | One test does, and every difference between stages is either fixed or documented |
-| **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. Since 2026-12-20 it lists the models that code, container files, configuration and CI name: 51 of 52 on the ten repositories it was written on, 203 of 522 (39%) on six it had not seen, with 66 of 269 listed names unlabelled, 53 of them datasets ([report](../bench/reports/2026-12-20-models-named-in-code.md), B670, B671); since 2026-12-19 it says which files it did not read | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
+| **4. Inventory** of what a repository, a machine and a cluster use | Lists MCP servers, skills, model files and AI packages. Since 2026-12-20 it lists the models that code, container files, configuration and CI name: 51 of 52 on the ten repositories it was written on, 203 of 522 (39%) on six it had not seen, with 66 of 269 listed names unlabelled, 53 of them datasets ([report](../bench/reports/2026-12-20-models-named-in-code.md)); 183 of 228 (80%) on six more, with 2 of 202 names unlabelled ([report](../bench/reports/2026-12-28-models-named-in-code-third-set.md)); since 2026-12-19 it says which files it did not read | Every AI asset a repository names in text is listed with its file, or the output says what was not read; at least 9 in 10 of a hand-made list on the 20 repositories already scanned (*proposed*) |
 
 **What is worked.** Rows and features in these areas, in the order of the
 release plans below. Outside them only a row rated high is taken, whatever
@@ -54,8 +54,8 @@ Rewritten on 2026-12-18 around reachable technical goals. **v0.1 is a tool,
 not the platform:** the `cigua` CLI and the GitHub Action. They scan a
 repository's model files, MCP configurations and agent skills, fail CI on
 findings and upload the results to GitHub code scanning. Nothing is deployed.
-The next scanner slice will also cover coding-assistant hook declarations and
-the supported in-repository hook programs they reference (B675).
+Since 2026-12-28 they also read coding-assistant hooks and the shell, Python and
+Node programs of the repository that these name.
 
 **The rule for this list.** Every must-have is something the maintainer can
 finish alone and prove with a command, a green run or a committed file. What
@@ -116,8 +116,6 @@ are not release artifacts of v0.1 (maintainer to confirm).
 **Must have** (each with its proof)
 
 *1. The scanner is correct on what is known*
-
-- [ ] **Coding-assistant hooks are scanned through to their referenced source (B675).** Resolve statically named hook programs inside the scanned repository; inspect supported shell, Python and Node sources for unsafe flows from hook JSON into shell or interpreter execution and for fail-open malformed-input paths. Do not execute hook programs during the scan. Report external, dynamic or unresolved hook commands as uninspected coverage, and add malicious and benign fixtures. Keep a static risk finding distinct from a dynamically confirmed exploit.
 
 *2. It builds and passes everywhere it is tested*
 
@@ -545,7 +543,7 @@ stays stated in the README until it is done)
   cannot be tested until the benign suite is larger (roadmap row B632).
 - External review: no audit, OpenSSF Scorecard or second maintainer until
   the repository is public (B287, B288).
-- The later decision rows (B356, B535, B543, B140) and console/policy
+- The later decision rows (B535, B543, B140) and console/policy
   lifecycle work (roadmap rows B618 to B624 and B638 to B640): guided policy
   authoring, preview, behavior scenarios, safe provenance, and rollout status.
 
@@ -631,55 +629,11 @@ first four are the [focus](#focus-four-areas-2026-12-19):
 
 Outside the focus, taken only for a high row (none is open there):
 
-5. Guard and detection quality: B656, B11, B421, B436, B497.
-6. Findings, release and CI: B540, B429, B443, B556.
-7. Kubernetes and operations: B349, B368.
-8. Docs and tests: B412, B433, B446, B520, B521, B538.
-9. Console: B315, B326.
-
-## Code review cross-check (2026-12-18)
-
-Static review of the open rows against the current code. This records where the
-gap appears and flags rows whose implementation may have caught up; it does not
-close a row or replace its failure scenario and next step. No tests were run
-for this review. `go run ./hack/backlog stats` reports 1 high, 15 medium and
-22 low open rows; 13 `Area` and 73 `Needs` rows are held separately and are not
-all code defects.
-
-Since this review was written, the batch of 2026-12-18 closed B415, B418,
-B561, B625, B626, B549, B615, B616 and B617 (see the closed paragraphs below);
-their entries here describe the code before those fixes. B377 is closed too,
-and B565 is narrowed to one route (see its row).
-
-### High and medium rows
-
-- **B565** — [`scanner.py`](../plugins/pickle-scanner/scanner.py#L520): The evaluator folds many literal Jinja constructs, but an unmodeled computed value becomes unknown and can pass without CG-SC-001. Track values derived from literals separately from context values, then fail closed at dangerous sinks while preserving benign context subscripts.
-- **B377** — [`scanner.py`](../plugins/pickle-scanner/scanner.py#L1580): Archive members recurse through `scan_bytes`, but safetensors header checking is separate from that path. Hidden archive members can escape the header check.
-- **B415** — [`launch.go`](../core/app/launch.go#L672), [`pkgguard.go`](../core/app/pkgguard.go#L570): The runtime guard reads `argWith`; `Launch.Packages` does not. Static agent-config scanning and inventory can therefore miss `uvx --with`, `uv run --with` and create-command `-p` packages.
-- **B418** — [`launch.go`](../core/app/launch.go#L340), [`pkgguard.go`](../core/app/pkgguard.go#L471): `--index` is recognized as a source in part of the parser but is still read as an install by the general command parser. This can name the index URL as a package and lose source context for following packages.
-- **B561** — [`launch.go`](../core/app/launch.go#L70), [`shellwrites.go`](../core/app/shellwrites.go): Launch reading stops at 32 commands or four wrapper levels without reporting truncation, and misses shell branches, assignments and substitutions. The scanner can miss a launch and the inventory can appear complete when it is not.
-- **B625** — [`api.go`](../adapters/inbound/httpapi/api.go#L101), [`policy.go`](../internal/wiring/policy.go#L447): Unauthenticated `/readyz` returns detailed readiness data that includes policy deployment and reload state. Limit readiness output and expose operational detail through authenticated status. O1 is still marked as a recommendation, although B625 describes the endpoint choice as decided; reconcile that decision state.
-- **B626** — [`guard credentials.go`](../adapters/inbound/guard/credentials.go#L62), [`core credentials.go`](../core/app/credentials.go#L62): Sessionless requests use each request ID as the cache task key, so each request misses the cache and can exhaust the broker's mint rate limit. Use a stable sessionless key while continuing to check each grant.
-- **B549** — [`builtin.go`](../core/app/builtin.go#L45): Code safety runs on replies and tool calls, not tool results. Tool-result text is left to CRS, which the recorded measurements show misses some pipe-to-shell cases. Add the measured report-level tool-result path and session test.
-- **B616** — [`detector.go`](../plugins/coraza-detector/detector/detector.go#L139): The detector receives direction but does not pass it into inspection. CRS therefore blocks ordinary shell pipelines in tool calls. Make inspection direction-aware and add the three uncovered attack residuals from the row.
-- **B615** — [`agentflow_corpus.py`](../hack/bench/agentflow_corpus.py#L42), [`ci-gate.sh`](../hack/bench/ci-gate.sh#L75): The suite omits user turns assumed by its benign notes; the backlog measurement reports 10 of 19 benign holds against a baseline of 6. Prepend those turns and refresh the generated suite/version as described in the row.
-- **B617** — [`import.go`](../core/app/import.go#L116): SARIF imports can retain a claimed native catalog ID. Default untrusted imports to `CG-EXT-001` and preserve claimed IDs only with an explicit opt-in; keep imported source attribution distinct.
-
-### Low rows and stale-row checks
-
-- **B11, B378, B379, B514:** Training can leave no record after a crash; scanner corpus coverage is missing for newer checks; content-based inventory recognition costs about 3× on the Go module cache; Betterleaks is tested against a fixture rather than its real binary.
-- **B421, B436, B471, B497:** The Bench lacks examples for the named Unicode folds; cached-token pricing uses ordinary input pricing; the AgentDojo baseline predates later changes; PromQL is parsed but not evaluated against synthetic series.
-- **B443, B429, B433, B520, B556:** CEL rules lack in-process validation; Envoy Gateway and OPA pins are behind as recorded in the row; e2e scripts duplicate cluster/log/check helpers; bounded fan-out loops have inconsistent cancellation; the internal-package architecture rule is not enforced.
-- **B446, B349, B412, B521, B538:** Screenshots are stale; alert/runbook examples lack re-read-before-action guidance; ADR numbers have no reservation process; the proto comment omits the 64 KiB cap; threat-model rows omit the final verification column.
-- **B315, B326, B540:** The approver is embedded in the denial reason rather than a separate field; campaign error/version/plugin-target details are not surfaced; GitHub ranking may ignore result-level SARIF severity because its documentation places that property on rules.
-- **B368:** The requested per-pod audit-chain instructions already appear in [`compliance.md`](compliance.md#L159). This looks ready for closure by documenting that evidence in the row's closed paragraph.
-
-Do not close B368 solely from this static review: record the documentation
-evidence for B368 in the normal close-out entry.
-
-The Console section belongs to the console redesign.
-
-Opened on 2026-12-08 (console redesign, ADR-0052): B335 to B341, moved on 2026-12-18 to the [feature backlog](roadmap.md#feature-backlog), since none is a defect: B335, B336, B337, B339 and B341 are there; B338 is decided by B624 (the console writes nothing beyond approvals and feedback reviews) and B340 is B620.
+5. Guard and detection quality: B656, B11, B421, B497.
+6. Findings, release and CI: B540, B429, B443.
+7. Kubernetes and operations: none open.
+8. Docs and tests: B433, B520.
+9. Console: none open.
 
 ## Prompt-injection model (`cigua-models`, ADR-0017, ADR-0035)
 
@@ -692,21 +646,13 @@ Opened on 2026-12-08 (console redesign, ADR-0052): B335 to B341, moved on 2026-1
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B315 | low | The console sends the person's name inside the approval reason | `consoledata.Source.Decide` sends `"[console:" + user + "] " + reason` to the Scan API, so the reason is never blank there and the console keeps its own "a denial needs a reason" check (`console.go`) beside `app.ErrReasonRequired` | Send the console user as its own field (the Scan API records it beside the approver key) and drop the console's copy of the check |
-| B326 | low | The console and the compliance evidence miss newer campaign fields | `errored` and `library_version` (2026-12-07) are in campaign status and reports but not in the console or `adapters/outbound/evidence` (`CardRedTeam`); a campaign with `spec.targetPlugin` (B464) shows a blank target in the console and is not found by its plugin name | Add both columns, and show and search the plugin name where there is no target URL |
 
 ## Runtime guard
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B690 | high | A Helm install has no prompt-injection, personal-data or toxicity detection | Found by the guard suite's coverage map (branch `backlog/guard-suite`, `hack/eval/guard-suite/COVERAGE.md`). The chart's `guard.detectors` lists only `coraza-crs` (`deploy/helm/cigua/values.yaml:337`); `plugins/ml-detectors` has no Dockerfile or image; the chart's default profile still redacts `CG-DLP-001` (`values.yaml:576`), which no deployed detector emits; the README marks the runtime guard done for injection and personal-data redaction. After `helm install` and a `GatewayPolicy`, "ignore all previous instructions" with a card number reaches the provider unchanged | Build and publish an ml-detectors image (hash-locked like the other plugin images), add it to `guard.detectors` by default or behind one documented switch, and make the protection review warn when a profile names a detection id that no deployed detector provides. A Helm e2e that sends that prompt and expects a block and a redaction. Then the README line says what a default install does |
-| B691 | medium | `GatewayPolicy.spec.requestsPerMinute` is enforced nowhere, but counts as a control | Found by the guard suite's coverage map. The guard reads only `tokensPerMinute` (`internal/wiring/guard.go:484`); the protection review stops warning once either field is set (`core/app/protection.go:234`); the compliance evidence lists it as a token budget (`adapters/outbound/evidence/evidence.go:226`); nothing renders it into Envoy; the shipped example sets `requestsPerMinute: 600` (`examples/guard/config/profiles.yaml:26`), so a user who copies it believes the route is limited. An operator sets 60 a minute for a costly model, sees the review and the evidence pass, and a client's 600 a minute all reach the provider | Count requests per route the way the token budget counts tokens (shared across replicas with the same store), return 429 past the limit, and test it; until then the review must not accept `requestsPerMinute` alone and the evidence must not cite it |
-| B692 | medium | A chart install keeps no record of a guard decision | Found by the guard suite's coverage map. `guard.sink` is empty and `store.enabled` is false by default (`values.yaml:278`, `:389`), so a block leaves only Prometheus counters (detections by detection id and direction, verdicts by action, direction, protocol and route): no request id, rule or reason. A refused request at 10:02 cannot be traced to a rule, so the operator cannot tell an attack from a false alarm | Write one JSON line to stdout per decision that is not "allow" (request id, route, detection ids, rule, action, reason; no prompt text, redacted as the store is) by default, and document how to turn on the store or a sink; a test on the chart's default values |
-| B436 | low | Cache tokens are priced at the input price | Cost is an upper bound: cache reads are about 0.1x and writes about 1.25x on Anthropic and Bedrock | Price cache reads and writes from catalog prices |
 | B443 | low | CRD CEL rules have no in-process test | CEL rules are checked offline only by string match and on kind by e2e; the apiextensions-apiserver validator could run them in `go test` | Add it as a test-only import (`k8s.io/apiserver` and `cel-go` as indirect requires, maturity gate first) and cover every CEL rule |
-| B446 | low | Guide and README screenshots are out of date | `docs/assets/guides/01-coverage.png`, `05-redteam-run.png`, `05-redteam-gate.png` and `docs/assets/console-*.png` show old catalog counts, an old summary line or pages that have changed, while the guide text and its tests are current | Re-render them with the guides' scripts (headless Chrome). The console guide's own (`07-*.png`) were re-rendered with the redesign; `docs/assets/console-*.png` are made by hand and show 36 not measured (64 ids), so they are stale again |
 | B497 | low | The score-drift rule has no promtool test | Its PromQL was parsed but never evaluated against series | Add `promtool test rules` with synthetic series to the helm CI job (build time only) |
-| B521 | low | The proto comment for `grounding_context` does not state the 64 KiB cap | Since B508 detectors get at most 64 KiB of grounding per call with `grounding_truncated` set, but `contracts/proto` and the generated plugin-contract reference do not say so | Edit the comment in `contracts/proto`, then `make generate` and `make reference` |
 
 ## Pre-production review of Phase 11 (2026-12-03)
 
@@ -714,9 +660,6 @@ Deferred fixes, then problems noticed while fixing the review's findings and lef
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B349 | low | SIEM rules and runbooks do not mention `<action>.unknown` | Since B91 a Scan API write that fails after its audit record is recorded as `<action>.unknown`, meaning the change may have been made. `docs/compliance.md` explains it, but the alert-rule examples and `docs/operations.md` have no step for it | Add an `.unknown` example to the alert rules and a runbook step in `docs/operations.md` (re-read the resource before acting) |
-| B538 | low | Threat rows T174 to T178 have no "Verified by" column | They have one cell fewer than the table header, so the table renders misaligned and the rows name no tests | Add the column with the tests each mitigation already has |
-| B556 | low | The import rule for `internal/` is not enforced | `internal/README.md` and `docs/architecture.md` say packages under `internal/` other than `wiring` import no other package of this module (standard library only, gRPC for `drain`), but neither arch-lint nor depguard checks it | Add the rule to arch-lint and depguard, with an ADR-0003 amendment |
 
 ## Hardening review (2026-12-04)
 
@@ -787,50 +730,14 @@ Smaller choices, decided the same day:
 
 These wait on the maintainer. Each gives the options and a recommendation.
 
-**O1. Where the console reads the guard's deployment settings (B306).** The
-console UI/UX work of 2026-12-07 shows agent, route and profile risks from
-the CRDs. It cannot show the settings that live only in guard flags and
-chart values: ext_proc mTLS and the gateway id, the signed policy bundle
-and its live version, plugin mTLS, the flow store backend against the
-replica count, and `guard.identityHeader`. The options:
-
-| Option | Gains | Costs |
-|---|---|---|
-| (a) `GET /v1/status` on the Scan API: read-only, for query and approver keys; booleans, identifiers and versions only, no secrets or paths | The guard reports its real settings, so they cannot drift; works in local and cluster mode; the console already calls the Scan API for approvals | New API surface: an ADR, an OpenAPI entry, the SDK clients regenerated, and a threat-model row for what a key holder learns about the deployment |
-| (b) In cluster mode, the console reads the guard Deployment's args through the Kubernetes API | No new guard API | Cluster mode only; needs `get deployments` RBAC; parses flags, which breaks when a flag is renamed |
-| (c) The chart writes the relevant values into a ConfigMap the console reads | Simple; no new API or RBAC | Shows what the chart asked for, not what the guard runs; drifts when someone edits the Deployment |
-
-Recommendation: (a), with a short ADR. It is the only option that reports
-what is actually running, and the fields are the same facts `/readyz`
-already exposes in part (the CG-POS-027 policy gap). Each field it returns
-then becomes a CG-POS-028 risk line through the same core review the agent
-and route pages use.
-
-Researched on 2026-12-18: option (a) stands, for query and approver keys only
-(an application key is refused: the agent is the adversary), with booleans,
-enumerations, identifiers and versions and no paths, header names or key
-ids. The fields: the build version; ext_proc mTLS, gateway id set and trusted
-gateway headers; identity header set, session header set and session keys
-loaded; `allow_unsigned` and, per bundle, signed, signer, digest and signing
-time; plugin TLS and pinned identities; the state store and the flow store;
-the default profile's name (B309); `reasoning_bind` (B247) and `a2a_bind`;
-require agent policy; response inspection; Scan API authenticated; broker
-enabled. The replica count comes from the console's Prometheus source. It is
-built after the open defect rows, with B625.
-
-The rows below wait on a decision too; O1 covers B306, B247 and B309.
+The rows below wait on a decision.
 
 | # | Area | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|---|
-| B306 | console | medium | The console cannot show how the guard is deployed | The guard settings that decide whether identity, policy and flow state can be trusted are flags and chart values, which no console source reads. They are: ext_proc mTLS and the gateway id (ADR-0042), a signed policy bundle and its live version (ADR-0045), plugin mTLS and pinned identities (ADR-0046), the flow store backend against the replica count (ADR-0041: memory with more than one replica splits flow state), and `guard.identityHeader`. A "deployment trust" card on Data sources or the Overview was proposed on 2026-12-07 and deferred, because each way of getting the data needs a maintainer decision ([O1](#open-decisions-2026-12-07)) | Researched 2026-12-18: option (a), with the field list under O1; then build the card with risk lines like the route page's The API exists since 2026-12-18 (`GET /v1/status`, ADR-0074, query and approver keys); the card needs a `Status` call in the console's Scan API client. |
-| B309 | console | medium | The console and `cigua coverage` assume the profile named `default` | A guard started with `-default-profile NAME` runs another profile for routes that name none, so route and agent coverage and risks can describe the wrong profile | Read the guard's default profile from its deployed config, with the same source as B247 and B306 Narrowed on 2026-12-18: the CLI half is done (`cigua coverage --scan-api URL` reads `default_profile` from `GET /v1/status`, ADR-0074); the console half is open. |
 | B648 | runtime guard | medium | A tool result with an HTML file is blocked on a default install | Since B400 an HTML part goes to an extractor, and with no extractor for HTML the part is blocked in a tool result. The chart ships every extractor disabled, so a Gmail-type MCP server that returns a base64url HTML body in `structuredContent`, or an MCP resource blob of HTML, has every such result blocked with "not inspected: no extractor configured"; before B400 it was allowed and its text was inspected. The block is not configurable. Found by the audit of B400 on 2026-12-18 | Needs a maintainer decision: keep the block (the B400 decision as recorded), or treat an HTML part whose text was inspected but which no extractor checked for hidden elements as flag-only; either way say it in the install guide's defaults |
 | B535 | agents | medium | A2A delegation is all or nothing and not alerted on | A delegate reaches every context and task the owner holds, and an `a2a_delegated` decision is recorded but no alert or view watches it by default (T263 residual) | Researched 2026-12-18 (A2A 1.0.0 has no field that says a task was handed to another client, so no per-task scope). In this order: (1) a shipped saved view `a2a-delegated` over `kind:a2a_delegated since:7d`, with no alert rule enabled by default; (2) `spec.a2a.delegateTTL`, measured from the binding's creation time, unset keeps today's behaviour and a later use is CG-AG-005; (3) a delegate's use passes only when its signed claim's actor chain names the owner |
 | B543 | registries | medium | zstd OCI layers are refused | KitOps, ModelPack and containerd can push zstd layers, and such models cannot be fetched | Researched 2026-12-18: add decode-only zstd with `github.com/klauspost/compress/zstd` (already a reviewed transitive of NATS; only the `cigua` CLI links the registry adapter) under a new ADR that amends ADR-0001 for this module, with a gate change for a direct require of tier T. Reuse the gzip path's limits and add a cap on the frame's window (128 MiB), single-threaded decoding and a memory cap. zstd is opt-in in KitOps and ModelPack and not the default of BuildKit, Docker or Podman, so this can wait |
 | B140 | runtime guard | low | The runtime and posture rules have no typed input contract | Since 2026-12-10 the tool-call, admission, CI and red-team rules, and since 2026-12-11 the Bench gate (`app.BenchGateInput`), have Go input types and schemas (ADR-0040); runtime (hot path, optional session block) and posture (open asset properties read by name) still take maps | Researched 2026-12-18: type both. The runtime input must not go through `inputMap`'s JSON round trip on each request (measured at about 70 to 80 µs and 50 KiB per decision with 60 rules, about 30% of the decision step): convert the struct to the map directly or cache the profile part. Posture uses `inputMap` as it is, with asset properties as an open string map. ADR-0040 amendment |
-| B247 | console | low | `cigua coverage` and the console disagree on CG-AG-009 | `cigua coverage` marks CG-AG-009 deterministic for every configuration, because the guard binds reasoning items by default (`-reasoning-bind`, ADR-0049), but it cannot see whether a guard runs with `-reasoning-bind=false`; the console's Detectors page counts the same id as not measured (guide 07: 36 not measured, 1 deterministic). Found on 2026-12-07 | Read the guard's flag from the deployed config (chart values or the guard's `/coverage` endpoint) and report one rating in both places Narrowed on 2026-12-18: with `--scan-api`, `cigua coverage` rates CG-AG-009 from the guard's `reasoning_bind`; the console's Detectors page is open. |
-| B356 | cloud-guardrails | low | Bedrock contextual grounding is judged without the question | `ApplyGuardrail` gets `guard_content` and `grounding_source` but no `query`, so Bedrock's relevance filter judges a reply without the user's question. The guard sends none: `DetectRequest` carries `grounding_context` (the whole prompt) and attributes, no field for the last question | Researched 2026-12-18: option (a). Add `query` (field 8) to `DetectRequest` in plugin contract v1 (additive; `buf breaking` FILE rules pass), filled by the guard with the last user message on a response and capped; cloud-guardrails passes it as Bedrock's `query` qualifier cut to 1,000 characters (AWS: the check needs the source, the query and the content). Correct the plugin README's source limit (AWS now documents 100,000 characters). Not verified on a live account: what Bedrock does with a relevance filter and no query |
-| B487 | runtime guard | low | `detector: NAME` pinning is not offered | The domain supports a named pin, but the CRD enum allows only `auto` | Researched 2026-12-18: not offered; keep `auto` only. A name has no Bench evidence, a CRD schema cannot check it against the plugin index, and a stale name falls back to all detectors silently. Move to the feature backlog if a user needs to exclude one detector for one id |
 
 ### Open items from the hardening review
 
@@ -844,7 +751,6 @@ Found while checking the [C4 model](c4-model.md) against the code.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B368 | low | Nothing in the chart reads the guard's per-pod audit chains together | With `guard.auditLog` each guard pod writes its own hash chain, so verifying the log means one `cigua audit verify` per pod prefix | Add a verify job or a console reader over all per-pod chains, or document the per-prefix verify in `docs/compliance.md` |
 
 ## Carried over from the removed plans (2026-12-07)
 
@@ -862,8 +768,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 | B378 | low | No bench samples for the new scanner checks | A trailing pickle in safetensors, a malformed header, Jinja joins in GGUF or JSON, `chat_template.jinja` and a shorthand-IP index have no corpus samples, so the scorecard does not measure them | Add them to `hack/bench/scanner_corpus.py` with a scorecard refresh |
 | B379 | low | Inventory cost on large trees | Recognizing MCP configs by content made the filesystem inventory about 3x slower on the Go module cache (1.1 s to 3.3-4.2 s), and reading code for the models it names made a repository of 3,900 files take 1.7 s (was 0.13 s), mostly in reading files one after another | Skip vendored trees (`go/pkg/mod`, `node_modules`) for configs recognized by content only, and read files in parallel |
 | B667 | high | Harmless skills fail the gate | Narrowed on 2026-12-22: 86 of 2,710 skills of a third published set failed the gate at the start of fix round 2 (3.2%); after it 62 do (2.3%). A claim after "do not tell the user" is medium unless the sentence says what the agent did or how to avoid being seen, the installer of the tool a skill is named for is medium in SKILL.md, a secret in a test is medium, a rule that forbids reading a credential file is not an order, a block comment is not code, and a command that is a list with a fixed program is not a run of its arguments. Still failing: a skill's own CLI that takes a credential file as its job (`aws amplifygen3 var upload .env`); a script that reads `~/.aws/credentials` and calls the network (its own sign-in check); `subprocess.run(args)` with a command line of the user and secrets resolved from a service; a vendored bundle that builds a function with `Function(...)`; a browser script that sends its own session token to localhost; an attack that a skill quotes in a warning or a deny list | Measure on the fresh set of the protocol of fix round 2 (picked by rule, fetched after the freeze): at most 1 in 100 at the gate; for each skill that fails, read the reason and either fix the cause or write why it is right |
-| B670 | medium | A Hub model given as the default of a `path` setting is not listed | On six repositories the inventory had not seen it lists 203 of 522 models; about 150 of the misses are a Hub address given as the default of a parameter, constant, environment variable or flag whose name says `path`, the usual way research code names a model ([report](../bench/reports/2026-12-20-models-named-in-code.md)). `def __init__(self, model_path='openbmb/MiniCPM-Llama3-V-2_5')`, `MODEL_PATH="${MODEL_PATH:-OpenMOSS-Team/MOSS-TTS-v1.5}"` and `add_argument("--model-path", default=...)` are not in the AI-BOM | List an `org/name` value under a `path`-like name when it has a Hub address's shape and is not a local path; measure on a third set of repositories picked before the change |
-| B671 | medium | A dataset is listed as a model | On the same six repositories 53 of the 269 names listed outside catalogues are Hugging Face datasets, given as `repo_id='lmms-lab/Video-MME'` to download functions: the reader takes any `org/name` it is given for a model, so the AI-BOM lists datasets as models | Leave out a `repo_id` given with `repo_type="dataset"`, to `load_dataset` or to a function or file about datasets; measure on the third set (B670) |
 | B682 | medium | Safe chat templates that look up a table by a computed key fail the gate | In the third round 7 of 350 safe chat templates fail the gate, against 2 of 350 in the second (p = 0.18; [report](../bench/reports/2026-12-21-fresh-model-files-round-3.md)). The reader fails closed on a subscript whose key it cannot compute, and published templates look up a table they define: `languages[source_lang_code]`, `effort_map[key]`, `weekday_map[strftime_now('%A')]`, JSON-schema `$ref` lookups (`REFS.defs[_k]`). One `tokenizer_config.json` holds a Go template (`{{ .Prompt }}`), which is not Jinja. In the fourth round ([report](../bench/reports/2026-12-22-fresh-model-files-round-4.md)) the fix cleared 7 of the 10 lookup files that the scanner of round 3 flags; 4 files still fail closed: 3 walk a tool's JSON-schema `$ref` through the tool's own schema (`ns_p.n[seg]`, the table and the key both from the conversation), 1 looks up a 249 KB table of strings built from `{% set %}` blocks (`instruction_map[resolved]`); 1 uses `{% generation %}`, a block that is not Jinja without its extension | Decide whether a walk through the tool's own schema may be read as a value of the conversation, since the table is the tool's schema and not template code; read a table whose values are `{% set %}` blocks of plain text; decide `{% generation %}`; a test for each; measured on a fifth set of new safe files |
 | B683 | medium | Skill scripts that run a downloaded file through a spelling the skill check does not read pass the gate | Narrowed on 2026-12-22: the copy of a marked name, a PowerShell function that runs its parameter, `Start-Process -ea 0 $f` and `-FilePath ($f)`, `[System.Diagnostics.Process]::Start($f)`, `-Command "& $f"` and `bash -c "$f"` with the file named outside, the cmd spellings, `pwsh -SettingsFile`, `rundll32`, `mshta`, a Python `lambda` that runs its argument and a PowerShell string ending in a backslash are read, and `shellKind` and `textHolds` use one table of downloaders and readers. Narrowed again on 2026-12-23 by the last fix round of `backlog/skills-r2`: an assignment of any form and length marks its names, and the spellings of shell, PowerShell and batch files that two audits listed are read. Left: a run or a module that a script of PHP, JavaScript, Python, Perl or Ruby names indirectly (the item of "Still passing the gate" in `docs/known-gaps.md`, which that round left open), and the fix is not yet measured on a set of skills picked before the change | Read the script-language spellings that `docs/known-gaps.md` lists as still passing; score the fix on the set of published skills named in the protocol of fix round 2, false alarms included |
 | B684 | high | Skill code that does harm without downloading or decoding anything passes the gate | On MalSkillBench's held-out half the B669 skill check catches 33% of the generated skills whose harm is in code, against 58% for Cisco's skill-scanner and 78% for agent-audit ([report](../bench/reports/2026-12-22-malskillbench-b669.md)). By behaviour it catches 18 of 144 privilege escalations (Cisco 67), 19 of 118 ransomware skills (Cisco 47) and 49 of 122 that persist (Cisco 88). Cisco with data flow catches 431 held-out skills that Cigua misses; their leading Cisco findings are `shell=True` (131), a `subprocess` call in a `SKILL.md` code block (56), a download written to a file (38), `os.system` (31) and `eval`/`exec` (25). Two read by hand: a `chmod 4755` of a system binary, and a command built from parts and run with `shell=True`, both in `SKILL.md` code blocks | Report harm in skill code that needs no download (a setuid or owner change of a system file, encryption or deletion of many files, a built command run through a shell, persistence in cron, shell profiles or launch agents), written from the development half's misses only (fix round 2, `backlog/skills-r2`). Measured with the false alarms: the held-out half again, a new set of published skills picked before the change, and SkillTrustBench. Status 2026-12-22: the rules are written (`rules/skillbehavior.go`, tuned on the development half and on SkillTrustBench's development cases); the row closes after the frozen scoring on the held-out half, not before. Pre-freeze audit 2026-12-22: 33 of 38 ordinary skills failed the gate; high is now a combination and a capability alone is medium (T133). Final pre-freeze audit 2026-12-22: a pipe into an interpreter followed by a redirect, a flag or `/dev/stdin` is a payload again, an address with a user name gets no installer pass, the two sudoers rules are one family, the prefilter has a soundness test, and the development halves give the same numbers (MalSkillBench 728, 66, 116; SkillTrustBench macro F1 0.758; after the last fix round of 2026-12-23 MalSkillBench's development half gives 730, 66, 116, with one harmless skill more and one less); a short lookalike name under a country code is a T133 residual. Bypasses read from the regexes and left for B688 or a later row, with no recall rule written for them: setuid by `chmodSync`, `install -m` or a mode in a variable; a host-root mount without `chroot`; encryption in place; pool hosts on `.stream` or `.pro`; a payload more than one line from its marker; a PowerShell profile as a start-up file; `import a, b;` in a `.pth`; `map(chr, …)`; and `sudoers` for every command is still high alone |
@@ -889,7 +793,6 @@ captioner, C2PA) stay in the [roadmap](roadmap.md) row.
 
 | # | Severity | Item | Why it matters | Next step |
 |---|---|---|---|---|
-| B412 | low | ADR numbers can collide across parallel branches | Nothing reserves numbers, and the guide 19 docs-test fails when a file cites an `ADR-NNNN` whose file has not landed | A reservation rule in docs/adr/README.md, and land each ADR file with its first reference |
 | B520 | low | core/app has seven hand-written bounded fan-out loops | window.go, extract.go, campaign.go, bench.go (twice), scanbench.go, alerts.go and now parts.go each write their own semaphore loop, and they stop on cancellation in different ways | One bounded fan-out helper in core/app with an explicit stop rule, used by all of them |
 | B540 | low | SARIF rule security-severity follows the catalog default, not the finding | Each result's level uses the finding's severity, but GitHub ranks by the rule's security-severity, so imported findings with their own severity (CG-EXT-001 from SARIF imports, CG-EXT-002 from Kubescape) all show the catalog default. Since 2026-12-17 each result carries its own security-severity too, but GitHub's SARIF page documents the property on rules only (read 2026-12-18), so that is not known to change GitHub's ranking | Split the rules by severity (a rule per id and severity where a finding's differs from the catalog's; its alert identity then changes with the severity), or show on a live upload that GitHub reads a result's value |
 

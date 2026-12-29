@@ -8,7 +8,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/adapters/outbound/events"
 	"github.com/ayege/cigua/adapters/outbound/findingstore"
 	"github.com/ayege/cigua/adapters/outbound/flowstore"
 	"github.com/ayege/cigua/adapters/outbound/intel"
@@ -58,6 +61,9 @@ type GuardOptions struct {
 	// Sink publishes findings as CloudEvents (Knative Broker, SIEM endpoint),
 	// with the headers SinkHeadersEnv names (SinkPublisher).
 	Sink string
+	// DecisionLines, when set, gets one JSON line for every decision that is
+	// not allow (events.DecisionLines), beside Sink and StoreDir.
+	DecisionLines io.Writer
 	// Getenv resolves the sink's header and CA variables (nil: os.Getenv).
 	Getenv  func(string) string
 	Version string
@@ -270,7 +276,8 @@ type snapshot struct {
 	def          domain.Profile
 	routeProfile map[string]domain.Profile
 	policies     []domain.AgentPolicy
-	budget       map[string]int
+	budget       map[string]int // route -> tokens per minute
+	requests     map[string]int // route -> requests per minute
 	prices       map[string]guard.Price
 	bundle       *v1alpha1.Bundle
 	fingerprint  string
@@ -371,6 +378,7 @@ func (g *Guard) Reload() (bool, error) {
 	g.snap.Store(sn)
 	g.selection(sn) // resolve `detector: auto` now, and say what it chose
 	g.Engine.Budget.SetLimits(sn.budget)
+	g.Engine.Requests.SetLimits(sn.requests)
 	return true, nil
 }
 
@@ -440,7 +448,7 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		}
 		profiles[name] = dp
 	}
-	sn := &snapshot{def: domain.DefaultProfile(), routeProfile: map[string]domain.Profile{}, budget: map[string]int{},
+	sn := &snapshot{def: domain.DefaultProfile(), routeProfile: map[string]domain.Profile{}, budget: map[string]int{}, requests: map[string]int{},
 		cards:  loadScorecards(o),
 		prices: map[string]guard.Price{}, bundle: b, mcpAuth: map[string]*guard.MCPAuthPolicy{}, credAud: map[string]string{},
 		protocols: map[string][]domain.Protocol{}}
@@ -489,6 +497,9 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 			if gp.Spec.TokensPerMinute > 0 {
 				sn.budget[key] = gp.Spec.TokensPerMinute
 			}
+			if gp.Spec.RequestsPerMinute > 0 {
+				sn.requests[key] = gp.Spec.RequestsPerMinute
+			}
 			if p, ok := profiles[gp.Spec.Profile]; ok {
 				sn.routeProfile[key] = p
 			}
@@ -503,10 +514,8 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 			}
 		}
 		for _, pr := range gp.Spec.Providers {
-			in, _ := strconv.ParseFloat(pr.CostPer1KInput, 64)
-			out, _ := strconv.ParseFloat(pr.CostPer1KOutput, 64)
-			if pr.Name != "" && (in > 0 || out > 0) {
-				sn.prices[pr.Name] = guard.Price{In: in, Out: out}
+			if price := priceOf(pr); pr.Name != "" && (price.In > 0 || price.Out > 0) {
+				sn.prices[pr.Name] = price
 			}
 		}
 	}
@@ -518,6 +527,26 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		sn.policies = append(sn.policies, dp)
 	}
 	return sn, nil
+}
+
+// priceOf is a provider's prices. One that no cost can be added with is as
+// unset: a cost counter cannot go down.
+func priceOf(pr v1alpha1.Provider) guard.Price {
+	usd := func(s string) *float64 {
+		v, err := strconv.ParseFloat(s, 64)
+		if err != nil || !(v >= 0) || math.IsInf(v, 0) {
+			return nil
+		}
+		return &v
+	}
+	p := guard.Price{CacheRead: usd(pr.CostPer1KCacheRead), CacheWrite: usd(pr.CostPer1KCacheWrite)}
+	if in := usd(pr.CostPer1KInput); in != nil {
+		p.In = *in
+	}
+	if out := usd(pr.CostPer1KOutput); out != nil {
+		p.Out = *out
+	}
+	return p
 }
 
 // routeKeys are the routes a GatewayPolicy applies to. The ext_proc server
@@ -762,7 +791,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	g.Engine = &guard.Engine{
 		Inspect: inspect, ToolCalls: tools, Metrics: metrics,
 		PriceFor:   func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },
-		Budget:     &guard.TokenBudget{Limits: sn.budget},
+		Budget:     &guard.MinuteLimit{Limits: sn.budget},
+		Requests:   &guard.MinuteLimit{Limits: sn.requests},
+		Decisions:  decisions,
 		Extract:    &app.ExtractParts{Extractors: exts},
 		Quarantine: quarantines,
 		A2A:        a2a,
@@ -836,7 +867,7 @@ func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
 }
 
 // guardPublishers are where findings and decisions go: the bus (Sink), a
-// local store (StoreDir), or both.
+// local store (StoreDir), or both. Decisions can also go to DecisionLines.
 type guardPublishers struct {
 	findings  ports.FindingPublisher
 	decisions ports.DecisionPublisher
@@ -866,8 +897,14 @@ func publishers(o GuardOptions, cat *domain.Catalog) (guardPublishers, error) {
 		p.store = st
 		fs, ds = append(fs, st), append(ds, st)
 	}
+	if o.DecisionLines != nil {
+		ds = append(ds, &events.DecisionLines{W: o.DecisionLines})
+	}
 	if len(fs) > 0 {
-		p.findings, p.decisions = fs, ds
+		p.findings = fs
+	}
+	if len(ds) > 0 {
+		p.decisions = ds
 	}
 	return p, nil
 }

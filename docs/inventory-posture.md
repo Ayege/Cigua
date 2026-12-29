@@ -85,6 +85,14 @@ without a label, 2 of them datasets, and 51 of the development set's 52. Those
 numbers say how well the rules were fitted, not how well they work; the
 protocol scores them once on a third set.
 
+On a third set of six repositories, scored on 2026-12-28, the reader lists 183
+of 228 models (80%), and 2 of its 202 names have no label
+([report](../bench/reports/2026-12-28-models-named-in-code-third-set.md)). Neither
+of the two changes had anything to act on there: the reader before them lists
+the same names, so the higher share comes from the repositories. It misses
+most the value of a header match in a gateway's YAML and a setting named for a
+role (`default_embedder`).
+
 ### What the filesystem source does not list
 
 `cigua inventory`, `cigua bom` and `cigua posture` count, by kind, the files

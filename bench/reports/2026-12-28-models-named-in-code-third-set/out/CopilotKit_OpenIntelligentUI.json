@@ -1,0 +1,341 @@
+[
+  {
+    "ID": "agents_md-cab99bec0a54",
+    "Kind": "agents_md",
+    "Name": "CLAUDE.md",
+    "Location": "CLAUDE.md",
+    "Digest": "sha256:b42d15f77e9cec0214cba2acfc6b804e05943d513258c9e7820be744de362633",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "endpoint-01ac48769b39",
+    "Kind": "endpoint",
+    "Name": "${LLM_MODEL}",
+    "Location": "apps/agent/src/credentials.py#${LLM_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "apps/agent/src/credentials.py",
+      "line": "49",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "endpoint-0aba8ecc5275",
+    "Kind": "endpoint",
+    "Name": "${LLM_MODEL}",
+    "Location": "apps/agent/src/model.py#${LLM_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "apps/agent/src/model.py",
+      "line": "23",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "endpoint-104d4fef5d67",
+    "Kind": "endpoint",
+    "Name": "chat-latest",
+    "Location": "Makefile#chat-latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "Makefile",
+      "line": "11",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "endpoint-23230df0c781",
+    "Kind": "endpoint",
+    "Name": "jev-latest",
+    "Location": "Makefile#jev-latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "Makefile",
+      "line": "11",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "endpoint-6dfd8f87e341",
+    "Kind": "endpoint",
+    "Name": "chat-latest",
+    "Location": "apps/agent/src/model.py#chat-latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "apps/agent/src/model.py",
+      "line": "13",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "endpoint-71ff76b672ad",
+    "Kind": "endpoint",
+    "Name": "chat-latest",
+    "Location": ".env.example#chat-latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".env.example",
+      "line": "10",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "endpoint-a212891cb9da",
+    "Kind": "endpoint",
+    "Name": "chat-latest",
+    "Location": "apps/agent/src/credentials.py#chat-latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "apps/agent/src/credentials.py",
+      "line": "49",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "endpoint-cf85711ce9df",
+    "Kind": "endpoint",
+    "Name": "jev-latest",
+    "Location": ".env.example#jev-latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".env.example",
+      "line": "14",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "endpoint-e4d27e9d4c0b",
+    "Kind": "endpoint",
+    "Name": "${JEV_MODEL}",
+    "Location": "apps/agent/src/visualization_router.py#${JEV_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "apps/agent/src/visualization_router.py",
+      "line": "128",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "endpoint-efca5dab550a",
+    "Kind": "endpoint",
+    "Name": "jev-latest",
+    "Location": "apps/agent/src/visualization_router.py#jev-latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "apps/agent/src/visualization_router.py",
+      "line": "128",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "package-0a3b9c0f0892",
+    "Kind": "package",
+    "Name": "@modelcontextprotocol/sdk",
+    "Location": "apps/mcp/package.json#@modelcontextprotocol/sdk",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "npm",
+      "manifest": "apps/mcp/package.json",
+      "package": "@modelcontextprotocol/sdk",
+      "version": ""
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "package-46fb506e212a",
+    "Kind": "package",
+    "Name": "langchain-core",
+    "Location": "apps/agent/uv.lock#langchain-core",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "apps/agent/uv.lock",
+      "package": "langchain-core",
+      "version": "1.4.4"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "package-63333291261c",
+    "Kind": "package",
+    "Name": "anthropic",
+    "Location": "apps/agent/uv.lock#anthropic",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "apps/agent/uv.lock",
+      "package": "anthropic",
+      "version": "0.86.0"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "package-668ce6a7d8b6",
+    "Kind": "package",
+    "Name": "langchain",
+    "Location": "apps/agent/pyproject.toml#langchain",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "apps/agent/pyproject.toml",
+      "package": "langchain",
+      "version": "1.2.0"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "package-6948352b6428",
+    "Kind": "package",
+    "Name": "langchain",
+    "Location": "apps/agent/uv.lock#langchain",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "apps/agent/uv.lock",
+      "package": "langchain",
+      "version": "1.2.0"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "package-7bcad799a3e6",
+    "Kind": "package",
+    "Name": "openai",
+    "Location": "apps/agent/uv.lock#openai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "apps/agent/uv.lock",
+      "package": "openai",
+      "version": "2.41.1"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "package-82970aeb7da2",
+    "Kind": "package",
+    "Name": "langgraph",
+    "Location": "apps/agent/pyproject.toml#langgraph",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "apps/agent/pyproject.toml",
+      "package": "langgraph",
+      "version": "1.0.7"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "package-dfe895c90dc2",
+    "Kind": "package",
+    "Name": "google-genai",
+    "Location": "apps/agent/uv.lock#google-genai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "apps/agent/uv.lock",
+      "package": "google-genai",
+      "version": "1.68.0"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "package-ef5cd5482d0d",
+    "Kind": "package",
+    "Name": "langgraph",
+    "Location": "apps/agent/uv.lock#langgraph",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "apps/agent/uv.lock",
+      "package": "langgraph",
+      "version": "1.0.7"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "package-f7a9eee37dfd",
+    "Kind": "package",
+    "Name": "mcp",
+    "Location": "apps/agent/uv.lock#mcp",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "apps/agent/uv.lock",
+      "package": "mcp",
+      "version": "1.26.0"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "skill-76b90544148c",
+    "Kind": "skill",
+    "Name": "advanced-visualization",
+    "Location": "apps/agent/skills/advanced-visualization",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "skill-a52049f92120",
+    "Kind": "skill",
+    "Name": "svg-diagrams",
+    "Location": "apps/agent/skills/svg-diagrams",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  },
+  {
+    "ID": "skill-c1bbe1dba5c6",
+    "Kind": "skill",
+    "Name": "master-playbook",
+    "Location": "apps/agent/skills/master-playbook",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:55.935287-04:00"
+  }
+]

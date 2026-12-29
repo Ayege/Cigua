@@ -1015,3 +1015,58 @@ func TestActionHeaderIsTheStricterOfBothLegs(t *testing.T) {
 		})
 	}
 }
+
+// A request without a body gets no body message, so it is counted at its
+// headers; one with a body is counted once, when the body is inspected.
+func TestRequestLimitCountsEveryRequestOnce(t *testing.T) {
+	s, _ := newServer(t)
+	s.Engine.Requests = &guard.MinuteLimit{Limits: map[string]int{"r": 2}}
+	s.TrustGatewayHeaders = true
+	h := []string{":path", chatPath, "x-cigua-route", "r"}
+	refused := func(out []*extprocv3.ProcessingResponse) bool {
+		im := out[len(out)-1].GetImmediateResponse()
+		return im != nil && im.GetStatus().GetCode() == 429
+	}
+	if refused(run(t, s, reqHeadersOnly(h...))) {
+		t.Fatal("first request (no body) refused")
+	}
+	if refused(run(t, s, reqHeaders(h...), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`))) {
+		t.Fatal("second request refused: a request with a body was counted twice")
+	}
+	if !refused(run(t, s, reqHeadersOnly(h...))) {
+		t.Fatal("third request without a body passed the limit")
+	}
+	if !refused(run(t, s, reqHeaders(h...), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`))) {
+		t.Fatal("fourth request passed the limit")
+	}
+}
+
+// The reply is inspected with the question it answers, the request's last
+// user message, buffered or in windows.
+func TestReplyInspectionGetsTheQuestion(t *testing.T) {
+	const reply = `{"choices":[{"message":{"role":"assistant","content":"Paris."}}]}`
+	stream := `data: {"choices":[{"delta":{"content":"Paris."}}]}` + "\n\ndata: [DONE]\n\n"
+	for _, tc := range []struct{ name, contentType, body string }{
+		{"buffered", "application/json", reply},
+		{"windowed", "text/event-stream", stream},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := newServer(t)
+			s.Engine.Routes = windowed
+			var queries []string
+			funcs := s.Engine.Inspect.Detectors.(*fakes.Detectors).Funcs
+			inner := funcs["d"]
+			funcs["d"] = func(ctx context.Context, c domain.Content) (ports.DetectResult, error) {
+				if c.Direction == domain.DirectionResponse {
+					queries = append(queries, string(c.Query))
+				}
+				return inner(ctx, c)
+			}
+			run(t, s, reqHeaders(":path", chatPath), reqBody(`{"messages":[{"role":"user","content":"capital of France?"}]}`),
+				respHeaders("content-type", tc.contentType), respBody(tc.body))
+			if len(queries) == 0 || queries[0] != "capital of France?" {
+				t.Fatalf("queries of the reply %q", queries)
+			}
+		})
+	}
+}

@@ -41,6 +41,8 @@ export interface Approval {
   created: string;
   expires_at: string;
   decided?: string;
+  /** The person the approver key named as deciding (see DecisionRequest). Absent when none was named. */
+  decided_by?: string;
   /** The session the call was made in; the approval covers the call in that session only. Absent for a call without a session. */
   session?: string;
 }
@@ -56,6 +58,8 @@ export type Collection = "findings" | "decisions";
 export const CollectionValues = ["findings", "decisions"] as const;
 
 export interface DecisionRequest {
+  /** The person who made the decision through this approver key, such as a console user. Recorded beside the approver on the key holder's word; control characters are replaced and a long value is cut. */
+  decided_by?: string;
   /** Why. Required to deny; it is kept in the audit record. */
   reason?: string;
 }
@@ -84,6 +88,8 @@ export interface DeploymentStatus {
   response_inspection: boolean;
   /** Upstream credential injection through the broker (`-broker`). */
   broker_enabled: boolean;
+  /** An approval decision records `decided_by`. A guard that leaves it out ignores that field. */
+  approval_decided_by?: boolean;
 }
 
 export interface Detection {
@@ -396,7 +402,7 @@ export interface ScanRequest {
   attributes?: Record<string, string>;
   /** Default PROMPT. Any other value than the four is refused with 400. */
   direction?: Direction;
-  /** Source text a response is checked against. */
+  /** Source text a response is checked against. One detector call carries at most its first 64 KiB. */
   grounding_context?: string;
   /** The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072). */
   parts?: string[];

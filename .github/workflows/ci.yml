@@ -228,6 +228,7 @@ jobs:
       - run: hack/chart-rbac-test.sh
       - run: hack/chart-policy-bundle-test.sh
       - run: hack/chart-plugin-tls-test.sh
+      - run: hack/chart-ml-detectors-test.sh
       - run: hack/chart-flow-store-test.sh
       - run: hack/chart-views-test.sh
       - run: hack/chart-sink-test.sh

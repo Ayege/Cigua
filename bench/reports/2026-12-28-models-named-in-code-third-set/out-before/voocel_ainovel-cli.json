@@ -1,0 +1,254 @@
+[
+  {
+    "ID": "endpoint-20605394d4cd",
+    "Kind": "endpoint",
+    "Name": "qwen3:14b",
+    "Location": "internal/bootstrap/config.example.jsonc#qwen3:14b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/bootstrap/config.example.jsonc",
+      "line": "46",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-3b16ae25596c",
+    "Kind": "endpoint",
+    "Name": "gpt-5.4-mini",
+    "Location": "internal/bootstrap/config.example.jsonc#gpt-5.4-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/bootstrap/config.example.jsonc",
+      "line": "78",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-3de9f836976c",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": ".github/scripts/gen-changelog.sh#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".github/scripts/gen-changelog.sh",
+      "line": "81",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-3e088dfc8c67",
+    "Kind": "endpoint",
+    "Name": "gpt-5.4-mini",
+    "Location": "config.example.jsonc#gpt-5.4-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "config.example.jsonc",
+      "line": "78",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-3f45ec519793",
+    "Kind": "endpoint",
+    "Name": "gpt-5.4",
+    "Location": "internal/bootstrap/config.example.jsonc#gpt-5.4",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/bootstrap/config.example.jsonc",
+      "line": "77",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-5479e6d13e72",
+    "Kind": "endpoint",
+    "Name": "gpt-5.4",
+    "Location": "config.example.jsonc#gpt-5.4",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "config.example.jsonc",
+      "line": "77",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-7f18855742c2",
+    "Kind": "endpoint",
+    "Name": "google/gemini-3.0-flash",
+    "Location": "config.example.jsonc#google/gemini-3.0-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "config.example.jsonc",
+      "line": "23",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-7fa05cad77aa",
+    "Kind": "endpoint",
+    "Name": "MiniMax-M3",
+    "Location": "internal/bootstrap/config.example.jsonc#MiniMax-M3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/bootstrap/config.example.jsonc",
+      "line": "79",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-81ba7eabda67",
+    "Kind": "endpoint",
+    "Name": "google/gemini-3.1-pro",
+    "Location": "internal/bootstrap/config.example.jsonc#google/gemini-3.1-pro",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/bootstrap/config.example.jsonc",
+      "line": "24",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-86104d958c5e",
+    "Kind": "endpoint",
+    "Name": "google/gemini-3.1-pro",
+    "Location": "config.example.jsonc#google/gemini-3.1-pro",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "config.example.jsonc",
+      "line": "24",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-88d2493b63d4",
+    "Kind": "endpoint",
+    "Name": "google/gemini-2.5-flash",
+    "Location": "internal/bootstrap/config.example.jsonc#google/gemini-2.5-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/bootstrap/config.example.jsonc",
+      "line": "7",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-89edd2a93c3a",
+    "Kind": "endpoint",
+    "Name": "google/gemini-3.0-flash",
+    "Location": "internal/bootstrap/config.example.jsonc#google/gemini-3.0-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/bootstrap/config.example.jsonc",
+      "line": "23",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-8e9af39acf87",
+    "Kind": "endpoint",
+    "Name": "google/gemini-2.5-flash",
+    "Location": "config.example.jsonc#google/gemini-2.5-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "config.example.jsonc",
+      "line": "7",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-a3feee6c5f6b",
+    "Kind": "endpoint",
+    "Name": "MiniMax-M3",
+    "Location": "config.example.jsonc#MiniMax-M3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "config.example.jsonc",
+      "line": "79",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-c2c546772ffd",
+    "Kind": "endpoint",
+    "Name": "claude-sonnet-4-6",
+    "Location": "config.example.jsonc#claude-sonnet-4-6",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "config.example.jsonc",
+      "line": "40",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-cdc98ad6d4f9",
+    "Kind": "endpoint",
+    "Name": "qwen3:14b",
+    "Location": "config.example.jsonc#qwen3:14b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "config.example.jsonc",
+      "line": "46",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-dd0b23e6ecdb",
+    "Kind": "endpoint",
+    "Name": "claude-sonnet-4-6",
+    "Location": "internal/bootstrap/config.example.jsonc#claude-sonnet-4-6",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/bootstrap/config.example.jsonc",
+      "line": "40",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  },
+  {
+    "ID": "endpoint-e86b48de6e67",
+    "Kind": "endpoint",
+    "Name": "claude-sonnet-4-5-20250514",
+    "Location": ".github/scripts/gen-changelog.sh#claude-sonnet-4-5-20250514",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".github/scripts/gen-changelog.sh",
+      "line": "72",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.630884-04:00"
+  }
+]

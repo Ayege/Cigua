@@ -105,6 +105,8 @@ func TestExplain(t *testing.T) {
 			outcome: "Held for approval by an approver."},
 		{name: "approval decided", e: domain.DecisionEvent{Kind: domain.KindApprovalDecided, Action: domain.ActionBlock, Actor: "oncall"},
 			outcome: "An approver denied the call by oncall."},
+		{name: "approval decided for a person", e: domain.DecisionEvent{Kind: domain.KindApprovalDecided, Action: domain.ActionAllow, Actor: "console", DecidedBy: "alice"},
+			outcome: "An approver approved the call by alice, through console."},
 		{name: "quarantine", e: domain.DecisionEvent{Kind: domain.KindQuarantined, Action: domain.ActionBlock, Actor: "secops"},
 			outcome: "The agent was quarantined: its tool calls are blocked on every guard by secops."},
 	} {

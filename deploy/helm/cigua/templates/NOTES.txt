@@ -8,6 +8,24 @@ allows (T5). The guard reports coverage gap CG-POS-027 and shows it in
 GET /v1/status (query key). Sign the bundle (`cigua policy sign`), set
 guard.policyBundle.publicKey and turn allowUnsigned off (ADR-0045).
 {{- end }}
+{{- if and .Values.guard.enabled (not .Values.mlDetectors.enabled) }}
+{{- $other := false }}
+{{- range .Values.guard.detectors }}{{ if ne .name "coraza-crs" }}{{ $other = true }}{{ end }}{{ end }}
+{{- if not $other }}
+
+WARNING: nothing in this install detects prompt injection, personal data,
+secrets, toxicity, blocked topics or ungrounded answers. The default profile's
+CG-DLP-001 redaction does nothing. Set mlDetectors.enabled=true (4 GB of
+memory per pod), or add a detector of your own to guard.detectors.
+{{- end }}
+{{- end }}
+{{- if and .Values.mlDetectors.enabled .Values.defaultProfile.create (ne (dig "failureModes" "PROMPT" "open" .Values.defaultProfile.spec) "closed") }}
+
+The default profile waits {{ include "cigua.detectorTimeoutMs" . }} ms for a detector. A prompt that
+takes longer passes, flagged: 8,000 characters took 11 s on 4 CPUs. To refuse
+it instead, set defaultProfile.spec.failureModes.PROMPT=closed. Profiles of your
+own need a detectorTimeoutMs of their own.
+{{- end }}
 {{- if .Values.plugins.tls }}
 
 The guard reaches its plugins over mTLS (plugins.tls, ADR-0046). With the

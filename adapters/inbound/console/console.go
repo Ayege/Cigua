@@ -688,12 +688,6 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 			return
 		}
 	}
-	// A denial without a reason leaves the audit record without its why.
-	if d == "deny" && strings.TrimSpace(reason) == "" {
-		s.setFlash(w, u, "Approval "+id+" was not denied: give a reason. It is recorded with your name.")
-		http.Redirect(w, r, back, http.StatusSeeOther)
-		return
-	}
 	_, err := s.Data.Decide(r.Context(), id, d == decisionApprove, u.Name, reason)
 	// Every decision attempt is logged with the human who made it (SEC-12).
 	// The id comes from the URL path and the name from a header: capped.

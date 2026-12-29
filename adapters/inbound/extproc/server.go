@@ -129,6 +129,7 @@ func (s *Server) inspectRequest(ctx context.Context, x *exchange, body []byte) g
 	x.action = out.Action
 	x.format = out.Format
 	x.meta.System = out.System
+	x.meta.Query = out.Query
 	x.meta.Conversation = out.Conversation
 	x.meta.Model = out.Model // reasoning items of the reply bind to it
 	if x.groundingOn {
@@ -223,6 +224,12 @@ func (s *Server) onRequestHeaders(ctx context.Context, x *exchange, h *extprocv3
 	}
 	if out, refused := s.Engine.RefuseTunnel(x.meta, headerList(hm, "upgrade"), headerList(hm, ":protocol")); refused {
 		return requestBodyResponse(out)
+	}
+	if h.GetEndOfStream() {
+		// No body message follows, so Request never counts this one.
+		if out, refused := s.Engine.RefuseRate(x.meta); refused {
+			return requestBodyResponse(out)
+		}
 	}
 	cred := s.Engine.CredentialHeaders(ctx, x.meta, h.GetEndOfStream())
 	if cred.Action == domain.ActionBlock {

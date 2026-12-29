@@ -127,6 +127,14 @@ and the scan's own lines show the severity that counted, while the table and
 SARIF show the scanner's. To accept a finding, give its id an `action`
 (`flag` or `allow`), which every output reports.
 
+The hooks of coding assistants (`.claude/settings.json` and the hook files of
+Gemini CLI, Cursor, Codex and plugins) are read with the shell, Python and Node
+programs that they name inside the scanned folder. A program that runs a part
+of its JSON input as a command is a `CG-SC-004` finding, a static risk that you
+should check and not a confirmed exploit. Programs that were not read, such as
+an installed formatter or a script in your home folder, are listed as
+`CG-SC-015`, severity `low`, which neither ready-made profile fails.
+
 To let one detection pass without loosening the gate for the rest, add a rule
 for its id. The finding is still reported, and the output says that the rule
 took it out of the gate:

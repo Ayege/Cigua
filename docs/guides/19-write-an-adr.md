@@ -79,7 +79,10 @@ The rules:
 
 - A number is never reused and never changes after merge. Gaps are fine:
   0022 to 0024 were never used.
-- Two open branches can take the same number. Look at the open pull
+- A branch reserves the next number by landing the ADR file with its first
+  reference: the file, its index row and the first `ADR-NNNN` that cites it
+  go into the same commit, so no branch cites a number that has no file.
+- Two open branches can still take the same number. Look at the open pull
   requests before you push. If two collide, the one that merges second
   takes a new number, and renames its file, its index row and every
   reference to it before it merges.

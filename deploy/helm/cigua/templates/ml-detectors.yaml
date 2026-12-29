@@ -1,0 +1,78 @@
+{{- /*
+ml-detectors: Presidio and Hugging Face classifiers (prompt injection,
+personal data, secrets, toxicity, topics, grounding, URLs). Off by default
+(mlDetectors.enabled): the weights are in the image, several GB, and it needs
+memory and CPU that a small cluster may not have. Like the extractors it runs
+non-root on a read-only root filesystem, carries the cigua.dev/plugin label
+(no egress, ingress only from its callers) and serves mTLS from its own
+X.509-SVID with plugins.tls (ADR-0046 decision 1).
+*/ -}}
+{{- with .Values.mlDetectors }}
+{{- if .enabled }}
+# Its own service account: its SPIFFE id is the identity the guard pins
+# (ADR-0046 decision 1). No API token is mounted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cigua-ml-detectors
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cigua-ml-detectors
+  namespace: {{ $.Release.Namespace }}
+  labels: {{- include "cigua.labels" $ | nindent 4 }}
+    app.kubernetes.io/name: cigua-ml-detectors
+spec:
+  replicas: {{ .replicas }}
+  selector: {matchLabels: {app.kubernetes.io/name: cigua-ml-detectors}}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: cigua-ml-detectors, app.kubernetes.io/part-of: cigua, cigua.dev/plugin: detector}
+    spec:
+      serviceAccountName: cigua-ml-detectors
+      automountServiceAccountToken: false
+      {{- include "cigua.spread" "cigua-ml-detectors" | nindent 6 }}
+      containers:
+        - name: ml-detectors
+          image: {{ include "cigua.image" (list .image $) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports: [{name: grpc, containerPort: 50062}]
+          # It listens once every model is loaded and warmed up.
+          startupProbe: {tcpSocket: {port: grpc}, periodSeconds: 5, failureThreshold: 60}
+          readinessProbe: {tcpSocket: {port: grpc}, periodSeconds: 10}
+          {{- if or .env $.Values.plugins.tls }}
+          env:
+            {{- with .env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- if $.Values.plugins.tls }}
+            {{- include "cigua.pluginTLSEnv" (dict "root" $ "detector" true) | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if $.Values.plugins.tls }}
+            {{- include "cigua.svidMount" $ | nindent 12 }}
+            {{- end }}
+          resources: {{- toYaml .resources | nindent 12 }}
+          {{- include "cigua.securityContext" $ | nindent 10 }}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 256Mi}}
+        {{- if $.Values.plugins.tls }}
+        {{- include "cigua.svidVolume" (dict "root" $ "sa" "cigua-ml-detectors") | nindent 8 }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cigua-ml-detectors
+  namespace: {{ $.Release.Namespace }}
+spec:
+  selector: {app.kubernetes.io/name: cigua-ml-detectors}
+  ports: [{name: grpc, port: 50062, targetPort: grpc, appProtocol: kubernetes.io/h2c}]
+{{- end }}
+{{- end }}

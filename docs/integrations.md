@@ -87,6 +87,38 @@ The supported dashboard is Grafana (`deploy/grafana/cigua-dashboard.json`).
 unsupported example: Perses is a CNCF Sandbox project, so it is not part of
 the chart.
 
+### Alert on a change of unknown outcome
+
+The pipelines above carry findings and verdicts, not the audit log, and the
+alert rules below read the findings store, so neither sees an
+`<action>.unknown` record (a change that may or may not have been made; see
+the [runbook](operations.md#a-change-of-unknown-outcome-actionunknown)). To
+alert on it, have your SIEM collect the guard's audit entries: one JSON
+object per line of `entries.jsonl` in a directory or volume, one object under
+`PREFIX/<pod name>/entries/` on S3. A rule in the
+[Sigma](https://sigmahq.io/) format, to convert to your SIEM's query
+language (map the field to the name your ingestion gives `record.action`):
+
+```yaml
+title: Cigua change of unknown outcome
+status: experimental
+logsource:
+  product: cigua
+  service: audit
+detection:
+  unknown:
+    record.action|endswith: '.unknown'
+  condition: unknown
+level: high
+```
+
+Without a SIEM, the same test on a file, for a scheduled job that reports any
+output:
+
+```sh
+jq -c 'select(.record.action | endswith(".unknown"))' /var/lib/cigua/audit/cigua-guard-*/entries.jsonl
+```
+
 ## Alerts, on-call and tickets
 
 Alert rules (ADR-0030, [search](query.md#alerts-and-suppressions)) deliver to these channel
@@ -558,7 +590,10 @@ still checked
 ([what each backend checks](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#what-each-backend-checks)).
 Each backend gets the text in overlapping chunks of at most 10,000
 characters (5,000 for Bedrock with a grounding source); text that needs
-more than 16 chunks fails the backend without a call. Model Armor's URL
+more than 16 chunks fails the backend without a call. With a grounding
+source, Bedrock also gets the request's last user message as the `query`
+its relevance filter judges the reply against, its first 1,000 characters
+(checked against the plugin's fake, not on a live account). Model Armor's URL
 filter reads the first 256 URLs of a request, so a chunk with more is sent
 again in parts of at most 256 URLs; past 16 requests CG-URL-001 alone is
 reported as not checked (B351).

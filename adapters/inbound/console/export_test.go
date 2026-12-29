@@ -146,7 +146,7 @@ func TestPageFilters(t *testing.T) {
 	if v := FilterCampaigns(cs, q("gate=failed")); len(v.Campaigns) != 1 {
 		t.Fatal("gate failed")
 	}
-	if v := FilterCampaigns(cs, q("gate=passed")); len(v.Campaigns) != 0 || v.Filters.Total != 1 {
+	if v := FilterCampaigns(cs, q("gate=passed")); len(v.Campaigns) != 0 || v.Filters.Total != 2 {
 		t.Fatal("gate passed")
 	}
 	av := BuildApprovals(f.approvals)

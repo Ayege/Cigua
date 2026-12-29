@@ -4,12 +4,18 @@ One decision per file, numbered, never deleted. To change a decision, write a
 new ADR that supersedes it and update the old one's status. How to write,
 number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 
+**Reserving a number.** A branch reserves the next number by landing the ADR
+file, with its row below, together with its first reference: no commit cites
+`ADR-NNNN` before that file exists. When two branches take the same number,
+the one that merges second renumbers its file, title, row and every reference
+before it merges.
+
 | ADR | Title | Status |
 |---|---|---|
 | [0000](0000-template.md) | Template | — |
 | [0001](0001-maturity-gate.md) | Dependency maturity gate | Accepted |
 | [0002](0002-standards.md) | Pinned external standards | Accepted |
-| [0003](0003-clean-architecture.md) | Clean Architecture rules | Accepted (amended 2026-12-04) |
+| [0003](0003-clean-architecture.md) | Clean Architecture rules | Accepted (amended 2026-12-04, 2026-12-11 and 2026-12-28) |
 | [0004](0004-aaif-and-foundation-projects.md) | AAIF projects and toolchain baseline | Accepted |
 | [0005](0005-kyverno-imagevalidatingpolicy.md) | Kyverno ImageValidatingPolicy; attestations need Rekor | Accepted |
 | [0006](0006-runtime-detectors.md) | Runtime detector plugins | Accepted |
@@ -68,3 +74,4 @@ number, index and amend one: [Write an ADR](../guides/19-write-an-adr.md).
 | [0080](0080-asset-labels-groups-and-scoped-compliance.md) | Asset labels, groups, classification, compliance scoped to groups, and the asset query language: Kubernetes labels and selectors, OSCAL catalogs and profiles, the ADR-0028 grammar for search and Rego for conditions | Proposed |
 | [0081](0081-correlation.md) | Correlation: one bounded entity graph in core, incidents as OCSF Incident Findings (2005), Sigma-schema rules over time, and an explained priority that never lowers a severity | Accepted (not built) |
 | [0082](0082-license-agpl-and-commercial-plan.md) | Cigua is open source under AGPL-3.0 with a commercial license for those who cannot meet it (SDKs stay Apache-2.0), the CNCF Sandbox goal is dropped, and revenue comes from a hosted service, team features, a detection feed, support and commercial licenses | Accepted |
+| [0083](0083-approved-tool-locks.md) | An approval covers the tool that was reviewed, not its name: a lock file for an MCP server's code (a change fails CI) and a fingerprint of each tool's description and schema (a change holds the call) | Proposed |

@@ -21,7 +21,7 @@ content (B96), not from every id it can report:
 |---|---|---|---|
 | `azure` | injection (Prompt Shields), toxicity | toxicity (Prompt Shields reads only what is sent to the model) | toxicity |
 | `modelarmor` | injection, malicious URL, toxicity (responsible AI), personal data | the same | malicious URL, toxicity, personal data |
-| `bedrock` | injection (prompt attack filters read input only), toxicity, personal data, topics | toxicity, personal data, topics; grounding when the request has a grounding source | toxicity, personal data |
+| `bedrock` | injection (prompt attack filters read input only), toxicity, personal data, topics | toxicity, personal data, topics; grounding when the request has a grounding source, judged with the question when the guard sends one | toxicity, personal data |
 | `openai` | toxicity | toxicity | toxicity |
 
 Injection is `CG-PI-003` for a tool result and a response (the catalog's ids
@@ -202,7 +202,7 @@ overlapping chunks is reported once.
 |---|---|---|
 | Azure AI Content Safety | 10,000 characters for text analysis, and for a Prompt Shields prompt and its documents together ([service limits](https://learn.microsoft.com/en-us/azure/ai-services/content-safety/region-availability#service-limits)) | 10,000 characters |
 | Google Model Armor | 65,536 tokens for prompt injection and jailbreak, responsible AI and CSAM; 130,000 for Sensitive Data Protection; "a token of text is equivalent to about 4 characters" ([quotas](https://docs.cloud.google.com/model-armor/quotas)) | 10,000 characters: at most 40,000 bytes, so under 65,536 tokens even at one token per byte |
-| AWS Bedrock ApplyGuardrail | Each policy has a "maximum input size in text units" quota, from 25 to 1,000 text units by Region, policy and tier ([quotas](https://docs.aws.amazon.com/general/latest/gr/bedrock.html)); a text unit holds up to 1,000 characters ([pricing](https://aws.amazon.com/bedrock/pricing/)). Contextual grounding takes at most 100,000 characters of grounding source, 1,000 of query and 5,000 of response ([contextual grounding check](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-contextual-grounding-check.html), read 2026-12-18) | 10,000 characters (10 text units); 5,000 with a grounding source, which every chunk carries |
+| AWS Bedrock ApplyGuardrail | Each policy has a "maximum input size in text units" quota, from 25 to 1,000 text units by Region, policy and tier ([quotas](https://docs.aws.amazon.com/general/latest/gr/bedrock.html)); a text unit holds up to 1,000 characters ([pricing](https://aws.amazon.com/bedrock/pricing/)). Contextual grounding takes at most 100,000 characters of grounding source, 1,000 of query and 5,000 of response ([contextual grounding check](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-contextual-grounding-check.html), read 2026-12-18) | 10,000 characters (10 text units); 5,000 with a grounding source, which every chunk carries, with the query |
 | OpenAI Moderation | None documented | 10,000 characters |
 
 Past a limit the plugin did not plan for (a raised or lowered quota, a
@@ -216,7 +216,7 @@ What the services count: the overlap adds about a tenth. Bedrock also counts
 text units per policy per second (25 per second for content filters in many
 Regions), so a full 64 KiB guard window, about 66 text units per policy, can
 exceed one second of that quota and come back throttled (see Rate limits); a
-grounding source is counted again with every chunk.
+grounding source and its query are sent again with every chunk.
 
 The grounding source a detector receives is the first 64 KiB of the
 source the guard found (the guard cuts it and sets `grounding_truncated`,
@@ -224,6 +224,17 @@ B508), which is under Bedrock's 100,000 characters. The plugin does not
 report a cut source as unchecked: a shorter source makes the check flag
 more, not less, so a cut context never hides an ungrounded answer
 ([ADR-0015](../../docs/adr/0015-inspect-by-default.md#amendment-2026-12-11-grounding-sent-to-detectors-b508); B523).
+
+With the grounding source goes the query, the question the response
+answers (`DetectRequest.query`, the request's last user message), as
+Bedrock's `query` qualifier: the relevance filter judges the reply against
+it. The plugin sends its first 1,000 characters, the most contextual
+grounding takes, so a question that comes after 1,000 characters of other
+text in the same message is cut off. A query is sent only with a grounding
+source, and none when the guard has none (a response scanned on its own
+through the Scan API). This was checked against the plugin's fake only: how
+a live guardrail judges with the query, and without one, has not been
+verified on an AWS account.
 
 Model Armor's malicious URL filter "scans only the first 256 URLs" of a
 request ([quotas](https://docs.cloud.google.com/model-armor/quotas)), and a

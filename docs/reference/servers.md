@@ -26,6 +26,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-broker-id ID` |  | SPIFFE ID the broker must present |
 | `-config DIR` |  | DIR of SecurityProfile/GatewayPolicy/AgentPolicy YAML |
 | `-credential-route ROUTE=AUDIENCE` |  | ROUTE=AUDIENCE: inject a broker-minted credential for AUDIENCE on ROUTE (repeatable) |
+| `-decision-log WHERE` | `"stdout"` | write one JSON line per decision that is not allow (block, redact, flag, approval) to WHERE: stdout or off; it names the request, route, rule and reason and never holds prompt text or argument values |
 | `-drain-delay duration` | `5s` | how long calls are still answered after SIGTERM or SIGINT, with health already NOT\_SERVING |
 | `-extproc ADDR` | `":9002"` | Envoy ext\_proc gRPC listen ADDR (host:port, or unix:/path for a Unix socket); beyond loopback it needs -gateway-id (mTLS) or -insecure-extproc-plaintext |
 | `-flow-max-sessions int` | `10000` | agent sessions whose information-flow state the flow store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, untrusted content of a new session is blocked |

@@ -190,6 +190,21 @@ func TestRouteCoverageChecksDeployedPlugins(t *testing.T) {
 	if !strings.Contains(strings.Join(d.RiskMessages(), ";"), "1 measured detection has no ready plugin") {
 		t.Fatalf("risks: %v", d.Risks)
 	}
+	// The route's profile names the id itself: its author expects the rule to
+	// act, so the risk is high, names the id and is reported once.
+	named := snap
+	named.Profiles = []*v1alpha1.SecurityProfile{{ObjectMeta: metav1.ObjectMeta{Name: "default"}, Spec: v1alpha1.SecurityProfileSpec{
+		Detections: []v1alpha1.DetectionRule{{ID: "CG-PI-001", Action: "redact"}}}}}
+	d = buildRoute(BuildCoverage(cat, named), named, gp)
+	high := 0
+	for _, r := range d.Risks {
+		if strings.Contains(r.Message, "names CG-PI-001, which no ready plugin checks") && r.Severity == domain.SeverityHigh {
+			high++
+		}
+	}
+	if high != 1 || strings.Contains(strings.Join(d.RiskMessages(), ";"), "has no ready plugin") {
+		t.Fatalf("named and not served: %v", d.Risks)
+	}
 	// Ready under its name, without reporting the id: the scorecard's
 	// detector (with its version) names the plugin.
 	snap.Plugins[0].Status = v1alpha1.CiguaPluginStatus{Ready: true}

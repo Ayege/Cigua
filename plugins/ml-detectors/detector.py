@@ -580,11 +580,17 @@ def _hf_pipeline(*args, **kwargs):
 
 
 def _presidio():
+    import tldextract.tldextract as tld
     from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
     from presidio_analyzer.nlp_engine import NlpEngineProvider
 
     nlp = NlpEngineProvider(nlp_configuration={
         "nlp_engine_name": "spacy", "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}]}).create_engine()
+    # Presidio's e-mail recognizer asks tldextract for the domain, which fetches
+    # the public suffix list on first use: a request to the internet from a
+    # plugin that reads every prompt, and a wait for its timeout in a pod
+    # without egress. The list that comes with the package is used instead.
+    tld.TLD_EXTRACTOR = tld.TLDExtract(cache_dir=None, suffix_list_urls=())
     analyzer = AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
     analyzer.registry.add_recognizer(PatternRecognizer(supported_entity="SECRET",
                                                        patterns=[Pattern(*p) for p in SECRET_PATTERNS]))

@@ -399,7 +399,7 @@ Microcopy:
 | Watch line, on, a call waiting | "Reloading pauses while a call waits, so nothing you type is lost. Stop reloading" |
 | Urgent card | Accent border; the time left reads "4m" |
 | Not an approver | "You can see this call but not decide it: your account is not in an approver group." |
-| Decided by | The person, without the `[console:USER]` tag the console adds to the reason; "Nobody" with "Expired before anyone decided." for a call that expired undecided |
+| Decided by | The person (the approval's `decided_by`, or the name in the `[console:USER]` tag of a guard without that field, which is then left out of the reason), with "via KEY" when the approver key is another name; "Nobody" with "Expired before anyone decided." for a call that expired undecided |
 | Table link | "Full history" (the decision log, approvals of the last 7 days) |
 
 States:
@@ -411,7 +411,7 @@ States:
 | Filtered to nothing | "No waiting call matches these filters." [Clear all filters]; decisions: "No decided call matches these filters." |
 | Error | "**The guard did not answer.** MESSAGE" above the sections |
 | Success | Flash "Approval ID: approved" or "Approval ID: denied" |
-| Deny without a reason | Flash "Approval ID was not denied: give a reason. It is recorded with your name." The guard is not called |
+| Deny without a reason | The guard refuses it; flash "Approval ID was not denied: give a reason. It is recorded with your name." The call stays in the queue |
 | Decision failed | Flash "Could not approve ID: MESSAGE" |
 
 Edge cases:
@@ -624,6 +624,17 @@ warning color, and a named profile carries the note that the guard does not
 read `spec.profile` (the route's GatewayPolicy picks the profile); unknown
 name → 404.
 
+The guard's default profile (the guard-profile note, on Routes, a route that
+names no profile, an agent's coverage card, Coverage, a detection's page, the
+deployment trust card, and the Overview's coverage panel when the profile is
+not held):
+
+| State | Text |
+|---|---|
+| Read from the status | "Default profile `NAME`, read from the guard: a route that names no profile runs it." |
+| Status not read | "Assumed default profile: `default`. The guard's status was not read (`--scan-api`), so a guard started with `-profile` may run another." |
+| Not in the configuration | "The guard's default profile `NAME`, read from the guard, is one which this configuration does not hold: what runs it is not rated. Point the console at the guard's configuration." Every id rated under it reads not measured |
+
 ### 6.11 Routes `/routes`
 
 | | |
@@ -633,9 +644,9 @@ name → 404.
 | **Lead** | "Which routes does the guard inspect, how well are their detections measured, and which settings weaken them? A route is a GatewayPolicy: it names the profile the guard runs and the protocols it carries. The most severe risk comes first." |
 
 Route risks come from `app.ReviewRoute` and profile risks from
-`app.ReviewProfile` (the built-in default profile when the route names none
-and no profile named `default` is loaded); the console has no risk rules of
-its own. A route on the built-in default profile therefore lists that
+`app.ReviewProfile` (the built-in default profile when the route names none,
+the guard's default is `default` and no profile of that name is loaded); the
+console has no risk rules of its own. A route on the built-in default profile therefore lists that
 profile's low risks (session assessment off, unreadable media flagged).
 
 States: empty (setup card "No routes yet"); filtered to nothing; no plugin
@@ -713,7 +724,7 @@ cluster, check the worker's advisory sync (`intel.syncAdvisories`)."
 
 | | |
 |---|---|
-| **Layout** | Filter bar (search; gate passed, failed, not run). Campaign cards or table: name, target, suites, gate, risk compared with baseline (number and ▲▼ delta), attack success rate, last run |
+| **Layout** | Filter bar (search; gate passed, failed, not run). Campaign cards or table: name, target, suites, gate, risk compared with baseline (number and ▲▼ delta), attack success rate, last run. The target is the URL, or "plugin NAME" for a `targetPlugin` campaign, and the search matches it. Probes that could not run follow the success rate ("3 probes errored"); none says nothing. The export has `errored` and `library_version` columns |
 | **Lead** | "Which targets did red-team attacks get through? Campaigns attack a target with probe suites and gate on a risk score from 0 (best) to 100. Highest risk first. Browse the probes they run in the attack library." |
 
 States: empty (setup card "No red-team campaigns yet", `cigua redteam run
@@ -722,16 +733,19 @@ each campaign's page (6.18).
 
 ### 6.18 Campaign `/redteam/{name}`
 
-KPIs (risk, baseline, attacks succeeded, last run). Card "Risk over time"
+KPIs (risk, baseline, attacks succeeded, last run). Under attacks succeeded,
+"N probes errored, not scored" when any did. Card "Risk over time"
 (B252): one bar per run, oldest first, newest 12, on the 0–100 risk scale;
 a run whose gate failed is filled red and its label carries ✕, and the
 legend says "✕ gate failed". `<details>` "Show the numbers": Run (UTC),
 Risk, Notes ("N of M attacks succeeded; gate passed|failed; spec generation
-G"). The heading names the baseline when one is set. The runs come from the
+G", then "; K probes errored" and "; library V" when the run has them). The heading names the baseline when one is set. The runs come from the
 operator's `status.recentRuns` (newest 20 with a readable report, kept across
 spec changes, each naming the generation it tested). Empty: "The chart
-appears after two runs with a report." Then cards "Configuration" and
-"Conditions" (Type, Status, Reason, Message, Since). Empty: "No conditions
+appears after two runs with a report." Then cards "Configuration" (target,
+with the API for a URL target only; model; profile; suites; "attack library"
+of the last run; namespace) and "Conditions" (Type, Status, Reason, Message,
+Since). Empty: "No conditions
 reported."
 
 ### 6.19 Attack library `/redteam/library`
@@ -754,7 +768,10 @@ Probe prompts are never shown or exported.
 Status vocabulary (fixed): **meets target** (✓, success), **below target**
 (▲, warning), **not measured** (–, neutral, never green), **rule-based**
 (ℹ, info; decided by a rule, not a model; `deterministic` in filters,
-downloads, the API and `cigua coverage`).
+downloads, the API and `cigua coverage`). CG-AG-009 is rule-based only while
+the guard's status says it binds reasoning items (`reasoning_bind`), as
+`cigua coverage --scan-api` rates it; with a status that cannot be read it
+reads not measured and its page says why.
 
 ### 6.21 Detector `/detectors/{id}`
 
@@ -871,11 +888,21 @@ Edge case: only the newest 1,000 entries are read; the card title says
 | | |
 |---|---|
 | **Goal** | See what is connected and how to connect the rest |
-| **Layout** | "N of M sources connected." Grid of source cards: name, status badge (connected, not connected, unavailable), what it shows, where it reads (credentials removed) or the connect command, warnings, "used by" page links |
+| **Layout** | "N of M sources connected." Grid of source cards: name, status badge (connected, not connected, unavailable), what it shows, where it reads (credentials removed) or the connect command, warnings, "used by" page links. Below, section "**Deployment trust**" ("The settings of the running guard that decide whether identity, policy and flow state can be trusted, as the guard reports them."): a risk box "**Settings that weaken this deployment**" (the route page's pattern: severity word, what happens, "Fix `CHART VALUE`: …", then "Change them in the chart values (or the guard's flags), then run `helm upgrade`."; an alert when a risk is medium or worse), and a card with one line per setting: ext_proc mTLS, Gateway id, Gateway headers, Identity header, Signed policy bundle (one per bundle, with signer, digest and signing time), Last refused reload, Plugin mTLS, Plugin identities, Guard replicas, State store, Flow store |
 | **Lead** | "Which data sources is the console connected to, and how do you connect the rest? Every page reads one or more of them. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown." |
 
 Three card states: connected (✓), not connected (neutral, shows the
 command), unavailable (✕, shows the error).
+
+Deployment trust states, never green for what was not read:
+
+| State | Text |
+|---|---|
+| No `--scan-api` | "No guard is connected: start the console with --scan-api to read how it is deployed." and every line "unknown" |
+| Status not read (refused, older guard, outage) | "The guard's status could not be read: ERROR" and every line "unknown"; the Scan API source card reads unavailable |
+| Replicas not known | "Guard replicas unknown (read from Prometheus (--prometheus))"; a memory store reads "memory, replicas unknown" |
+| One replica seen, memory store | "memory, one replica seen" with no mark: "safe only if that is every replica; lost when it restarts" |
+| Backend the console does not know | "unknown backend \"NAME\"" |
 
 ### 6.27 Sign-in exchange (local mode)
 
@@ -1017,7 +1044,7 @@ when a same-site referrer exists.
 | 19 | More facets | Findings, Activity | Built (2026-12-07): indexed fields only (B249) |
 | 20 | Your own saved views | Findings, Activity, alert rules | Built (2026-12-07): `--views-file` and the Helm `views:` value (B253) |
 | 21 | Trends | Campaign, Benchmarks | Built (2026-12-07) for risk over time and Bench history; posture drift is open (B252) |
-| 22 | Deployment trust card (guard edge mTLS, signed policy, plugin mTLS, flow store) | Settings or Overview | Waits on a maintainer decision (B306, O1 in the backlog) |
+| 22 | Deployment trust card (guard edge mTLS, signed policy, plugin mTLS, flow store) | Settings or Overview | Built (2026-12-28) on Settings, from `GET /v1/status` (ADR-0074), with the replica count from Prometheus |
 
 One proposal is still open on the 401 and 404 pages: a "Go back" link when a
 same-site referrer exists. The console sends `Referrer-Policy: no-referrer`,

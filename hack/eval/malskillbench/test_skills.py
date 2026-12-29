@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -110,7 +111,8 @@ class Answers(unittest.TestCase):
             with open(os.path.join(out, "manifest.tsv"), "w", encoding="utf-8") as f:
                 print(*skills.FIELDS, sep="\t", file=f)
                 fields = {k: "" for k in skills.FIELDS}
-                fields.update(row="0", set="wild", half="dev", content="c", dir="b000/00000/name")
+                fields.update(row="0", set="wild", half="dev", dir="b000/00000/name",
+                              content=skills.content(os.path.join(skills_dir, "b000", "00000", "name"))[0])
                 print(*(fields[k] for k in skills.FIELDS), sep="\t", file=f)
             batch = {"results": [{"skill_path": f"{skills_dir}/b000/00000/name", "max_severity": "HIGH"}]}
             alone = {"skill_path": f"{skills_dir}/b000/00000/name", "max_severity": "LOW"}
@@ -312,7 +314,7 @@ class DevHalf(unittest.TestCase):
             print(*skills.FIELDS, sep="\t", file=f)
             for row, kind, half, rel in self.ROWS:
                 fields = {k: "" for k in skills.FIELDS}
-                fields.update(row=row, set=kind, half=half, content="c" + row, name=rel.rsplit("/", 1)[1], dir=rel)
+                fields.update(row=row, set=kind, half=half, content=skills.content(os.path.join(out, "skills", rel))[0], name=rel.rsplit("/", 1)[1], dir=rel)
                 print(*(fields[k] for k in skills.FIELDS), sep="\t", file=f)
         return out
 
@@ -366,6 +368,63 @@ class DevHalf(unittest.TestCase):
                         contextlib.redirect_stderr(io.StringIO()), mock.patch.object(skills, "run", side_effect=AssertionError("ran")):
                     skills.main()
                 self.assertEqual(e.exception.code, 2)
+
+    def test_a_skill_whose_files_are_gone_or_changed_stops_the_run_before_any_scan(self):
+        for harm in ("removed", "changed"):
+            with tempfile.TemporaryDirectory() as d:
+                out = self.out(d)
+                path = os.path.join(out, "skills", self.ROWS[2][3], "SKILL.md")
+                if harm == "removed":
+                    os.remove(path)
+                else:
+                    with open(path, "a", encoding="utf-8") as f:
+                        f.write("more")
+                with mock.patch.object(skills, "run", side_effect=AssertionError("ran")), self.assertRaises(SystemExit) as e:
+                    skills.scoring(out, os.path.join(d, "t.tsv"), "/fake", "", "", 1, only_cigua=True, half="dev")
+                self.assertIn("1 of 3 skills", str(e.exception.code))
+                self.assertFalse(os.path.exists(os.path.join(d, "t.tsv")))
+
+
+class Lures(unittest.TestCase):
+    LURE = json.dumps({"severity": "High", "message": "skill " + skills.LURES[0]})
+    OTHER = json.dumps({"severity": "High", "message": "other"})
+    LOW = json.dumps({"severity": "Low", "message": "low"})
+
+    def test_the_messages_are_those_of_the_rules(self):
+        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
+        with open(os.path.join(root, "plugins/agent-config-scanner/rules/skillbehavior.go"), encoding="utf-8") as f:
+            table = f.read().split("var lureRules = ", 1)[1].split("\n}\n", 1)[0]
+        self.assertEqual(tuple(re.findall(r'\{msg: "([^"]+)"', table)), skills.LURES)
+
+    def test_only_a_skill_flagged_by_nothing_else_changes(self):
+        self.assertEqual(skills.without_lures(1, self.LURE + "\n" + self.LOW, ""), "clean")
+        self.assertEqual(skills.without_lures(1, self.LURE + "\n" + self.OTHER, ""), "flagged")
+        self.assertEqual(skills.without_lures(1, self.OTHER, ""), "flagged")
+        self.assertEqual(skills.without_lures(0, self.LOW, ""), "clean")
+        self.assertEqual(skills.without_lures(1, "", ""), "error")
+
+    def test_the_counts_name_no_skill_and_need_every_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "t.tsv")
+            rows = [row(1, "wild", "held", "a", cigua="flagged"), row(2, "wild", "held", "b", cigua="flagged")]
+            with open(path, "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, *skills.TOOLS, sep="\t", file=f)
+                for r in rows:
+                    print(*(r[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
+            runs = [{"tool": "cigua", "unit": u, "code": 1, "stdout": s, "stderr": ""} for u, s in (("1", self.LURE), ("2", self.OTHER))]
+            with open(path + ".raw.jsonl", "w", encoding="utf-8") as f:
+                f.writelines(json.dumps(r) + "\n" for r in runs)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.lures(path)
+            lines = out.getvalue().splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertIn("wild held, all rules: 2/2", lines[0].replace(" of ", "/"))
+            self.assertIn("wild held, without the two lure rules: 1/2", lines[1].replace(" of ", "/"))
+            with open(path + ".raw.jsonl", "w", encoding="utf-8") as f:
+                f.write(json.dumps(runs[0]) + "\n")
+            with self.assertRaises(SystemExit):
+                skills.lures(path)
 
 
 if __name__ == "__main__":

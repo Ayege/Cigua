@@ -275,6 +275,12 @@ scanner of the scan reads.
   as an archive, and what its members are is not listed. A scanner's own report of a
   file it opened and could not read stays its own finding.
 
+The same rule covers the hooks of coding assistants since 2026-12-28 (B675):
+`agent-config-scanner` names, as `CG-SC-015` (low), the programs that a hook
+runs and the scan did not read, with the reason. It is an id of its own, so that
+a profile that raises `CG-SC-011`, as the strict one does, does not fail on every
+hook that starts an installed formatter.
+
 Tests: `core/domain/unread_test.go`, `catalog/modelformats_test.go`,
 `adapters/outbound/unreadfiles`, `core/app/unread_test.go`,
 `adapters/outbound/pluginrt/reads_test.go`, `cmd/cigua/unread_test.go` and

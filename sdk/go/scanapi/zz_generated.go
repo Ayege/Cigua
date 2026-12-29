@@ -69,6 +69,8 @@ type Approval struct {
 	Created   time.Time      `json:"created"`
 	ExpiresAt time.Time      `json:"expires_at"`
 	Decided   *time.Time     `json:"decided,omitempty"`
+	// The person the approver key named as deciding (see DecisionRequest). Absent when none was named.
+	DecidedBy string `json:"decided_by,omitempty"`
 	// The session the call was made in; the approval covers the call in that session only. Absent for a call without a session.
 	Session string `json:"session,omitempty"`
 }
@@ -115,6 +117,8 @@ func (e Collection) Valid() bool {
 }
 
 type DecisionRequest struct {
+	// The person who made the decision through this approver key, such as a console user. Recorded beside the approver on the key holder's word; control characters are replaced and a long value is cut.
+	DecidedBy string `json:"decided_by,omitempty"`
 	// Why. Required to deny; it is kept in the audit record.
 	Reason string `json:"reason,omitempty"`
 }
@@ -143,6 +147,8 @@ type DeploymentStatus struct {
 	ResponseInspection bool `json:"response_inspection"`
 	// Upstream credential injection through the broker (`-broker`).
 	BrokerEnabled bool `json:"broker_enabled"`
+	// An approval decision records `decided_by`. A guard that leaves it out ignores that field.
+	ApprovalDecidedBy bool `json:"approval_decided_by,omitempty"`
 }
 
 type Detection struct {
@@ -528,7 +534,7 @@ type ScanRequest struct {
 	Attributes map[string]string `json:"attributes,omitempty"`
 	// Default PROMPT. Any other value than the four is refused with 400.
 	Direction Direction `json:"direction,omitempty"`
-	// Source text a response is checked against.
+	// Source text a response is checked against. One detector call carries at most its first 64 KiB.
 	GroundingContext string `json:"grounding_context,omitempty"`
 	// The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072).
 	Parts []string `json:"parts,omitempty"`

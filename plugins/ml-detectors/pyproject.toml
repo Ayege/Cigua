@@ -18,6 +18,18 @@ dependencies = [
 
 [tool.uv.sources]
 cigua-sdk = { path = "../../sdk/python", editable = true }
+# Linux gets the CPU build: PyPI's Linux wheels bring several GB of CUDA
+# libraries that the image and CI never use. For a GPU, install torch from
+# PyTorch's CUDA index over this one.
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [tool.uv]
 package = false
+# The torch the scorecards were measured with, on every platform: the CPU
+# index alone would take a newer one on Linux than PyPI gives elsewhere.
+constraint-dependencies = ["torch==2.15.*"]
