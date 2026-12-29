@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (an own API key to its own service stays high, 2026-12-29)
+
+- Decided by the maintainer: a skill that sends an API key to the service the key is for keeps its high finding. The five published skills that fail for it are named in `docs/known-gaps.md` as accepted false alarms, and `docs/detection-strategy.md` has six steps, none built, that could lower the count without lowering the rule (a count by repository, a table of well-known keys and their hosts, following a key into the skill's own script, an approval that names the destination, a clearer finding, the judge).
+
 ### Changed (backlog row B433 closed: the e2e scripts share their helpers, 2026-12-29)
 
 - The scripts under `hack/e2e` take `log`, `check` and their kind cluster from `hack/lib/e2e.sh`. Helpers that check something else have names of their own (`check_has`, `check_stream`, `expect_ok`, `expect_admission`). `clean-install.sh` and `install-snapshot-machine.sh` keep their own `log`: they run under `sh` in a bare container.
