@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the first-run guide says what flow control does not do, 2026-12-30)
+
+- The runtime-guard page and the agent guide say that `flow.mode: monitor`
+  enforces nothing of flow control, what still applies under it, and what
+  happens to a held call when nobody answers, the approval expires or it cannot
+  be asked for.
+
 ### Fixed (a refused reply recorded one decision for several tool calls, 2026-12-30)
 
 - A request or reply with several tool calls from an identity no `AgentPolicy`

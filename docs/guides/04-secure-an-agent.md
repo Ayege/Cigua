@@ -301,6 +301,13 @@ SecurityProfile.
 > privileged or data-sending tool call even when no detector fires. See
 > [Agent security](../agent-security.md) (`toolClasses` and `flow`).
 
+> **Before you enforce:** `flow: {mode: monitor}` enforces nothing of flow
+> control: the hit is recorded and the call passes. It is for counting what
+> `approve` would ask. A call held for a person is never released by time or by
+> a failure: an unanswered approval expires after an hour and the next attempt
+> asks again, and when an approval cannot be asked for the call is refused
+> ([monitor mode, and a call nobody answers](../runtime-guard.md#monitor-mode-and-a-call-nobody-answers)).
+
 ## 7. Check what reached the server
 
 `mockmcp` counts the `tools/call` requests it received:
