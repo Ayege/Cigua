@@ -23,7 +23,7 @@ ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
 ENVOY_BIN=${ENVOY_BIN:-}
 PIDS=()
 cleanup() {
-  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
   [[ -n "$ENVOY_BIN" ]] || docker rm -f cigua-envoy-stream >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }

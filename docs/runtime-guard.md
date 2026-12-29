@@ -463,6 +463,17 @@ paranoia 1. A value that is itself a shell command is governed by AgentPolicy
 and the code-safety rule; flagging every backtick span would block markdown
 in message bodies.
 
+**A line break separates commands only in a tool call (coraza-crs 0.8.0).** CRS
+reads a line break as a command separator, and many program names and SQL verbs
+are plain words: `Dear Dana,` and then `Sort out the invoice please` ran `sort`,
+and `Delete a ticket for good` on its own line was SQL. The guard also joins the
+texts of one message with blank lines, so the tool list of an ordinary MCP
+server was refused and no agent could connect. In a prompt, a reply and a tool
+result, eight rules that depend on this (`lineRules` in `detector.go`: 932125,
+932230, 932235, 932250, 932260, 932370, 932380 and 942360) now count only when
+one line matches on its own. Every other rule still reads the text whole. What
+it costs is in the [known gaps](known-gaps.md#pipe-to-shell-in-prompts-and-tool-results).
+
 **Eight CRS command rules are skipped for tool calls (coraza-crs 0.7.0).** CRS 932230,
 932235, 932250 and 932260 (Unix command execution) match a value that is itself
 a command, which is what the argument of a shell tool call always is, so

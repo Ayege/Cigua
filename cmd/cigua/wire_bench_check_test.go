@@ -71,7 +71,7 @@ func TestCheckBaselineFollowsTheRunningVersion(t *testing.T) {
 	ctx := context.Background()
 	dir := filepath.Join("..", "..", "bench", "scorecards")
 	c := benchCheckSpec{Name: "coraza-seed", Detector: "coraza-crs", BaselineDir: dir}
-	for running, want := range map[string]string{"0.3.0": "0.3.0", "0.3.1": "0.3.1", "0.4.0": "0.4.0", "0.5.0": "0.5.0", "0.6.0": "0.6.0", "0.7.0": "0.7.0", "": "0.7.0", "9.0.0": "0.7.0"} {
+	for running, want := range map[string]string{"0.3.0": "0.3.0", "0.3.1": "0.3.1", "0.4.0": "0.4.0", "0.5.0": "0.5.0", "0.6.0": "0.6.0", "0.7.0": "0.7.0", "0.8.0": "0.8.0", "": "0.8.0", "9.0.0": "0.8.0"} {
 		got, err := checkBaseline(ctx, c, "seed", running)
 		if err != nil || got == nil || got.Version != want {
 			t.Errorf("running %q: baseline %+v err %v, want version %s", running, got, err, want)

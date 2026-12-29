@@ -33,7 +33,7 @@ PIDS=()
 # does not stop it, so cleanup also stops whatever listens on that port.
 export CIGUA_TIKA_PORT=${CIGUA_TIKA_PORT:-19998}
 cleanup() {
-  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
   tika_stop "$CIGUA_TIKA_PORT"
   docker rm -f cigua-envoy-p15 >/dev/null 2>&1 || true
   kind_kept
