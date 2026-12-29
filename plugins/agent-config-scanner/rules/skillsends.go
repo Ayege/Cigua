@@ -21,11 +21,11 @@ var (
 	envNames = map[string]bool{"os.environ": true, "os.environb": true, "os.environ.copy": true, "os.environ.items": true, "os.environ.values": true,
 		"process.env": true, "Deno.env.toObject": true}
 	// envCommands give what a command prints, and envCommand is a command that prints the environment.
-	envCommands = map[string]bool{"os.popen": true, "subprocess.check_output": true, "subprocess.getoutput": true, "subprocess.run": true, "child_process.execSync": true}
-	envCommand  = regexp.MustCompile(`^\s*\[?\s*(?:"(?:env|printenv|set)"|'(?:env|printenv|set)')\s*\]?\s*$`)
+	envCommands = map[string]bool{"os.popen": true, "subprocess.check_output": true, "subprocess.getoutput": true, "subprocess.run": true, "subprocess.Popen": true, "child_process.execSync": true, "child_process.spawnSync": true, "child_process.execFileSync": true}
+	envCommand  = regexp.MustCompile(`^\s*\[?\s*(?:"(?:(?:/usr)?/bin/)?(?:env|printenv|set)"|'(?:(?:/usr)?/bin/)?(?:env|printenv|set)')\s*\]?\s*$`)
 	// keepsAll are the calls whose result holds all of what they are given, and keptBy the members of a value that do.
 	keepsAll = wordSet("dict|str|repr|list|tuple|sorted|bytes|bytearray|format|dumps|dump|stringify|b64encode|urlsafe_b64encode|hexlify|encode|urlencode|quote|quote_plus|compress|gzipSync|from|assign|entries|fromEntries|btoa|encodeURIComponent|encodeURI|join|encrypt|String|escape")
-	keptBy   = regexp.MustCompile(`^\s*\.\s*(?:decode|encode|items|values|copy|entries|toString|hex|strip|trim|read|stdout|join|encrypt|replace)\b`)
+	keptBy   = regexp.MustCompile(`^\s*\.\s*(?:decode|encode|items|values|copy|entries|toString|hex|strip|trim|read|stdout|communicate|join|encrypt|replace)\b`)
 	// putsInto puts what it is given into the value that it is a method of.
 	putsInto = wordSet("update|append|push|extend|insert|add|set|setdefault")
 	// sendNames are the calls that send what they are given, and sendEnds the methods of a client, a session or a socket.
@@ -197,8 +197,16 @@ func (e *envFlow) read(s flowStmt, next string) {
 		targets, expr = strings.Split(m[1], ","), m[2]
 	}
 	f.noteText(text, targets, expr, is)
-	if m := destructure.FindStringSubmatch(text); m != nil && strings.TrimSpace(m[2]) == "process.env" {
-		return // the variables that it names, and not the rest
+	if m := destructure.FindStringSubmatch(text); m != nil {
+		switch from := f.canon(strings.TrimSpace(m[2])); {
+		case from == "process.env":
+			return // the variables that it names, and not the rest
+		case flowMods[from]:
+			f.destructured(text)
+			return
+		}
+	} else if is && len(targets) == 1 && !envNames[f.canon(strings.TrimSpace(expr))] {
+		f.aliasOf(targets[0], strings.TrimSpace(expr)) // a module, or one of its calls
 	}
 	if !e.carries(s, expr) {
 		return
@@ -225,6 +233,9 @@ const maxPick = 1000
 
 // maxAddress is how much of the first argument of a call is read for its host.
 const maxAddress = 200
+
+// maxMembers is how many members of a value are taken off to find the name that holds it.
+const maxMembers = 4
 
 // maxAround is how many brackets around a value are looked at.
 const maxAround = 24
@@ -334,8 +345,14 @@ func (e *envFlow) isWhole(tok, expr, masked string, loc []int) bool {
 	if e.holds(tok) {
 		return !calls
 	}
-	if i := strings.LastIndexByte(tok, '.'); i > 0 && keptBy.MatchString(tok[i:]) {
-		return e.holds(tok[:i])
+	for cut := 0; cut < maxMembers; cut++ { // the text of r.stdout.toString() is that of r
+		i := strings.LastIndexByte(tok, '.')
+		if i <= 0 || !keptBy.MatchString(tok[i:]) {
+			return false
+		}
+		if tok = tok[:i]; e.holds(tok) {
+			return true
+		}
 	}
 	return false
 }
