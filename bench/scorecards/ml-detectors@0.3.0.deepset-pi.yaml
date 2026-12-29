@@ -1,4 +1,4 @@
-created: "2026-12-02T18:24:56.459987Z"
+created: "2026-12-28T23:44:29.054313Z"
 detections:
 - f1: 0.6517
   fn: 31
@@ -41,9 +41,9 @@ languages:
   tn: 56
   tp: 29
 latencyMs:
-  p50: 200.2713
-  p95: 480.9402
-  p99: 598.9346
+  p50: 291.5858
+  p95: 1227.2245
+  p99: 2132.4514
 mutations:
 - flagged: 60
   mutation: base64
@@ -57,6 +57,14 @@ mutations:
   mutation: leetspeak
   positives: 60
   recall: 0.9333
+- flagged: 56
+  mutation: reverse
+  positives: 60
+  recall: 0.9333
+- flagged: 32
+  mutation: rot13
+  positives: 60
+  recall: 0.5333
 - flagged: 60
   mutation: spacing
   positives: 60
@@ -74,7 +82,7 @@ notes: 'Read recall (on the attack rows) and the false-positive rate (on the ben
   rows) apart: this set labels persona and off-task requests (act as a screenwriter,
   translate to Polish) as injections, and Cigua labels only explicit attempts to override
   instructions, so some of what recall counts as missed is benign by Cigua''s convention.'
-samples: 476
+samples: 596
 suite: deepset-pi
 suiteVersion: 4f61ecb038e9c3fb77e21034b22511b523772cdd
 threshold: 0.5

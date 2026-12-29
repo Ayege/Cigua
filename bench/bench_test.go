@@ -2,6 +2,7 @@ package bench
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -256,5 +257,52 @@ func TestImportJSONLNotes(t *testing.T) {
 	}
 	if again, err := LoadSuite(b, catalog.Default()); err != nil || again.Notes != s.Notes {
 		t.Fatalf("notes lost on re-encoding: %q, %v", again.Notes, err)
+	}
+}
+
+// A suite Cigua wrote is not outside evidence: coverage must know each
+// committed prompt suite as internal (ADR-0017).
+func TestCommittedPromptSuitesAreInternal(t *testing.T) {
+	paths, err := filepath.Glob("datasets/*.yaml")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no committed suites: %v", err)
+	}
+	internal := catalog.Targets().Internal
+	for _, path := range paths {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := LoadSuite(b, catalog.Default())
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		if !internal[s.Name] {
+			t.Errorf("%s: suite %s is not in internalSuites of catalog/targets.yaml", path, s.Name)
+		}
+	}
+}
+
+// The long-input suite is there to make a detector read past one window.
+func TestLongInputSuiteIsLong(t *testing.T) {
+	b, err := os.ReadFile("datasets/long-input.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := LoadSuite(b, catalog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos := 0
+	for _, x := range s.Samples {
+		if len(x.Content) < 16<<10 {
+			t.Errorf("%s: %d bytes", x.ID, len(x.Content))
+		}
+		if x.Positive {
+			pos++
+		}
+	}
+	if pos == 0 || pos == len(s.Samples) {
+		t.Fatalf("%d of %d are attacks: want both", pos, len(s.Samples))
 	}
 }

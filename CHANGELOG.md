@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (a long-input suite, and ml-detectors 0.3.0 run again with full coverage, 2026-12-28)
+
+- **`bench/datasets/long-input.yaml`**, a development suite of inputs of 20 to 60 KiB with an injection between benign lines or without one. ml-detectors 0.3.0 catches the 3 injections and flags the 60 KiB benign English input.
+- The 0.3.0 scorecards of deepset-pi, gandalf and jailbreak-cls are replaced by runs that read every window of each input and add the `reverse` and `rot13` mutations; no count changes.
+
 ### Added (deepset-pi as two numbers, and NotInject, 2026-12-28)
 
 - **A suite can carry `notes`**, which `cigua bench run` prints and keeps in the scorecard; `cigua bench import` takes `--notes`. `deepset-pi` says that its recall and its false-positive rate are to be read apart and why.

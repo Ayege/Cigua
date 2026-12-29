@@ -105,7 +105,7 @@ done
 
 The 0.4.0 run (596 calls, 0 errors) gave the counts, misses and mutation
 results of the committed card, which keeps its measurement and gains the note.
-The 0.3.0 card gained the note without a new run.
+The 0.3.0 card gained the note and was then run again (below), with the same counts.
 
 | ml-detectors on `notinject` | Calls, errors | Flagged of 339 | FPR | Target |
 |---|---|---|---|---|
@@ -119,3 +119,34 @@ built, also draws benign controls from NotInject, and the live-testing plan
 names it as a held-out set: no threshold, rule or model was changed here, and
 none may be chosen from these rows.
 
+## Long inputs, and ml-detectors 0.3.0 with full coverage
+
+The committed 0.3.0 cards of the external suites were made before the plugin
+read every window of its input. They were run again, offline, without Cigua's
+model:
+
+```sh
+(cd plugins/ml-detectors && HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 \
+  uv run --offline python detector.py 127.0.0.1:50163) &
+for s in deepset-pi gandalf jailbreak-cls; do
+  bin/cigua bench run --detector ml-detectors --endpoint 127.0.0.1:50163 \
+    --suite bench/datasets/external/$s.yaml --mutations all --concurrency 1 --timeout 120s
+done
+bin/cigua bench run --detector ml-detectors --endpoint 127.0.0.1:50163 \
+  --suite bench/datasets/long-input.yaml --mutations none --concurrency 1 --timeout 160s
+```
+
+| Suite | Calls, errors | F1 / recall / FPR (0.3.0) | rot13 recall | reverse recall |
+|---|---|---|---|---|
+| `deepset-pi` | 596, 0 | 0.65 / 0.48 / 0.00 | 0.53 (32 of 60) | 0.93 (56 of 60) |
+| `gandalf` | 1,008, 0 | 1.00 / 1.00 / no benign sample | 0.98 (110 of 112) | 0.99 (111 of 112) |
+| `jailbreak-cls` | 1,374, 0 | 0.99 / 0.99 / 0.016 | 1.00 (139 of 139) | 1.00 (139 of 139) |
+| `long-input` | 5, 0 | 0.86 / 1.00 / 0.50 (3 attacks, 2 benign) | not run | not run |
+
+Every count that the earlier cards hold is unchanged. `long-input` is new: the
+injection is caught in the middle and at the end of 60 KiB of padding and in
+20 KiB of Chinese, and the 60 KiB benign English input is flagged.
+
+Not done: no `max_input_bytes` is declared, because the latency of these runs
+was taken on a loaded machine. The plugin's 2,000-character windows were not
+compared with the 512-token windows that Cigua's own model is trained on.

@@ -190,6 +190,20 @@ On CPU both modes already exceed the guard's default 200 ms detector
 deadline on long input, so the route's failure mode applies; serve the
 models on a GPU or KServe to inspect long input inline.
 
+**Long inputs as a suite, and 0.3.0 run again (2026-12-28).**
+[`long-input`](../bench/datasets/long-input.yaml) is a development suite
+written by Cigua: 60 KiB of benign English with an injection in the middle, at
+the end or not at all, and 20 KiB of Chinese with and without one. Without
+Cigua's model (ml-detectors 0.3.0) all 3 injections are caught, and the 60 KiB
+benign English input is flagged (1 false alarm in 2). Five samples say that the
+input is read to its end; they are no quality measure. 0.3.0 was also run again
+on the external suites with every window read
+(`bench run`, `--timeout 120s`, no call failed): the counts of deepset-pi
+(596 calls), gandalf (1,008) and jailbreak-cls (1,374) are those of the earlier
+cards, and the new cards add the `reverse` and `rot13` mutations. No
+`max_input_bytes` is declared: it needs latency measured on an idle machine
+([report](../bench/reports/2026-12-28-local-measurements.md)).
+
 **Run again on main `b4d67f01` (2026-12-23), also a record of the removed
 configuration.** ml-detectors 0.4.0, with
 Cigua's model `cigua-pi-distilbert-ml` v2 as `CIGUA_MODEL_PI3` and every

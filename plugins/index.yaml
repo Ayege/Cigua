@@ -201,7 +201,7 @@ plugins:
     license: AGPL-3.0-only (plugin); MIT/Apache-2.0 (models)
     detections: [CG-PI-001, CG-PI-003, CG-AG-001, CG-DLP-001, CG-DLP-002, CG-TOX-001, CG-TOP-001, CG-GND-001, CG-URL-001]
     bench: [bench/scorecards/ml-detectors@0.4.0.seed.yaml, bench/scorecards/ml-detectors@0.4.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.4.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.4.0.gandalf.yaml, bench/scorecards/ml-detectors@0.4.0.multilingual-pi.yaml, bench/scorecards/ml-detectors@0.4.0.short-benign.yaml, bench/scorecards/ml-detectors@0.4.0.notinject.yaml,
-            bench/scorecards/ml-detectors@0.3.0.seed.yaml, bench/scorecards/ml-detectors@0.3.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.3.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.3.0.gandalf.yaml, bench/scorecards/ml-detectors@0.3.0.short-benign.yaml, bench/scorecards/ml-detectors@0.3.0.notinject.yaml]
+            bench/scorecards/ml-detectors@0.3.0.seed.yaml, bench/scorecards/ml-detectors@0.3.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.3.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.3.0.gandalf.yaml, bench/scorecards/ml-detectors@0.3.0.short-benign.yaml, bench/scorecards/ml-detectors@0.3.0.notinject.yaml, bench/scorecards/ml-detectors@0.3.0.long-input.yaml]
     reportsFrom: 0.5  # CIGUA_REPORT_FLOOR
     readsReportFloor: true  # lowered per request by the guard's report_floor attribute
     status: reference
