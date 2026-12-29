@@ -521,6 +521,97 @@ No skill of the held-out half is read one by one for this, and the rows of
 that half are not opened: later fix rounds still need it. Nothing in Cigua
 changes for this comparison.
 
+## Fix round 3: instructions read as orders, and the rules since fix round 2, measured on a third look
+
+Written on 2026-12-29, before the scanner of this round was run on any skill
+of the held-out half and before the new set below was listed or fetched. The
+maintainer asked for the freeze and the one scoring on that day.
+
+**What is measured.** The skill rules added on `main` since the freeze of fix
+round 2 (`9cf11b19`): the instructions of a skill read as orders, sentence by
+sentence (roadmap row B688,
+[ADR-0085](../../../docs/adr/0085-skill-instructions-read-as-orders.md)); a
+script that sends the whole environment to another host; what a skill sends
+its reader to outside of itself; a run named indirectly (B683); a script of
+any length read in pieces (B687); and the false alarms cleared for B667. Their
+changelog entries and the ADR say they were written from the development
+half, from the set of published skills of 2026-12-28 (seen data since then),
+from SkillTrustBench's development cases and from a scan of a developer's own
+skills. This note takes that from the record and did not check it again.
+
+**No section was written before these rules.** The earlier rounds wrote their
+section before any rule changed. This round has only this note, written after
+the rules and before the scoring, so nothing here shows that the rules were
+written without a look at the numbers below; the record above is what there
+is.
+
+**This is the third look at the held-out half.** It was scored at the B669
+freeze and at the freeze of fix round 2. Known to have been seen of it before
+this freeze: the totals and the tables by vector and by behaviour of both
+reports and of the SkillSpector report, for every scanner; the items the
+freeze note of fix round 2 lists; and the per-skill answers, which are in the
+`scores.tsv` files this repository publishes. No record says that a row of
+that half was read, or that a skill of it was opened, to write a rule. The
+round on instructions was aimed at the weakest number those tables showed
+(43 of 472). The result is therefore reported as a third look and a weaker
+test than the first two, not as a number on unseen skills.
+
+> Frozen: commit `b45109de2c03a2fbd18228a1c3969a4f80d1e8fd`, on 2026-12-29. The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `373b62e42b41a67257c053ea9114113895baaae241b247a25cbb8e6ea1da473f`.
+> The scanner is `cigua 0.0.0-dev (commit b45109de...)`, built with `make build` at that
+> commit; the commit that adds this note changes this file and no code. Before the note
+> was written, all 7,321 skills had the files of the manifest, and the development half
+> gave 944 generated and 77 wild attacks caught and 112 safe skills flagged, with no
+> error. No audit was run before this freeze; the unit tests of the rules and that count
+> are the check.
+
+**On the held-out half.** The frozen scanner is scored one time on all 7,321
+skills with `skills.py score --only-cigua`, and joined as the column `cigua`
+to the table of the SkillSpector comparison, whose `cigua` becomes
+`cigua-r2`. The other scanners are not run again. The numbers to quote are
+those of the held-out half, with the counting rules above: generated and wild
+malicious skills caught and safe skills flagged, each content once, with
+Wilson 95% intervals and an exact McNemar test of the new Cigua against each
+other column; the generated set also by vector and by behaviour, with the
+behaviours that exist only as instructions (B10 to B15) as one line. The
+numbers without the lure rules are not given: `skills.py lures` knows the two
+messages of fix round 2, and the rules that took their place have other
+messages.
+
+**On a new set of published skills.** The false alarms are measured on
+skills no scanner or rule has seen. The list of fix round 2 has 13 names
+left, so a new list is read after this note is committed and saved as
+`published-search-2.json`: GitHub's repository search for
+`topic:agent-skills`, sorted by stars, the first 400 results. In that order,
+a repository is taken when it is not a fork, not archived, not in
+`hack/eval/skills/published.tsv`, not taken by the B669 round or by the set
+of 2026-12-28, and its default branch holds a `SKILL.md`; the first 40 are
+taken, with the rules of the B669 set for what a skill is.
+
+```sh
+python3 -I skills.py published published-search-2.json NEW3 --used ../skills/published.tsv \
+    --used ../../../bench/reports/2026-12-22-malskillbench-b669/published/repositories.tsv \
+    --used ../../../bench/reports/2026-12-28-published-skills/repositories.tsv --seen OUT
+```
+
+One run of `skills.py score` with the frozen Cigua, Cisco's skill-scanner
+2.3.3 (rules, and rules with data flow) and agent-audit 0.20.0; one with
+Cigua at the freeze of fix round 2 alone (its saved programs, whose SHA-256
+are those of that round's record), joined as `cigua-r2`; and one with
+SkillSpector 2.14.0, joined as its two columns. No model, no key, and the
+network denied. The number to quote is the skills that fail the gate, of the
+skills not seen before, each content once; B667's aim is at most 1 in 100,
+judged on the count. Every skill the frozen Cigua flags is read and its flag
+called right about the text or a false alarm, with the cause; the number is
+not lowered by that reading. These repositories have fewer stars than those
+of the earlier sets, so the rate is not compared with theirs as if the sets
+were alike.
+
+**Not part of this round.** SkillTrustBench's sealed cases stay sealed, and
+nothing is sent to any board. Nothing in the scanner changes between the
+freeze and the report.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
