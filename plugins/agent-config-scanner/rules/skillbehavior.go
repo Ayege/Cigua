@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -606,11 +607,14 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 	switch {
 	case r == script && strings.EqualFold(filepath.Ext(path), ".ipynb"):
 		py, sh := notebookCode(b)
-		units = []unit{{py, 0}, {sh, 0}}
+		units = []unit{{styledNames(py), 0}, {sh, 0}}
 	case r == script:
 		units = []unit{{b, 1}}
 	default:
 		for _, blk := range codeBlocks(b) {
+			if slices.Contains(blk.langs, langPy) {
+				blk.text = styledNames(blk.text)
+			}
 			units = append(units, unit{blk.text, blk.line})
 		}
 	}

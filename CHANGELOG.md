@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (every rule on a Python script reads a name in styled letters as Python does, 2026-12-28)
+
+- Python takes `ｏｓ` and `𝐨𝐬` for `os`. The flow rules read such names since B683; the behaviour rules and the other rules on a script did not, so a script could hide a setuid shell or a mining pool from them by its letters. A Python script of a skill is now written with the plain letters before any rule reads it, and so is a code block that is Python or names no language.
+
 ### Fixed (ordinary words and requests of published skills fail the gate no more, B667, 2026-12-28)
 
 - The causes are those of the skills that Cigua failed among the published skills fetched on 2026-12-28. **That set is seen data from here on**: the fixes were made from it, so no rate on it is a clean result, and a new one needs a new set.

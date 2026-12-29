@@ -96,6 +96,9 @@ func scanSkillDoc(path string, b []byte) []Finding {
 
 // scanSkillScript scans a script of the skill whose directory is root.
 func scanSkillScript(path, root string, b []byte) []Finding {
+	if flowLangOf(path, b) == langPy {
+		b = styledNames(b) // every rule reads a name as the language does
+	}
 	u := &usage{b: b, role: script}
 	out := match(path, b, dangerousCommand, "CG-SC-006", sevCritical, "skill script ", false, u.judge)
 	sends := sendsFinding(path, b, "skill script", script)

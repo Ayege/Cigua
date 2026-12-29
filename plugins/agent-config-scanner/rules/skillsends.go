@@ -44,7 +44,7 @@ var (
 
 // environmentFindings reports the environment that a script, or a block of code in a document, sends to another host.
 func environmentFindings(path string, b []byte, what string, r role) []Finding {
-	if !bytes.Contains(b, []byte("env")) {
+	if !bytes.Contains(styledNames(b), []byte("env")) {
 		return nil
 	}
 	var at []flowHit
@@ -90,6 +90,9 @@ func environmentSent(text []byte, lang flowLang, mode jsxMode, first int) []flow
 		}
 		return out
 	case langPy, langJS:
+		if lang == langPy {
+			text = styledNames(text)
+		}
 		if !bytes.Contains(text, []byte("environ")) && !bytes.Contains(text, []byte("process")) && !bytes.Contains(text, []byte("popen")) && !bytes.Contains(text, []byte("Deno.env")) {
 			return nil
 		}
