@@ -8,15 +8,14 @@
 </form>
 {{template "chips" (list (chips $v.Query "detector") "/benchmarks")}}
 <div class="card">{{if $v.Rows}}<div class="tw" {{template "tw" "Scorecards"}}><table><caption class="sr">Scorecards, newest first</caption>
-<thead><tr><th scope="col">Detector</th><th scope="col">Suite</th><th scope="col">Run</th><th scope="col" class="num">Samples</th><th scope="col" class="num">Detections meeting target</th><th scope="col" class="num">Latency p50 / p95</th><th scope="col">Notes</th></tr></thead><tbody>
+<thead><tr><th scope="col">Detector</th><th scope="col">Suite</th><th scope="col">Run</th><th scope="col" class="num">Samples</th><th scope="col" class="num">Detections meeting target</th><th scope="col" class="num">Latency p50 / p95</th></tr></thead><tbody>
 {{range $v.Rows}}<tr class="{{if not .Latest}}dim{{end}}">
   <td><strong>{{.Detector}}</strong>{{if .Version}} <span class="muted small">{{.Version}}</span>{{end}}</td>
   <td>{{.Suite}}{{if .SuiteVer}} <span class="muted small" title="{{.SuiteVer}}">{{short .SuiteVer 14}}</span>{{end}}</td>
-  <td class="small nowrap">{{template "ago" .Created}}{{if .Latest}} <span class="pill">latest</span>{{end}}</td>
+  <td class="small nowrap">{{template "ago" .Created}}{{if .Latest}} <span class="pill">latest</span>{{end}}{{if not .Normalized}} <span class="warnc">not normalized</span>{{end}}{{if .Sweeps}} <span class="pill">threshold sweep</span>{{end}}</td>
   <td class="num">{{.Samples}}{{if .Errors}} <span class="warnc small">{{.Errors}} errors</span>{{end}}</td>
   <td class="num"><span class="{{if eq .Meets .IDs}}good{{else if .Meets}}warnc{{else}}bad{{end}}">{{.Meets}} of {{.IDs}}</span></td>
-  <td class="num small">{{if or .P50 .P95}}{{dur .P50}} / {{dur .P95}}{{else}}<span class="muted">–</span>{{end}}</td>
-  <td class="small">{{if not .Normalized}}<span class="warnc">not normalized</span> {{end}}{{if .Sweeps}}<span class="pill">threshold sweep</span>{{end}}</td>
+  <td class="num small">{{if or .P50 .P95}}{{dur .P50}} / {{dur .P95}}{{else}}{{template "nm"}}{{end}}</td>
 </tr>{{end}}
 </tbody></table></div>{{template "pager" $v.Pager}}{{template "export" (list $.Query "benchmarks" "scorecards")}}
 <p class="foot small muted">Older runs are dimmed. The scores of each detection are on its page under <a href="/detectors">Coverage</a>. Compare two runs with <code class="cmd">cigua bench gate --baseline OLD --candidate NEW</code>.</p>

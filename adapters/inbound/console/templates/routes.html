@@ -6,13 +6,13 @@
 {{template "guard-profile" .Snap.DefaultProfile}}
 {{if not $v.Routes}}<p class="empty card">No route matches these filters. <a href="/routes">Clear all</a></p>{{else}}
 <div class="card"><div class="tw" {{template "tw" "Routes"}}><table><caption class="sr">Routes, with risks first</caption>
-<thead><tr><th scope="col">Route</th><th scope="col">Profile</th><th scope="col">Protocols</th><th scope="col">Coverage of its detections</th><th scope="col">Risks</th></tr></thead><tbody>
+<thead><tr><th scope="col">Route</th><th scope="col">Profile</th><th scope="col">Protocols</th><th scope="col">Coverage of its detections</th><th scope="col" class="w-risk">Risks, most severe first</th></tr></thead><tbody>
 {{range $v.Routes}}{{$p := .Policy}}<tr>
   <td><a href="/routes/{{$p.Name}}"><strong>{{$p.Name}}</strong></a>{{if ne $p.Spec.TargetRef $p.Name}}<div class="small muted">HTTPRoute <code>{{$p.Spec.TargetRef}}</code></div>{{end}}</td>
   <td>{{if .Profile}}{{.Profile.Name}}{{else if .ProfileMissing}}<span class="bad">{{.Runs.Name}} (not loaded)</span>{{else}}<span class="muted">{{.Runs.Name}}</span>{{end}}</td>
-  <td>{{range $p.Spec.Protocols}}<span class="pill">{{.}}</span> {{else}}<span class="pill">LLM_CHAT</span>{{end}}</td>
-  <td class="small"><span class="good">{{index .Counts "meets target"}} meet</span> · <span class="good">{{index .Counts "deterministic"}} rule-based</span> · <span class="warnc">{{index .Counts "below target"}} below</span> · <span class="muted">{{index .Counts "not measured"}} not measured</span>{{if index .Counts "not deployed"}} · <span class="bad">{{index .Counts "not deployed"}} not deployed</span>{{end}}{{if index .Counts "disabled"}} · <span class="bad">{{index .Counts "disabled"}} disabled</span>{{end}}</td>
-  <td class="small">{{range .AllRisks}}<div>{{template "sev" .Severity.String}} {{.Message}}</div>{{else}}<span class="good">none found</span>{{end}}</td>
+  <td class="nowrap">{{range $p.Spec.Protocols}}<span class="pill">{{.}}</span> {{else}}<span class="pill">LLM_CHAT</span>{{end}}</td>
+  <td class="small nowrap"><span class="good">{{index .Counts "meets target"}} meet</span> · <span class="rulec">{{index .Counts "deterministic"}} rule-based</span> · <span class="warnc">{{index .Counts "below target"}} below</span> · <span class="muted">{{index .Counts "not measured"}} not measured</span>{{if index .Counts "not deployed"}} · <span class="bad">{{index .Counts "not deployed"}} not deployed</span>{{end}}{{if index .Counts "disabled"}} · <span class="bad">{{index .Counts "disabled"}} disabled</span>{{end}}</td>
+  <td class="small cut">{{with .AllRisks}}{{range $i, $r := .}}{{if $i}} · {{end}}{{template "sev" $r.Severity.String}} <span title="{{$r.Message}}">{{$r.Message}}</span>{{end}}{{else}}None found{{end}}</td>
 </tr>{{end}}
 </tbody></table></div>
 {{template "export" (list $.Query "routes" "routes")}}</div>

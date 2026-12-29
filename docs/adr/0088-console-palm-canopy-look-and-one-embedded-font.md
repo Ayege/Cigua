@@ -45,6 +45,23 @@ Content-Security-Policy was `default-src 'none'; style-src 'self'; img-src
    figures for numbers, no uppercase labels.
 7. **On an approval, the reason shows without a click.** "Why was this held?"
    is on the card, above the arguments.
+8. **The Overview answers first.** Needs attention opens with one sentence
+   (how many things need a person now and how many can wait) and numbers the
+   items, so the page says where to start.
+9. **Findings are grouped by detection, most severe first.** Without
+   `?group=` the list has one heading per detection (severity, title, id,
+   count) and each row says where the finding is. `?group=none` is the flat
+   list. A location keeps its last part whole; the directories before it
+   shorten.
+10. **Six columns, one line.** Every table has at most six columns. Coverage
+    drops Recall to the cell's title and the detail page; the route page shows
+    F1 and FPR in one column; Inventory puts the namespace before the name;
+    the audit log puts the hash beside the entry number. Routes lists a
+    route's risks on one line, the rest in the title and on the route's page.
+11. **Summary figures are one row.** The counts above a list are plain
+    figures divided by hairlines, not a set of equal boxes.
+12. **No dash for a missing measure.** A missing score is the streak mark with
+    the words "Not measured" for assistive technology.
 
 ## Consequences
 
@@ -56,7 +73,9 @@ Content-Security-Policy was `default-src 'none'; style-src 'self'; img-src
 - Not a module dependency: `go.mod` and the maturity gate are unchanged.
 - Contrast was computed for the main text and tint pairs of both themes, not
   for every pair in the stylesheet.
-- Not built yet from the chosen draft: the Overview's one-sentence answer and
-  numbered list, and Findings grouped by detection with the end of each path
-  always visible. The older pages (Coverage, Supply chain, Compliance) take
-  the new colors and type but keep their layout.
+- Findings sorts the page of rows the store returned (the newest 50, then
+  more on request), so "most severe first" is within those rows, not across
+  everything stored.
+- A link saved with an empty `group=` still gives the flat list.
+- Supply chain and Compliance keep their sections; they take the new colors,
+  type and summary row.

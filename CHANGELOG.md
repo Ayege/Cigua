@@ -14,7 +14,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - "Not measured" is drawn as slanted streaks in meters and legends, so it cannot be read as zero.
 - On Approvals, "Why was this held?" shows the guard's reasons on the card without a click.
 - The Overview's setup strip stays on one line down to 1280 px, and the role tooltip no longer widens the page on small screens.
-- Not changed yet: the Overview's and Findings' structure, and the layout of the older pages (Coverage, Supply chain, Compliance), which take the new colors and type only.
+- The Overview's Needs attention opens with one sentence ("1 thing needs you now, and 4 more can wait. Work from the top.") and numbers its items. When nothing needs anyone, a small palmchat sits beside the all-clear line.
+- Findings are listed most severe first and grouped by detection: one heading per detection with its severity, title, id and count, and one row per place it was found. `?group=none` (Display, Group by, None) gives the flat list. A long path keeps its file name whole and shortens the directories.
+- Every table has at most six columns. Coverage shows Detection (with its id), Severity, Status, Run by, F1 and FPR; Recall is in the F1 cell's title and on the detection's page. The route page shows "F1 / FPR" in one column. Inventory shows the namespace before the name. The audit log shows the hash beside the entry number. Benchmarks moves its notes beside the run.
+- Routes shows a route's risks on one line, most severe first; the full text is in the title and on the route's page. Its rule-based count is teal, not green.
+- The counts above a list are one row of figures divided by hairlines instead of boxes.
+- A missing score is drawn as the streak mark ("Not measured"), not a dash.
 
 ### Changed (a new logo, 2026-12-29)
 

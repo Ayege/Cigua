@@ -56,15 +56,24 @@ page() { curl -fsS -b "$WORK/jar" "$UI$1" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n'
 proxy() { # proxy PORT UPSTREAM JAR
   local cookie; cookie="cigua_console=$(awk '$6 == "cigua_console" {print $7}' "$3")"
   python3 -c '
-import http.server, sys, urllib.error, urllib.request
+import http.server, sys, time, urllib.error, urllib.request
 up, cookie, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        try:
-            r = urllib.request.urlopen(urllib.request.Request(up + self.path, headers={"Cookie": cookie}))
-        except urllib.error.HTTPError as e:
-            r = e
-        body = r.read()
+        # A refused connection would leave an icon out of the image: try again.
+        for attempt in range(5):
+            try:
+                r = urllib.request.urlopen(urllib.request.Request(up + self.path, headers={"Cookie": cookie}))
+                body = r.read()
+                break
+            except urllib.error.HTTPError as e:
+                r = e
+                body = r.read()
+                break
+            except OSError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.2)
         self.send_response(r.status)
         for k, v in r.headers.items():
             if k.lower() not in ("connection", "content-length", "transfer-encoding"):
@@ -200,7 +209,7 @@ step "9. check detectors, coverage and routes"
 OUT="$(page /detectors)"
 contains "Meets target $MEETS"
 contains "Not measured $NOTM"
-contains "CG-PI-002 Jailbreak attempt"
+contains "Jailbreak attempt CG-PI-002"
 shot detectors detectors
 
 OUT="$(page /routes)"

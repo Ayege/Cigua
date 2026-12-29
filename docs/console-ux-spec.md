@@ -240,7 +240,7 @@ the user selected **Hide**.
 
 ### W2. Triage from the overview
 
-1. Overview → "Needs attention", most severe first.
+1. Overview → "Needs attention": one sentence says how many things need a person now and how many can wait, then the items, numbered, most severe first.
 2. Each line's button goes to the page that handles it: Review approvals,
    Open quarantines, See agents, Open campaign, See failures, Open alerts.
 3. Handle it there (W3 to W10), return to Overview.
@@ -469,6 +469,7 @@ cooldown); a mute expiring within 5 minutes gets a "Soon" status.
 | | |
 |---|---|
 | **Goal** | Answer "which findings need me, and what are they?", then act on one |
+| **Order** | Most severe first. Grouped by detection unless `?group=` says otherwise (`none` for a flat list): the heading carries severity, title, id and count, and each row says where the finding is. A location keeps its last part whole and shortens the directories before it |
 | **Entry** | Overview severity bars and detections, alert links, global search, nav count |
 | **Layout** | Views as tabs (All, Last 24 hours, Critical and high, Blocked, From red teaming), then saved views. Search box, "+ Filter" (the indexed fields, each value with its count and include or exclude), Saved views ("Save this view" shows the YAML for `--views-file`), time range (1h, 24h, 7d, 30d) and "Custom range" (from and to dates). Count and chips: every query term is a chip in words ("Severity at least High"), plus Clear all. Table tools: Display (group by severity, detection, agent or asset; columns; comfortable or compact), Suppress (the filled-in `cigua suppressions add` command, shown when the query has a term other than time), Download (CSV, OCSF, SARIF). Table: Severity, Finding (title and id), Asset, Verdict, Age; Source is optional. "Show more" |
 | **Side panel** | `?open=UID` opens the finding beside the list: severity, title, the facts in words, "Open full record" (primary), Agent timeline, then "Suppress alerts like this", "Report a false positive" and "Stop this agent" as filled-in commands, related records and Technical details (the OCSF JSON). A link closes it and keeps the filters |
@@ -763,7 +764,7 @@ Probe prompts are never shown or exported.
 | | |
 |---|---|
 | **Goal** | Know, per detection id, whether quality is proven |
-| **Layout** | Status counts as filter links (meets target, below target, not measured, deterministic). Filter bar. Table: Id, Detection, Severity, Status, Detector · suite, F1, Recall, FPR |
+| **Layout** | Status counts as filter links (meets target, below target, not measured, deterministic). Filter bar. Table, six columns: Detection (with its id), Severity, Status, Run by, F1, FPR; Recall is in the F1 cell's title and on the detection's page |
 | **Lead** | "Which detections are proven to work, and which are not measured? Each detection is rated as `cigua coverage` rates it: the Bench scorecard of the detector version that runs, against the quality target of its category (for prompt injection, F1 ≥ 90% and a false-positive rate (FPR) ≤ 1%). A detection with no scorecard reads Not measured and never counts as covered. Open one to see its target and why it has its status." |
 
 Status vocabulary (fixed): **meets target** (✓, success), **below target**
@@ -777,7 +778,7 @@ reads not measured and its page says why.
 ### 6.21 Detector `/detectors/{id}`
 
 Cards: summary (title, severity, OWASP and ATLAS mappings), "Measurements"
-(Detector, Suite, F1, Recall, FPR, Target), "Shadow candidates" (only when
+(Detector and suite, TP / FN / FP, F1, Recall, FPR, Target), "Shadow candidates" (only when
 a shadow plugin reports the id), "Compliance controls it gives evidence for", "Security profiles"
 (Profile, Enabled, Action, Threshold).
 

@@ -200,6 +200,7 @@ func New(s *Server) (*Server, error) {
 		"tone":         tone,
 		"statusLabel":  statusLabel,
 		"agentName":    agentName,
+		"pathParts":    pathParts,
 		"verdictLabel": verdictLabel,
 		"cap":          upperFirst,
 		"segs":         segs,

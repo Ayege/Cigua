@@ -13,10 +13,11 @@
   <div class="span-8 col">
   <section class="panel hero" aria-labelledby="att-h">
     <div class="section-head"><h2 id="att-h">Needs attention</h2>{{with $o.Attention}}<span class="meta">{{if gt (len .) 1}}{{len .}} items, most urgent first{{else}}1 item{{end}}</span>{{end}}</div>
-    {{if $o.Attention}}<ul class="attn">{{range $i, $a := $o.Attention}}{{if lt $i 5}}{{template "attn-item" (list $i $a)}}{{end}}{{end}}</ul>
+    {{if $o.Attention}}<p class="answer">{{$o.Answer}}</p>
+    <ol class="attn">{{range $i, $a := $o.Attention}}{{if lt $i 5}}{{template "attn-item" (list $i $a)}}{{end}}{{end}}</ol>
     {{if gt (len $o.Attention) 5}}<details class="more"><summary>Show {{plural (sub (len $o.Attention) 5) "more item" "more items"}}</summary>
-    <ul class="attn">{{range $i, $a := $o.Attention}}{{if ge $i 5}}{{template "attn-item" (list $i $a)}}{{end}}{{end}}</ul></details>{{end}}
-    {{else}}<p class="all-clear">{{template "status" "pass"}} <span>Nothing needs a person right now.</span></p>{{end}}
+    <ol class="attn" start="6">{{range $i, $a := $o.Attention}}{{if ge $i 5}}{{template "attn-item" (list $i $a)}}{{end}}{{end}}</ol></details>{{end}}
+    {{else}}<p class="all-clear"><span class="guide" aria-hidden="true"></span>{{template "status" "pass"}} <span class="answer">Nothing needs a person right now.</span></p>{{end}}
     {{with $o.AllClear}}<p class="quiet">All clear: {{joinAnd .}}.</p>{{end}}
   </section>
 
