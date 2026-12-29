@@ -108,6 +108,8 @@ func scanSkillScript(path, root string, b []byte) []Finding {
 					Location: path, Line: lineOf(b, read[0]), Evidence: sanitize(string(b[read[0]:read[1]]))}
 				if ordinary {
 					f.Severity, f.Message = sevMedium, "skill script names a .env file and calls the network"
+				} else if onlyItself(path, b) {
+					f.Severity, f.Message = sevMedium, "skill script reads credentials and calls only the machine itself"
 				}
 				out = append(out, f)
 			}

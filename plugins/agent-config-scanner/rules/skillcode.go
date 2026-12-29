@@ -190,6 +190,9 @@ func (f *flow) sinkOf(c string) sinkKind {
 }
 
 func (f *flow) isSource(c string) bool {
+	if f.ownFiles[c] {
+		return false
+	}
 	if flowSources[c] || bareSources[f.lang][c] || flowSourceEnds[lastWord(c)] {
 		return true
 	}

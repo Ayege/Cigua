@@ -788,6 +788,7 @@ func splitStatement(s string, lang flowLang) []string {
 
 // flow is the state of the reading of one text.
 type flow struct {
+	ownFiles  map[string]bool // the calls that the text uses only for files of the skill (loadsOwnFiles)
 	lang      flowLang
 	alias     map[string]string    // a name an import or an assignment gives -> the name it stands for
 	vars      map[string]taint     // names that hold a fetched or decoded value
@@ -876,8 +877,18 @@ func runFlowOf(text []byte, lang flowLang, first int, mode jsxMode) []flowHit {
 	sets := flowStatementSets(text, lang, first, mode)
 	f := newFlow(lang, 0, fromNothing)
 	f.read(sets[0])
+	var own map[string]bool
+	if lang == langJS && len(f.hits) > 0 {
+		own = loadsOwnFiles(text, mode)
+	}
+	if len(own) > 0 { // the code that a page loads from beside it is a part of the skill
+		f = newFlow(lang, 0, fromNothing)
+		f.ownFiles = own
+		f.read(sets[0])
+	}
 	for _, stmts := range sets[1:] {
 		other := newFlow(lang, 0, fromNothing)
+		other.ownFiles = own
 		other.read(stmts)
 		for line, h := range other.hits {
 			if mine, ok := f.hits[line]; !ok || mine.from < h.from {

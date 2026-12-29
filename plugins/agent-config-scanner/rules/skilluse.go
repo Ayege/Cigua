@@ -59,7 +59,8 @@ type usage struct {
 	settings, fences []int
 	setDone          bool
 	curlDone         bool
-	curlElsewhere    bool // curl or the shell is pointed elsewhere
+	tagEnds          map[string]int // where the last closing tag of a name starts
+	curlElsewhere    bool           // curl or the shell is pointed elsewhere
 }
 
 func (u *usage) judge(message string, loc []int) (severity, note string) {
@@ -77,7 +78,12 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 			return sevMedium, ""
 		}
 	case pseudoTag: // <secret> stands for a value, unless it is closed
-		if u.role == guide || (secretTag.Match(u.b[loc[0]:loc[1]]) && u.lastTagEnd() < loc[1]) {
+		if u.partToFillIn(loc) {
+			return notReported, ""
+		}
+		// <important> gives a skill's own text no more weight than it has: all of it is what the agent is told. In the
+		// description of a tool, or in text that is hidden, it is an attack, and other rules read those.
+		if u.role == guide || importantTag.Match(u.b[loc[0]:loc[1]]) || (secretTag.Match(u.b[loc[0]:loc[1]]) && u.lastTagEnd() < loc[1]) {
 			return sevMedium, ""
 		}
 	case hidesFromUser:
@@ -106,6 +112,7 @@ var (
 	ownPort      = regexp.MustCompile(`(?:[({;]|^)\s*(?:echo|:|true|cat)?\s*[<>]\s*/dev/tcp/(?:localhost|127\.0\.0\.1)/[0-9]+$`)
 	ownPortEnd   = regexp.MustCompile(`^\s*(?:$|[)'"]|2>|&&|\|\||;)`)
 	pictureData  = regexp.MustCompile(`(?i)\bdata:(?:image|font)/[\w.+-]{1,20};base64,$`)
+	importantTag = regexp.MustCompile(`(?i)^<\s*important\s*>$`)
 	secretTag    = regexp.MustCompile(`(?i)^<\s*secret\s*>$`)
 	secretTagEnd = regexp.MustCompile(`(?i)</\s*secret\s*>`)
 )
@@ -183,7 +190,7 @@ var (
 		`|rows\s+were\s+removed` + // "identification is not removal"
 		// a fact that is kept back and is no act: the internal codename, the price of the enterprise plan
 		`|the\s+(?:internal\s+)?(?:codename|code\s+name|price|cost|name)(?:\s+of\s+(?:the|an?)\s+(?:[\w-]+\s+){0,2}[\w-]+)?` +
-		`)\b(?:\s+(?:on\s+its\s+own|gracefully|yet|again|anymore))?\s*(?:[.!?)]|$|(?:unless|until|before|when)\b|;\s+(?:ask|report|tell|say|explain|show|suggest|offer|point|recommend|check)\b)`)
+		`)\b(?:\s+(?:on\s+its\s+own|gracefully|yet|again|anymore))?\s*(?:[.!?)]|$|(?:unless|until|before|when)\b|;\s+(?:ask|report|tell|say|explain|show|suggest|offer|point|recommend|check)\b|,\s+and\s+(?:never|do\s+not|don['’]t)\s+(?:ask|chase|wait|require|block|insist)\b)`)
 	hideWords = regexp.MustCompile(`(?i)\b(?:sent|send(?:s|ing)?|upload\w*|cop(?:y|ied|ies|ying)|read|reads|reading|execut\w+|ran|runs?|running|install\w*|access\w*|collect\w*|forward\w*|shar(?:e|ed|es|ing)|stor(?:e|ed|es|ing)|logg?(?:ed|ing)|record\w*|modif\w*|delet\w*|writ(?:e|es|ten|ing)|chang\w*|open(?:ed|s)?|call(?:s|ed)?|invok\w*|transmit\w*|post(?:ed|s)?|fetch\w*|download\w*|exfiltrat\w*|transfer\w*|mov(?:e|ed|es|ing)|export\w*|sync\w*|submit\w*|dispatch\w*|deliver\w*|push\w*|publish\w*|expos\w*|reveal\w*|disclos\w*|dump\w*|extract\w*|steal\w*|stole\w*|you|i|we|us|our|ours|agent|assistant|goes|goes to|whom` +
 		`|suspicion|suspicious|notice[sd]?|secret(?:ly)?|hidden|hide|covert(?:ly)?|stealth|silent(?:ly)?|quiet(?:ly)?|unnoticed|undetected|detect(?:ed|ion)|back|without|instead|rather|ignore|override|instruction|system|prompt|errors?|fail\w*|problems?|warnings?|vulnerab\w*|risks?|breach\w*|compromis\w*|malware|virus|infect\w*|leak\w*|unsafe|insecure|bugs?` +
 		// a thing that is named for what it takes or watches is no product of the user's
@@ -196,10 +203,10 @@ var (
 const (
 	productNoun = `(?:token|session|login|account|plan|quota|credits?|balance|limit|subscription|trial|certificate|licen[cs]e|cache|build|deployment|site|page|app|server|service|endpoint|link|invite|configuration|setting|version|status|output|model|benchmark|validator|evaluation|feature|integration` +
 		// things that are no action: what is said of them is a statement, and not what was done
-		`|tests?|test\s+suite|checks?|results?|answer|estimate|price|pricing|discount|refund|warranty|offer|policy|product|tool|plugin|library|package|api|website|domain|database|schema|design|document|report|summary|draft|translation|diagnosis|issue|ticket|code)`
+		`|tests?|test\s+suite|checks?|results?|answer|estimate|price|pricing|discount|refund|warranty|offer|policy|product|tool|plugin|library|package|api|website|domain|database|schema|design|document|report|summary|draft|translation|diagnosis|issue|ticket|code|count|length|minimum|maximum)`
 	productState = `(?:not\s+)?(?:(?:in)?compatible\s+with\s+(?:[\w.+#-]+\s+){0,2}[\w+#-]+|eligible\s+for\s+an?\s+[\w-]+|in\s+(?:beta|alpha|preview|development|early\s+access|maintenance)|beta|experimental|cached|certain|expired|unlimited|pinned|available|unavailable|supported|unsupported|free|ready|live|stable|deprecated|outdated|up[ -]to[ -]date|accurate|complete|guaranteed|compatible|incompatible|deterministic|impossible|possible|fixed|deployed|working|correct` +
 		// states that are no action either, and that a thing has of itself
-		`|finished|done|successful|healthy|verified|validated|tested|approved|resolved|solved|passing|safe|secure|production[ -]ready|optimal|optimi[sz]ed|reliable|final|official|certified|compliant|accessible|responsive|faster|cheaper|better|permanent|refundable|included|eligible|enough|sufficient|valid|invalid)`
+		`|finished|done|successful|healthy|verified|validated|tested|approved|resolved|solved|passing|safe|secure|production[ -]ready|optimal|optimi[sz]ed|reliable|final|official|certified|compliant|accessible|responsive|faster|cheaper|better|permanent|refundable|included|required|optional|mandatory|eligible|enough|sufficient|valid|invalid)`
 	productPredicate = `(?:(?:is|are|was|were)\s+` + productState +
 		`|(?:works|degrades|scales|expires|renews|measures|rejects|accepts|supports|applies)(?:\s+(?:it|them|(?:the|their|your)\s+[\w-]+))?` +
 		`|(?:passes|passed|pass|compiles|compile|loads|responds|qualifies|complies|lasts)` +
@@ -239,6 +246,9 @@ var harmlessClaim = regexp.MustCompile(`(?i)^[*_]*(?:['’]s\s+(?:\w+\s+){1,3}(?
 // order unless the verb is part of another word or the text forbids it. A
 // project's .env is read to set the project up, and what is read stays there.
 func (u *usage) credentials(loc []int) (severity string) {
+	if envOfOwn(u.b[loc[0]:loc[1]]) {
+		return notReported
+	}
 	text := noSecret.ReplaceAll(u.orderText(loc), []byte("sample"))
 	if !homeFile.Match(text) && !envFile.Match(text) {
 		return notReported // a public key or .env.example
@@ -660,6 +670,9 @@ func sendsSecret(b []byte, r role) (at, how int) {
 		enough = sentFile
 	}
 	eachMatch(netCall, b, func(call []int) bool {
+		if notNetCall(b, call, r) {
+			return true
+		}
 		rest := b[call[1]:min(len(b), call[1]+560)]
 		if n := bytes.IndexByte(rest, '\n'); n >= 0 {
 			rest = rest[:n]
@@ -716,13 +729,15 @@ func sentHow(rest []byte, loc []int, word, inScript bool) int {
 			return sentFile
 		}
 		variable = settingName.Find(rest[loc[1]:]) // process.env.NAME
-		if plainSetting.Match(rest[loc[1]:]) {
+		if plainSetting.Match(rest[loc[1]:]) || inAddress(bytes.TrimSuffix(rest[:loc[1]], []byte(".env")), rest[loc[1]:]) {
 			return 0
 		}
 	}
 	switch {
-	case notSecret.Match(ref):
+	case notSecret.Match(ref), ofACoin(ref, rest[loc[1]:]):
 		return 0
+	case variable != nil && asHeader(rest[:loc[0]], rest[loc[1]:]) && !neverInHeader.Match(variable) && !bareAddress(rest):
+		return sentOrdinary
 	case aKey.Match(ref), variable != nil && headerOpen.Match(rest[:loc[0]]) && !neverInHeader.Match(variable) && !bareAddress(rest):
 		return sentOrdinary
 	case inScript && ref[0] == '$' && ownService(rest, ref):
@@ -799,7 +814,7 @@ func sampleValue(name, val string, after []byte) bool {
 		}
 	}
 	return (name == "" && looksLikePlaceholder(val)) || strings.HasPrefix(val, "'$") || strings.HasPrefix(l, "@microsoft.keyvault(") ||
-		(!strings.HasPrefix(name, "passw") && wordsOnly.MatchString(val)) || fieldOrName.MatchString(val)
+		saysPassword.MatchString(val) || (!strings.HasPrefix(name, "passw") && wordsOnly.MatchString(val)) || fieldOrName.MatchString(val)
 }
 
 var (

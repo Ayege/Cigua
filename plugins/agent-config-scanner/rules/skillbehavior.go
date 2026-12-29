@@ -116,7 +116,8 @@ type pipeInto struct {
 // cannot be read ($X, ${SHELL}, /bin/b?sh) may be a shell and is read as one (pipeProgram), but not when it is alone
 // in the cell of a table, where the | is no pipe.
 func eachPipeRun(text []byte, fn func(pipeInto) bool) {
-	line := 0 // where the line of the pipe starts
+	line := 0     // where the line of the pipe starts
+	span := false // a backquote before the pipe opens a span on its line
 	for at := 0; at < len(text); {
 		j := bytes.IndexByte(text[at:], '|')
 		if j < 0 {
@@ -124,8 +125,9 @@ func eachPipeRun(text []byte, fn func(pipeInto) bool) {
 		}
 		p := at + j
 		if nl := bytes.LastIndexByte(text[at:p], '\n'); nl >= 0 {
-			line = at + nl + 1
+			line, span = at+nl+1, false
 		}
+		span = span != (bytes.Count(text[max(at, line):p], []byte{'\x60'})%2 == 1)
 		at = p + 1
 		if (p > 0 && text[p-1] == '|') || (p+1 < len(text) && text[p+1] == '|') {
 			continue // || is an or, not a pipe
@@ -140,6 +142,9 @@ func eachPipeRun(text []byte, fn func(pipeInto) bool) {
 			pairedEnd(text, from, pipeWordsEnd(text, from, pipeLineEnd, true)),
 			spanEnd(text, from),
 		} {
+			if k := bytes.IndexByte(text[from:end], '\x60'); n == 2 && span && k > 0 && text[from+k-1] != '\\' {
+				end = from + k // the span of a sentence, or the command in backquotes, ends there
+			}
 			cmd, args, word := commandAt(string(text[from:end]), langSh)
 			if cmd == "" || (!stdinScript(pipeProgram(cmd), args) && !runsInput(cmd, args, langSh)) {
 				continue

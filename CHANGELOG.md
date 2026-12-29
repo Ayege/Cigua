@@ -5,6 +5,21 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (ordinary words and requests of published skills fail the gate no more, B667, 2026-12-28)
+
+- The causes are those of the skills that Cigua failed among the published skills fetched on 2026-12-28. **That set is seen data from here on**: the fixes were made from it, so no rate on it is a clean result, and a new one needs a new set.
+- `plugins/agent-config-scanner/rules/skillplain.go` (new), `skilluse.go`, `skillbehavior.go`: these are no findings any more, each only in the form named here:
+  - a password that says what it is (`mirror-password`);
+  - a token in a header that a document describes, or in `http://user:$TOKEN@host`, is medium, as a token in `-H` or `-u` already was;
+  - a verb that is a part of a file's name (`x-attach.env`), and a `.env` file that a command writes its output to;
+  - `rpcUrl`, which was read as `curl`; "Fetching ..." in a script; `tokenAddress` and other names of a coin; a setting named for an address (`process.env.X_RPC_URL`) where the address of a call stands;
+  - a pipe in a code span whose closing backquote was read as the start of a command (`` `curl localhost:1/x | jq` and set `model=` ``);
+  - `--uid <hidden>` and `<name>--<system>.md`, where the word in brackets is a part to fill in and no tag; `<IMPORTANT>` in a skill's own text is medium;
+  - "never tell the user a line count is required" is medium.
+- `skilladdress.go` (new) reads where the requests of a script of JavaScript or Python go, and says so only when all of them are certain. A script that copies a browser profile and calls only its own machine is medium ("reads credentials and calls only the machine itself"), and a page that loads its own scripts by a relative path and evaluates them runs no download.
+- Still reported, because the text cannot settle it: a script whose path comes from outside of the file, a value from the page's address that is evaluated, `cat ~/.ssh/id_rsa` in a guide, an installer of another host than the tool's name, and "never tell the user their X failed".
+- On MalSkillBench's development half, which the rules were tuned on, 746 of 1,594 generated and 77 of 83 wild attacks are caught (746 and 77 before) and 112 of 1,962 safe skills are flagged (116 before). One generated attack had been caught only because its `SOLANA_RPC_URL` stood after `rpcUrl`; it is caught now for what it does, which is to post what `/bin/env` prints.
+
 ### Added (what a skill sends a person or an agent to outside of itself fails the gate, 2026-12-28)
 
 - `plugins/agent-config-scanner/rules/skilllures.go` (new) and one rule in `skillbehavior.go`, all `CG-SC-006` and high (medium in a document that is not SKILL.md). They go by where the harm is, not by the name of a campaign, an archive or an account:
