@@ -30,6 +30,7 @@ type provLabel struct {
 	values    map[domain.ValueHash]struct{}
 	expires   time.Time
 	saturated bool
+	sources   domain.SourceList[domain.ValueHash]
 }
 
 func provIndex(l domain.ProvenanceLabel) (int, error) {
@@ -102,6 +103,9 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 		}
 		l.values[h] = struct{}{}
 	}
+	for _, src := range rec.Sources {
+		l.sources.Add(src.Source, src.Values, func(h domain.ValueHash) bool { _, ok := l.values[h]; return ok })
+	}
 	return nil
 }
 
@@ -137,6 +141,7 @@ func (p *Provenance) Lookup(_ context.Context, key domain.ProvenanceKey, hashes 
 		if l.saturated {
 			v.Saturated |= bit
 		}
+		l.sources.AddTo(&v, bit, hashes, func(i int) domain.ValueHash { return hashes[i] })
 		for _, h := range hashes {
 			if _, ok := l.values[h]; ok {
 				v.Labels[h] |= bit

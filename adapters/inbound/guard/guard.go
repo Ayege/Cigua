@@ -684,6 +684,11 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		texts := make([]string, len(idx))
 		var origins []domain.Origin
 		var hidden []domain.Span
+		var sources []domain.SourceRange
+		server := ""
+		if d == domain.DirectionToolResult && proto == domain.ProtocolMCP {
+			server = m.Peer
+		}
 		off := 0
 		for i, j := range idx {
 			seg := p.segments[j]
@@ -696,6 +701,9 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 			}
 			if seg.hidden {
 				hidden = append(hidden, domain.Span{Start: off, End: off + len(seg.text)})
+			}
+			if d == domain.DirectionToolResult {
+				sources = addSource(sources, off, off+len(seg.text), seg.result, server)
 			}
 			off += len(seg.text)
 		}
@@ -720,7 +728,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		}
 		// Provenance (ADR-0016) is decided and recorded by InspectContent
 		// from the direction, protocol, role and part kind given here.
-		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, Hidden: hidden, UntrustedInputs: m.Untrusted}
+		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, Hidden: hidden, Sources: sources, UntrustedInputs: m.Untrusted}
 		if d == domain.DirectionResponse {
 			c.Grounding, c.System, c.Query = m.Grounding, m.System, m.Query
 		}
@@ -728,6 +736,10 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		if err != nil {
 			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{"inspection error: " + err.Error()}}
 			e.record(ctx, m, proto, d, v)
+		}
+		if d == domain.DirectionToolCall {
+			found, all := e.Inspect.SensitiveText(joined, v)
+			p.sensitive, p.sensitiveAll = append(p.sensitive, found...), p.sensitiveAll || all
 		}
 		e.observe(m.Route, proto, d, v)
 		out.Verdicts = append(out.Verdicts, v)
@@ -847,6 +859,7 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format), Session: m.Session,
 			SessionSource: m.SessionSource, Lineage: m.Lineage,
 			ArgsInspected: true, Hosted: c.hosted, UntrustedInputs: m.Untrusted,
+			Sensitive: p.sensitive, SensitiveAll: p.sensitiveAll,
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 		if err != nil {

@@ -264,7 +264,7 @@ func TestInjectionInALocalizedPartMarksTheSession(t *testing.T) {
 // The mark counts for a sub-agent's call and for an offered hosted tool.
 func TestFlaggedSessionReachesChildAndHostedCalls(t *testing.T) {
 	fl := newFlow(t)
-	if err := fl.tr.flag(context.Background(), domain.Content{Attributes: map[string]string{AttrAgent: "a", AttrSession: "parent"}}); err != nil {
+	if err := fl.tr.flag(context.Background(), domain.Content{Attributes: map[string]string{AttrAgent: "a", AttrSession: "parent"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	for name, call := range map[string]domain.ToolCall{

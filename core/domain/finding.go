@@ -30,6 +30,9 @@ type Content struct {
 	// extractor marked hidden). The core derives the hidden-text id from
 	// detections in them; detectors do not see them.
 	Hidden []Span
+	// Sources say which tool results the ranges of Body are, as far as the
+	// traffic says (the explanation of a held call).
+	Sources []SourceRange
 	// UntrustedInputs are request headers the inbound adapter did not read
 	// because no authenticated gateway set them ("name=value", ADR-0043).
 	// The decision event records them; they are never sent to plugins.

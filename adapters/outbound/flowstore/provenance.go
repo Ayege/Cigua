@@ -55,6 +55,7 @@ type labelSet struct {
 	values    map[domain.ValueHash]struct{}
 	expires   time.Time
 	saturated bool
+	sources   domain.SourceList[domain.ValueHash]
 }
 
 func (s *session) live(now time.Time) bool {
@@ -142,6 +143,10 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 		l.values[h] = struct{}{}
 		p.total++
 	}
+	tracked := func(h domain.ValueHash) bool { _, ok := l.values[h]; return ok }
+	for _, s := range rec.Sources {
+		l.sources.Add(s.Source, s.Values, tracked)
+	}
 	return nil
 }
 
@@ -175,6 +180,7 @@ func (p *Provenance) Lookup(_ context.Context, key domain.ProvenanceKey, hashes 
 				v.Labels[h] |= bit
 			}
 		}
+		l.sources.AddTo(&v, bit, hashes, func(i int) domain.ValueHash { return hashes[i] })
 	}
 	return v, nil
 }

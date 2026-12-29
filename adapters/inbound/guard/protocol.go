@@ -127,6 +127,8 @@ type segment struct {
 	// answer marks text of the result member of one JSON-RPC reply, not of
 	// an error, a batch or a message the server started.
 	answer bool
+	// result is the call a tool result answers, when its text says.
+	result callRef
 }
 
 // toolCall is a tool invocation found in traffic.
@@ -144,6 +146,14 @@ type claim struct {
 
 // parsed is a decoded message.
 type parsed struct {
+	// result is the call the walk is inside the result of, names the tools
+	// of the document's call ids (read once, when first needed), and
+	// sensitive the text of the calls' arguments that detectors reported as
+	// sensitive data.
+	result       callRef
+	names        map[string]string
+	sensitive    []string
+	sensitiveAll bool
 	format   Format
 	doc      any
 	segments []segment
@@ -680,7 +690,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 	}
 	b, mt, isBlob := decodeBlob(s, mediaType != "")
 	if !isBlob {
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin, answer: p.answer})
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin, answer: p.answer, result: p.result})
 		return
 	}
 	if mt == "" || mt[0] == ';' {
@@ -692,7 +702,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 		// one whose bytes are neither text nor a format a sniffer knows, is
 		// inspected as written too. The guard cannot tell text from
 		// payload there, so nothing is written back.
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin, answer: p.answer})
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin, answer: p.answer, result: p.result})
 	}
 }
 
@@ -732,7 +742,7 @@ func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data [
 	declared = strings.TrimSpace(declared)
 	text, html := isText(data), markup(data, mediaType)
 	part := !text || binaryMedia(declared) || knownFormat(data) || html
-	seg := segment{dir: dir, role: role, text: string(data), origin: p.origin}
+	seg := segment{dir: dir, role: role, text: string(data), origin: p.origin, result: p.result}
 	unread := ""
 	if html {
 		var asRead string
@@ -1071,8 +1081,8 @@ func (p *parsed) walk(v any, dir domain.Direction, role string, o walkOpts) {
 
 // walkIn is walk with the key under which v sits (media part detection).
 func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, parentKey string) {
-	prev := p.origin
-	defer func() { p.origin = prev }()
+	prev, prevResult := p.origin, p.result
+	defer func() { p.origin, p.result = prev, prevResult }()
 	p.origin = o.origin
 	switch t := v.(type) {
 	case map[string]any:
@@ -1080,6 +1090,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 		if p.skip[ptr] {
 			return
 		}
+		p.enterResult(t, parentKey)
 		media, mediaType, mediaKind := mediaContext(t, parentKey)
 		if o.media {
 			media = true
