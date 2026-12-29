@@ -947,6 +947,10 @@ the names of the arguments a `sensitive_data` detector reported. In the cluster
 store this is the annotation `cigua.dev/held` of the `ToolApproval`, so no CRD
 changes. An approval written before has none and says "No detail recorded". An
 annotation that cannot be read, or would be over 200 KiB, masks every argument.
+An earlier replica that writes an approval back, deciding it during a rolling
+upgrade, drops the annotation: the approval then says "No detail recorded",
+masks nothing, and covers the same call as before, since it is bound to the call
+hash and the annotation is no part of it.
 
 **Shown.** The console's card and confirm page and `GET /v1/approvals` (so
 `cigua approvals list`) render it with the sentences of `activity.Explain`, the

@@ -308,6 +308,10 @@ No value and no content is in the explanation, names from the traffic are shown
 as text and cut at 80 characters, and an argument a `sensitive_data` detector
 reported is masked in the exact arguments too. A value nothing recorded carries
 says so. An approval made before the guard kept this says "No detail recorded."
+So does one that an older guard wrote back during a rolling upgrade: it drops
+what it does not know, so the values the detail masked are then shown as they
+are stored. The approval still covers the held call only, because it is bound
+to a hash of that call and the detail is no part of it.
 `GET /v1/approvals` and `cigua approvals list` carry the same as `explanation`
 (words) and `held` (facts). The limits are in
 [ADR-0016](adr/0016-agent-information-flow-control.md), amendment 13.
