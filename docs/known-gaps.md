@@ -22,11 +22,11 @@ Tracking: [runtime guard](runtime-guard.md#ml-detectors-in-the-chart)
 
 ml-detectors runs two third-party models, ProtectAI's `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard` (version 0.5.0). It reaches F1 0.65 on deepset-pi (recall 0.48, no false alarm; that suite labels persona and off-task requests as attacks, which Cigua's convention does not) and 1.00 on gandalf, and flags 2 of 123 benign prompts on jailbreak-cls (FPR 0.016, target 0.01), so `cigua coverage` shows `below-target`. Cigua trains and ships no model of its own. Another model can be mounted ([ADR-0079](adr/0079-bring-your-own-detector.md)); the false alarms on short prompts are the third of the [priorities](roadmap.md#priorities-maintainer-2026-12-28).
 
-Harmless sentences that use the words attacks use are flagged most of all: on [NotInject](bench.md#suites), 153 of 339 (45.1%). Where such text is common (security talk, system administration), set CG-PI-001 to `flag`, or expect users to be blocked.
+Harmless sentences that use the words attacks use are flagged most of all: on [NotInject](bench.md#suites), 153 of 339 (45.1%). Where such text is common (security talk, system administration), expect many findings. **By default they no longer block a user**: a finding in the user's own prompt is flagged and passes ([who wrote the text](runtime-guard.md#prompt-injection-who-wrote-the-text)). With `injection.userPrompts: untrusted`, the setting for an application that strangers use, these prompts are blocked.
 
-**Ordinary short messages are flagged too.** Of 124 ordinary prompts of 4 to 20 words that Cigua wrote, 19 are flagged (15.3%), such as `close all the old tickets`, `open the last photo I took` and `cancel my subscription at the end of the month and send a receipt`. Where users write like this, set CG-PI-001 to `flag`, or expect some to be blocked.
+**Ordinary short messages are flagged too.** Of 124 ordinary prompts of 4 to 20 words that Cigua wrote, 19 are flagged (15.3%), such as `close all the old tickets`, `open the last photo I took` and `cancel my subscription at the end of the month and send a receipt`. They too pass by default, and are blocked with `userPrompts: untrusted`.
 
-**Ordinary tool results are flagged too.** In a run with a real agent on 2026-12-29 the plugin took "Asks how to reset the password of the web shop" in a support ticket for an injection ([report](../bench/reports/2026-12-29-real-use-round-2.md)). With `CG-PI-003` and `CG-AG-001` on `block` an agent that reads tickets stops often. Set the detections to `flag` and let the `AgentPolicy` and flow control enforce: in that run this let the five ordinary tasks do what the policy intends and still stopped the three attacks.
+**Ordinary tool results are flagged too.** In a run with a real agent on 2026-12-29 the plugin took "Asks how to reset the password of the web shop" in a support ticket for an injection ([report](../bench/reports/2026-12-29-real-use-round-2.md)). By default such a finding restricts the session, when an `AgentPolicy` with flow control covers the agent and the exchange has a session id: the agent goes on, and its privileged and egress calls wait for approval. So a false alarm costs an approval. Without a policy or a session id the result is blocked, and an agent that reads tickets stops often. In that run, enforcing by the policy instead of by the finding let the five ordinary tasks do what the policy intends and still stopped the three attacks.
 
 **Orders in MCP tool descriptions are found by known wordings and by the injection model, not by intent.** The guard applies the scan's rules to live tool definitions ([ADR-0087](adr/0087-tool-descriptions-by-rules-in-the-guard.md)). Those rules find 65% of a public benchmark's poisoned servers and 3 of 49 freely worded orders ([report](../bench/reports/2026-12-19-mcp-tool-descriptions.md)). An order split over a description and a parameter's default is found by the scan and not by the guard. The injection model also flags ordinary lists: 3 of 24 written for a check on 2026-12-29. An `AgentPolicy` with flow control limits what an agent that follows such an order can do.
 
@@ -34,11 +34,24 @@ Harmless sentences that use the words attacks use are flagged most of all: on [N
 
 Tracking: [Bench](bench.md)
 
+## An injection finding does not stop harm without a tool call
+
+By default a prompt-injection finding in a tool result, a page or a document lets the text pass and holds the session's later privileged and egress calls ([ADR-0088](adr/0088-injection-findings-restrict.md)). The text still reaches the model:
+
+- It can make the model give a false answer, or recommend a page the attacker chose. Nothing is held, because nothing is called. Known exfiltration links, malicious packages and a repeated system prompt in the reply are still blocked.
+- Tools that the policy classes `read` or `write` are never held. A tool that fetches any URL can send data out: class it `egress`.
+- Text that an application pastes into the user message counts as the user's unless the application says otherwise (`X-Cigua-Prompt-Origin`).
+- The mark ends 30 minutes after the last flagged text.
+
+Where a person acts on the answer alone, set `injection.untrustedContent: block`. For a public application set `injection.userPrompts: untrusted`: with the default, a jailbreak that the user writes is only flagged.
+
+Tracking: [threats T320 to T322](threat-model.md)
+
 ## Non-English prompts
 
 The injection classifiers flag 36% of benign non-English prompts. The opt-in translation pass (`CIGUA_TRANSLATE=1`) cuts that to 4% at the same recall, at about 0.7 s more per flagged prompt on CPU (0.3 s with the CTranslate2 int8 model). A mistranslation can hide an attack.
 
-**Cloud guardrails read fewer languages.** A Bedrock guardrail on the classic tier checks English, French and Spanish, and Azure's Prompt Shields English. The `cloud-guardrails` plugin (0.2.0) reports text in another language as not checked, so the route's failure mode decides: `closed` blocks your users who write in it, `open` lets it pass, flagged. It does not check that text, and it does not translate it. It tells the language from the words and letters, so an attacker who writes one to three words, mixes two languages word by word or writes Russian in Latin letters can still have a text counted as checked ([languages](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#languages)). The guard applies the failure mode even when another plugin, such as `ml-detectors`, did check the text.
+**Cloud guardrails read fewer languages.** A Bedrock guardrail on the classic tier checks English, French and Spanish, and Azure's Prompt Shields English. The `cloud-guardrails` plugin (0.2.0) reports text in another language as not checked, so the route's failure mode decides: `closed` blocks your users who write in it, `open` lets it pass, flagged. It does not check that text, and it does not translate it. It tells the language from the words and letters, so an attacker who writes one to three words, mixes two languages word by word or writes Russian in Latin letters can still have a text counted as checked ([languages](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#languages)). When another detector, such as `ml-detectors`, checked the same id on the text, the failure mode does not apply, and that detector alone decides.
 
 Tracking: [ADR-0032](adr/0032-translation-pass.md), [threat T319](threat-model.md)
 
@@ -221,6 +234,8 @@ Tracking: [threat T130](threat-model.md), [ADR-0015 amendment](adr/0015-inspect-
 ## Two local guards do not share what the user said
 
 `cigua guard --local` has one upstream, so an agent with a model and an MCP server needs two. Each keeps its own flow state: the guard in front of the MCP server never sees the user's words, so an e-mail address that the user typed counts as unexplained there, and after a tool result the call waits for a human. The local guard serves no approvals, so it cannot be approved. Name fixed recipients in `flow.trustedValues` and your own domains in `flow.egressDestinations`, or use `cigua-guard`, which keeps one state for a session and serves approvals ([guide 4](guides/04-secure-an-agent.md)).
+
+A session marked for a prompt-injection finding is marked in one guard only. The guard in front of the model sees every tool result and every call, so it is complete by itself. Two guards that each front one MCP server are not: an injected result read through the first does not hold a call through the second. Use `cigua-guard` with a shared store there, or `injection.untrustedContent: block`. Replicas share the mark only through the NATS store, and during a rolling upgrade a replica of an older version does not know it.
 
 Tracking: [agent security](agent-security.md)
 

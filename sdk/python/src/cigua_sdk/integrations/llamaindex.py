@@ -155,10 +155,10 @@ class CiguaCallbackHandler:
         self.event_starts_to_ignore: list[Any] = []
         self.event_ends_to_ignore: list[Any] = []
 
-    def _scan(self, text: Any, direction: str) -> None:
+    def _scan(self, text: Any, direction: str, provenance: str = "") -> None:
         if not isinstance(text, str) or not text.strip():
             return
-        v = self.client.scan(text, direction)
+        v = self.client.scan(text, direction, provenance=provenance)
         if not v.passes:
             raise CiguaBlocked(v)
 
@@ -169,7 +169,7 @@ class CiguaCallbackHandler:
                 v = self.client.scan_message({"messages": document([_chat(m, self.max_file_bytes) for m in messages])}, "request", CHAT)
                 if not v.passes:
                     raise CiguaBlocked(v)
-            self._scan(payload.get("formatted_prompt"), PROMPT)
+            self._scan(payload.get("formatted_prompt"), PROMPT, "unknown")  # it may hold retrieved text
         return event_id
 
     def on_event_end(self, event_type: Any, payload: dict | None = None, event_id: str = "", **kwargs: Any) -> None:

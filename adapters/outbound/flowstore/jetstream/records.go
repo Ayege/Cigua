@@ -317,14 +317,14 @@ func (b *bucketKV) tally(ctx context.Context, key string, id [8]byte, base, want
 }
 
 // expiries are per-label expiries: the agent-wide labels (AgentLive).
-type expiries [labels]int64
+type expiries [agentLabels]int64
 
 func decodeExpiries(b []byte, ok bool) (expiries, error) {
 	var e expiries
 	if !ok {
 		return e, nil
 	}
-	if len(b) != 1+8*labels || b[0] != recordVersion {
+	if len(b) != 1+8*agentLabels || b[0] != recordVersion {
 		return e, errBadRecord
 	}
 	for i := range e {
@@ -334,7 +334,7 @@ func decodeExpiries(b []byte, ok bool) (expiries, error) {
 }
 
 func (e expiries) encode() []byte {
-	b := make([]byte, 1+8*labels)
+	b := make([]byte, 1+8*agentLabels)
 	b[0] = recordVersion
 	for i, v := range e {
 		binary.BigEndian.PutUint64(b[1+8*i:], uint64(v)) // #nosec G115 -- Unix nanoseconds

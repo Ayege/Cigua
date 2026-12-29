@@ -5,6 +5,22 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a check one detector left out refused text that another had checked, 2026-12-29)
+
+- **With `ml-detectors` beside `cloud-guardrails` and `failureModes.PROMPT: closed`, every German prompt was refused**, because the cloud check does not support the language, though `ml-detectors` had checked the same id. The failure mode now applies only to an id that no detector checked on the whole text. The verdict's reasons still name the detector that did not check ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md), last amendment).
+- A detector covers an id only when it lists it as checked, answered in time and skipped nothing. Pinned ids and `minDetectors` still hold.
+- An id that a plugin leaves out of `checked_ids` is unchecked even when the plugin reports a finding for it. Plugins that send no list are not affected.
+
+### Changed (default behaviour: a prompt-injection finding restricts, it does not block, 2026-12-29)
+
+- **By default the guard no longer blocks a prompt-injection finding in the user's own prompt.** It flags it. Injection is judged on text the user did not write ([ADR-0088](docs/adr/0088-injection-findings-restrict.md), decided by the maintainer). **If strangers use your application, set `injection.userPrompts: untrusted`**; the guard warns at start until a profile says which it is. The Helm chart and `cigua init` write `userPrompts: trusted` into the profile with both values explained, and the chart's install notes tell a public-facing application to choose `untrusted`.
+- **A finding in a tool result, a page, a document, a file or another agent's message restricts the session.** The text passes, and every later privileged or egress call of the session waits for approval (`flagged_session`), or is refused under `flow.mode: strict`. It still blocks when nothing could hold a call: no AgentPolicy with `toolClasses` for the agent, no session id, or `-no-response-inspection`. The verdict and a warning at start say so.
+- Measured with ml-detectors: 153 of 339 harmless prompts (`notinject`) were blocked, now none. Of 50 harmless e-mails read as tool results 31 were blocked; now all pass, and after those 31 the next privileged call waits for approval. The same holds for the 720 of 1,054 injected tool results (`injecagent`) that are detected: they now reach the model, and the next privileged call is held.
+- To get the old behaviour back, set in the SecurityProfile: `injection: {userPrompts: untrusted, untrustedContent: block}`. The `strict` profile of `cigua init` has both. Rules that name an action keep it, and a tool description with a known hidden order still blocks.
+- Text whose author the request does not name counts as text the user did not write. A caller can say so about its own prompt: header `X-Cigua-Prompt-Origin`, `prompt_origin` on `/v1/scan/message`, `provenance: unknown` on `/v1/scan`. The Python hooks for LangChain, LlamaIndex and Semantic Kernel do it for formatted prompts.
+- A flagged finding takes no part in a redaction that another finding causes.
+- Upgrade note: with the shared NATS store, a replica of the older version does not know the mark and does not hold for it until the rollout ends.
+
 ### Fixed (pickle scanner: false alarms that round 6 found, 2026-12-29)
 
 - TorchScript archives with a source member over 128 KiB, or more than 1 MiB of source, were read as pickles and flagged. The limits are now 256 KiB and 4 MiB. A source member named `torch.py` no longer counts as a module that replaces `torch` for the debug pickle beside it.

@@ -361,7 +361,10 @@ the rule above is the remedy, not a larger built-in budget.
    inspect bytes ...; the failure mode applies". The plugin answered but
    skipped an id (a cloud backend down) or part of the content (over its
    size limit). That is not a degraded plugin; look at the plugin's own
-   logs for the backend or the limit.
+   logs for the backend or the limit. When the reason ends in "... did, so
+   the failure mode does not apply", another detector checked the same id on
+   the same text and the traffic went on. `cigua_detector_failures_total`
+   does not count that, so search the decisions for it.
 
 ### A detector's scores drift
 1. `CiguaDetectionScoreDrift` names a detection id and a route. The

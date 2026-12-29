@@ -262,6 +262,8 @@ Prompt injection, personal data, secrets, toxicity, topics, grounding and URL ch
 | `defaultProfile.spec.failureModes` | `{"PROMPT":"open","RESPONSE":"open","TOOL_CALL":"closed","TOOL_RESULT":"closed"}` |  |
 | `defaultProfile.spec.detectorTimeoutMs` | `1000` |  |
 | `defaultProfile.spec.detectors` | `{"source":"any"}` | any: bring-your-own detectors run, labelled (ADR-0079); admitted: only detectors Cigua admits decide, and the ids only a refused one checks take the failure mode. |
+| `defaultProfile.spec.injection.userPrompts` | `"trusted"` | Who writes the prompts (ADR-0088). trusted: people you know, such as your own staff; a prompt injection or jailbreak in their prompt is only flagged. untrusted: strangers, such as the users of a public chatbot; it blocks. SET untrusted FOR A PUBLIC-FACING APPLICATION. |
+| `defaultProfile.spec.injection.untrustedContent` | `"restrict"` | A finding in a tool result, a page or a document. restrict: holds the session's privileged and egress calls, or blocks when no AgentPolicy can hold one. block: always blocks. |
 | `defaultProfile.spec.detections` | `[{"action":"redact","id":"CG-DLP-001","threshold":"0.6"}]` |  |
 
 ## broker

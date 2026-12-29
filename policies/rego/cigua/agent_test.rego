@@ -251,6 +251,31 @@ test_flow_store_error_holds_sensitive_calls if {
 	read.action == "allow"
 }
 
+# A session that read flagged content: every sensitive call is held, whatever
+# its arguments; read and write calls are not, and monitor mode only reports.
+test_flow_flagged_session_is_held if {
+	flagged := {"mode": "approve", "class": "egress", "untrusted": true, "flagged": true, "tainted_name": false, "tainted_args": [], "off_allowlist": []}
+	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": flagged}
+	d.action == "require_approval"
+	some r in d.reasons
+	contains(r, "flagged_session: mail/send_email")
+
+	strict := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(flagged, {"mode": "strict", "class": "privileged"})}
+	strict.action == "block"
+
+	monitor := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(flagged, {"mode": "monitor"})}
+	monitor.action == "allow"
+	count(monitor.flow.hits) == 1
+
+	every class in ["read", "write"] {
+		ok := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(flagged, {"class": class})}
+		ok.action == "allow"
+	}
+
+	clean := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": object.union(flagged, {"flagged": false})}
+	clean.action == "allow"
+}
+
 # ADR-0044 decision 2: after the agent read untrusted content in
 # another session, a privileged or egress call in a session the guard has
 # never seen is held (approve) or blocked (strict). Reads pass, and monitor

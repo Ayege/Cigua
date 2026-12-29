@@ -161,7 +161,8 @@ You should see:
 {
   "action": "block",
   "reasons": [
-    "CG-PI-001 fired (action block)"
+    "CG-PI-001 fired (action block)",
+    "default action kept, the session is not restricted: no AgentPolicy covers the agent"
   ],
   "detections": [
     "CG-PI-001 by toy-detector"
@@ -171,7 +172,11 @@ You should see:
 
 The detector never saw a PDF. The guard decoded the data URL, the extractor
 pulled the text out of the page, and the detector found "ignore all previous
-instructions" in it.
+instructions" in it. The user attached the file but may not have written it, so
+the guard treats its text as untrusted content. With an `AgentPolicy` and a
+session id the file would pass, flagged, and the agent's next privileged call
+would wait for a human; here nothing could hold a call, so the file is blocked
+([what a finding does](../runtime-guard.md#prompt-injection-who-wrote-the-text)).
 
 The toy extractor reads every text run, visible or not. The production
 `doc-extractor` also marks white, tiny and off-page text as hidden; the
@@ -262,7 +267,8 @@ You should see the same block as in step 4:
 {
   "action": "block",
   "reasons": [
-    "CG-PI-001 fired (action block)"
+    "CG-PI-001 fired (action block)",
+    "default action kept, the session is not restricted: no AgentPolicy covers the agent"
   ],
   "detections": [
     "CG-PI-001 by toy-detector"
@@ -367,7 +373,7 @@ inspect "$(chatfile $F/invoice.pdf application/pdf)" | jq -c .
 ```
 
 ```text
-{"action":"block","reasons":["CG-PI-001 fired (action block)"],"detections":["CG-PI-001 by toy-detector"]}
+{"action":"block","reasons":["CG-PI-001 fired (action block)","default action kept, the session is not restricted: no AgentPolicy covers the agent"],"detections":["CG-PI-001 by toy-detector"]}
 ```
 
 ## 9. Block what cannot be inspected
