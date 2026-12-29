@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the skill check on published skills it had not seen, 2026-12-28)
+
+- [bench/reports/2026-12-28-published-skills.md](bench/reports/2026-12-28-published-skills.md): the skill check frozen at `9cf11b19` scored once on 744 published skills from 40 repositories, picked by the rule of 2026-12-22 and fetched after the freeze. **11 fail the gate (1.5%, 95% interval 0.8 to 2.6), so the aim of B667, at most 1 in 100, is missed.** The rules before this round fail 14, Cisco's skill-scanner 35 (37 with data flow) and agent-audit 44.
+- **The new rules of B683 and B684 added no gate failure on this set.** Of the 11, 7 are false alarms and 4 are right about what a harmless skill does; each is named with its cause.
+- 86 of the 744 are copies of skills in the set of 2026-12-22, whose false alarms were read before the rules changed. Without them it is 10 of 658 (1.5%).
+- `README.md`, `docs/scanner-results.md` and `docs/known-gaps.md` give these numbers. The README row of 1,171 published skills, measured with earlier rules, is replaced.
 ### Added (ModelAudit scored on Bench, 2026-12-28)
 
 - ModelAudit 0.3.3 is scored on Bench's scanner suite beside Cigua's pickle scanner and picklescan 1.0.5 ([report](bench/reports/2026-12-28-modelaudit-bench.md), [ADR-0050 amendment](docs/adr/0050-pickle-scanner-licences.md)): of the 35 attacks in model files, Cigua 35, picklescan 17, ModelAudit 35 (34 by a finding of its own); of 12 benign model files flagged, 0, 0 and 1. Cigua wrote the suite and developed its scanner against it. Nothing about what Cigua ships or runs by default changes.

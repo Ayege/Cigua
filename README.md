@@ -217,7 +217,7 @@ on, and the losses are published too.
 | Generated malicious skills caught, of 1,620 held out of MalSkillBench, second look ([report](bench/reports/2026-12-28-malskillbench-round-2.md)) | 764 (47.2%) | agent-audit 899 (55.5%); Cisco skill-scanner 807 (49.8%) | Behind |
 | Malicious skills from the wild caught, of 110 held out, second look | 56 (50.9%) | Cisco skill-scanner 69 (62.7%) | Behind |
 | Safe skills flagged, of 1,952 held out, second look | 121 (6.2%) | Cisco skill-scanner 176 (9.0%) | Ahead |
-| Published skills flagged, of 1,171 new ones, none malicious ([report](bench/reports/2026-12-22-malskillbench-b669.md), earlier rules) | 59 (5.0%) | agent-audit 103 (8.8%) | Ahead |
+| Published skills flagged, of 744 from 40 repositories, no attack among Cigua's ([report](bench/reports/2026-12-28-published-skills.md)) | 11 (1.5%) | Cisco skill-scanner 35 (4.7%) | Ahead |
 | Malicious skills caught, MaliciousSkillBench, of 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md), earlier rules) | 43 (5%) | Cisco skill-scanner 173 (20.6%) | Behind |
 | Harmless skills flagged, MaliciousSkillBench, of 545, earlier rules | 34 | Cisco skill-scanner 22 | Behind |
 
@@ -227,6 +227,9 @@ on, and the losses are published too.
   467 generated and 55 wild ones and flagged 127 safe ones.
 - **What did not move:** wild skills, and the behaviours that exist only as
   instructions, such as role hijack or prompt leak (43 of 472, 9%; Cisco 11%).
+- **Published skills:** the aim is at most 1 in 100, and 11 of 744 misses it. 7 of
+  the 11 are false alarms, and 4 are right about what a harmless skill does. The
+  rules before these flag 14.
 - **Earlier rules:** not measured again with the rules of 2026-12-28.
 
 Every run, with the versions, settings, intervals and tests:

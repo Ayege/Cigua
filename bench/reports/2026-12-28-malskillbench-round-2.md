@@ -173,6 +173,7 @@ practice half and should not be quoted.
   a fresh set of published skills after the freeze. It was not fetched: this step was
   limited to MalSkillBench. So the aim of B667 (at most 1 in 100) is not judged, and
   the last figure on published skills stays that of the B669 freeze, 59 of 1,171.
+  (Measured since, with this same scanner: [11 of 744](2026-12-28-published-skills.md).)
 - **SkillTrustBench's 556 sealed cases were not opened**, for the same reason.
 - The safe skills are safe by the benchmark's word, and the person who runs the test
   also writes Cigua's rules.
