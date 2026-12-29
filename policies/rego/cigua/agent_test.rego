@@ -251,10 +251,6 @@ test_flow_store_error_holds_sensitive_calls if {
 	read.action == "allow"
 }
 
-# ADR-0044 decision 2: after the agent read untrusted content in
-# another session, a privileged or egress call in a session the guard has
-# never seen is held (approve) or blocked (strict). Reads pass, and monitor
-# mode only reports.
 # A session that read flagged content: every sensitive call is held, whatever
 # its arguments; read and write calls are not, and monitor mode only reports.
 test_flow_flagged_session_is_held if {
@@ -280,6 +276,10 @@ test_flow_flagged_session_is_held if {
 	clean.action == "allow"
 }
 
+# ADR-0044 decision 2: after the agent read untrusted content in
+# another session, a privileged or egress call in a session the guard has
+# never seen is held (approve) or blocked (strict). Reads pass, and monitor
+# mode only reports.
 test_flow_unknown_session_is_held if {
 	unknown := explained_flow({"match": "taint", "untrusted": false, "unknown_session": true})
 	d := agent.decision with input as {"call": flow_call, "policy": flow_pol, "flow": unknown}
