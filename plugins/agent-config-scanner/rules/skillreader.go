@@ -15,8 +15,6 @@ import (
 // asks for more is not read to its end and says so (spent).
 
 const (
-	// behaviorWindow is the longest text that every expression reads whole.
-	behaviorWindow = 1 << 20
 	// pipeWork is what the reading of the command after one pipe counts for, in bytes.
 	pipeWork = 64
 	// blockSize is the size of the pieces that the words are noted for. A match is found when it is in the piece of its
@@ -26,6 +24,9 @@ const (
 	// maxWordBytes is longer than any word that mayMatch looks for.
 	maxWordBytes = 64
 )
+
+// behaviorWindow is the longest text that every expression reads whole. A test may set it lower.
+var behaviorWindow = 1 << 20
 
 // behaviorWork is how many bytes the expressions read in all of one longer text. An expression takes 100 to 250 ns a
 // byte, so this is about 15 seconds of one processor at the worst, and less than reading a text of behaviorWindow bytes

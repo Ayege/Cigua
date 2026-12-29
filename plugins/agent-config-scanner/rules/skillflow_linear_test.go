@@ -234,7 +234,8 @@ var flowShapes = map[string]struct {
 		return "import requests\nx = requests.get(U).text\n" + fill("\uff45\uff58\uff45\uff43(x)\n", n)
 	}},
 	"many tables of modules": {"a.py", func(n int) string {
-		return "import requests, os\nx = requests.get(U).text\ny = [" + fill("vars(os)['system'](x), getattr(os, 'a' 'b'), ", n) + "1]\n"
+		// the first values make the statement a long one at every size: what it costs to read one goes up once, there
+		return "import requests, os\nx = requests.get(U).text\ny = [" + fill("1, ", longStatement) + fill("vars(os)['system'](x), getattr(os, 'a' 'b'), ", n) + "1]\n"
 	}},
 	"many pipes of Perl": {"a.pl", func(n int) string { return "my $x = `curl U`;\n" + fill("open(my $p, '|-', 'sh'); print $p $x;\n", n) }},
 	"a pipe of Perl with many arguments": {"a.pl", func(n int) string {

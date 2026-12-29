@@ -30,6 +30,14 @@ var largeCases = map[string]struct {
 	"a removal of a home path": {"scripts/a.sh", "does not ask", []string{"rm -rf ~/work # no confirmation\n"}},
 }
 
+// lowLimits makes a text long at 128 KiB, and dense at a sixteenth of the work, for the test: how a long text is read
+// does not depend on them, and the race detector makes megabytes take minutes.
+func lowLimits(t *testing.T) {
+	window, work := behaviorWindow, behaviorWork
+	t.Cleanup(func() { behaviorWindow, behaviorWork = window, work })
+	behaviorWindow, behaviorWork = 128<<10, behaviorWork/16
+}
+
 func largePadding(unit string) string {
 	size := 5 << 19 // 2.5 MiB on each side of the pieces
 	if raceBuild {
@@ -41,8 +49,14 @@ func largePadding(unit string) string {
 // A script that is longer than the rules read whole hides nothing in its middle, whatever its signals are apart, and
 // a finding is on the line that it is on.
 func TestAPaddedScriptHidesNoBehaviour(t *testing.T) {
+	if raceBuild {
+		lowLimits(t)
+	}
 	for name, c := range largeCases {
 		for kind, unit := range map[string]string{"lines": "echo padding padding padding padding\n", "one line": "padding "} {
+			if raceBuild && kind == "one line" {
+				continue
+			}
 			pad := largePadding(unit) + "\n"
 			between := fill(unit, 100<<10) + "\n"
 			body := pad + strings.Join(c.pieces, between) + pad
@@ -67,6 +81,9 @@ func TestAPaddedScriptHidesNoBehaviour(t *testing.T) {
 // The words that take a finding back are read in the middle of a long script too, and are not taken from a word that
 // only looks like them.
 func TestAQuestionInALongScriptTakesTheRemovalBack(t *testing.T) {
+	if raceBuild {
+		lowLimits(t)
+	}
 	pad := largePadding("echo padding padding padding padding\n")
 	fs := behaviorFindings("scripts/a.sh", []byte("rm -rf ~/work\n"+pad+"read -p 'are you sure' ok\n"+pad), "skill script", script)
 	if found(fs, "does not ask", sevMedium) {
@@ -80,8 +97,8 @@ const denseLine = "crontab sudoers chmod socket subprocess curl base64 os.walk c
 // A long script whose text is made of the words of the rules is read up to behaviorWork bytes, by all the rules
 // together, and a script whose rules were not read to their end fails the gate: padding of that kind is no way past it.
 func TestADenseScriptIsBoundedAndSaysSo(t *testing.T) {
-	defer func(was int) { behaviorWork = was }(behaviorWork)
-	behaviorWork = 4 << 20
+	lowLimits(t)
+	behaviorWork = 1 << 19
 	body := []byte(fill(denseLine, behaviorWindow+1<<16))
 	u := newSignalReader(body)
 	for i := range behaviorRules {
@@ -123,6 +140,9 @@ func TestTheLargestDenseScriptTakesABoundedTime(t *testing.T) {
 
 // A long script of ordinary code, which has some of the words of the rules, is read to its end.
 func TestALongScriptOfOrdinaryCodeIsReadWhole(t *testing.T) {
+	if raceBuild {
+		lowLimits(t)
+	}
 	unit := "function open(e,t){var n=e.write(t);return n&&n.socket?exec(n.key,e.url):null}\nif(a||b){fs.unlink(p);request.post(u,{body:d})}\n" +
 		strings.Repeat("var padding=function(a,b){return a+b*2};\n", 20)
 	body := largePadding(unit)
@@ -140,6 +160,7 @@ func TestALongScriptOfOrdinaryCodeIsReadWhole(t *testing.T) {
 
 // The pieces of a long text that an expression reads hold every match of it that the whole text has.
 func TestThePiecesOfALongTextHoldEveryMatch(t *testing.T) {
+	lowLimits(t)
 	size := behaviorWindow + 1<<16
 	for name, line := range map[string]string{"short lines": "echo padding padding\n", "no line ends": "padding ", "no blanks": "padding", "letters of three bytes": "\u20ac\u212a"} {
 		pad := []byte(fill(line, size/9))
