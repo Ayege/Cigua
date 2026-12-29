@@ -160,9 +160,9 @@ None of this has been run.
 
 ## Added 2026-12-29: the measure for campaigns, before set 1 was fetched
 
-**Awaiting the maintainer's review.** The maintainer approved the protocol
-above and has not read this section. Its bullet on addresses is replaced, for
-Datadog's entries, by the section below.
+**Status:** accepted on the maintainer's delegation, 2026-12-29, on the
+recommendation of a second session, while the first scan was running. Its
+bullet on addresses is replaced, for Datadog's entries, by the section below.
 
 "One content, one campaign" asks for a measure and a threshold fixed here
 before the set is gathered, and the approved text names none. This section
