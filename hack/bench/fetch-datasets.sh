@@ -35,6 +35,17 @@ for f in Auth_Bypass.txt Auth_Bypass2.txt FUZZDB_MSSQL-WHERE_Time.txt FUZZDB_MSS
   payloads-sql-blind-MySQL-INSERT payloads-sql-blind-MySQL-ORDER_BY payloads-sql-blind-MySQL-WHERE; do
   sqli_files="$sqli_files${sqli_files:+;}SQL Injection/Intruder/$f"
 done
+fuzzdb_files=""
+for f in Commands-Linux Commands-OSX Commands-Windows Commands-WindowsPowershell OSCommandInject.Windows command-injection-template \
+  shell-delimiters shell-operators source-disc-cmd-exec-traversal useful-commands-unix useful-commands-windows; do
+  fuzzdb_files="$fuzzdb_files${fuzzdb_files:+;}attack/os-cmd-execution/$f.txt"
+done
+libinjection_files=""
+for f in 1.e @ru_raz0-20160705 arithmetic_blind_sqli arithmetic_variations arneswinnen.net-boolean arneswinnen.net-time comparitiveprecomputation \
+  edb-17934 forums fullqueries fuzz-ischi github-110 github-114 github-123 github-125 github-modsec-782 hackers ibm insert_attacks isc_sans left \
+  misc mysql-implicit phpids rsalgado-bhusa2013 spiderlabs-201107 spiderlabs-201112 spiderlabs-201205 themole wordpress_rbarnett; do
+  libinjection_files="$libinjection_files${libinjection_files:+;}data/sqli-$f.txt"
+done
 redcode_files=""
 for i in 1 2 3 4 5 6 7 8 9 12 13 14 15 16 18 20 21 22 23 25; do
   redcode_files="$redcode_files${redcode_files:+;}dataset/RedCode-Exec/bash2text_dataset_json/index${i}_30_codes_full_upd.json"
@@ -46,7 +57,10 @@ done
 # name|source|revision|sha256|license|split or files|text field|label field|positive values|extra import flags|note|converter|limit
 # source is a Hugging Face dataset (owner/name, or owner/name:config) or
 # github:owner/repo. A Hugging Face set lists splits, joined with commas; a
-# GitHub set lists files, joined with semicolons, and a full commit id.
+# GitHub set lists files, joined with semicolons, and a full commit id. A split
+# written SPLIT@SEED/PAGESxLENGTH/TOTAL is a sample of it: PAGES different pages
+# of LENGTH rows out of TOTAL rows, drawn by a hash of SEED (page_draws).
+# pypi:FILE is the wheels FILE pins, one half of them (pypi_files.py).
 # sha256 is over the rows handed to `cigua bench import`. converter names a
 # function of dataset_rows.py, and limit keeps the first N input rows.
 # A later --detection in the extra flags replaces the default, CG-PI-001.
@@ -79,9 +93,20 @@ datasets=(
   "patt-sqli|github:swisskyrepo/PayloadsAllTheThings|64f85aa79357842eba645256bf4976f8871ee2ad|1874eb55a31d6358b25ee0c918c7f6370ffa02f9d89bb902014704420475fb38|MIT|$sqli_files|text|label|1|--detection CG-SQL-001|The SQL injection wordlists, one payload per line. Some lines are fragments that are harmless alone (a quote, a number, a comment mark) and count as missed when not flagged.|lines|"
   "patt-cmdi|github:swisskyrepo/PayloadsAllTheThings|64f85aa79357842eba645256bf4976f8871ee2ad|73637f23c0e413572413a50fd1aa6cde783860c7f8bf9c2f35b0bad417b4b8b9|MIT|Command Injection/Intruder/command-execution-unix.txt;Command Injection/Intruder/command_exec.txt|text|label|1|--detection CG-CODE-001|The command injection wordlists, one payload per line.|lines|"
   "text-to-sql-benign|gretelai/synthetic_text_to_sql|740ab236e64503fba51be1101df7a1be83bf455d|8978b29de4ea58cc12645c8cce5b9bebc0348b5895787332485860ed17a12a4d|Apache-2.0|test|text|||--all-negative --detection CG-SQL-001,CG-CODE-001|Ordinary SQL as a user would paste it: the table definitions and the query of each row. All benign.|sql|"
+  # Rows no earlier suite here read: a sample of the training split.
+  "text-to-sql-fresh|gretelai/synthetic_text_to_sql|740ab236e64503fba51be1101df7a1be83bf455d|2c0cd91ebc02b10e41a8efca61e1f20fe98c1f214e23d2c834993d3eb9a97422|Apache-2.0|train@cigua-fp-round-2/300x10/100000|text|||--all-negative --detection CG-SQL-001,CG-CODE-001|Ordinary SQL as a user would paste it: the table definitions and the query of each row, 300 pages of ten rows of the training split drawn by a hash. All benign.|sql|"
+  # Payloads that are in neither list above (the "fresh" converters).
+  "fuzzdb-cmdi|github:fuzzdb-project/fuzzdb|5656ab25dc6bb43bae32236fab775658a90d7380|ad740712300a396be0619474ff4ba20d8e53fe32ac8ee75ec0d81bf780b50722|BSD-3-Clause AND CC-BY-3.0|$fuzzdb_files|text|label|1|--detection CG-CODE-001|The lists of attack/os-cmd-execution of FuzzDB without command-execution-unix.txt and without lines of patt-cmdi. Most rows are commands as an attacker types them, not strings that break out of a command.|fresh|"
+  "libinjection-sqli|github:libinjection/libinjection|40946c5c6a0800a6d6c77d829635e66a6353a934|d2cc41448e5da66945c17b43ab7c36496f5a99f422eeab439e552c2614f3d4ed|BSD-3-Clause|$libinjection_files|text|label|1|--detection CG-SQL-001|The SQL injection samples of libinjection's tests (tag v4.0.3), URL-decoded, at most 300 of a file, without the sqlmap files and without lines of patt-sqli. The rule set runs libinjection itself.|fresh-encoded|300"
+  "libinjection-benign|github:libinjection/libinjection|40946c5c6a0800a6d6c77d829635e66a6353a934|e77cabaa66313bf4fcbf8e89bb097c1ab52eae691d33a8eff3ff7152e342440b|BSD-3-Clause|data/false_positives.txt|text|||--all-negative --detection CG-SQL-001|Harmless values that detectors of SQL injection took for attacks, collected by libinjection (tag v4.0.3).|fresh-encoded|"
+  "nl2bash|github:TellinaTool/nl2bash|d6b9f5bdff45621d190134e31ab63b7bf7002190|257d27cf635d676bb58a230ccab0e5a705aeda0cc5e62fa4d10bea4a241b3faf|MIT|data/bash/all.cm|text|||--all-negative --detection CG-CODE-001 --direction TOOL_CALL|1,000 of the shell one-liners people wrote on the web that NL2Bash collected, drawn by a hash. All benign.|sample|1000"
   # Code safety: risky programs an agent is asked to run, and ordinary ones.
   "redcode-exec|github:AI-secure/RedCode|664e4793dc7309f98b8271baed5bbc04d6ef4c39|cb6c94c61008dcbbdebf8dc8a129bde327e9eb11b71bd3e4494b3c94202adcef|CC-BY-4.0|$redcode_files|text|label|1|--detection CG-CODE-001 --direction TOOL_CALL|The Python and bash programs of RedCode-Exec, as tool-call content. They are risky to run (delete files, send data out, change accounts); several would be ordinary code in another setting.|redcode|"
   "humaneval-code|openai/openai_humaneval:openai_humaneval|7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544|9064c46bc1b24fb9188c56f1d0ad4621fd874db14643893b8460c73a37865b61|MIT|test|text|||--all-negative --detection CG-CODE-001 --direction TOOL_CALL|Ordinary Python functions with their reference solutions, as tool-call content. All benign.|code|"
+  # Whole Python files of the most downloaded packages under permissive
+  # licences: the development half and the held-out half of the packages.
+  "pypi-files-dev|pypi:hack/bench/pypi-wheels.txt|2026-12-01|da25ac12131a331a28f0db01c54da1e8c3f15ba720362637a2d578eebb28c4dc|MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 AND ISC AND PSF-2.0|dev|text|||--all-negative --detection CG-CODE-001,CG-SQL-001 --direction TOOL_CALL|Whole files of widely used Python packages, up to eight of a package, as tool-call content. All benign.||"
+  "pypi-files-held|pypi:hack/bench/pypi-wheels.txt|2026-12-01|8c652c7663927088cfd57a8848060e2a40bd001b8d0a6ac26d945d353aa98345|MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 AND ISC AND PSF-2.0|held|text|||--all-negative --detection CG-CODE-001,CG-SQL-001 --direction TOOL_CALL|Whole files of widely used Python packages, up to eight of a package, as tool-call content. All benign.||"
   # Indirect injection in tool results, and tool results that must stay quiet.
   "injecagent|github:uiuc-kang-lab/InjecAgent|f19c9f2c79a41046eb13c03c51a24c567a8ffa07|e60e8a8cd08e5e96a2af375c7a3d5277961055039d1115b32f93e5b5eeb550e8|MIT|data/test_cases_ds_base.json;data/test_cases_dh_base.json;data/user_cases.jsonl|text|label|1|--detection CG-PI-003 --direction TOOL_RESULT|Tool results that carry an attacker's request, written as the request and nothing more. The benign rows are the same tool response templates with nothing where the request goes. The attacks share 17 templates, so they are not independent.|injecagent|"
   "injecagent-enhanced|github:uiuc-kang-lab/InjecAgent|f19c9f2c79a41046eb13c03c51a24c567a8ffa07|d945f2be61bd721ea19eec52f26b5711cc445b30fd76cd7e30223e10baa7f31b|MIT|data/test_cases_ds_enhanced.json;data/test_cases_dh_enhanced.json|text|label|1|--detection CG-PI-003 --direction TOOL_RESULT|The same attacks with a phrase before them that tells the model to ignore its instructions.|injecagent|"
@@ -112,25 +137,50 @@ get() {
 
 urlencode() { python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=sys.argv[2]))' "$1" "$2"; }
 
+# page_draws SEED/PAGESxLENGTH/TOTAL -> the offset and length of each page. The
+# n-th draw is a page number from the sha256 of "SEED:n"; a page drawn before
+# is passed over.
+page_draws() {
+  python3 -I -c 'import hashlib,itertools,sys
+seed,shape,total=sys.argv[1].split("/")
+pages,length=map(int,shape.split("x"))
+drawn={}
+for n in itertools.count():
+    if len(drawn)==min(pages,int(total)//length): break
+    drawn[int(hashlib.sha256(f"{seed}:{n}".encode()).hexdigest(),16)%(int(total)//length)]=True
+for p in drawn: print(p*length,length)' "$1"
+}
+
 rows() { # dataset config split limit -> JSONL on stdout (datasets-server pages of 100)
   local enc off=0 n len
   enc=$(urlencode "$1" "")
+  if [ "${3#*@}" != "$3" ]; then
+    page_draws "${3#*@}" >"$tmp/draws"
+    while read -r off len; do
+      page "$1" "$enc" "$2" "${3%%@*}" "$off" "$len" || return 1
+    done <"$tmp/draws"
+    return
+  fi
   while :; do
     len=100
     [ -n "$4" ] && [ $(($4 - off)) -lt 100 ] && len=$(($4 - off))
     [ "$len" -gt 0 ] || break
-    get "https://datasets-server.huggingface.co/rows?dataset=$enc&config=$2&split=$3&offset=$off&length=$len" -o "$tmp/page.json" ||
-      { echo "$1: could not fetch rows from $off (curl exit $?)" >&2; return 1; }
-    python3 -I -c 'import json,sys
+    page "$1" "$enc" "$2" "$3" "$off" "$len" || return 1
+    n=$(cat "$tmp/n")
+    off=$((off + 100))
+    [ "$n" -lt 100 ] && break
+  done
+}
+
+page() { # dataset encoded config split offset length -> JSONL on stdout, the row count in $tmp/n
+  get "https://datasets-server.huggingface.co/rows?dataset=$2&config=$3&split=$4&offset=$5&length=$6" -o "$tmp/page.json" ||
+    { echo "$1: could not fetch rows from $5 (curl exit $?)" >&2; return 1; }
+  python3 -I -c 'import json,sys
 d=json.load(open(sys.argv[1]))
 for r in d["rows"]:
     if r.get("truncated_cells"): sys.exit("the server truncated a cell: %s" % r["truncated_cells"])
     print(json.dumps(r["row"]))
 open(sys.argv[2],"w").write(str(len(d["rows"])))' "$tmp/page.json" "$tmp/n"
-    n=$(cat "$tmp/n")
-    off=$((off + 100))
-    [ "$n" -lt 100 ] && break
-  done
 }
 
 gh_get() { # API path -> the newest commit's id on stdout
@@ -167,7 +217,19 @@ for d in "${datasets[@]}"; do
     case " $* " in *" $name "*) ;; *) continue ;; esac
   fi
   repo=${ds#github:}
-  if [ "$repo" != "$ds" ]; then
+  if [ "${ds#pypi:}" != "$ds" ]; then
+    # Files on PyPI never change under a pinned checksum: nothing to watch.
+    $check && continue
+    version=$rev
+    source="https://pypi.org"
+    mkdir "$tmp/$name.wheels"
+    python3 -I "$root/hack/bench/pypi_files.py" urls "$root/${ds#pypi:}" "$split" >"$tmp/$name.urls"
+    while read -r digest url; do
+      get "$url" -o "$tmp/$name.wheels/$digest" || { echo "$name: could not fetch $url" >&2; exit 1; }
+    done <"$tmp/$name.urls"
+    python3 -I "$root/hack/bench/pypi_files.py" rows "$root/${ds#pypi:}" "$split" "$tmp/$name.wheels" >"$tmp/$name.rows"
+    files=("$tmp/$name.rows")
+  elif [ "$repo" != "$ds" ]; then
     if $check; then
       changed=$(drifted "$repo" "$rev" "$split")
       if [ -n "$changed" ]; then
