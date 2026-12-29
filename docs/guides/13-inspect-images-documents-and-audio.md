@@ -92,7 +92,7 @@ production extractors are listed in [Going further](#going-further).
 Among the guard's log lines you should see:
 
 ```text
-{"time":"2026-12-09T23:05:18.58003-04:00","level":"INFO","msg":"cigua-guard ready","extproc":"127.0.0.1:18761","scan_api":"127.0.0.1:18760","metrics":"127.0.0.1:18762","detectors":5,"profiles":1,"agent_policies":0}
+{"time":"2026-12-09T23:05:18.58003-04:00","level":"INFO","msg":"cigua-guard ready","extproc":"127.0.0.1:18761","scan_api":"127.0.0.1:18760","metrics":"127.0.0.1:18762","detectors":6,"profiles":1,"agent_policies":0}
 ```
 
 This guide talks to the guard's Scan API, whose `/v1/scan/message` route

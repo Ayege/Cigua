@@ -50,7 +50,7 @@ start_guard() {
 }
 start_guard
 OUT="$(cat "$WORK/guard.log")"; printf '%s\n' "$OUT"
-contains "cigua local guard on http://127.0.0.1:18700 -> http://127.0.0.1:18701 (6 detector(s))"
+contains "cigua local guard on http://127.0.0.1:18700 -> http://127.0.0.1:18701 (7 detector(s))"
 contains "OPENAI_BASE_URL=http://127.0.0.1:18700/v1"
 
 step "5. a clean request is allowed"

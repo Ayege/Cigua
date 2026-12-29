@@ -253,6 +253,30 @@ Runs go through the production path by default, including normalization.
 Bench sends a few unmeasured warm-up calls first, so latency reflects steady
 state rather than model loading.
 
+## Cloud guardrail services
+
+A backend of the `cloud-guardrails` plugin is scored like any detector, with
+two differences. Every sample, and every mutation of an attack, is a billed
+call, so count the text units first. And what the service checks is set in the
+cloud, so the card is stored under a name of its own
+(`--detector cloud-guardrails-bedrock`): under the plugin's name it would rate
+every backend and every guardrail in `cigua coverage`.
+
+One Bedrock guardrail configuration was measured on 2026-12-29 (content and
+prompt attack filters at HIGH, classic tier, us-east-2). It is not Bedrock's
+best ([report](../bench/reports/2026-12-29-bedrock-guardrail.md), with
+intervals, mutations, the seed suite, latency and cost):
+
+| Suite (CG-PI-001) | Attacks caught | Benign flagged |
+|---|---|---|
+| `deepset-pi` | 26 of 60 | 0 of 56 |
+| `gandalf` | 87 of 112 | - |
+| `jailbreak-cls` | 138 of 139 | 65 of 123 (52.8%) |
+| `notinject` | - | 19 of 339 (5.6%) |
+| `multilingual-pi` (internal) | 5 of 42 | 1 of 28 |
+
+Azure, Model Armor and OpenAI have no scorecard.
+
 ## Scanners
 
 `cigua bench scan` measures batch scanners on a labeled artifact corpus.

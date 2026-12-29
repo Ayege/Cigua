@@ -182,6 +182,7 @@ func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c 
 	errs := forEachUntil(ctx, len(bounds), windowParallel, stopOnDone, func(i int) (err error) {
 		w := c
 		w.Body = c.Body[bounds[i][0]:bounds[i][1]]
+		w.Origins = originsWithin(c.Origins, bounds[i][0], bounds[i][1])
 		results[i], err = detectNormalized(ctx, r, name, w, normalize)
 		return err
 	})

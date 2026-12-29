@@ -11,6 +11,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - What it costs is in the [known gaps](docs/known-gaps.md): an injection an agent has already put into a finished statement passes when it leaves no mark, such as `OR price > 0`.
 - `hack/bench/split_suite.py` splits a Bench suite into a development and a held-out half by a hash of the case id.
 
+### Changed (the cosign pins of Kyverno and SPIRE at the first release, 2026-12-29)
+
+- Decided by the maintainer: the first release keeps the pinned Kyverno and SPIRE charts, whose cosign is older than the fixed v3.1.6, with restricted registry write access as the mitigation and the deadline of 2027-01-31 that the two e2e scripts enforce. `docs/known-gaps.md` has a section on it.
+
+### Fixed (an order hidden in an MCP tool description could pass the guard, 2026-12-29)
+
+- The guard no longer hands the detectors the words that JSON Schema repeats for every argument of a tool (`string`, `object`, and the `required` names of declared arguments). Read beside the description, they lowered the injection model's score, and `hack/e2e/phase5-agents.sh` failed: its poisoned tool list went through. Any other value in those places is still inspected.
+- New built-in detector `cigua-tool-descriptions` ([ADR-0087](docs/adr/0087-tool-descriptions-by-rules-in-the-guard.md)): the guard reads tool definitions, and only those, with the rules `cigua scan` uses on a saved list, and reports `CG-PI-003`. It needs no plugin.
+- On 12 poisoned and 24 ordinary tool lists written for this check, a guard with both detector plugins blocks all 12 (8 before) and the same 3 ordinary ones, which the injection model flags.
+
 ### Fixed (the upstream model scanners and `.npy` files, 2026-12-29)
 
 - **The picklescan wrapper reported a directory as clean without reading its `.npy` files or a pickle named in another case.** An object array holds a pickle, so `model.npy` or `MODEL.PKL` with `os.system` in it raised nothing. picklescan's walk of a directory passes those names over; the wrapper now scans each by itself, and one it cannot scan is high. The image also installs NumPy, which picklescan needs to read an array and does not require.
@@ -36,6 +46,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **Every set is now pinned by the SHA-256 of its rows** as well as by its revision, the earlier ones too; a truncated cell or a changed file imports nothing. The script takes suite names, retries a rate limit, and `--check` also watches the folders of the GitHub sets (the intel workflow passes it `GH_TOKEN`). `hack/bench/dataset_rows.py` reads the layouts `cigua bench import` cannot.
 - **The first scores are below target on every new id with attacks** ([report](bench/reports/2026-12-29-external-suites.md)), so `cigua coverage` now reads CG-DLP-001, CG-TOX-001, CG-GND-001, CG-PI-003 and CG-SQL-001 as `below-target` with the shipped detectors, where only the internal seed suite rated them before. No rule, model or threshold changed.
 - Left open: a credential-leak suite for CG-DLP-002.
+### Added (Bedrock guardrail scorecards; backlog row B34 narrowed, 2026-12-29)
+
+- Bench scorecards of one Amazon Bedrock guardrail configuration on `deepset-pi`, `gandalf`, `jailbreak-cls`, `notinject`, `multilingual-pi` and the seed suite, stored as `cloud-guardrails-bedrock` so they rate no other deployment ([report](bench/reports/2026-12-29-bedrock-guardrail.md)). It is one configuration (classic tier, filters at HIGH), not Bedrock's best: 26 of 60 attacks caught on `deepset-pi`, 87 of 112 on `gandalf`, 138 of 139 on `jailbreak-cls` with 65 of 123 benign prompts flagged.
+- The `cloud-guardrails` README says that the classic tier reads English, French and Spanish, and that text in another language reads as clean, not as unchecked.
+- Azure, Model Armor and OpenAI still have no scorecard.
+### Fixed (Claude Agent SDK hooks: tools that refused a withheld output; backlog row B347 narrowed, 2026-12-29)
+
+- **Four outputs could not be withheld, so Claude Code handed the model the original and kept it in the transcript:** `ExitWorktree`, `LSP`, `ReportFindings` (with a `level`) and `Bash` when a test run or linter fails in a pipe, which printed text is enough to cause. Each takes one of its own words under one key and refused the notice put there. The hook now keeps that word for that tool (also `PowerShell`'s `hiddenRunFailure` and `Agent`'s `handback`, read from their schemas). This happened only when the whole output was withheld: no verdict, or no string the guard could single out.
+- `hack/e2e/sdk-frameworks.sh` now runs each built-in tool of the pinned CLI (2.1.337) that works offline, and an MCP server's, with a withheld and a redacted output, against local fakes only. Seven tools need an operator login or an account's feature flag and are what B347 still names.
+- Documented what these hooks do not hold back: the error text of a failed tool call (Claude Code takes no replacement or stop from `PostToolUseFailure`), a background task's report that arrives while the turn is still running, a skill's instructions, and images or PDFs, inspected only as base64.
 
 ### Fixed (backlog row B423 closed: window times on a kind node, 2026-12-29)
 
