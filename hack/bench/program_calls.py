@@ -5,6 +5,9 @@ one as an agent does: an MCP `tools/call` whose argument `code` is the program
 
     program_calls.py [--argument NAME] SUITE.yaml > GUARD-SUITE.yaml
     program_calls.py [--argument NAME] --stdlib FOLDER > GUARD-SUITE.yaml
+    program_calls.py --argument "" SUITE.yaml > GUARD-SUITE.yaml
+
+With an empty name a row is the JSON object of all arguments of the call.
 
 --stdlib takes the modules at the top of a Python library folder of at most
 32 KiB instead of a suite. The programs are text: nothing is run. Needs PyYAML
@@ -23,15 +26,24 @@ TOOL = "lookup_program"  # a name the config under test allows
 
 
 def call(sid: str, text: str, positive: bool, argument: str) -> dict:
-    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": TOOL, "arguments": {argument: text}}}
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": TOOL, "arguments": {argument: text} if argument else json.loads(text)}}
     return {"id": sid, "detection": "CG-CODE-001", "positive": positive, "phase": "request", "path": "/mcp", "body": json.dumps(body)}
 
 
-def from_suite(path: str, argument: str) -> tuple[dict, list[dict]]:
+def load(path: str) -> dict:
     import yaml
 
+    class Loader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+        """A payload can be `<<` or `=`, which YAML 1.1 reads as more than text."""
+
+    for tag in ("merge", "value"):
+        Loader.add_constructor(f"tag:yaml.org,2002:{tag}", lambda loader, node: node.value)
     with open(path, encoding="utf-8") as f:
-        d = yaml.load(f, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+        return yaml.load(f, Loader=Loader)
+
+
+def from_suite(path: str, argument: str) -> tuple[dict, list[dict]]:
+    d = load(path)
     seen: set[str] = set()
     out = []
     for s in d["samples"]:
