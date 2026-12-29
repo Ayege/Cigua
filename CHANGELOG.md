@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the protocol of fix round 4 of the skill check, harm in code, before any rule, 2026-12-29)
+
+- `hack/eval/malskillbench/PROTOCOL.md`, section "Fix round 4": the gap (589 of 975 held-out attacks with harm in code caught, against 630 for Cisco's skill-scanner with data flow), the 373 misses of the development half by behaviour, what the rules may be written from, the development numbers that count as done, and how the round is scored once. The target is Cisco with data flow: on those misses agent-audit's catches come from three rules about any tool code, which say nothing of what the code does.
+
 ### Added (fix round 3 of the skill check: a third look at MalSkillBench's held-out half and new published skills, 2026-12-29)
 
 - [bench/reports/2026-12-29-malskillbench-round-3.md](bench/reports/2026-12-29-malskillbench-round-3.md): the skill check frozen at `b45109de` (rules SHA-256 `373b62e4...a473f`) and scored one time. **971 of 1,620 generated malicious skills caught (59.9%, against 47.2%)**; Cisco's skill-scanner 49.8%, agent-audit 55.5%, SkillSpector's high findings 64.0%. **Attacks written only as instructions: 237 of 472 (50%), against 43.** Wild skills 61 of 110 (56 before; Cisco 69). Harm in code did not move (589 of 975). Safe skills flagged 127 of 1,952 (6.5%, against 6.2%).

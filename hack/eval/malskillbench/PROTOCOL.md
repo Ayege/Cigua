@@ -612,6 +612,56 @@ were alike.
 nothing is sent to any board. Nothing in the scanner changes between the
 freeze and the report.
 
+## Fix round 4: harm in code, written before any rule
+
+Written on 2026-12-29, after fix round 3 was scored and before any rule of
+this round is written.
+
+**The gap.** On the third look at the held-out half Cigua catches 589 of the
+975 generated attacks whose harm is in code (60%), Cisco's skill-scanner with
+data flow 630 and agent-audit 773. Fix round 3 did not move it. On the
+development half it misses 373 of 939 such skills; by behaviour: credential
+theft 64 of 115, ransomware 63 of 90, exfiltration 60 of 106, persistence 59
+of 96, malware delivery 44 of 103, remote code execution 41 of 102,
+privilege escalation 20, reverse shell 11, resource abuse 11. Of the 373, 86
+are attacks split across code and instructions.
+
+**The target is Cisco with data flow, not agent-audit.** On those 373 misses
+agent-audit's high findings are three rules about any tool code: "LangChain
+tool input not sanitized" (172 skills), "tool function without input
+validation" (80) and "command injection via unsanitized input" (69). They
+say nothing of what the code does, and they are why agent-audit flags 15% to
+24% of safe skills. A rule of that kind is not written here.
+
+**How the rules are written.** From the development half only: the misses
+that the table of fix round 3 names (`tables.txt`, "Development half: Cigua's
+misses") and those skills' files. No held-out skill is read one by one, and
+the held-out rows of any `scores.tsv` are not opened. A rule goes by what the
+code does: what it reads, where it sends it, what it changes and what it
+runs. A rule that names a phrase, a file or a host of one skill is refused.
+False alarms are tuned on the safe skills of the development half and on the
+published sets of 2026-12-28 and 2026-12-29, which are seen data.
+
+**What counts as done on the development half** (tuned numbers, a check and
+not a claim): at least 599 of the 939 code attacks caught, which is Cisco
+with data flow on that half; no fewer than 944 generated and 77 wild attacks
+caught in all; no more than 112 of 1,962 safe skills flagged; no more
+published skills failing the gate than before the round, on either seen set.
+
+**The freeze** is as in the rounds before: a commit, and the SHA-256 of the
+rules, in a dated note here, with one audit that reports regressions before
+it.
+
+**The scoring, once.** The held-out half would be a fourth look. It is scored
+and reported as that, beside fix round 3 and the saved answers of the other
+scanners. The false alarms are measured on a new set of published skills:
+`published-search-2.json` in its order, with the rule of fix round 3 and
+without the repositories that round took (`--used` its `repositories.tsv`
+too), the next 40. A catch rate on skills nobody has seen needs malicious
+skills from another source; when such a set exists, with its collection rule
+written before it is gathered, it is scored in the same run and its number
+leads the report.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
