@@ -178,6 +178,9 @@ for s in state-shared.sh phase7-posture.sh phase8-helm.sh; do
   t "works through a kubeconfig of its own" '[ $rc -ne 0 ] && grep -qE "^kind export kubeconfig --name mine $private\.use\$" "$CALLS"'
   t "creates and deletes no cluster" '! grep -qE "^kind (create|delete)" "$CALLS"'
 done
+# macOS's own bash is 3.2, where an empty array is unbound under set -u.
+out=$(PATH="$TMP/bin:$PATH" KIND_CLUSTERS=mine /bin/bash hack/e2e/state-shared.sh 2>&1) || true
+t "state-shared: an early failure still finishes its cleanup" '[[ $out == *"kept cluster mine"* ]]'
 CTX=elsewhere run hack/e2e/phase7-posture.sh
 t "phase7: a CTX of the caller's own is used as it is" '! grep -q "^kind" "$CALLS"'
 
