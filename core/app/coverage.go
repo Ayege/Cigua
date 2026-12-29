@@ -365,14 +365,13 @@ func evidence(in CoverageInput, e domain.CatalogEntry, src CoverageSource) (Cove
 	row.NoRecall = d.BenignOnly()
 	if d.AttackOnly() {
 		rated := row.Status == CovCovered || row.Status == CovConfigured
-		switch {
-		case rates == nil:
+		if rates == nil {
 			row.NoFPR = true
 			if rated {
 				row.Status = CovBelowTarget
 			}
 			row.Reason = joinReason(row.Reason, "false alarms not measured: no scorecard has a benign sample")
-		default:
+		} else {
 			x, _ := rates.Score(e.ID)
 			row.FPR = x.FPR
 			if rated && x.FPR > target.MaxFPR {
