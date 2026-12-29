@@ -324,13 +324,8 @@ td code,td .id{white-space:nowrap}
 .cut .sev{vertical-align:-2px;margin-right:4px}
 .w-risk{width:38%}
 .table.cov th:nth-child(2){width:112px}.table.cov th:nth-child(3){width:150px}.table.cov th:nth-child(4){width:17%}.table.cov th:nth-child(5),.table.cov th:nth-child(6){width:84px}
-.table.bench th:nth-child(1){width:26%}.table.bench th:nth-child(2){width:15%}.table.bench th:nth-child(4){width:76px}.table.bench th:nth-child(5){width:96px}.table.bench th:nth-child(6){width:200px}
-.table.audit th:nth-child(1){width:166px}.table.audit th:nth-child(2){width:238px}.table.audit th:nth-child(3){width:84px}.table.audit th:nth-child(4){width:184px}.table.audit th:nth-child(5){width:96px}
-.table.audit td.wrap{white-space:normal;overflow:visible}
-table.routes th{width:1%}table.routes th.w-risk{width:auto}table.routes td{white-space:nowrap}
 /* a long name in a small table shortens on its line; its title holds the whole name */
 table.tally td:first-child{width:58%;max-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.table.bench strong{font-weight:600}
 .why-list li{margin:4px 0}
 .drawer .facts{margin:16px 0}
 .drawer-head .sev{margin-bottom:4px}
@@ -673,3 +668,27 @@ table.fit td.wrap{white-space:normal}
   ul.risks li{grid-template-columns:1fr}ul.risks .fixline{grid-column:1}
 }
 .kvp{display:inline-block;margin-right:16px}
+
+/* a row's note on its own line under it, so no cell has to wrap or be cut */
+tr.has-sub td{border-bottom:0;padding-bottom:2px}
+tr.sub td{padding-top:0;padding-bottom:12px;white-space:normal!important;color:var(--text-2);font-size:14px;line-height:22px}
+tbody tr.has-sub:last-child td{border-bottom:0}
+table.bench strong{font-weight:600}
+table.fit th,table.fit td{padding-left:10px;padding-right:10px}
+table.fit th:first-child,table.fit td:first-child{padding-left:0}
+table.fit th:last-child,table.fit td:last-child{padding-right:0}
+/* routes: one line of facts for a route, then each risk in full on its own line */
+.rt{list-style:none;margin:0;padding:0}
+.rt>li{padding:16px 0;border-bottom:1px solid var(--line)}
+.rt>li:first-child{padding-top:0}
+.rt>li:last-child{border-bottom:0}
+.rt-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 24px}
+.rt-name{font-size:18px;line-height:26px}
+.rt-cov{margin-left:auto;font-size:14px;white-space:nowrap}
+.rt-risks{list-style:none;margin:8px 0 0;padding:0}
+.rt-risks li{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;padding:3px 0}
+.rt-none{margin:8px 0 0;color:var(--text-2)}
+@media (max-width:700px){.rt-cov{margin-left:0;white-space:normal}.rt-risks li{grid-template-columns:1fr;gap:0}}
+/* the setup strip names the next source; what it shows is added where the line has room */
+.setup-strip .more-text{display:none}
+@media (min-width:1500px),(max-width:900px){.setup-strip .more-text{display:inline}}

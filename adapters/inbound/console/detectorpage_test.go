@@ -180,7 +180,7 @@ func TestDetectorPageRendersMisses(t *testing.T) {
 	_, h := newServer(t, d, Auth{LocalToken: "tok"})
 	b := do(h, "GET", "/detectors/CG-DLP-001", nil, cookie).Body.String()
 	for _, want := range []string{"<li>Below its target with its best scorecard, dlp@1 on external-dlp: recall 90% (target ≥ 95%).</li>",
-		"recall ≥ 95%, false-positive rate ≤ 2%", `<div class="small muted">recall 90% (target ≥ 95%)</div>`, "marks a scorecard of another version as stale"} {
+		"recall ≥ 95%, false-positive rate ≤ 2%", `<tr class="sub"><td colspan="6">recall 90% (target ≥ 95%)</td></tr>`, "marks a scorecard of another version as stale"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("detector page lacks %q", want)
 		}

@@ -362,8 +362,8 @@ States:
 | No inventory | Posture says "Not measured", never 0% |
 | No findings store | Findings says so in its header and links to Settings |
 
-Setup strip: a meter of connected sources, "Next: connect NAME to see
-WHAT.", **Connect** (to that source on Settings), "All integrations" and
+Setup strip: a meter of connected sources, "Next: connect NAME." (with "to see
+WHAT" where the line has room, and always in the title), **Connect** (to that source on Settings), "All integrations" and
 **Hide**. Hide posts to `/setup/hide` (CSRF-checked) and sets
 `cigua_setup_hidden` for a year; Settings still lists every source.
 
@@ -642,7 +642,7 @@ not held):
 | | |
 |---|---|
 | **Goal** | Find routes whose protection is weak |
-| **Layout** | Filter bar (search; protocol; risks with or none). Table: Route, Profile, Protocols, Coverage of its detections, Risks (the route's and its profile's, each with its severity word, most severe first). Routes are ordered by their most severe risk, then by the number of risks, then by name |
+| **Layout** | Filter bar (search; protocol; risks with or none). List (ADR-0088): for each route one line with its name, profile, protocols and the coverage of its detections, then its risks (the route's and its profile's, each with its severity word, most severe first), one per line and in full. Routes are ordered by their most severe risk, then by the number of risks, then by name |
 | **Lead** | "Which routes does the guard inspect, how well are their detections measured, and which settings weaken them? A route is a GatewayPolicy: it names the profile the guard runs and the protocols it carries. The most severe risk comes first." |
 
 Route risks come from `app.ReviewRoute` and profile risks from
@@ -778,7 +778,7 @@ reads not measured and its page says why.
 ### 6.21 Detector `/detectors/{id}`
 
 Cards: summary (title, severity, OWASP and ATLAS mappings), "Measurements"
-(Detector and suite, TP / FN / FP, F1, Recall, FPR, Target), "Shadow candidates" (only when
+(Detector and suite, TP / FN / FP, F1, Recall, FPR, Target; the reason a measurement misses or was not measured is one line under its row), "Shadow candidates" (only when
 a shadow plugin reports the id), "Compliance controls it gives evidence for", "Security profiles"
 (Profile, Enabled, Action, Threshold).
 
@@ -819,7 +819,7 @@ detection, so each profile applies its default action."
 ### 6.22 Benchmarks `/benchmarks`
 
 Table: Detector, Suite (its version in the title), Run, Samples, Meet target ("1 of 2"),
-p50 / p95 (the not-measured mark when the scorecard has none); the latest run per detector and suite reads "latest".
+p50 / p95 in whole milliseconds from 10 ms up (the exact values in the title; the not-measured mark when the scorecard has none); the latest run per detector and suite reads "latest", and "not normalized" is one line under its row.
 States: setup card "No scorecards loaded" (`cigua bench run --endpoint
 HOST:PORT --suite SUITE.yaml`); "**No scorecard matches the filter.**" Edge
 case: a run with errors shows the error count in Notes with a warning pill.
@@ -872,7 +872,7 @@ or a percentage score.
 | | |
 |---|---|
 | **Goal** | Confirm the log is intact and find who changed what |
-| **Layout** | KPI row: Chain ("Verified" or "Failed", with the number of entries), Signed up to entry (with the number of checkpoints), Not yet signed, Anchored. Verification problems banner. Filter bar: Subject or detail; Actor; Action. Table: #, Time, Actor, Action, Subject, Detail, Hash. Pager. Download |
+| **Layout** | KPI row: Chain ("Verified" or "Failed", with the number of entries), Signed up to entry (with the number of checkpoints), Not yet signed, Anchored. Verification problems banner. Filter bar: Subject or detail; Actor; Action. Table: Entry and hash, Time, Actor, Action, Subject; an entry's detail is one line under its row. Pager. Download |
 | **Footnote** | "Verify offline with `cigua audit verify`. A ✓ marks entries a signed checkpoint commits to." |
 
 States: not connected (setup card "Point the console at the audit log");

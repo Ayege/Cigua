@@ -254,8 +254,8 @@ rules that use it. A green status always has a scorecard behind it.
 
 Then open **Routes**. Each GatewayPolicy is a route the guard inspects. The
 example `chat` route runs the `default` profile over chat, MCP and A2A
-traffic: `3 meet · 7 rule-based · 7 below · 16 not measured`. Its
-**Risks** column starts with `Medium MCP without OAuth (mcpAuth)`: the
+traffic: `3 meet · 7 rule-based · 7 below · 16 not measured`. The
+risks listed under it start with `Medium MCP without OAuth (mcpAuth)`: the
 route carries MCP traffic without requiring OAuth. Two low risks of the
 `default` profile follow: session assessment is off, and media no extractor
 can read passes with a flag. Open the route to see the field and the

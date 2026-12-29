@@ -213,7 +213,7 @@ contains "Jailbreak attempt CG-PI-002"
 shot detectors detectors
 
 OUT="$(page /routes)"
-contains "chat default LLM_CHAT MCP A2A $RMEET meet · $RDET rule-based · $RBELOW below · $RNOTM not measured Medium MCP without OAuth (mcpAuth)"
+contains "chat Profile default · carries LLM_CHAT, MCP, A2A $RMEET meet · $RDET rule-based · $RBELOW below · $RNOTM not measured Medium MCP without OAuth (mcpAuth)"
 OUT="$(page /routes/chat)"
 contains "MCP OAuth not set"
 

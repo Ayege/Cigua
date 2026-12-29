@@ -13,7 +13,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The risks of a policy or route show the level in its own column, the sentence beside it and the fix under it.
 - In the dark theme, panels and tables are a near-neutral night tone instead of green, so rows of text no longer sit on a green field; the green stays in the navigation and the page background.
 - The not-measured mark is three streaks and no longer reads as punctuation. Supply chain shows it with "Not measured" at reading size in its summary row.
-- Benchmarks, Audit log, Routes and the Tool calls tallies have set column widths; a name that is cut keeps its whole text in the title. Benchmarks' headers are "Meet target" and "p50 / p95". A value in a table is plain text, not a pill.
+- Routes is a list: each route's name, profile, protocols and coverage on one line, then every risk in full on its own line. No risk is cut.
+- A note that does not fit a table cell is one line under its row: an audit entry's detail, the reason a measurement on a detection's page misses or was not measured, and "not normalized" on Benchmarks. No cell on these pages wraps or is cut at 1280 px.
+- Benchmarks shows latency in whole milliseconds from 10 ms up ("212 ms / 481 ms"), with the exact values in the title and in the exports; its headers are "Meet target" and "p50 / p95". Names there are no longer cut. A value in a table is plain text, not a pill.
+- The README shows the console's Overview (light and dark) and Findings pages. The Threat intel image in `docs/console.md` is rendered again in the new look.
 
 ### Changed (the console's look is Palm canopy, 2026-12-29)
 

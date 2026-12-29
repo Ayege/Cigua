@@ -5,16 +5,16 @@
 {{template "filterbar" $v.Filters}}
 {{template "guard-profile" .Snap.DefaultProfile}}
 {{if not $v.Routes}}<p class="empty card">No route matches these filters. <a href="/routes">Clear all</a></p>{{else}}
-<div class="card"><div class="tw" {{template "tw" "Routes"}}><table class="routes"><caption class="sr">Routes, with risks first</caption>
-<thead><tr><th scope="col">Route</th><th scope="col">Profile</th><th scope="col">Protocols</th><th scope="col">Coverage of its detections</th><th scope="col" class="w-risk">Risks, most severe first</th></tr></thead><tbody>
-{{range $v.Routes}}{{$p := .Policy}}<tr>
-  <td><a href="/routes/{{$p.Name}}"><strong>{{$p.Name}}</strong></a>{{if ne $p.Spec.TargetRef $p.Name}}<div class="small muted">HTTPRoute <code>{{$p.Spec.TargetRef}}</code></div>{{end}}</td>
-  <td>{{if .Profile}}{{.Profile.Name}}{{else if .ProfileMissing}}<span class="bad">{{.Runs.Name}} (not loaded)</span>{{else}}<span class="muted">{{.Runs.Name}}</span>{{end}}</td>
-  <td class="nowrap">{{range $p.Spec.Protocols}}<span class="pill">{{.}}</span> {{else}}<span class="pill">LLM_CHAT</span>{{end}}</td>
-  <td class="small nowrap"><span class="good">{{index .Counts "meets target"}} meet</span> · <span class="rulec">{{index .Counts "deterministic"}} rule-based</span> · <span class="warnc">{{index .Counts "below target"}} below</span> · <span class="muted">{{index .Counts "not measured"}} not measured</span>{{if index .Counts "not deployed"}} · <span class="bad">{{index .Counts "not deployed"}} not deployed</span>{{end}}{{if index .Counts "disabled"}} · <span class="bad">{{index .Counts "disabled"}} disabled</span>{{end}}</td>
-  <td class="small cut">{{with .AllRisks}}{{range $i, $r := .}}{{if $i}} · {{end}}{{template "sev" $r.Severity.String}} <span title="{{$r.Message}}">{{$r.Message}}</span>{{end}}{{else}}None found{{end}}</td>
-</tr>{{end}}
-</tbody></table></div>
+<div class="card"><ul class="rt" aria-label="Routes, with risks first">
+{{range $v.Routes}}{{$p := .Policy}}<li>
+  <div class="rt-h">
+    <span class="rt-name"><a href="/routes/{{$p.Name}}"><strong>{{$p.Name}}</strong></a>{{if ne $p.Spec.TargetRef $p.Name}} <span class="muted small">HTTPRoute <code>{{$p.Spec.TargetRef}}</code></span>{{end}}</span>
+    <span class="rt-meta"><span class="muted">Profile</span> {{if .Profile}}{{.Profile.Name}}{{else if .ProfileMissing}}<span class="bad">{{.Runs.Name}} (not loaded)</span>{{else}}{{.Runs.Name}}{{end}} <span class="muted">· carries</span> {{range $i, $x := $p.Spec.Protocols}}{{if $i}}, {{end}}{{$x}}{{else}}LLM_CHAT{{end}}</span>
+    <span class="rt-cov"><span class="good">{{index .Counts "meets target"}} meet</span> · <span class="rulec">{{index .Counts "deterministic"}} rule-based</span> · <span class="warnc">{{index .Counts "below target"}} below</span> · <span class="muted">{{index .Counts "not measured"}} not measured</span>{{if index .Counts "not deployed"}} · <span class="bad">{{index .Counts "not deployed"}} not deployed</span>{{end}}{{if index .Counts "disabled"}} · <span class="bad">{{index .Counts "disabled"}} disabled</span>{{end}}</span>
+  </div>
+  {{with .AllRisks}}<ul class="rt-risks">{{range .}}<li>{{template "sev" .Severity.String}} <span>{{.Message}}</span></li>{{end}}</ul>{{else}}<p class="rt-none">No risk found in its settings.</p>{{end}}
+</li>{{end}}
+</ul>
 {{template "export" (list $.Query "routes" "routes")}}</div>
 <p class="muted small">Coverage counts the runtime detections the route's profile leaves on, rated as on <a href="/detectors">Coverage</a>. A detection measured on a plugin counts only when a ready plugin runs it (<a href="/plugins">Plugins</a>){{if not (index $v.Routes 0).PluginsKnown}}; no plugin is listed, so deployment is not checked{{end}}. A detection that inspects only traffic the route does not carry is left out: MCP carries tool calls and results, A2A carries agent messages, and LLM_CHAT carries all four. Posture and file-scan checks are on Inventory and Supply chain.</p>
 {{end}}

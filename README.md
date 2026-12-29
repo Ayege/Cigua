@@ -446,6 +446,17 @@ too. Cigua does it in the gateway or in hooks of the agent's SDK. The
 [feature map](docs/feature-map.md) lists every feature and the engine behind
 it.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/console-overview.png">
+  <img src="docs/assets/console-overview-light.png" alt="The Cigua console's Overview: what needs attention first, then posture, coverage and the riskiest assets" width="900">
+</picture>
+
+<sub><b>Preview.</b> The web console (<code>cigua ui</code>), rendered from the sample data of <a href="docs/guides/07-console.md">guide 7</a>. More pages are in <a href="docs/console.md">docs/console.md</a>.</sub>
+
+<img src="docs/assets/console-findings.png" alt="The console's Findings page: findings grouped by detection, most severe first, each with the file or tool it was found in" width="900">
+
+<sub><b>Preview.</b> Findings in the console's dark theme, grouped by detection with the most severe first.</sub>
+
 <img src="docs/assets/guard.gif" alt="Cigua runtime guard blocking prompt injection, redacting PII and allowing clean traffic" width="900">
 
 <sub><b>Preview.</b> The runtime guard with OWASP Coraza + CRS, Presidio and Hugging Face detectors, recorded from <a href="hack/demo">hack/demo</a>.</sub>

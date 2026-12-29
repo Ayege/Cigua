@@ -58,8 +58,10 @@ Content-Security-Policy was `default-src 'none'; style-src 'self'; img-src
 10. **Six columns, one line.** Every table has at most six columns. Coverage
     drops Recall to the cell's title and the detail page; the route page shows
     F1 and FPR in one column; Inventory puts the namespace before the name;
-    the audit log puts the hash beside the entry number. Routes lists a
-    route's risks on one line, the rest in the title and on the route's page.
+    the audit log puts the hash beside the entry number. Where a row has
+    a note that does not fit a cell (an audit entry's detail, a measurement's
+    reason, "not normalized" on a scorecard), the note is one line under the
+    row, across the table; no cell wraps and none is cut at 1280 px.
 11. **Summary figures are one row.** The counts above a list are plain
     figures divided by hairlines, not a set of equal boxes.
 12. **No dash for a missing measure.** A missing score is the streak mark with
@@ -68,8 +70,9 @@ Content-Security-Policy was `default-src 'none'; style-src 'self'; img-src
 13. **Text that explains is a list, not a table cell.** Compliance shows its
     controls as a list: status, title and id on one line, then one line per
     missing piece of evidence. The risks of a policy or route show the level
-    in its own column, the sentence beside it and the fix under it. The audit
-    log's Detail column may wrap; its other columns stay on one line.
+    in its own column, the sentence beside it and the fix under it. Routes is
+    a list too: a route's name, profile, protocols and coverage on one line,
+    then each of its risks in full on its own line.
 14. **Labels line up.** Label and value rows share one label column, and a
     label starts with a capital. A heading's note sits under the heading.
     A value in a table is plain text, not a pill.

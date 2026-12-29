@@ -7,16 +7,16 @@
   <div class="actions"><button type="submit" class="primary">Apply</button></div>
 </form>
 {{template "chips" (list (chips $v.Query "detector") "/benchmarks")}}
-<div class="card">{{if $v.Rows}}<div class="tw" {{template "tw" "Scorecards"}}><table class="table bench"><caption class="sr">Scorecards, newest first</caption>
+<div class="card">{{if $v.Rows}}<div class="tw" {{template "tw" "Scorecards"}}><table class="fit bench"><caption class="sr">Scorecards, newest first</caption>
 <thead><tr><th scope="col">Detector</th><th scope="col">Suite</th><th scope="col">Run</th><th scope="col" class="num">Samples</th><th scope="col" class="num"><abbr title="Detections meeting target">Meet target</abbr></th><th scope="col" class="num"><abbr title="Latency, median and 95th percentile">p50 / p95</abbr></th></tr></thead><tbody>
-{{range $v.Rows}}<tr class="{{if not .Latest}}dim{{end}}">
-  <td title="{{.Detector}}{{if .Version}} {{.Version}}{{end}}"><strong>{{.Detector}}</strong>{{if .Version}} <span class="muted small">{{.Version}}</span>{{end}}</td>
-  <td title="{{.Suite}}{{if .SuiteVer}}, version {{.SuiteVer}}{{end}}">{{.Suite}}</td>
-  <td class="nowrap">{{template "ago" .Created}}{{if not .Normalized}} <span class="warnc">not normalized</span>{{end}}{{if .Latest}} <span class="pill">latest</span>{{end}}{{if .Sweeps}} <span class="pill">threshold sweep</span>{{end}}</td>
+{{range $v.Rows}}<tr class="{{if not .Latest}}dim{{end}}{{if not .Normalized}} has-sub{{end}}">
+  <td><strong>{{.Detector}}</strong>{{if .Version}} <span class="muted small">{{.Version}}</span>{{end}}</td>
+  <td><span title="{{if .SuiteVer}}version {{.SuiteVer}}{{end}}">{{.Suite}}</span></td>
+  <td class="nowrap">{{template "ago" .Created}}{{if .Latest}} <span class="pill">latest</span>{{end}}{{if .Sweeps}} <span class="pill">threshold sweep</span>{{end}}</td>
   <td class="num">{{.Samples}}{{if .Errors}} <span class="warnc small">{{.Errors}} errors</span>{{end}}</td>
   <td class="num"><span class="{{if eq .Meets .IDs}}good{{else if .Meets}}warnc{{else}}bad{{end}}">{{.Meets}} of {{.IDs}}</span></td>
-  <td class="num">{{if or .P50 .P95}}{{dur .P50}} / {{dur .P95}}{{else}}{{template "nm"}}{{end}}</td>
-</tr>{{end}}
+  <td class="num">{{if or .P50 .P95}}<span title="{{dur .P50}} / {{dur .P95}}">{{lat .P50}} / {{lat .P95}}</span>{{else}}{{template "nm"}}{{end}}</td>
+</tr>{{if not .Normalized}}<tr class="sub{{if not .Latest}} dim{{end}}"><td colspan="6"><span class="warnc">not normalized</span></td></tr>{{end}}{{end}}
 </tbody></table></div>{{template "pager" $v.Pager}}{{template "export" (list $.Query "benchmarks" "scorecards")}}
 <p class="foot small muted">Older runs are dimmed. The scores of each detection are on its page under <a href="/detectors">Coverage</a>. Compare two runs with <code class="cmd">cigua bench gate --baseline OLD --candidate NEW</code>.</p>
 {{else}}<div class="empty-state"><p><strong>No scorecard matches the filter.</strong></p><p class="muted small"><a href="/benchmarks">Clear all filters</a></p></div>{{end}}</div>

@@ -159,6 +159,7 @@ func New(s *Server) (*Server, error) {
 		"sharg":  shellArg,
 		"lower":  strings.ToLower,
 		"dur":    dur,
+		"lat":    lat,
 		"plural": func(n int, one, many string) string { return plural(n, one, many) },
 		"join":   strings.Join,
 		"split":  strings.Split,
@@ -280,6 +281,21 @@ func dur(v any) string {
 		}
 	}
 	return out
+}
+
+// lat writes a latency for a table cell: whole milliseconds from 10 ms up, one
+// decimal below that, seconds with two decimals from one second. The exports
+// keep the exact value.
+func lat(d time.Duration) string {
+	switch {
+	case d <= 0:
+		return ""
+	case d >= time.Second:
+		return strconv.FormatFloat(d.Seconds(), 'f', 2, 64) + " s"
+	case d >= 10*time.Millisecond:
+		return strconv.FormatInt(d.Round(time.Millisecond).Milliseconds(), 10) + " ms"
+	}
+	return strconv.FormatFloat(float64(d.Round(100*time.Microsecond))/float64(time.Millisecond), 'f', 1, 64) + " ms"
 }
 
 // short shortens long identifiers (SPIFFE ids, digests) for tables; the full
