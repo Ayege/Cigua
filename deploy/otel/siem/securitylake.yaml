@@ -2,7 +2,9 @@
 # Security Lake custom source must be Parquet partitioned by region, account
 # and day, which the awss3 exporter cannot write. This file stages the
 # CloudEvent JSON in S3 (one object per batch, body only) for a conversion job
-# of your own (Glue or Athena). For a complete path that needs no job, use
+# of your own (Glue or Athena). The findings are staged as OCSF 1.8.0, and a
+# custom source takes 1.3 and earlier: the job has to write them down
+# (README.md). For a complete path that needs no job, use
 # securitylake-firehose.yaml.
 exporters:
   awss3:

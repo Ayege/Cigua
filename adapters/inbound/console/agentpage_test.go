@@ -202,7 +202,7 @@ func TestGuideConsoleExample(t *testing.T) {
 	f.snap = snap
 	_, h := newServer(t, f, Auth{LocalToken: "tok"})
 	for p, wants := range map[string][]string{
-		"/agents":                {"support-agents default action: block", "risks Low 1 setting weakens it"},
+		"/agents":                {"support-agents default action: block", "risks Low 2 settings weaken it"},
 		"/agents/support-agents": {"Settings that weaken this policy Low approval tool */refund has no toolClasses entry", "flow control approve"},
 		"/routes":                {"9 not measured Medium MCP without OAuth (mcpAuth)"},
 	} {

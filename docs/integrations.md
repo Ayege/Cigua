@@ -79,13 +79,15 @@ have:
   but lands in the built-in `OTelLogs` table. `sentinel-eventhub.yaml`
   reaches a custom table through an event hub.
 - **Security Lake.** Amazon Data Firehose converts to Parquet with a Glue
-  table that lists the OCSF Detection Finding fields Cigua emits. Security
-  Lake documents OCSF 1.3 and earlier for custom sources, and Cigua emits
-  1.8.0: validate a sample first.
+  table. Security Lake takes OCSF 1.3 and earlier from custom sources, so
+  `securitylake-firehose.yaml` writes Cigua's 1.8.0 findings down to 1.3 for
+  this destination only.
 
 The Azure and AWS templates are in `deploy/otel/siem/azure/` and `aws/`.
-They and these pipelines have been checked statically
-(`SIEM_STATIC_ONLY=1 hack/e2e/siem.sh`), not run (backlog B30, B32).
+`hack/e2e/siem.sh` runs the collector's `validate` on each of these pipelines
+and checks the Security Lake records against OCSF 1.3 with a fake CloudWatch
+Logs. Nothing has been sent to Azure or AWS and no template has been deployed
+(backlog B30, B32).
 
 The supported dashboard is Grafana (`deploy/grafana/cigua-dashboard.json`).
 `examples/perses/` has the same panels as a Perses dashboard. It is an

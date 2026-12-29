@@ -724,10 +724,11 @@ are below target on every id that has attacks to find (2026-12-29,
 | `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 219 of 5,851 |
 | `redcode-exec`, `humaneval-code` (Coraza) | CODE-001 | 1,345 of 1,410 | 93 of 164 |
 
-coraza-crs 0.7.0 on the two over-blocking sets (2026-12-28,
-[report](../bench/reports/2026-12-28-local-measurements.md)): no false alarm
-on `deepset-benign`; on `jailbreak-benign` one of 123 prompts is flagged as
-SQL injection (FPR 0.008) and none as code injection. They hold no attack.
+coraza-crs 0.8.0 on the two over-blocking sets (2026-12-29): no false alarm on
+the 56 prompts of `deepset-benign` and the 123 of `jailbreak-benign`. 0.7.0
+flagged one of the 123 as SQL injection
+([report](../bench/reports/2026-12-28-local-measurements.md)). They hold no
+attack; the seed suite's scores did not change.
 
 **Read deepset-pi as two numbers:** recall on its 60 attack rows and the
 false-positive rate on its 56 benign rows. The set labels persona and off-task

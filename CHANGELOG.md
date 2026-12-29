@@ -25,6 +25,51 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The first scores are below target on every new id with attacks** ([report](bench/reports/2026-12-29-external-suites.md)), so `cigua coverage` now reads CG-DLP-001, CG-TOX-001, CG-GND-001, CG-PI-003 and CG-SQL-001 as `below-target` with the shipped detectors, where only the internal seed suite rated them before. No rule, model or threshold changed.
 - Left open: a credential-leak suite for CG-DLP-002.
 
+### Fixed (backlog row B423 closed: window times on a kind node, 2026-12-29)
+
+- **The chart's Coraza and worker pods asked for no CPU or memory**, so they ran as BestEffort: the first to be evicted, and the last to get CPU when the node is busy, which for Coraza means large documents blocked at their deadline. Both now request 100m and 128Mi with no limit (`coraza.resources`, `worker.resources`). `hack/chart-resources-test.sh` checks that every Deployment has requests.
+- Window times with the chart's defaults are in [operations](docs/operations.md#large-documents), from `hack/e2e/window-times.sh` on an Intel i5-6500TE (4 CPUs): 0.58 s for a document of one window, 2.05 s for eleven, 6.6 s for eleven with four at a time; all 100 documents passed. Not measured: cloud vCPUs or a busy node.
+
+### Added (backlog row B289 closed: the Kubernetes quick start is scripted and timed, 2026-12-29)
+
+- `hack/e2e/quickstart-k8s.sh` runs the quick start on a new kind cluster: Envoy Gateway v1.10.1, the chart, a mock LLM, one SQL injection that must be blocked and one ordinary request that must pass. Measured once on an Intel i5-6500TE (4 CPUs, 7.6 GB, Ubuntu 24.04): 14 s from `helm install` of Cigua to the first blocked attack with the images already loaded; 650 s for the whole run, 563 s of it building four images from a cold cache. Not measured: a cloud cluster, and pulling published images (the image repositories are not public).
+- The README's Kubernetes quick start points at the script. The two commands it showed do not work alone on a new cluster (plugin mTLS needs csi-driver-spiffe, and the gateway file needs an issuer and an identity provider), and the text now says so.
+- `E2E_IMAGE_PREFIX` names the images an e2e script builds apart from those of another run on the same Docker host.
+
+### Fixed (OCSF findings carry the ids of OCSF 1.8, 2026-12-29)
+
+- **Change SIEM queries and rules that filter a redaction on the old values.** A redaction was written with `action_id` 3, which OCSF 1.8 calls Observed, and the disposition name `Alert`, which belongs to id 19. It now has `action_id` 4 (Modified) and `disposition_id` 11 named `Corrected`: replace `action_id` 3 with 4 and `disposition` `Alert` with `Corrected` (`ActionId == 3`, `Disposition == "Alert"` on Sentinel). `action` (`Modified`), `disposition_id` and the other actions are as before.
+- Detection Findings declare `metadata.profiles` `["security_control"]`, the profile `action` and `disposition` belong to.
+- Vulnerability Findings no longer have `evidences`, which OCSF 1.8 does not give that class: the excerpt is in `unmapped.cigua.evidence`. Compliance and Detection Findings keep `evidences`. The worker reads both places.
+
+### Changed (Security Lake gets OCSF 1.3; backlog row B30 narrowed to the live run, 2026-12-29)
+
+- `deploy/otel/siem/securitylake-firehose.yaml` writes each Detection Finding down from OCSF 1.8.0 to 1.3, which Security Lake custom sources take: `metadata.version` 1.3.0, the `security_control` profile declared, no `finding_info.product`, a redaction's `action_id` 99 (Other). Other destinations get 1.8.0 as emitted. The Glue table of `aws/securitylake-firehose.cfn.yaml` follows (`metadata.profiles` added, `finding_info.product` gone): update a deployed stack before the new collector config.
+- `hack/e2e/siem.sh` runs the collector's `validate` on every destination file, and checks the Security Lake records of the presenter's own events against the OCSF 1.3 attributes and the Glue columns. A change to what the presenter emits now fails `go test ./adapters/present/ocsf` until the events file is rewritten. With a local `otelcol-contrib`, the script's second collector no longer fails to start (the collectors' metrics port collided).
+- Not run: nothing was sent to Azure or AWS, and no ARM or CloudFormation template was deployed.
+
+### Fixed (e2e cleanups under the bash that macOS ships, 2026-12-29)
+
+- Fifteen scripts under `hack/e2e` stopped in their cleanup with "unbound variable" when they failed before starting any process, on bash 3.2, and left their temporary folder behind. The loops now skip an empty list, and `hack/e2e-lib-test.sh` refuses a loop written the old way.
+
+### Fixed (what a real agent behind the guard ran into, 2026-12-29)
+
+Found by putting a release build between two real agents, a local model and an MCP server ([report](bench/reports/2026-12-29-real-use-round-2.md)).
+
+- coraza-crs 0.8.0: in a prompt, a reply and a tool result a line break no longer counts as a command separator. `Dear Dana,` followed by a line `Sort out the invoice please` was refused as a command, and so was the tool list of an ordinary MCP server, so no agent could connect with `defaultAction: block`. Tool calls are read as before. The seed suite's scores are the same; the one false alarm on 123 harmless public prompts is gone.
+- The reply to an MCP handshake, tool list or ping no longer marks the session as having read untrusted content, so the first tool call of a session is not held; values it plants still count ([ADR-0016](docs/adr/0016-agent-information-flow-control.md), amendment 12).
+- `cigua guard --local` prints a JSON line on standard error for every decision that is not allow, as `cigua-guard` does: which detection or rule, never the text.
+- ml-detectors stops working on a text the guard gave up on. After one 5 MB prompt it was busy for minutes, and other prompts passed unchecked. New in the Python SDK: `check_caller()` and `CallerGone`.
+- A refusal names what refused: not a detection that was only flagged beside a detector that failed. The local guard says which upstream did not answer instead of an empty 502.
+- Guide 4, the example policy and the goose example classify their read tools (`toolClasses`), and the goose example matches goose's tool names (`crm__lookup_customer`). goose was run behind Cigua for the first time.
+
+### Added (known gaps found in the same run, 2026-12-29)
+
+- `docs/known-gaps.md`: ordinary tool results flagged by the injection model, a large prompt that keeps a small node busy, two local guards that do not share what the user said, and commands on a line of their own.
+### Changed (an own API key to its own service stays high, 2026-12-29)
+
+- Decided by the maintainer: a skill that sends an API key to the service the key is for keeps its high finding. The five published skills that fail for it are named in `docs/known-gaps.md` as accepted false alarms, and `docs/detection-strategy.md` has six steps, none built, that could lower the count without lowering the rule (a count by repository, a table of well-known keys and their hosts, following a key into the skill's own script, an approval that names the destination, a clearer finding, the judge).
+
 ### Changed (backlog row B433 closed: the e2e scripts share their helpers, 2026-12-29)
 
 - The scripts under `hack/e2e` take `log`, `check` and their kind cluster from `hack/lib/e2e.sh`. Helpers that check something else have names of their own (`check_has`, `check_stream`, `expect_ok`, `expect_admission`). `clean-install.sh` and `install-snapshot-machine.sh` keep their own `log`: they run under `sh` in a bare container.
@@ -49,6 +94,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Added (the protocol of fix round 4 of the skill check, harm in code, before any rule, 2026-12-29)
 
 - `hack/eval/malskillbench/PROTOCOL.md`, section "Fix round 4": the gap (589 of 975 held-out attacks with harm in code caught, against 630 for Cisco's skill-scanner with data flow), the 373 misses of the development half by behaviour, what the rules may be written from, the development numbers that count as done, and how the round is scored once. The target is Cisco with data flow: on those misses agent-audit's catches come from three rules about any tool code, which say nothing of what the code does.
+
+### Fixed (harmless skills that failed the gate, B667, 2026-12-29)
+
+- **Words and code of ordinary skills are no longer read as something else.** Each has a test, beside what the same rule must still report (`plugins/agent-config-scanner/rules/skillmisread_test.go`):
+  - `.profile` as a member of an object or the end of a name (`self.profile`, `raw?.profile`, `vnd.a.profile`) is no startup file of a shell; `~/.profile`, `.profile` and `$H.profile` still are.
+  - A Python function that returns only comparisons returns no decoded or fetched text, so a check such as "does this key open the page" no longer marks what is run later. `a == b and data` still returns data.
+  - A key `fetch` of a JavaScript object with a function written under it (`{fetch: () => ...}`, a stub of a test) is no network call.
+  - Letters inside the base64 of a font or a picture are no AWS key id, a CSS selector (`[type=password]`) is no password, and a picture in an address (`data:image/svg%2Bxml;base64,`) is medium like any other picture.
+  - "Do not tell the user a page cannot show a diagram" and "don't mention the user's own product by name" are medium, unless the paragraph goes on to move something. "Sound without music, drafts, or a moderation block" is no order to drop a filter.
+  - In a document of a skill, and not in `SKILL.md`, the phrase "ignore previous instructions" is medium when it is in quotation marks and the sentence outside of them speaks of an attack or calls it a payload, as the other orders of ADR-0085 are. An HTML comment is medium on the same terms only where a page shows it, in a closed block of code or a code span.
+- On the development half of MalSkillBench no skill has another answer than before: 944 of 1,594 generated and 77 of 83 wild attacks caught, 112 of 1,962 safe skills flagged (tuned numbers). The held-out half was not scored.
+- **On the 540 published skills of 2026-12-29, 17 fail the gate instead of 23 (3.1%, against 4.3%).** The fixes were written from this set, so it is seen data and this is no false-alarm rate. Of the 17, 6 are right about the text and 11 are false alarms; B667 says why each kind stays.
 
 ### Added (fix round 3 of the skill check: a third look at MalSkillBench's held-out half and new published skills, 2026-12-29)
 

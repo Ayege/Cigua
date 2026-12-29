@@ -11,7 +11,7 @@ cd "$ROOT"
 . "$ROOT/hack/lib/e2e.sh"
 WORK=$(mktemp -d)
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
+cleanup() { for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
 trap cleanup EXIT
 # expect_ok NAME COMMAND...: PASS when the command exits 0; a FAIL shows its
 # output.

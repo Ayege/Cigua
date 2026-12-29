@@ -68,8 +68,8 @@ comes_back() {
 log "kind cluster $CLUSTER, the chart's operator only"
 kind_cluster
 kubectl version -o json | python3 -c 'import json,sys; print("  Kubernetes", json.load(sys.stdin)["serverVersion"]["gitVersion"])'
-docker build -q --target cigua -t cigua:dev . >/dev/null
-kind load docker-image cigua:dev --name "$CLUSTER" >/dev/null
+docker build -q --target cigua -t "${IMG}cigua:dev" . >/dev/null
+kind load docker-image "${IMG}cigua:dev" --name "$CLUSTER" >/dev/null
 # shellcheck disable=SC2046 # one word per flag
 helm install cigua "$C" -n $NS --create-namespace --wait --timeout 10m $(chart_values dev) \
   --set guard.enabled=false --set worker.enabled=false --set coraza.enabled=false >/dev/null

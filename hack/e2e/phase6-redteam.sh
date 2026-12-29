@@ -10,7 +10,7 @@ cd "$ROOT"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
+cleanup() { for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
 trap cleanup EXIT
 wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; exit 1; }
 

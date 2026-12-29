@@ -71,6 +71,11 @@ t "CHECK_WIDTH pads the name" '[[ $out == "  PASS ab       x" ]]'
 out=$(lib 'check "a * b \$(x)" "*" "*"; check glob "a*" ab')
 t "check compares text, not patterns" '[[ $out == *"PASS a * b \$(x)"* && $out == *"FAIL glob"* ]]'
 
+out=$(E2E_IMAGE_PREFIX= lib 'echo "${IMG}a:dev ${IMG_REPO}a"')
+t "images are named plainly by default" '[[ $out == "a:dev docker.io/library/a" ]]'
+out=$(E2E_IMAGE_PREFIX=mine/ lib 'echo "${IMG}a:dev ${IMG_REPO}a"')
+t "E2E_IMAGE_PREFIX names them apart" '[[ $out == "mine/a:dev docker.io/mine/a" ]]'
+
 out=$(lib 'KIND_NODE_IMAGE=; kind_cluster; echo "$KUBECONFIG"')
 t "kind_cluster exports the kubeconfig in WORK" '[[ $out == "$TMP/work/kubeconfig" ]]'
 t "kind_cluster creates CLUSTER with it" 'grep -qx "kind create cluster --name c1 --kubeconfig $TMP/work/kubeconfig --wait 120s" "$CALLS"'
@@ -181,6 +186,8 @@ done
 # macOS's own bash is 3.2, where an empty array is unbound under set -u.
 out=$(PATH="$TMP/bin:$PATH" KIND_CLUSTERS=mine /bin/bash hack/e2e/state-shared.sh 2>&1) || true
 t "state-shared: an early failure still finishes its cleanup" '[[ $out == *"kept cluster mine"* ]]'
+bare=$(grep -lE 'for [a-z]+ in "\$\{(PIDS|PF)\[@\]\}"' hack/e2e/*.sh || true)
+t "no cleanup loops over an array that may be empty" '[ -z "$bare" ]'
 CTX=elsewhere run hack/e2e/phase7-posture.sh
 t "phase7: a CTX of the caller's own is used as it is" '! grep -q "^kind" "$CALLS"'
 

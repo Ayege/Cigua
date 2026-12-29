@@ -40,6 +40,7 @@ spec:
           {{- else }}
           readinessProbe: {grpc: {port: 50061}}
           {{- end }}
+          resources: {{- toYaml .Values.coraza.resources | nindent 12 }}
           {{- include "cigua.securityContext" . | nindent 10 }}
       {{- if .Values.plugins.tls }}
       volumes: {{- include "cigua.svidVolume" (dict "root" . "sa" "cigua-coraza") | nindent 8 }}

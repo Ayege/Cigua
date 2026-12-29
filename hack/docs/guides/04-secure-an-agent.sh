@@ -45,6 +45,9 @@ spec:
     - {server: "*", tool: "delete_*"}
   requireApproval:
     - {server: "*", tool: "refund"}
+  toolClasses:                                  # what each tool does; unlisted means privileged
+    - {server: "*", tool: "lookup_*", class: read}
+    - {server: "*", tool: read_file, class: read}
   defaultAction: block                          # zero trust: unknown tools are blocked
 EOF
 cat > "$A/plugins.yaml" <<'EOF'

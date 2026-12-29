@@ -282,11 +282,12 @@ whether each is pinned by a digest.
 ## 11. Review agents
 
 Open **Agents**. The `support-agents` card shows which identities the policy
-covers and its rule counts: `3 allow · 1 need approval · 1 deny`, with
+covers and its rule counts: `4 allow · 2 need approval · 2 deny`, with
 `default action: block` for any tool not listed. Its risks line reads
-`Low 1 setting weakens it`. Open the card: the `refund` tool needs approval
-but has no `toolClasses` entry, so the console approved it in step 7
-without a confirm page. The page also shows the rules, a Protection card
+`Low 2 settings weaken it`. Open the card: the `refund` tool (listed twice,
+with and without an extension's name before it) needs approval but has no
+`toolClasses` entry, so the console approved it in step 7 without a confirm
+page. The page also shows the rules, a Protection card
 (flow control `approve`, session source, containment, tool classes), the
 coverage of the agents' tool calls, the agents' quarantines and grants (and
 the hold of a guard that has not read its quarantine store yet, which blocks

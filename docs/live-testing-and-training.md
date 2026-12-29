@@ -116,14 +116,53 @@ or project with no human escalation.
 Three things only a live run will answer:
 
 - whether the Sentinel stream is named `Microsoft-OTLP-Logs` or `Microsoft-OTel-Logs`;
-- whether Security Lake accepts the findings: its custom sources take OCSF 1.3
-  and earlier, and Cigua emits 1.8.0;
+- whether Security Lake accepts the findings, which
+  `securitylake-firehose.yaml` writes down from OCSF 1.8.0 to the 1.3 that
+  custom sources take;
 - whether Keycloak's token exchange accepts a JWT-SVID as the subject token; its
   page says the subject must be an access token, which suggests it does not.
 
 Posture needs something to find. A Bedrock guardrail and an Azure Cognitive
 Services account cost nothing idle. SageMaker endpoints, Vertex endpoints and
 Azure AI Search bill by the hour: create, scan, delete.
+
+### Step 10: what the live SIEM run must confirm
+
+The collector side is checked without an account: `hack/e2e/siem.sh` validates
+every file and checks the Security Lake records against OCSF 1.3. These need
+the accounts ([deploy/otel/siem/README.md](../deploy/otel/siem/README.md) has
+the commands).
+
+Sentinel (`sentinel-dcr.yaml`, `azure/sentinel-otlp-dcr.json`):
+
+- [ ] The template deploys and returns the immutable id and the ingestion
+  endpoint.
+- [ ] The URL with `.../streams/Microsoft-OTLP-Logs/otlp/v1/logs` is accepted
+  while the rule declares `Microsoft-OTel-Logs`, as in Microsoft's template.
+  Record which spelling answered.
+- [ ] Monitoring Metrics Publisher on the rule is enough (no 403).
+- [ ] The finding is a row of `OTelLogs`, and `azure/cigua-ocsf.kql` returns
+  its columns.
+
+Security Lake (`securitylake-firehose.yaml`,
+`aws/securitylake-firehose.cfn.yaml`):
+
+- [ ] The custom source registers and the stack deploys.
+- [ ] The collector's role can write with the `CollectorPolicyArn` policy.
+- [ ] After five minutes there are objects under
+  `ext/<source>/region=/accountId=/eventDay=/` and none under
+  `cigua-firehose-errors/`.
+- [ ] `unmapped`, an object in the record, arrives in its string column as
+  JSON text: not null, and not a conversion error.
+- [ ] The lake's bucket policy and KMS key let the template's Firehose role
+  write; it uses its own S3 permissions, not the provider role Security Lake
+  creates.
+- [ ] The crawler's table returns the rows, with `metadata.version` 1.3.0 and
+  `metadata.profiles`.
+- [ ] AWS's OCSF validation tool passes a Parquet object.
+
+`sentinel-eventhub.yaml` needs a commitment tier and stays out of this run.
+Delete the stack, the custom source, the rule and the endpoint the same day.
 
 ### Code to write first
 

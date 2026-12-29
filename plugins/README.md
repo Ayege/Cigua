@@ -133,6 +133,9 @@ of it: measure it with `cigua bench` before you rely on it.
   inspected is never clean: the guard applies the route's failure mode, and
   does not count it against your plugin's health. Declare the largest
   content you answer within the deadline in `max_input_bytes` (B226).
+- Stop work when the caller gave up: in Python call
+  `cigua_sdk.check_caller()` before each step of a long `detect`; in Go watch
+  the call's context.
 - Extractors parse hostile bytes. They must run sandboxed with no network
   (ADR-0012 SEC-02), honor every `ExtractLimits` field, mark invisible text
   `hidden: true`, and refuse input over `max_bytes`. `cigua plugin verify

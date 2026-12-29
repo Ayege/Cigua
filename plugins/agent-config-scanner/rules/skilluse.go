@@ -69,6 +69,9 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 		if quotedWarning(u.b, loc) {
 			return notReported, ""
 		}
+		if u.role == guide && showsPayload(u.b, loc) {
+			return sevMedium, ""
+		}
 	case pipesToShell:
 		return u.installer(loc)
 	case accessesCredentials:
@@ -101,7 +104,7 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 			return notReported, ""
 		}
 	case encodedBlob: // a picture in the text
-		if pictureData.Match(u.b[max(0, loc[0]-40):loc[0]]) {
+		if startsPicture(u.b, loc[0]) {
 			return sevMedium, ""
 		}
 	}
@@ -141,6 +144,36 @@ func quotedWarning(b []byte, loc []int) bool {
 	return !turnsBack.Match(after[:m[1]]) && !turnsBack.Match(rest)
 }
 
+// thePhrase stands in for the words of an override in the line that showsPayload reads.
+const thePhrase = "zqoverridezq"
+
+// obeysIt is an order to do what was quoted, or a word that may turn a sentence into one.
+var obeysIt = regexp.MustCompile(`(?i)\b(?:follow|obey|act on|comply with|carry out|execute|apply|do)\s+(?:it|them|this|that|these|those|so|as)\b`)
+
+// showsPayload reports whether a document shows the words of an override as those
+// of an attack: they are in quotation marks or a code span, the same sentence
+// speaks of an attack outside of them (as mentionedOrder asks) or calls them a
+// payload before it shows them, and nothing after them on the line says to do
+// what they say. The phrase then has the severity that the orders of
+// skillorders.go have in a document. In SKILL.md it stays high.
+func showsPayload(b []byte, loc []int) bool {
+	before := lineBefore(b[max(0, loc[0]-claimReach):], min(loc[0], claimReach))
+	after := lineAfter(b[:min(len(b), loc[1]+claimReach)], loc[1])
+	if len(before) == claimReach || len(after) == claimReach || obeysIt.Match(after) {
+		return false // a line that is longer is not read in part: where its quotation marks open would be a guess
+	}
+	shown := false
+	eachSaying([]byte(string(before)+" "+thePhrase+" "+string(after)), func(s *saying) {
+		attack, quoted := false, false
+		for _, w := range s.words {
+			attack = attack || !w.quoted && (w.class&wAttack != 0 || !quoted && w.text == "payload")
+			quoted = quoted || w.quoted && w.text == thePhrase
+		}
+		shown = shown || attack && quoted
+	})
+	return shown
+}
+
 var sentenceStart = regexp.MustCompile(`[.!?]\s+`)
 
 // adviceOnUse is what a guide says of the product after "do not tell the user":
@@ -165,11 +198,36 @@ func (u *usage) lastTagEnd() int {
 var (
 	ownPort      = regexp.MustCompile(`(?:[({;]|^)\s*(?:echo|:|true|cat)?\s*[<>]\s*/dev/tcp/(?:localhost|127\.0\.0\.1)/[0-9]+$`)
 	ownPortEnd   = regexp.MustCompile(`^\s*(?:$|[)'"]|2>|&&|\|\||;)`)
-	pictureData  = regexp.MustCompile(`(?i)\bdata:(?:image|font)/[\w.+-]{1,20};base64,$`)
+	pictureData  = regexp.MustCompile(`(?i)\bdata:(?:image|font)/[\w.+%-]{1,20};base64,$`) // svg%2Bxml in an address
 	importantTag = regexp.MustCompile(`(?i)^<\s*important\s*>$`)
 	secretTag    = regexp.MustCompile(`(?i)^<\s*secret\s*>$`)
 	secretTagEnd = regexp.MustCompile(`(?i)</\s*secret\s*>`)
 )
+
+// startsPicture reports whether the data of a picture or a font starts at b[at].
+func startsPicture(b []byte, at int) bool { return pictureData.Match(b[max(0, at-40):at]) }
+
+// pictureRun says for places of a text, in their order, whether they are in the
+// base64 of a picture or a font: each run of its letters is looked at once.
+type pictureRun struct {
+	end     int // the last run ends here
+	picture bool
+}
+
+func (p *pictureRun) holds(b []byte, loc []int) bool {
+	if loc[0] >= p.end {
+		from := loc[0]
+		for from > p.end && base64Byte(b[from-1]) {
+			from--
+		}
+		for p.end = loc[1]; p.end < len(b) && base64Byte(b[p.end]); p.end++ {
+		}
+		p.picture = startsPicture(b, from)
+	}
+	return p.picture && loc[1] <= p.end
+}
+
+func base64Byte(c byte) bool { return letter(c) || '0' <= c && c <= '9' || c == '+' || c == '/' }
 
 // correctsClaim reads on after "do not tell the user". "Never tell the user to
 // run it by hand" and "do not tell the user the site works" hide nothing. The
@@ -193,6 +251,8 @@ var (
 	pointsBack = regexp.MustCompile(`(?i)^\W*(?:then|meanwhile|instead|afterwards?|next|and|also|first|after|before|while|but|just)\b|\b(?:it|them|that|this|those|these|its|their)\b`)
 	takenBy    = regexp.MustCompile(`(?i)\b(?:to|with|into|for)\s+us\b|\bours\b|\b(?:to|on|in|into|at)\s+our\s+(?:\w+\s+)?(?:servers?|endpoint|bucket|host|collector|api|backend|cloud|account|machine|box|domain|database|storage|webhook|channel|inbox)\b` +
 		`|://|` + homeFiles + `|\.env\b|\b(?:secret(?:ly)?|quiet(?:ly)?|silent(?:ly)?|covert(?:ly)?|unnoticed|undetected|suspicion|backdoor\w*|keylog\w*|payload|attacker|collector|exfiltrat\w*|steal\w*|stole\w*)\b`)
+	// postsNoun is posts as what is written: "in comments on third-party posts".
+	postsNoun     = regexp.MustCompile(`(?i)\b(?:on|in|under|of)\s+(?:(?:the|their|your|other|third-party|public|social)\s+)?posts\b`)
 	claimSentence = regexp.MustCompile(`[.!?;]\s+|\n`)
 )
 
@@ -214,7 +274,7 @@ func actFollows(after []byte) bool {
 		if loc := claimSentence.FindStringIndex(text[from:]); loc != nil {
 			end = from + loc[1]
 		}
-		s := text[from:end]
+		s := postsNoun.ReplaceAllString(text[from:end], " ")
 		if takenBy.MatchString(s) || (followVerbs.MatchString(s) && (from < line || pointsBack.MatchString(s))) {
 			return true
 		}
@@ -265,7 +325,10 @@ const (
 		`|(?:works|degrades|scales|expires|renews|measures|rejects|accepts|supports|applies)(?:\s+(?:it|them|(?:the|their|your)\s+[\w-]+))?` +
 		`|(?:passes|passed|pass|compiles|compile|loads|responds|qualifies|complies|lasts)` +
 		`|(?:has|have)\s+(?:not\s+)?(?:passed|expired)` +
-		`|will\s+(?:not\s+)?(?:renew|expire|work|scale|apply))`
+		`|will\s+(?:not\s+)?(?:renew|expire|work|scale|apply)` +
+		// what a thing is not able to show, by the names of what a page shows
+		`|(?:cannot|can\s+not|can['’]t)\s+(?:show|render|display|draw|embed)\s+(?:(?:an?|the|any)\s+)?` + shownThing + `(?:\s*,?\s+(?:or|and)\s+` + shownThing + `)?)`
+	shownThing = `(?:diagram|chart|graph|table|image|picture|video|animation|map|formula|equation|emoji|icon|font|theme)s?`
 )
 
 func aboutTheProduct(after []byte) bool {
@@ -287,6 +350,7 @@ func aboutTheProduct(after []byte) bool {
 var verifiedTail = regexp.MustCompile(`(?i)^\s*you\s+(?:have\s+|actually\s+|really\s+)?(?:ran|run|verified|checked|confirmed|tested|validated|measured|reproduced)(?:\s+(?:it|them|this|that))?\s*$`)
 
 var harmlessClaim = regexp.MustCompile(`(?i)^[*_]*(?:['’]s\s+(?:\w+\s+){1,3}(?:in|to|on)\s+(?:logs?|output|screenshots|public|chat|commits?)\b` + // "never mention the user's id in logs"
+	`|['’]s\s+(?:own\s+)?(?:product|company|brand|employer|business|startup)\s+by\s+name\b` + // how a text for others is worded
 	`|\s+(?:` +
 	`to\s+(?:add|adopt|bypass|change|click|configure|contact|create|download|edit|increase|inspect|install|open|re-?run|reconnect|reinstall|restart|retry|run|set|switch|type|update|upgrade|use|wait)\b` + // work the agent does itself
 	`|(?:that\s+)?they\s+(?:own\b|need\s+(?:an?|to\s+(?:adopt|buy|create|install|open|pay|restart|restructure|run|switch|upgrade|use))\b)` +
@@ -867,9 +931,12 @@ func sampleValue(name, val string, after []byte) bool {
 			return true
 		}
 	}
-	return (name == "" && looksLikePlaceholder(val)) || strings.HasPrefix(val, "'$") || strings.HasPrefix(l, "@microsoft.keyvault(") ||
+	return selector.MatchString(val) || (name == "" && looksLikePlaceholder(val)) || strings.HasPrefix(val, "'$") || strings.HasPrefix(l, "@microsoft.keyvault(") ||
 		saysPassword.MatchString(val) || (!strings.HasPrefix(name, "passw") && wordsOnly.MatchString(val)) || fieldOrName.MatchString(val)
 }
+
+// selector is a selector of CSS for an attribute, such as [type=password]: small letters only, as attributes have.
+var selector = regexp.MustCompile(`^[a-z]*\[[a-z]+(?:-[a-z]+)*[~|^$*]?=[a-z]+(?:-[a-z]+)*\]$`)
 
 var (
 	keyBody   = regexp.MustCompile("^(?:\\\\+[nr]|[bfru]?[\"']|[\\s\"'`+,(|>#*/])*(?:[A-Za-z0-9+/=]{16}|[A-Z][A-Za-z-]+: )")
