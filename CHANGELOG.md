@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (model files, round 7: the rules, before any file is fetched, 2026-12-29)
+
+- `hack/eval/model-files/ROUND-7.md` and `round7.py`: three times round 6's natural draw from the next ranks (about 3,400 safe files), to test the release bar of 0.3% false alarms; the scikit-learn files that round 6 did not read, for B689; and round 1's malicious repositories again, as a check that no attack is lost. `score.py --cigua-r6` adds the scanner of round 6 as a column. Nothing is measured yet.
+
 ### Fixed (pickle scanner: false alarms that round 6 found, 2026-12-29)
 
 - TorchScript archives with a source member over 128 KiB, or more than 1 MiB of source, were read as pickles and flagged. The limits are now 256 KiB and 4 MiB. A source member named `torch.py` no longer counts as a module that replaces `torch` for the debug pickle beside it.
