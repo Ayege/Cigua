@@ -21,7 +21,7 @@ Tracking: [runtime guard](runtime-guard.md#ml-detectors-in-the-chart)
 ## One user on a developer's machine
 
 The local guard decides held calls on a loopback port, for whoever holds an
-approver key ([ADR-0090](adr/0090-approvals-on-the-local-guard.md)). When the
+approver key ([ADR-0091](adr/0091-approvals-on-the-local-guard.md)). When the
 guard, the approver and the agent run as one operating system user, the agent's
 process can reach the port and can usually read the guard's environment, so the
 separation rests on where the key lives. The guard blocks a tool call that
@@ -82,6 +82,13 @@ The pickle scanner follows the text a chat template holds to every place where J
 Tracking: [threat T133](threat-model.md)
 
 ## The skill check does not tell malicious from harmless skills
+
+**It misses most malicious skills from a source it was not written from.** Of
+69 skills of Datadog's malicious set that no rule was written from, the gate
+fails on 11 (15.9%, [report](../bench/reports/2026-12-29-wild-skills-set-1.md)), fewer than
+any other scanner run on them (18 to 22 at their own gates). It misses all 39 skills of one
+campaign that tell the reader to install a program from an outside web page
+before use. The label of those 69 skills is Datadog's and was not checked.
 
 On MaliciousSkillBench Cigua catches 43 of 839 malicious skills at the gate and flags 34 of 545 harmless ones; Cisco's skill-scanner with rules only catches 65 and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is not seen. After the fixes every file of a skill is read and what cannot be is listed, and 79 of 2,687 published skills not seen before still fail the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones.
 
@@ -312,6 +319,23 @@ Tracking: [Bench](bench.md#pipe-to-shell-installers-b549)
 Since coraza-crs 0.9.0 a complete SQL statement, or a schema with the statements that use it, is reported below the default threshold unless it carries a sign of injection ([runtime guard](runtime-guard.md)). An injected value is caught as before while it is a value. Once an agent has put it into a finished statement, an injection that leaves none of the signs passes: `OR name IS NOT NULL`, `OR price > 0`, `ORDER BY 31337` to count columns, or a query of a created table added after a condition. So does a harmful statement nobody injected (`DELETE FROM users`), which no rule here ever judged: limit what a database tool may do with its own account and an [agent policy](agent-security.md).
 
 Ordinary SQL is still flagged when it uses `UNION` over tables it does not create in the same text, a comment at the end of a line, a function an injection uses (`ASCII`, `HEX`, `MD5`), a table the script does not create after a first query, or a backslash in a string; so is SQL with sentences around it inside a tool call's argument, and a script cut by the 64 KiB window. Python that calls `eval` or `exec`, or defines a function with the name of a PHP one (`strlen`), is flagged. That holds for Python in a prompt, a reply or a tool result, and in a tool call for the programs the reader below does not clear.
+
+Tracking: [Bench](bench.md)
+
+## Command injection the form does not show
+
+The Coraza plugin reports a value that ends a command line and adds a command ([ADR-0090](adr/0090-command-injection-by-form.md)). An attacker who knows the reader can still pass:
+
+- **A command alone.** `x; id` is reported, `reboot` or `cat /etc/passwd` is not, in any argument. A tool that runs the value of an argument with a neutral name runs it. Name such an argument `command`, so that the guard reads what it does.
+- **Behind a sentence or in a document.** In an argument that does not hold a single name, a value with more than three words before the separator, or more than three lines, is a text. `the report of last week; rm x` as `comment` passes. In `host`, `path`, `url`, `branch` and the like nothing is excused.
+- **In the text of a file.** `content`, `new_string` and similar arguments are not read for this: a tool that puts them into a command line has to quote them.
+- **A program nobody listed, without an option.** `; frobnicate x` passes, `; frobnicate -x` does not.
+- **Another encoding.** Base64, HTML entities, a value put together from two arguments, or a third layer of percent codes.
+- **Other injections with the same label.** Published command injection flaws are often used without any shell syntax: a class name, a serialised object, a `jndi:` address, an uploaded file. The rule set knows some of them.
+
+It also has false alarms: a whole command line in an argument with a neutral name, and code quoted in a short sentence. And the rule set underneath flags ordinary values that hold shell characters on its own: regular expressions almost always, Markdown pages about commands two times in five ([report](../bench/reports/2026-12-29-external-suites.md#round-3-command-injection-by-its-form-coraza-crs-0110)).
+
+What closes the gap for good is in the tool: pass arguments as a list and not through a shell.
 
 Tracking: [Bench](bench.md)
 

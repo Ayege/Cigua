@@ -203,7 +203,7 @@ All fixed on the branch, each with a test that failed first.
 | Defect | Minimal reproduction | Fix |
 |---|---|---|
 | The local guard, the path the release names, could not approve a held call, so `approve` acted as `strict` | `cigua guard --local` with `flow.mode: approve`; a held call; no route decides it | `--api-listen` and `--store-dir` (`9cb2134b`) |
-| With that listener, a tool call that requests it was not held in `taint` mode | A held call, then `run_shell` with `curl -X POST http://127.0.0.1:<port>/v1/approvals/<id>/approve`. The API refuses it without a key; with a key found in a tool result it would approve | A call naming the port is blocked (`378e69cf`, [ADR-0090](../../docs/adr/0090-approvals-on-the-local-guard.md)) |
+| With that listener, a tool call that requests it was not held in `taint` mode | A held call, then `run_shell` with `curl -X POST http://127.0.0.1:<port>/v1/approvals/<id>/approve`. The API refuses it without a key; with a key found in a tool result it would approve | A call naming the port is blocked (`378e69cf`, [ADR-0091](../../docs/adr/0091-approvals-on-the-local-guard.md)) |
 | A flow hit or an off-plan call turned the policy's default refusal into a held call, which a person could approve | `allow: [read_*]`, `defaultAction: block`, `flow: approve`; after untrusted content, `send_email` answers `require_approval` | `agent.rego` (`55ed31e1`). Seen in `shortcut-locked`, `approve` explained |
 | A refused reply with several calls recorded one decision | An identity no policy covers, a reply with three tool calls: one `CG-AG-004` event | One per call (`a0b82e4b`). Found by reading; the suite's replies carry one call |
 

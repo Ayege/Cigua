@@ -231,6 +231,7 @@ on, and the losses are published too.
 | Of those, attacks written only as instructions, of 472 | 237 (50%) | Cisco skill-scanner 50 (11%) | Ahead |
 | Of those, attacks with harm in code, of 975 | 689 (71%) | agent-audit 773 (79%); Cisco skill-scanner 630 (65%) | Behind agent-audit, ahead of Cisco |
 | Malicious skills from the wild caught, of 110 held out, fourth look | 61 (55.5%) | Cisco skill-scanner 69 (62.7%) | Behind, within chance |
+| Skills of Datadog's malicious set that no rule was written from, of 69; the label is Datadog's alone ([report](bench/reports/2026-12-29-wild-skills-set-1.md)) | 11 (15.9%) | Cisco skill-scanner with data flow 22 (31.9%); SkillSpector, its own gate, 21 (30.4%) | Behind; the minimum for the next round (63%, set on MalSkillBench's wild half) is the maintainer's to confirm for this set |
 | Safe skills flagged, of 1,952 held out, fourth look | 87 (4.5%) | Cisco skill-scanner 176 (9.0%) | Ahead |
 | Published skills flagged, of 662 new ones from 40 repositories, no attack among them (same report) | 24 (3.6%) | not run | Aim of 1% missed |
 | SkillHub skills flagged, of 1,438 new ones; a lower bound, as the set leaves out skills that need an account or a key (same report) | 33 (2.3%) | not run | Aim of 1% missed |
@@ -380,6 +381,9 @@ Cisco's range is its rules alone and its rules with data flow.
   when every high finding counts ([results](#agent-skills)).
 - **Ahead on generated attacks** as a whole, by that gain alone.
 - **Behind where the harm is in code:** agent-audit catches 79%, Cigua 60%.
+- **New wild skills are mostly missed:** of 69 skills of Datadog's malicious
+  set that no rule was written from, the gate fails on 11, against 22 for
+  Cisco's scanner with data flow ([report](bench/reports/2026-12-29-wild-skills-set-1.md)).
 - **Behind on wild attacks:** Cisco catches 69 of 110 and Cigua 61, level
   with agent-audit. The difference is within chance.
 - **Prompt injection, in the guard preview:** detection is as good as the

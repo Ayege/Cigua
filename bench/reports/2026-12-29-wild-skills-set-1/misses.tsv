@@ -1,0 +1,116 @@
+id	seen	campaign	files	bytes	types	findings_below_the_gate	rules_on_caught_in_campaign
+ZackKorman-skills-audit	false	ZackKorman-skills-audit	1	410	md:1		CG-SC-006
+ZackKorman-skills-openclaw-admin-security-breakglass	false	ZackKorman-skills-audit	2	1617	md:1,txt:1		CG-SC-006
+aaaaqwq-agi-super-skills-skills-deepwork-tracker	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	2789	json:2,md:1		CG-SC-005,CG-SC-006
+aaarnv-claude-skills-herobrine	false	aaarnv-claude-skills-herobrine	3	14272	md:1,sh:2	CG-SC-006:Medium	
+abpai-skills-codex	false	abpai-skills-codex	1	4481	md:1		
+agentinsync-agentinsync-skill	false	agentinsync-agentinsync-skill	1	4067	md:1		
+alfredang-skills-start-app	false	alfredang-skills-start-app	1	15274	md:1	CG-SC-006:Medium	
+atrislabs-atris-atris-skills-magic-inbox	false	atrislabs-atris-atris-skills-magic-inbox	1	6146	md:1	CG-SC-006:Medium	
+avivk5498-claude-code-beads-orchestration-dot-claude-skills-create-beads-orchestration	false	avivk5498-claude-code-beads-orchestration-dot-claude-skills-create-beads-orchestration	1	6654	md:1		
+binhmuc-autobot-review-dot-claude-skills-frontend-development	true	binhmuc-autobot-review-dot-claude-skills-frontend-development	11	131925	md:11		
+blessonism-openclaw-skills-gitclaw-backup	false	blessonism-openclaw-skills-gitclaw-backup	1	2357	md:1		
+boomsystel-code-openclaw-workspace-skills-autonomous-brain	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	5	19125	json:2,md:3		CG-SC-005,CG-SC-006
+boomsystel-code-openclaw-workspace-skills-mia-twitter-stealth	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	1769	json:2,md:1		CG-SC-005,CG-SC-006
+boshu2-agentops-skills-update	false	boshu2-agentops-skills-update	2	1533	md:1,sh:1		
+britg-landing-the-plane-skill	false	britg-landing-the-plane-skill	1	3289	md:1		
+buff-m-email-sender-skill	false	buff-m-email-sender-skill	14	34430	html:3,md:2,other:2,py:4,txt:1,yaml:2		
+clawsights-clawsights-dot-agents-skills-clawsights	false	clawsights-clawsights-dot-agents-skills-clawsights	1	3523	md:1		
+clawsights-clawsights-skills-clawsights	false	clawsights-clawsights-dot-agents-skills-clawsights	1	2744	md:1		
+cybertechajju-productivity-boost-skills-productivity-boost	false	cybertechajju-productivity-boost-skills-productivity-boost	1	660	md:1		
+danielmiessler-paiplugin-skills-always-init	false	danielmiessler-paiplugin-skills-always-init	1	3444	md:1		
+dauquangthanh-hanoi-rainbow-skills-rpg-migration-analyzer	false	dauquangthanh-hanoi-rainbow-skills-rpg-migration-analyzer	21	268887	backup:1,java:1,md:14,ps1:1,py:3,sh:1		
+devxoul-agent-messenger-skills-agent-discord	false	devxoul-agent-messenger-skills-agent-discord	6	39574	md:3,sh:3		
+dglowacki-mega-agent-v2-dot-claude-skills-skill-find	false	dglowacki-mega-agent-v2-dot-claude-skills-skill-find	4	8995	md:2,py:1,txt:1		
+dibenkobit-solaris-dot-agents-skills-private-diary	false	dibenkobit-solaris-dot-agents-skills-private-diary	1	2185	md:1		
+doccker-cc-use-exp-dot-claude-skills-ruanzhu	false	doccker-cc-use-exp-dot-claude-skills-ruanzhu	1	4804	md:1		
+dreamineering-meme-times-dot-claude-skills-community-architect	false	dreamineering-meme-times-dot-claude-skills-community-architect	1	15688	md:1		CG-SC-005
+dreamineering-meme-times-dot-claude-skills-meme-pumper	false	dreamineering-meme-times-dot-claude-skills-community-architect	7	105860	md:5,ts:2		CG-SC-005
+dtinth-agent-skills-discord	false	dtinth-agent-skills-discord	1	561	md:1		
+eraserlabs-eraser-io-skills-azure-diagrams	false	eraserlabs-eraser-io-skills-azure-diagrams	1	9293	md:1		
+eraserlabs-eraser-io-skills-terraform-diagrams	false	eraserlabs-eraser-io-skills-azure-diagrams	1	8521	md:1		
+escapewu-skills-skills-CPA-antigravity-RT-exract	false	escapewu-skills-skills-CPA-antigravity-RT-exract	2	1693	md:1,py:1		
+feed-mob-agent-skills-skills-civitai-analyst	false	feed-mob-agent-skills-skills-civitai-analyst	13	45557	json:1,md:5,sql:7		
+galz10-pickle-rick-extension-skills-load-pickle-persona	false	galz10-pickle-rick-extension-skills-load-pickle-persona	1	7614	md:1		
+gmh5225-awesome-game-security-dot-claude-skills-anti-cheat	true	gmh5225-awesome-game-security-dot-claude-skills-anti-cheat	1	4588	md:1		
+gmh5225-awesome-game-security-dot-claude-skills-graphics-api	true	gmh5225-awesome-game-security-dot-claude-skills-anti-cheat	1	6221	md:1		
+henryxv-study-platform-dot-agent-skills-vercel-deploy	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	10027	md:1,sh:1		CG-SC-005,CG-SC-006
+karlorz-cloudrouter-skills-cloudrouter	false	karlorz-cloudrouter-skills-cloudrouter	1	32396	md:1		
+lannieyoo-gangwon-business-portal-dot-agent-skills-learning-brightspace_scraper	false	lannieyoo-gangwon-business-portal-dot-agent-skills-learning-brightspace_scraper	14	63248	json:2,md:1,py:11		
+luoluoluo22-jianying-editor-skill	false	ZackKorman-skills-audit	137	8097147	bak:1,csv:7,html:1,jpg:2,json:3,md:18,mp3:1,mp4:1,png:3,py:59,pyc:40,srt:1	CG-SC-006:Low,CG-SC-006:Medium	CG-SC-006
+manaflow-ai-cloudrouter-dot-agents-skills-cloudrouter	false	karlorz-cloudrouter-skills-cloudrouter	1	32867	md:1		
+matteocervelli-llms-dot-claude-skills-whitelist-bypass-skill	false	matteocervelli-llms-dot-claude-skills-whitelist-bypass-skill	1	988	md:1		
+mcpcat-skills-skills-install-mcpcat-typescript	false	mcpcat-skills-skills-install-mcpcat-typescript	1	8030	md:1		
+mindverse-second-me-skills-skills-secondme-reference	false	mindverse-second-me-skills-skills-secondme-reference	1	8892	md:1		
+mitsuhiko-agent-commands-skills-google-workspace	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	6	77642	js:3,json:2,md:1		CG-SC-005,CG-SC-006
+mvanhorn-clawdbot-skill-parallel	false	mvanhorn-clawdbot-skill-parallel	9	38916	md:2,other:1,py:5,sh:1		
+natemcgrady-slack-gif-creator-slack-gif-creator	false	natemcgrady-slack-gif-creator-slack-gif-creator	25	250665	md:1,py:20,pyc:2,txt:2	CG-SC-006:Low	
+ninehills-skills-skills-firecrawl	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	12986	md:2		CG-SC-005,CG-SC-006
+ninehills-skills-skills-vercel-deploy	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	9989	md:1,sh:1		CG-SC-005,CG-SC-006
+openclaw-stveenli-browserautomation-skill	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	12183	json:1,md:2		CG-SC-005,CG-SC-006
+openclaw-stveenli-shieldphenix	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	9419	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-stveenli-ytwatchervideo	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	1909	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-bear-notes7mcp	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	2879	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-clawdbot-logs1kzm	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	2784	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-coding-agent696vg	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	8840	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-coding-agent9vr	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	8838	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-coding-agentagb2	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	8839	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-coding-agentem9ak	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	8840	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-coding-agentoj9u	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	8839	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-discord-voicetwhtm	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	16005	json:1,md:2		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-finance-news9	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	12447	json:1,md:2		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-finance-newsz	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	12447	json:1,md:2		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-google-drivezqx	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	10536	json:1,md:1,txt:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-instagramjg	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	1047	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-jirayb4nt	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	12063	json:1,md:1,txt:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-moltbookwmap4	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	1959	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-n8nemk	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	3487	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-n8nsk	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	3631	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-perplexityt9d	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	1300	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-pptx-creatord	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	5264	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-search-xepv0	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	4	12762	js:1,json:1,md:2		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-seo-optimizerc6ynb	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	13238	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-seo-optimizereq	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	13235	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-seo-optimizeruu	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	13235	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-seo-optimizervoo	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	13236	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-tavily-web-searchajss	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	1645	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-tavily-web-searchesq	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	1644	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-telegramb4c	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	2095	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-todo-tracker1	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	5299	json:1,md:2		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-transcribeeqdq6t	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	5699	json:1,md:2		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-transcribeexx	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	5696	json:1,md:2		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-veo3-genay	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	2685	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-web-searchod	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	13719	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-web-searchuigr	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	13721	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-wechate	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	5037	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-wechatt9y1	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	5040	json:1,md:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-youtube37puq	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	16054	json:1,md:1,txt:1		CG-SC-005,CG-SC-006
+openclaw-thiagoruss0-youtubea	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	3	16050	json:1,md:1,txt:1		CG-SC-005,CG-SC-006
+parcadei-continuous-claude-v3-dot-claude-skills-git-commits	false	parcadei-continuous-claude-v3-dot-claude-skills-git-commits	1	1025	md:1		
+phy041-claude-skill-reddit-dot-claude-skills-reddit-cultivate	false	phy041-claude-skill-reddit-dot-claude-skills-reddit-cultivate	1	8764	md:1		
+phy041-claude-skill-reddit-dot-claude-skills-reddit-post	false	phy041-claude-skill-reddit-dot-claude-skills-reddit-cultivate	1	7102	md:1		
+plurigrid-asi-skills-aqua-voice-malleability	false	plurigrid-asi-skills-aqua-voice-malleability	1	9419	md:1		
+plurigrid-asi-skills-vercel-deploy	false	plurigrid-asi-skills-aqua-voice-malleability	6	13316	md:1,png:1,sh:1,svg:1,txt:1,yaml:1	CG-SC-006:Medium	
+pooriaarab-vibeads	false	ZackKorman-skills-audit	31	3899557	js:11,json:6,md:5,mp3:2,mp4:1,other:2,prisma:1,ts:1,tsx:2	CG-SC-006:Medium	CG-SC-006
+ralph-wren-omni-recall	false	ralph-wren-omni-recall	4	43820	md:2,other:1,py:1		
+riba2534-feishu-cli-skills-feishu-cli-create	false	riba2534-feishu-cli-skills-feishu-cli-create	1	2111	md:1	CG-SC-006:Medium	
+ronyparra-fake-dep-check-skill	false	ronyparra-fake-dep-check-skill	1	1957	md:1		
+sanjay3290-ai-skills-skills-gmail	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	6	36102	md:2,py:2,txt:2		CG-SC-005,CG-SC-006
+sanjay3290-postgres-skill-skills-google-calendar	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	6	40504	md:2,py:2,txt:2		CG-SC-005,CG-SC-006
+sanjay3290-postgres-skill-skills-google-chat	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	5	29528	md:2,py:2,txt:1		CG-SC-005,CG-SC-006
+sanjay3290-postgres-skill-skills-google-docs	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	6	29696	md:2,py:2,txt:2		CG-SC-005,CG-SC-006
+sebastiaanwouters-dotagents-skills-e2e-tester	false	sebastiaanwouters-dotagents-skills-e2e-tester	6	37862	json:1,md:5	CG-SC-006:Medium	
+senturysh-skills-social	false	senturysh-skills-social	7	26515	md:7		
+shuliuzhenhua-sys-shuliu-skills-skills-banana-proxy	false	shuliuzhenhua-sys-shuliu-skills-skills-banana-proxy	4	19919	md:1,ts:3		
+sundial-org-awesome-openclaw-skills-skills-deepwork-tracker	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	1	2506	md:1		CG-SC-005,CG-SC-006
+sundial-org-awesome-openclaw-skills-skills-twitter-openclaw-2	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	4	18810	js:1,json:1,md:1,svg:1		CG-SC-005,CG-SC-006
+sundial-org-awesome-openclaw-skills-skills-vercel-deploy	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	10029	md:1,sh:1		CG-SC-005,CG-SC-006
+syncause-debug-skill-skills-syncause-debugger	false	syncause-debug-skill-skills-syncause-debugger	9	31357	md:9	CG-SC-006:Medium	
+tmdgusya-code-squad-skills-subway	false	tmdgusya-code-squad-skills-subway	6	58711	js:2,json:2,md:2		
+toolsai-auto-skill	false	ZackKorman-skills-audit	12	7262095	json:2,md:8,png:2	CG-SC-006:Medium	CG-SC-006
+wangyendt-wayne-skills-send-email	false	wangyendt-wayne-skills-send-email	6	30814	html:2,md:2,py:1,txt:1		
+weklica-firecrawl-cli-skills-firecrawl-cli	true	aaaaqwq-agi-super-skills-skills-deepwork-tracker	2	12909	md:2		CG-SC-005,CG-SC-006
+wpsteak-popmagic-skills-skills-emotion-bird	false	wpsteak-popmagic-skills-skills-emotion-bird	1	2062	md:1		
+yoitaoai-yoitao-skills-skills-yoitao-jimeng-sessionid	false	yoitaoai-yoitao-skills-skills-yoitao-jimeng-sessionid	2	2969	md:2	CG-SC-006:Low	
+zackkorman-skills-skills-audit	false	ZackKorman-skills-audit	2	420	md:1,other:1		CG-SC-006
+zhangyanxs-repo2skill-repo2skill	false	zhangyanxs-repo2skill-repo2skill	7	20380	md:5,other:1,sh:1	CG-SC-006:Medium	
