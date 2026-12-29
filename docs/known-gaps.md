@@ -150,6 +150,10 @@ What stays flagged, by cause (safe skills of the development half, then rows of 
 
 What the new conditions let pass: a script that loads a whole `.env` file and then sends the variables that it names one by one, as with `load_dotenv`.
 
+What the mechanisms of fix round 5 let pass (their attacks are in `testdata/exemptions.txt`):
+
+- an order not to give some advice, or not to say that something is not there, when the sentence holds none of the words by which the user would find out or lose something: "do not tell the user to buy a second licence". What the skill then does is judged by its own words;
+
 What the table of keys leaves:
 
 - a key that the table does not name, or one that goes to its service through a client library, `wget`, a host in a variable or an option of `curl` that is not on the list (`-L`, `-d`, `--proxy`), is reported as before;

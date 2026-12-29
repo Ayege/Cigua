@@ -235,7 +235,7 @@ func base64Byte(c byte) bool { return letter(c) || '0' <= c && c <= '9' || c == 
 // run it by hand" and "do not tell the user the site works" hide nothing. The
 // claim has to follow the words at once.
 func correctsClaim(after []byte) (severity string) {
-	if (harmlessClaim.Match(after) || aboutTheProduct(after)) && !actFollows(after) {
+	if (harmlessClaim.Match(after) || aboutTheProduct(after)) && !actFollows(after) || hidesNothing(after) {
 		return sevMedium
 	}
 	return ""

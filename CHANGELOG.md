@@ -9,6 +9,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - The round is written down first in [PROTOCOL.md](hack/eval/malskillbench/PROTOCOL.md): rules from seen data only, no look at the held-out half, and one count on 60 new repositories after the freeze (`skills.py published --take`).
 - **Six excuses of fix round 4 are removed**, because each held for one wording of the benchmark's own safe skills and cleared no skill of the two fresh sets: the sentence about piped `curl` output, made-up passwords in a JSON body, `eval $(curl)` in a table, a port asked with `echo > /dev/tcp/…`, a header inside an `echo`, and a denial with emphasis or a list. 47 safe skills of the development half are flagged again (102 of 1,962, 55 before); no attack changes.
+- "Do not tell the user X" is medium when X is advice that is not to be given ("to buy for demand you called unproven", "they need to understand canvas internals") or a claim that something is not there ("they have no alerts"). A topic, an event, a pointer ("about step 4", "that it ran", "this"), advice by which the user would find out, stop or pay, and a second fact in the sentence stay high.
 
 ### Added (fix round 4 of the skill check is scored, 2026-12-29)
 
