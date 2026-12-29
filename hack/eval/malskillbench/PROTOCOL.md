@@ -729,21 +729,20 @@ excuse for reading a `.env` file.
   that was to lead the report does not exist.
 - *Publication.* The result is published whatever it shows.
 
-> Frozen: commit `252550e501f42ff4693190097ed67b6ed9157499`, on 2026-12-29. The skill check's rules
-> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
-> joined) have SHA-256 `854beadf50f3580d11b6e08f013b074afe394f9da91a5c9fdfa64668034e064f`.
-> The scanner is `cigua 0.0.0-dev (commit 252550e5...)`, built with `make build` at that
-> commit; the commit that adds this note changes this file and no code. The development
-> half gave, with a build of the same rules (commit `e3b8c2d5`; nothing under `internal/`,
-> `cmd/` or the scanner plugins has changed since but one test), 1,045 of 1,594 generated and
-> 77 of 83 wild attacks caught, 666 of the 939 with harm in code, and 112 of 1,962 safe skills
-> flagged, with no error; 17 of the 540 published skills of fix round 3 are flagged. These are
-> tuned numbers. Every number the round asked for on the development half is met.
-> The check before the freeze was one pass: `go vet`, the tests of the rules, and a comparison
-> of the development half with the scanner of fix round 3, in which no attack that was caught is
-> lost, 101 are gained and no safe skill has another answer. The section above
-> asked for one audit that reports regressions; this comparison is what stands for it, and
-> no independent audit report is in the repository.
+**A freeze that was withdrawn, 2026-12-29.** The scanner was frozen at
+`252550e5` (rules SHA-256 `854beadf...`; the note is in commit `81a67914`), and
+the scoring run began at 17:07:36 UTC. The maintainer then asked for more
+fixes of false alarms before the freeze, and the run was stopped by 17:09:33
+UTC. By then 660 of the 7,321 skills had been scanned, 349 of them of the
+held-out half (296 generated, 53 wild, no safe skill). Their answers were
+saved to a file that nobody opened and that no table was made from: only the
+row numbers were read, to count them by set and half. No total, rate or name of that half was seen, so the rules
+written after this note cannot have been chosen from it. The new set of
+published skills had been fetched by 17:09:26 UTC (40 repositories, 755
+skills, at the commits of its `repositories.tsv`). The names, stars and skill
+counts of its repositories were seen; no skill of it was scanned, opened or
+listed. The rules are frozen again in a new note below, and the scoring is
+run from the start.
 
 ## Known limits
 
