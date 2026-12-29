@@ -147,7 +147,7 @@ func (g *goes) bound(name string) bool {
 		found = found || some
 	}
 	for from := 0; ; {
-		i := wordAt(g.masked, name, from)
+		i := nameAt(g.masked, name, from)
 		if i < 0 {
 			return found
 		}
@@ -194,7 +194,7 @@ func (g *goes) calls(fn string, n int) (only, found bool) {
 		}
 	}
 	for from := 0; ; {
-		i := wordAt(g.masked, fn, from)
+		i := nameAt(g.masked, fn, from)
 		if i < 0 {
 			return true, found
 		}
@@ -304,8 +304,8 @@ func (g *goes) add(at int, text string) {
 	g.params = append(g.params, p)
 }
 
-// wordAt is the next place of a name as a whole word, or -1.
-func wordAt(s, name string, from int) int {
+// nameAt is the next place of a name as a whole word, or -1.
+func nameAt(s, name string, from int) int {
 	for from < len(s) {
 		i := strings.Index(s[from:], name)
 		if i < 0 {
@@ -320,7 +320,7 @@ func wordAt(s, name string, from int) int {
 	return -1
 }
 
-func hasName(s, name string) bool { return wordAt(s, name, 0) >= 0 }
+func hasName(s, name string) bool { return nameAt(s, name, 0) >= 0 }
 
 var (
 	// besidePage is the start of a path that is read from where the page is, whatever comes after it: it has a slash
