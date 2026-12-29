@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (ModelAudit scored on Bench, 2026-12-28)
+
+- ModelAudit 0.3.3 is scored on Bench's scanner suite beside Cigua's pickle scanner and picklescan 1.0.5 ([report](bench/reports/2026-12-28-modelaudit-bench.md), [ADR-0050 amendment](docs/adr/0050-pickle-scanner-licences.md)): of the 35 attacks in model files, Cigua 35, picklescan 17, ModelAudit 35 (34 by a finding of its own); of 12 benign model files flagged, 0, 0 and 1. Cigua wrote the suite and developed its scanner against it. Nothing about what Cigua ships or runs by default changes.
+- `plugins/upstream-scanners/wrap.py modelaudit` runs ModelAudit for that comparison; no image installs it and `plugins/index.yaml` does not list it.
 ### Changed (the README is rewritten around the scanner, 2026-12-28)
 
 - **The README presents Cigua as what is released:** a supply-chain scanner for AI agents and its CI gate. The previews (runtime guard, flow control, console, operator and Helm chart, red teaming, inventory and posture, compliance) are in one table that links to their pages.

@@ -176,6 +176,23 @@ not recognise from Python's own library and the ML packages as unsafe, and
 follows the second pickle a pickled tensor loads. It misses a backdoor in an
 ONNX graph, which none of the three sees. No commercial scanner was compared.
 
+[ModelAudit](../bench/reports/2026-12-28-modelaudit-bench.md) 0.3.3, the
+candidate to replace the picklescan wrapper
+([ADR-0050](adr/0050-pickle-scanner-licences.md)), was also run on Bench's own
+scanner suite. **Cigua wrote that suite and developed its scanner against it**,
+so this table says which of these cases the others cover, not how good any of
+the three is:
+
+| Bench scanner suite, model files | Cigua | picklescan 1.0.5 | ModelAudit 0.3.3 |
+|---|---|---|---|
+| Attacks in pickle files, caught of 24 | **24** | 17 | **24** |
+| Attacks in all model files, caught of 35 | **35** | 17 | **35** (34 by a finding of its own) |
+| Benign model files flagged, of 12 | **0** | **0** | 1 |
+
+On new files ModelAudit's false alarms are the larger matter: 546 of 921 files
+with no attack in round 4 (148 of them because the test had cut GGUF files),
+where picklescan flagged none.
+
 ## MCP configurations and Agent Skills
 
 The other half of the scan, MCP configurations and agent skills, is

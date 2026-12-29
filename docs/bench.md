@@ -273,6 +273,20 @@ before 2026-12-28 two of them were only the magic, the version and loose
 template text, which no loader reads, and the escape in one of them was not
 reported.
 
+To compare a tool that Cigua does not ship, name its wrapper in a plugins file
+and run it by `--scanner`, with `--out` outside `bench/scorecards`, which
+`cigua coverage` reads. ModelAudit was scored this way beside picklescan and
+the pickle scanner
+([report](../bench/reports/2026-12-28-modelaudit-bench.md)):
+
+```yaml
+plugins:
+  - {name: modelaudit, kind: Scanner, command: [python3, plugins/upstream-scanners/wrap.py, modelaudit], kinds: [model]}
+```
+
+Bench counts a finding whatever its severity, so a wrapper leaves out what its
+tool does not fail on.
+
 ## Guard suites (whole guard, wire formats)
 
 Detector scorecards measure a plugin on flat text. They cannot see a bypass

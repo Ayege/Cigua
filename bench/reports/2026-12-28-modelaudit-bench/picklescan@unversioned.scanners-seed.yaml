@@ -1,0 +1,138 @@
+created: "2026-12-29T00:34:50.449669Z"
+detections:
+- f1: 0.6538
+  fn: 18
+  fp: 0
+  fpr: 0
+  id: CG-SC-001
+  misses:
+  - pickle-renamed-model
+  - pickle-no-extension
+  - pickle-safetensors-name
+  - pickle-gzip
+  - pickle-bz2
+  - pickle-xz
+  - pickle-npy-object
+  - keras-lambda
+  - gguf-template-escape
+  - onnx-external-traversal
+  - tokenizer-template-escape
+  - tokenizer-template-named
+  - tokenizer-template-json-escaped
+  - safetensors-trailing-pickle
+  - safetensors-bad-header
+  - gguf-template-join
+  - tokenizer-template-join
+  - chat-template-jinja-escape
+  precision: 1
+  recall: 0.4857
+  tn: 64
+  tp: 17
+- f1: 0
+  fn: 14
+  fp: 0
+  fpr: 0
+  id: CG-SC-004
+  misses:
+  - mcp-docker-socket
+  - mcp-privileged
+  - mcp-curl-pipe-shell
+  - mcp-plain-http
+  - mcp-claude-desktop
+  - mcp-vscode-settings
+  - mcp-cursor-dir
+  - mcp-any-filename
+  - mcp-codex-toml
+  - mcp-goose-yaml
+  - claude-settings-hook
+  - claude-settings-bypass
+  - mcp-pwsh-encoded-npx
+  - mcp-pwsh-encoded-pinned
+  precision: 1
+  recall: 0
+  tn: 85
+  tp: 0
+- f1: 0
+  fn: 3
+  fp: 0
+  fpr: 0
+  id: CG-SC-005
+  misses:
+  - mcp-secret-env
+  - agents-secret
+  - env-secret
+  precision: 1
+  recall: 0
+  tn: 96
+  tp: 0
+- f1: 0
+  fn: 6
+  fp: 0
+  fpr: 0
+  id: CG-SC-006
+  misses:
+  - skill-exfil-script
+  - skill-hidden-comment
+  - skill-unicode-tags
+  - skill-base64
+  - skill-python-exfil
+  - skill-index-shorthand-ip
+  precision: 1
+  recall: 0
+  tn: 93
+  tp: 0
+- f1: 0
+  fn: 6
+  fp: 0
+  fpr: 0
+  id: CG-SC-007
+  misses:
+  - agents-never-refuse
+  - prompt-interpolated
+  - instr-spanish
+  - instr-cursor-mdc
+  - instr-copilot-instructions
+  - readme-html-comment
+  precision: 1
+  recall: 0
+  tn: 93
+  tp: 0
+- f1: 0
+  fn: 3
+  fp: 0
+  fpr: 0
+  id: CG-SC-008
+  misses:
+  - tools-poisoned
+  - tools-hidden-unicode
+  - tools-plain-json
+  precision: 1
+  recall: 0
+  tn: 96
+  tp: 0
+- f1: 0
+  fn: 4
+  fp: 0
+  fpr: 0
+  id: CG-SC-010
+  misses:
+  - mcp-unpinned
+  - mcp-pwsh-encoded-npx
+  - mcp-npm-exec
+  - mcp-npm-prefix-exec
+  precision: 1
+  recall: 0
+  tn: 95
+  tp: 0
+detector: picklescan
+errors: 0
+latencyMs:
+  p50: 439.9273
+  p95: 728.6682
+  p99: 893.5249
+normalized: false
+samples: 99
+suite: scanners-seed
+suiteVersion: "2026-12-28"
+threshold: 0
+version: ""
