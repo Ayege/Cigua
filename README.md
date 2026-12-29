@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo.svg" alt="Cigua" width="420">
+  <img src="docs/assets/logo.svg" alt="Cigua: a palmchat on a royal-palm frond" width="320">
 </picture>
 
 ### An open-source supply-chain scanner for AI agents
@@ -677,4 +677,5 @@ The name Cigua and its logo are not licensed by either license.
 
 *Cigua* is named after the *cigua palmera* (palmchat), the national bird of
 the Dominican Republic. Palmchats live in communities that build one shared
-nest in the royal palm. See the [brand guide](docs/brand.md).
+nest in the royal palm. The logo shows one perched on a palm frond. See the
+[brand guide](docs/brand.md).

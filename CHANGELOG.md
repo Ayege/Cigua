@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (a new logo, 2026-12-29)
+
+- The logo is now a cream palmchat on a royal-palm frond in a palm-green square, with the wordmark drawn as outlines in Plus Jakarta Sans. It replaces the shield with a gradient. The files keep their names (`docs/assets/logo.svg`, `logo-dark.svg`, `docs/assets/brand/mark.svg` and the console's `static/logo.svg`, `logo-dark.svg`, `mark.svg`), so the README and the console show it without other changes. `docs/brand.md` has the new rules. The console's pages are not restyled yet.
+
 ### Changed (the cosign pins of Kyverno and SPIRE at the first release, 2026-12-29)
 
 - Decided by the maintainer: the first release keeps the pinned Kyverno and SPIRE charts, whose cosign is older than the fixed v3.1.6, with restricted registry write access as the mitigation and the deadline of 2027-01-31 that the two e2e scripts enforce. `docs/known-gaps.md` has a section on it.

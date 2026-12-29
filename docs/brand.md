@@ -15,20 +15,28 @@ sharp.
 | File | Use |
 |---|---|
 | [`assets/logo.svg`](assets/logo.svg) | Light backgrounds |
-| [`assets/logo-dark.svg`](assets/logo-dark.svg) | Dark backgrounds (console, dark-mode GitHub, slides) |
+| [`assets/logo-dark.svg`](assets/logo-dark.svg) | Dark backgrounds (dark-mode GitHub, slides) |
+| [`assets/brand/mark.svg`](assets/brand/mark.svg) | The mark alone: avatars, favicons, stickers |
 
-The mark is a perched palmchat (olive-brown with streaked cream breast) inside
-a shield shaped like the shared nest. The shield's gradient runs from
-Caribbean turquoise to royal-palm green.
-- Keep clear space of at least the shield's width on every side.
-- Minimum size: 24 px tall on screen, 10 mm in print.
-- Never recolor the bird red, orange or yellow.
+The mark is a palmchat perched on a royal-palm frond, in a soft square. The
+bird is one flat shape in plumage cream; the streaks of its breast are cut
+out of it and show the square behind. The square is royal palm on light
+backgrounds; on dark backgrounds the colors swap (a cream square, a palm
+bird). There is no gradient and no shield: the logo follows the Palm canopy
+direction chosen for the console, where a palm-green frame holds a bright
+cream work area.
 
-The console uses a flat, single-color version at 28 px
-(`adapters/inbound/console/static/logo.svg`, `logo-dark.svg` and
-`mark.svg` for the collapsed menu). It keeps the shield and the bird's
-silhouette in Caribe, without the gradient and plumage detail, which
-blur at that size. Use the full logo everywhere else.
+The wordmark is Plus Jakarta Sans Bold (SIL Open Font License), drawn as
+outlines, so the logo needs no font where it is shown.
+- Keep clear space of at least half the square's width on every side.
+- Minimum size: 24 px tall on screen, 10 mm in print. Under 48 px use the
+  flat version below, which has a plain stem with no leaflets.
+- Never recolor the bird red, orange or yellow, and never set the square in
+  the success green: palm green is not a status color.
+
+The console uses the flat version at 28 px
+(`adapters/inbound/console/static/logo.svg`, `logo-dark.svg` and `mark.svg`
+for the favicon). Use the full logo everywhere else.
 
 ## Summary
 
