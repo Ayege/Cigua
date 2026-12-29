@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (Security Lake gets OCSF 1.3; backlog row B30 narrowed to the live run, 2026-12-29)
+
+- `deploy/otel/siem/securitylake-firehose.yaml` writes each Detection Finding down from OCSF 1.8.0 to 1.3, which Security Lake custom sources take: `metadata.version` 1.3.0, the `security_control` profile declared, no `finding_info.product`, a redaction's `action_id` 99 (Other) and the disposition name `Corrected`. Other destinations get 1.8.0 as before. The Glue table of `aws/securitylake-firehose.cfn.yaml` follows (`metadata.profiles` added, `finding_info.product` gone): update a deployed stack before the new collector config.
+- `hack/e2e/siem.sh` runs the collector's `validate` on every destination file, and checks the Security Lake records of the presenter's own events against the OCSF 1.3 attributes and the Glue columns. A change to what the presenter emits now fails `go test ./adapters/present/ocsf` until the events file is rewritten. With a local `otelcol-contrib`, the script's second collector no longer fails to start (the collectors' metrics port collided).
+- Not run: nothing was sent to Azure or AWS, and no ARM or CloudFormation template was deployed.
+
 ### Changed (backlog row B433 closed: the e2e scripts share their helpers, 2026-12-29)
 
 - The scripts under `hack/e2e` take `log`, `check` and their kind cluster from `hack/lib/e2e.sh`. Helpers that check something else have names of their own (`check_has`, `check_stream`, `expect_ok`, `expect_admission`). `clean-install.sh` and `install-snapshot-machine.sh` keep their own `log`: they run under `sh` in a bare container.
