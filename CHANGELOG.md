@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog rows closed after the cluster runs and the short-input rule, 2026-12-28)
+
+- Backlog: B442, B53, B17, B239, B386, B299, B529, B434, B439, B22, B47, B367 and B286 are closed: their e2e scripts ran on kind or Docker on 2026-12-28 (`docs/test-suites.md` has each run). B7 is closed: the ensemble rule it asked for was tested in 22 forms and one ships in ml-detectors 0.5.0. B245 and B8 are restated with what was measured after it: 6.5% of short benign prompts, 15.3% of ordinary messages and 45.1% of NotInject are still flagged against a 1% target, and what is left needs a better third-party model (roadmap B632).
+
 ### Fixed (one long tool argument kept a guard busy after the gateway had answered, 2026-12-28)
 
 - **Flow control reads a tool call's destinations once, in linear time.** The host and URL patterns ran on every word of an argument, up to three times each, and the whole reading ran twice in one decision; a table was also rebuilt for every word that was compared as a number. Assessing a call with 32 MiB of repeated prose took 44 seconds of CPU and takes 2 to 3; reading its destinations took 16 and takes 0.1. No decision changes: the first implementation stays in the tests as the reference (`TestDestinationsReadAsBefore`, `FuzzDestinationsReadAsBefore`).
