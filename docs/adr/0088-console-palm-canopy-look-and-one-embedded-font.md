@@ -41,8 +41,10 @@ Content-Security-Policy was `default-src 'none'; style-src 'self'; img-src
    `font-src 'self'` and nothing else. The file is served as `font/woff2`.
    System fonts follow it in the stack, so a blocked font changes the letter
    shapes only.
-6. **Type.** Five sizes (13, 15, 18, 26 and 40 px), none under 13 px, tabular
-   figures for numbers, no uppercase labels.
+6. **Type.** Five sizes (14, 16, 18, 26 and 40 px), none under 14 px, tabular
+   figures for numbers, no uppercase labels. Body text is 16 px with a little
+   extra letter and word spacing. Secondary text keeps at least 7:1 contrast
+   with its background in both themes, and no text is dimmed by opacity.
 7. **On an approval, the reason shows without a click.** "Why was this held?"
    is on the card, above the arguments.
 8. **The Overview answers first.** Needs attention opens with one sentence
@@ -62,6 +64,19 @@ Content-Security-Policy was `default-src 'none'; style-src 'self'; img-src
     figures divided by hairlines, not a set of equal boxes.
 12. **No dash for a missing measure.** A missing score is the streak mark with
     the words "Not measured" for assistive technology.
+
+13. **Text that explains is a list, not a table cell.** Compliance shows its
+    controls as a list: status, title and id on one line, then one line per
+    missing piece of evidence. The risks of a policy or route show the level
+    in its own column, the sentence beside it and the fix under it. The audit
+    log's Detail column may wrap; its other columns stay on one line.
+14. **Labels line up.** Label and value rows share one label column, and a
+    label starts with a capital. A heading's note sits under the heading.
+    A value in a table is plain text, not a pill.
+
+15. **Dark panels are not green.** In the dark theme the navigation and page
+    background keep the palm-night green; panels and tables are a near-neutral
+    night tone, so long tables are not read on a field of green.
 
 ## Consequences
 

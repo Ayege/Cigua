@@ -1,7 +1,7 @@
 {{define "content"}}{{$d := .Body}}{{$p := $d.Policy}}
 {{if or $d.Risks $d.ProfileRisks}}<div class="{{if $d.Urgent}}warn{{else}}card{{end}}"{{if $d.Urgent}} role="alert"{{end}}><strong>Settings that weaken this route</strong>
 {{if $d.Risks}}{{template "risks" $d.Risks}}{{template "risk-fix" (list "gatewaypolicy" $p.Namespace $p.Name)}}{{end}}
-{{if $d.ProfileRisks}}<div class="small muted">In profile {{if $d.Profile}}{{$d.Profile.Name}}{{else}}default (built in){{end}}</div>{{template "risks" $d.ProfileRisks}}
+{{if $d.ProfileRisks}}<div class="mini">In profile {{if $d.Profile}}{{$d.Profile.Name}}{{else}}default (built in){{end}}</div>{{template "risks" $d.ProfileRisks}}
 {{if $d.Profile}}{{template "risk-fix" (list "securityprofile" $d.Profile.Namespace $d.Profile.Name)}}{{else}}<p class="foot small muted">The built-in default profile runs: apply a SecurityProfile named <code>default</code>, or name one in <code>spec.profile</code>, to change these settings.</p>{{end}}{{end}}</div>{{end}}
 <section class="kpis small" aria-label="Route coverage">
   <div class="kpi"><div class="k">Meets target</div><div class="v good">{{index $d.Counts "meets target"}}</div><div class="s">+ {{index $d.Counts "deterministic"}} rule-based</div></div>

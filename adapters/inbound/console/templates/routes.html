@@ -5,7 +5,7 @@
 {{template "filterbar" $v.Filters}}
 {{template "guard-profile" .Snap.DefaultProfile}}
 {{if not $v.Routes}}<p class="empty card">No route matches these filters. <a href="/routes">Clear all</a></p>{{else}}
-<div class="card"><div class="tw" {{template "tw" "Routes"}}><table><caption class="sr">Routes, with risks first</caption>
+<div class="card"><div class="tw" {{template "tw" "Routes"}}><table class="routes"><caption class="sr">Routes, with risks first</caption>
 <thead><tr><th scope="col">Route</th><th scope="col">Profile</th><th scope="col">Protocols</th><th scope="col">Coverage of its detections</th><th scope="col" class="w-risk">Risks, most severe first</th></tr></thead><tbody>
 {{range $v.Routes}}{{$p := .Policy}}<tr>
   <td><a href="/routes/{{$p.Name}}"><strong>{{$p.Name}}</strong></a>{{if ne $p.Spec.TargetRef $p.Name}}<div class="small muted">HTTPRoute <code>{{$p.Spec.TargetRef}}</code></div>{{end}}</td>

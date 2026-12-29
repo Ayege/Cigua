@@ -5,10 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the console is easier to read, 2026-12-29)
+
+- Console text is larger: body text is 16 px and the smallest text is 14 px (was 15 and 13), with a little more letter and word spacing. Secondary text is darker in the light theme and brighter in the dark theme, and older scorecard rows are no longer dimmed by opacity ([ADR-0088](docs/adr/0088-console-palm-canopy-look-and-one-embedded-font.md), items 6, 13 and 14).
+- Compliance lists its controls instead of putting them in a table: status, title and id on one line, then one line per gap. "Generated" and "Signed" are a label and value pair.
+- Label and value rows on the agent, route, detection, campaign and Settings pages share one label column, and labels start with a capital. A heading's note sits under the heading.
+- The risks of a policy or route show the level in its own column, the sentence beside it and the fix under it.
+- In the dark theme, panels and tables are a near-neutral night tone instead of green, so rows of text no longer sit on a green field; the green stays in the navigation and the page background.
+- The not-measured mark is three streaks and no longer reads as punctuation. Supply chain shows it with "Not measured" at reading size in its summary row.
+- Benchmarks, Audit log, Routes and the Tool calls tallies have set column widths; a name that is cut keeps its whole text in the title. Benchmarks' headers are "Meet target" and "p50 / p95". A value in a table is plain text, not a pill.
+
 ### Changed (the console's look is Palm canopy, 2026-12-29)
 
 - The built-in console has a new look ([ADR-0088](docs/adr/0088-console-palm-canopy-look-and-one-embedded-font.md)): royal-palm navigation around a cream work area with white panels, light by default, and a palm-night dark theme chosen by the system setting. The top of each page carries the shadow of a frond.
-- Text is set in Plus Jakarta Sans, embedded in the binary (23 KB, SIL Open Font License). The console's Content-Security-Policy gains `font-src 'self'`; nothing else in it changes. Sizes are 13, 15, 18, 26 and 40 px, with no text under 13 px and no uppercase labels.
+- Text is set in Plus Jakarta Sans, embedded in the binary (23 KB, SIL Open Font License). The console's Content-Security-Policy gains `font-src 'self'`; nothing else in it changes. Sizes are 14, 16, 18, 26 and 40 px, with no text under 14 px and no uppercase labels.
 - A severity or status now colors its icon only; the word stays in the text color.
 - "Rule-based" is teal with its own icon on every page and in the Overview's coverage meter. It was the same green as "Meets target", which alone is measured.
 - "Not measured" is drawn as slanted streaks in meters and legends, so it cannot be read as zero.

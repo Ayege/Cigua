@@ -192,7 +192,7 @@ a placeholder; anything outside a small safe set is single-quoted.
 | Empty cell | Left blank, or a word ("None", "Not measured"); never "–" |
 | Empty state | One sentence and at most one action ("No waiting call matches these filters." [Clear all filters]). Good news is one quiet line with a pass mark |
 | Meter | A thin bar split by tone (pass, rule-based, warning, fail, not measured), with its numbers in words beside it. Not measured is drawn as slanted streaks, never as a solid gray that could read as a value |
-| Look | Palm canopy (ADR-0088): royal-palm navigation, cream work area, white panels; the dark theme is the same place at night. One motif, the shadow of a frond at the top of the page. Plus Jakarta Sans in five sizes (13, 15, 18, 26, 40 px), tabular figures, no uppercase labels |
+| Look | Palm canopy (ADR-0088): royal-palm navigation, cream work area, white panels; the dark theme is the same place at night. One motif, the shadow of a frond at the top of the page. Plus Jakarta Sans in five sizes (14, 16, 18, 26, 40 px), tabular figures, no uppercase labels |
 | Pill | Small label for server, kind, protocol, role |
 
 ### 4.7 Global search
@@ -818,8 +818,8 @@ detection, so each profile applies its default action."
 
 ### 6.22 Benchmarks `/benchmarks`
 
-Table: Detector, Suite, Run, Samples, Detections meeting target ("1 of 2"),
-Latency p50 / p95 ("–" when the scorecard has none), Notes; the latest run per detector and suite carries a "latest" pill.
+Table: Detector, Suite (its version in the title), Run, Samples, Meet target ("1 of 2"),
+p50 / p95 (the not-measured mark when the scorecard has none); the latest run per detector and suite reads "latest".
 States: setup card "No scorecards loaded" (`cigua bench run --endpoint
 HOST:PORT --suite SUITE.yaml`); "**No scorecard matches the filter.**" Edge
 case: a run with errors shows the error count in Notes with a warning pill.
@@ -856,7 +856,7 @@ disagreements show no new misses on real traffic; the agreement rate is
 | | |
 |---|---|
 | **Goal** | Read what evidence exists per control and what is missing |
-| **Layout** | One card per report: title, framework and version, generated, signed. KPI row: Evidence found, Gaps, Not applicable, Controls. `<details open>` "N controls, gaps first": Control, Status, Gaps, reason or note. Disclaimer |
+| **Layout** | One card per report: title, framework and version, generated, signed. Summary row: Evidence found, Gaps, Not applicable, Controls. "N controls of FRAMEWORK, gaps first" as a list (ADR-0088): status, title and id on one line, then one line per gap, reason or note. Disclaimer |
 | **Lead** | "Which controls of a framework does Cigua have evidence for, and where are the gaps? Each control reads evidence found, gap or not applicable. It is evidence for an assessor, never a verdict of compliance." |
 
 States: not connected (setup card "Point the console at evidence reports");

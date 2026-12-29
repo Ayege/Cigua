@@ -53,7 +53,7 @@ The built-in console uses the Palm canopy look
   panels `#1A4530`, navigation `#081A11` to `#0C2418`. It is not gray-black.
 - **Motif.** One: the shadow of a frond at the top right of each page.
 - **Type.** Plus Jakarta Sans, embedded (23 KB, SIL Open Font License), with
-  system fonts behind it. Sizes 13, 15, 18, 26 and 40 px. Monospace only for
+  system fonts behind it. Sizes 14, 16, 18, 26 and 40 px. Monospace only for
   ids, commands and arguments.
 - **Status.** The color is on the icon; the word stays in the text color.
   Palm green is the frame and never a status. Success green appears only with
