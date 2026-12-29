@@ -143,13 +143,13 @@ func TestDetectionCreditsOnlyAdmittedDetectors(t *testing.T) {
 			"llama-guard (bring your own: rejected by the plugin index: Model weights under the Llama Community License",
 			"presidio (bring your own: listed in the plugin index as candidate, not reference",
 			"toy-detector (bring your own: listed in the plugin index as test-only"}},
-		{"asked, default models", withML, answer("0.3.0"), nil, []domain.DetectionID{"CG-CODE-001", "CG-GND-001", "CG-SQL-001"},
+		{"asked, default models", withML, answer("0.5.0"), nil, []domain.DetectionID{"CG-CODE-001", "CG-GND-001", "CG-SQL-001"},
 			[]string{"llama-guard (bring your own: rejected"}},
-		{"asked, a swapped model", withML, answer("0.3.0+byo.1a2b3c4d"), nil, coraza,
-			[]string{"ml-detectors (bring your own: bring-your-own build 0.3.0+byo.1a2b3c4d"}},
+		{"asked, a swapped model", withML, answer("0.5.0+byo.1a2b3c4d"), nil, coraza,
+			[]string{"ml-detectors (bring your own: bring-your-own build 0.5.0+byo.1a2b3c4d"}},
 		{"admitted only, not asked", only, nil, Profiles{strict}, nil,
 			[]string{"coraza-crs (refused: not admitted (it has not described itself, so its build is not known; spec.detectors.source: admitted) in profile strict)"}},
-		{"admitted only, asked", withML, answer("0.3.0"), Profiles{strict}, []domain.DetectionID{"CG-CODE-001", "CG-GND-001", "CG-SQL-001"},
+		{"admitted only, asked", withML, answer("0.5.0"), Profiles{strict}, []domain.DetectionID{"CG-CODE-001", "CG-GND-001", "CG-SQL-001"},
 			[]string{"presidio (bring your own:"}},
 	} {
 		in := detectionSources(t, tc.plugins, nil, tc.probe)

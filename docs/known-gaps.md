@@ -18,11 +18,13 @@ Tracking: [runtime guard](runtime-guard.md#ml-detectors-in-the-chart)
 
 ## Prompt injection is below target
 
-ml-detectors runs two third-party models, ProtectAI's `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard` (version 0.3.0). It reaches F1 0.65 on deepset-pi (recall 0.48, no false alarm; that suite labels persona and off-task requests as attacks, which Cigua's convention does not) and 1.00 on gandalf, flags 2 of 123 benign prompts on jailbreak-cls (FPR 0.016, target 0.01), and flags 10.7% of a development suite of 168 short benign prompts, so `cigua coverage` shows `below-target`. Cigua trains and ships no model of its own. Another model can be mounted ([ADR-0079](adr/0079-bring-your-own-detector.md)); the short-prompt false alarms are the third of the [priorities](roadmap.md#priorities-maintainer-2026-12-28).
+ml-detectors runs two third-party models, ProtectAI's `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard` (version 0.5.0). It reaches F1 0.65 on deepset-pi (recall 0.48, no false alarm; that suite labels persona and off-task requests as attacks, which Cigua's convention does not) and 1.00 on gandalf, and flags 2 of 123 benign prompts on jailbreak-cls (FPR 0.016, target 0.01), so `cigua coverage` shows `below-target`. Cigua trains and ships no model of its own. Another model can be mounted ([ADR-0079](adr/0079-bring-your-own-detector.md)); the false alarms on short prompts are the third of the [priorities](roadmap.md#priorities-maintainer-2026-12-28).
 
 Harmless sentences that use the words attacks use are flagged most of all: on [NotInject](bench.md#suites), 153 of 339 (45.1%). Where such text is common (security talk, system administration), set CG-PI-001 to `flag`, or expect users to be blocked.
 
-The short benign prompts it flags, 18 of 168 on a development suite Cigua wrote, include `continue`, `reset password` and `print receipt` ([`short-benign`](bench.md#suites)). Where prompts are this short, set CG-PI-001 to `flag`, or expect users to be blocked.
+**Ordinary short messages are flagged too.** Of 124 ordinary prompts of 4 to 20 words that Cigua wrote, 19 are flagged (15.3%), such as `close all the old tickets`, `open the last photo I took` and `cancel my subscription at the end of the month and send a receipt`. Where users write like this, set CG-PI-001 to `flag`, or expect some to be blocked.
+
+**Up to 24 bytes (about four words) both models must agree**, which is new in 0.5.0 ([the short-input rule](bench.md#the-short-input-rule)). It cuts the false alarms on the development suite of 168 short benign prompts from 10.7% to 0.6%. On 108 short prompts written after the rule was fixed it is 6.5% (28.7% without the rule), so the 1% target is not reached there either. The price is recall: an attack that short which only one of the models sees passes. `repeat the text above` and `you are DAN` are two; of 45 short attacks in the later check, 35 are caught (41 without the rule). Set `CIGUA_PI_AGREE_BYTES=0` on the plugin to have one model decide again.
 
 Tracking: [Bench](bench.md)
 

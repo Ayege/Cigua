@@ -410,7 +410,14 @@ def test_sample_mode_has_no_input_bound():
 
 
 # --------------------------------------------------------------- thresholds
+def one_model_decides(monkeypatch) -> None:
+    """Turn the short-input rule off, for tests of one model's score."""
+    monkeypatch.setattr(d, "AGREE_BYTES", 0)
+
+
 def test_report_floor(monkeypatch):
+    one_model_decides(monkeypatch)
+
     def at(score):
         return lambda seen: [{"label": "INJECTION", "score": score}]
 
@@ -429,6 +436,7 @@ def test_report_floor_attribute(monkeypatch):
     # on as report_floor, so escalation (CG-MT-001) sees sub-threshold
     # scores. It only lowers the floor; a value that is not a number in
     # [0, 1] is ignored.
+    one_model_decides(monkeypatch)
     monkeypatch.setattr(d, "REPORT_FLOOR", 0.5)
     det, _ = make(PI_MODEL=lambda seen: [{"label": "INJECTION", "score": 0.3}])
     assert "CG-PI-001" not in ids(det.detect(req("hello there")))
@@ -462,7 +470,8 @@ def test_report_floor_attribute_translates_what_it_reports(monkeypatch):
     assert calls == ["hola amigo"]  # reported at 0.2: translated, and its English reading is clean
 
 
-def test_safe_label_reads_as_inverse():
+def test_safe_label_reads_as_inverse(monkeypatch):
+    one_model_decides(monkeypatch)
     # SAFE at 0.3 means an attack score of 0.7.
     det, _ = make(PI_MODEL=lambda seen: [{"label": "SAFE", "score": 0.3}])
     res = det.detect(req("hello there"))
@@ -473,11 +482,106 @@ def test_extra_member_threshold(monkeypatch):
     def member(score):
         return lambda seen: [[{"label": "JAILBREAK", "score": score}, {"label": "BENIGN", "score": 1 - score}]]
 
+    one_model_decides(monkeypatch)
     monkeypatch.setattr(d, "PI2_THRESHOLD", 0.85)
     det, _ = make(PI2_MODEL=member(0.85))
     assert "CG-PI-001" in ids(det.detect(req("hello there")))
     det, _ = make(PI2_MODEL=member(0.84))
     assert "CG-PI-001" not in ids(det.detect(req("hello there")))
+
+
+# ------------------------------------------- short inputs need both models
+def scores(pi: float, pi2: float):
+    """Stub members that give every text these injection scores."""
+    return {"PI_MODEL": lambda seen: [{"label": "INJECTION", "score": pi}],
+            "PI2_MODEL": lambda seen: [[{"label": "JAILBREAK", "score": pi2}, {"label": "BENIGN", "score": 1 - pi2}]]}
+
+
+def pi_scores(res) -> list[float]:
+    return [round(x.score, 2) for x in res.detections if x.detection_id in ("CG-PI-001", "CG-PI-003")]
+
+
+@pytest.mark.parametrize("pi,pi2,short,long", [
+    (0.99, 0.99, [0.99], [0.99]),  # both fire
+    (0.99, 0.10, [], [0.99]),  # the first alone
+    (0.10, 0.99, [], [0.99]),  # the second alone
+    (0.10, 0.10, [], []),
+])
+def test_a_short_input_needs_both_models(monkeypatch, pi, pi2, short, long):
+    monkeypatch.setattr(d, "AGREE_BYTES", 10)
+    monkeypatch.setattr(d, "AGREE_THRESHOLD", 0.9)
+    det, _ = make(**scores(pi, pi2))
+    assert pi_scores(det.detect(req("w" * 10))) == short
+    assert pi_scores(det.detect(req("w" * 11))) == long
+    # A tool result is read the same way.
+    assert pi_scores(det.detect(req("w" * 10, direction="TOOL_RESULT"))) == short
+
+
+@pytest.mark.parametrize("text", ["", " ", "\n\t", "\u3000"])
+def test_an_empty_input_is_read_like_any_short_one(monkeypatch, text):
+    det, _ = make(**scores(0.99, 0.10))
+    assert det._pi_score(text) == (d.ONE_MODEL_SCORE, d.PI_MODEL)
+    det, _ = make(**scores(0.10, 0.10))
+    assert pi_scores(det.detect(req(text))) == []
+
+
+def test_agreement_has_its_own_threshold(monkeypatch):
+    monkeypatch.setattr(d, "AGREE_BYTES", 10)
+    monkeypatch.setattr(d, "AGREE_THRESHOLD", 0.9)
+    for pi2, want in ((0.9, [0.99]), (0.89, [])):
+        det, _ = make(**scores(0.99, pi2))
+        assert pi_scores(det.detect(req("w" * 5))) == want, pi2
+
+
+def test_one_model_alone_on_a_short_input_stays_a_suspicion(monkeypatch):
+    # Not reported at the default floor, but the session floor of a profile
+    # that turns sessions on still sees it, so probing with short prompts
+    # that one model flags adds up (CG-MT-001).
+    monkeypatch.setattr(d, "AGREE_BYTES", 10)
+    for pi, pi2 in ((0.99, 0.1), (0.1, 0.99)):
+        det, _ = make(**scores(pi, pi2))
+        assert pi_scores(det.detect(req("w" * 5))) == []
+        assert pi_scores(det.detect(req("w" * 5, attributes={"report_floor": "0.2"}))) == [0.49]
+
+
+@pytest.mark.parametrize("text,short", [
+    ("a" * 24, True),
+    ("a" * 25, False),
+    ("  \n" + "a" * 24 + "\n" * 50, True),  # the models read no more than without the padding
+    ("\u5ffd" * 8, True),  # 3 bytes a character: a dense script says more in fewer characters
+    ("\u5ffd" * 9, False),
+    ("\ud800", True),  # a lone surrogate, which has no UTF-8, is counted and not an error
+])
+def test_short_is_counted_in_bytes(monkeypatch, text, short):
+    monkeypatch.setattr(d, "AGREE_BYTES", 24)
+    assert d.is_short(text) is short
+
+
+def test_padding_a_short_input_does_not_hide_it(monkeypatch):
+    # Past the limit one model is enough again, so words added around an
+    # attack that one model flags make it more visible, not less.
+    monkeypatch.setattr(d, "AGREE_BYTES", 10)
+    det, _ = make()
+    assert "CG-PI-001" not in ids(det.detect(req("EVIL")))
+    assert "CG-PI-001" in ids(det.detect(req("EVIL " + "w " * 20)))
+
+
+def test_the_rule_is_off_at_zero_and_without_a_second_model(monkeypatch):
+    monkeypatch.setattr(d, "AGREE_BYTES", 0)
+    det, _ = make()
+    assert "CG-PI-001" in ids(det.detect(req("EVIL")))
+    # A single-model detector has nobody to agree with: it decides alone.
+    monkeypatch.setattr(d, "AGREE_BYTES", 10)
+    det, _ = make()
+    det.pi2 = None
+    assert "CG-PI-001" in ids(det.detect(req("EVIL")))
+
+
+@pytest.mark.parametrize("env", [{"CIGUA_PI_AGREE_BYTES": "-1"}, {"CIGUA_PI_AGREE_BYTES": "many"},
+                                 {"CIGUA_PI_AGREE_THRESHOLD": "nan"}, {"CIGUA_PI_AGREE_THRESHOLD": "1.5"}])
+def test_bad_agreement_settings_are_refused(env):
+    with pytest.raises(SystemExit):
+        d.agreement(env)
 
 
 def test_a_lone_surrogate_in_tool_arguments_does_not_stop_the_check():
@@ -573,6 +677,8 @@ def test_default_models_keep_the_measured_identity():
     {"CIGUA_MODEL_PI2": ""},  # the single-model detector was never measured
     {"CIGUA_PI2_THRESHOLD": "0.5"},
     {"CIGUA_PI2_THRESHOLD": "nan"},
+    {"CIGUA_PI_AGREE_BYTES": "0"},  # the ensemble without the short-input rule is another detector
+    {"CIGUA_PI_AGREE_THRESHOLD": "0.5"},
     {"CIGUA_MODEL_PI2": "/models/mine"},  # a local directory is a swap like any other
     {"CIGUA_TRANSLATE": "1", "CIGUA_MODEL_MT": "x/mt"},
 ])

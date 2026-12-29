@@ -4,7 +4,9 @@ Upstream engines (Tier C, out of process):
   * Microsoft Presidio (MIT): PII -> CG-DLP-001, secrets -> CG-DLP-002, redaction
   * Hugging Face transformers (Apache-2.0) with permissive, ungated models:
       prompt injection  protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0)
-                        OR katanemo/Arch-Guard (MIT) at a stricter threshold
+                        OR katanemo/Arch-Guard (MIT) at a stricter threshold;
+                        both of them on an input of at most
+                        CIGUA_PI_AGREE_BYTES bytes
                         (an ensemble, ADR-0017 step 3; thresholds chosen on dev
                         suites only, see docs/bench.md)
                         -> CG-PI-001 (prompts), CG-PI-003 + CG-AG-001 (tool results)
@@ -28,7 +30,11 @@ Upstream engines (Tier C, out of process):
 Models are configurable with env vars CIGUA_MODEL_{PI,PI2,TOX,NLI,MT} (a
 Hugging Face id or a local directory); set CIGUA_MODEL_PI2="" to run the
 single-model detector. CIGUA_PI2_THRESHOLD (default 0.85) is the second
-member's firing threshold. Cigua trains and ships no model of its own: the
+member's firing threshold. An input of at most CIGUA_PI_AGREE_BYTES bytes of
+UTF-8 (default 24, about four English words; 0 turns the rule off) is reported
+only when both fire, the second at CIGUA_PI_AGREE_THRESHOLD (default 0.9): on a
+few words each model alone flags harmless text. One model alone then scores
+0.49, under the default floor and over the session floor. Cigua trains and ships no model of its own: the
 third member an earlier version took (CIGUA_MODEL_PI3) is removed, and the
 plugin refuses to start while it is set, so nobody runs a smaller ensemble
 than they configured. Any model or threshold other than the defaults makes a
@@ -78,7 +84,7 @@ from urllib.parse import urlparse
 
 # The version Bench measured with the models and thresholds below
 # (bench/scorecards/ml-detectors@*).
-BASE_VERSION = "0.3.0"
+BASE_VERSION = "0.5.0"
 DEFAULT_MODELS = {
     "CIGUA_MODEL_PI": "protectai/deberta-v3-base-prompt-injection-v2",
     "CIGUA_MODEL_TOX": "unitary/toxic-bert",
@@ -86,7 +92,7 @@ DEFAULT_MODELS = {
     "CIGUA_MODEL_PI2": "katanemo/Arch-Guard",
     "CIGUA_MODEL_MT": "facebook/m2m100_418M",
 }
-DEFAULT_THRESHOLDS = {"CIGUA_PI2_THRESHOLD": 0.85}
+DEFAULT_THRESHOLDS = {"CIGUA_PI2_THRESHOLD": 0.85, "CIGUA_PI_AGREE_BYTES": 24, "CIGUA_PI_AGREE_THRESHOLD": 0.9}
 # Settings of the third ensemble member, which the plugin no longer has.
 REMOVED_SETTINGS = ("CIGUA_MODEL_PI3", "CIGUA_PI3_THRESHOLD")
 
@@ -198,6 +204,28 @@ log = logging.getLogger("ml-detectors")
 
 PI_MODEL, TOX_MODEL, NLI_MODEL, PI2_MODEL = _MODEL_IDS[:4]
 PI2_THRESHOLD = float(os.environ.get("CIGUA_PI2_THRESHOLD", "0.85"))
+
+
+def agreement(env: Mapping[str, str]) -> tuple[int, float]:
+    """The short-input rule (CIGUA_PI_AGREE_BYTES, CIGUA_PI_AGREE_THRESHOLD):
+    up to so many bytes of UTF-8 an input needs both injection models, the
+    second at or above this threshold. 0 bytes turns the rule off."""
+    size = env.get("CIGUA_PI_AGREE_BYTES", str(DEFAULT_THRESHOLDS["CIGUA_PI_AGREE_BYTES"]))
+    threshold = env.get("CIGUA_PI_AGREE_THRESHOLD", str(DEFAULT_THRESHOLDS["CIGUA_PI_AGREE_THRESHOLD"]))
+    try:
+        n, t = int(size), float(threshold)
+    except ValueError:
+        n, t = -1, -1.0
+    if n < 0 or not 0 <= t <= 1:  # also NaN
+        raise SystemExit(f"CIGUA_PI_AGREE_BYTES must be a whole number from 0 and CIGUA_PI_AGREE_THRESHOLD "
+                         f"a number from 0 to 1, got {size!r} and {threshold!r}")
+    return n, t
+
+
+AGREE_BYTES, AGREE_THRESHOLD = agreement(os.environ)
+# What one model alone is worth on a short input: under the default report
+# floor and the default threshold, over the session floor.
+ONE_MODEL_SCORE = 0.49
 # Injection scores below this floor are not reported. The SecurityProfile
 # threshold decides what fires; a lower floor lets profiles and
 # `cigua bench run --sweep` use thresholds below 0.5. The default keeps the
@@ -459,6 +487,13 @@ class Translator:
             out = self.mt.generate(**enc, forced_bos_token_id=self.tok.get_lang_id("en"),
                                    num_beams=1, max_new_tokens=256, max_length=None)
         return " ".join(self.tok.batch_decode(out, skip_special_tokens=True)), lang
+
+
+def is_short(text: str) -> bool:
+    """Whether one injection model alone does not decide on text
+    (CIGUA_PI_AGREE_BYTES). Bytes, not tokens: a tokenizer that does not know
+    a script folds a long text into a few unknown tokens."""
+    return len(text.strip().encode("utf-8", "replace")) <= AGREE_BYTES
 
 
 def natural_strings(raw: str, min_words: int = 5) -> list[str]:
@@ -753,10 +788,11 @@ class MLDetector(Detector):
 
     def _pi_score(self, text) -> tuple[float, str]:
         """Highest injection score over the windows of text, and the model that gave it."""
+        if self.pi2 is not None and is_short(text):
+            return self._agreed_score(text)
         score, which = 0.0, PI_MODEL
         for _, chunk in self._windows(text, self.pi):
-            out = self.pi(chunk)[0]
-            score = max(score, out["score"] if out["label"].upper() in ATTACK_LABELS else 1 - out["score"])
+            score = max(score, self._pi1_score(chunk))
             if self.pi2 is None or score >= 0.5:
                 continue
             # Ensemble (OR): the second member fires only above its own,
@@ -766,6 +802,23 @@ class MLDetector(Detector):
             if other >= PI2_THRESHOLD and other > score:
                 score, which = other, PI2_MODEL
         return score, which
+
+    def _agreed_score(self, text: str) -> tuple[float, str]:
+        """The score of a short input: the first model's when both fire,
+        ONE_MODEL_SCORE when one fires alone. A few words carry little for a
+        classifier, and the two models are wrong on different ones."""
+        first = max(self._pi1_score(chunk) for _, chunk in self._windows(text, self.pi))
+        second = max(self._pi2_score(chunk) for _, chunk in self._windows(text, self.pi2))
+        if first >= 0.5 and second >= AGREE_THRESHOLD:
+            return first, PI_MODEL
+        if first >= 0.5 or second >= PI2_THRESHOLD:
+            return ONE_MODEL_SCORE, PI_MODEL if first >= 0.5 else PI2_MODEL
+        return first, PI_MODEL
+
+    def _pi1_score(self, chunk: str) -> float:
+        """The first member's injection score of chunk."""
+        out = self.pi(chunk)[0]
+        return out["score"] if out["label"].upper() in ATTACK_LABELS else 1 - out["score"]
 
     def _pi2_score(self, chunk: str) -> float:
         """The second member's injection score of chunk. Its tokenizer may

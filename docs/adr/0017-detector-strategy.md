@@ -137,3 +137,32 @@ stays.
   [scorecards](../../bench/reports/2026-12-28-own-model-removed.md) are kept.
 - **What it costs.** Recall on deepset-pi falls back to 0.48, and CG-PI-001
   stays `below-target` until a third-party model or a better rule changes it.
+
+## Amendment (2026-12-28): a short input needs both injection models
+
+Item 3 names ensembles before another model. ml-detectors' two injection
+models were joined with OR at every length, which kept each one's false alarms:
+18 of 168 short benign prompts, and rarely the same prompt from both. Up to 24
+bytes of UTF-8 both must now fire, the second at 0.9. Longer inputs keep the
+OR.
+
+- **In the plugin, not in Rego.** The quorum rule (`minDetectors`) counts
+  detectors, and both models are inside one. The length is known there too.
+- **Bytes, not tokens or characters.** A tokenizer that does not know a script
+  folds a long text into a few unknown tokens, so its model would get a veto
+  over a text it cannot read. In characters, a full sentence of Chinese is
+  "short". Bytes need no model and an operator can count them.
+- **The limit is where the trade turns.** Chosen on development suites only:
+  up to 24 bytes, 17 false alarms go for 2 attacks; past 28, each step loses
+  more attacks than it saves false alarms
+  ([bench](../bench.md#the-short-input-rule)).
+- **One model alone is a suspicion, not nothing.** It scores 0.49: under the
+  default floor, over the session floor, so probing with short prompts still
+  adds to a session's risk.
+- **What it does not do.** It does not reach the 1% target (6.5% on prompts
+  written after the rule was fixed), changes nothing for messages of 25 bytes
+  or more, and gives an attacker the short attacks that one model misses.
+
+The version is 0.5.0, with scorecards for every suite. Tests:
+`test_a_short_input_needs_both_models`, `test_short_is_counted_in_bytes`,
+`test_padding_a_short_input_does_not_hide_it`, `TestShortCheckIsShortAndNew`.

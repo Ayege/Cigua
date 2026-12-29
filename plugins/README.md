@@ -255,6 +255,17 @@ non-English message, about 0.7 s each on CPU
 translation model instead (0.3 s, same decisions on the multilingual and
 deepset-pi suites): `ct2-transformers-converter --model facebook/m2m100_418M
 --quantization int8 --output_dir DIR`.
+`ml-detectors` reports a prompt injection when either of its two models fires,
+ProtectAI's at 0.5 or Arch-Guard at `CIGUA_PI2_THRESHOLD` (0.85). An input of
+at most `CIGUA_PI_AGREE_BYTES` bytes of UTF-8 (default 24, about four English
+words; space around it does not count) needs both, Arch-Guard at
+`CIGUA_PI_AGREE_THRESHOLD` (0.9): on a few words each model alone flags
+harmless text. One model alone then scores 0.49, which the default floor and
+threshold leave out and session assessment counts. The rule holds for prompts,
+tool results and tool-call arguments. `CIGUA_PI_AGREE_BYTES=0` turns it off; any
+value but the defaults makes a `+byo` build, since no scorecard describes it.
+What the rule gains and what it lets through is
+[measured](../bench/reports/2026-12-28-short-input-rule.md).
 `ml-detectors` reads all of its input by default (B185, SEC-26). Every
 model sees overlapping windows of `CIGUA_WINDOW_CHARS` (default 2,000)
 characters with `CIGUA_WINDOW_OVERLAP_CHARS` (default 200) of overlap over

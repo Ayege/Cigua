@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (a short input needs both prompt-injection models, 2026-12-28)
+
+- **ml-detectors 0.5.0: up to 24 bytes of UTF-8, about four words, an injection is reported only when both models fire** (Arch-Guard at 0.9). One model alone scores 0.49, which sessions count and the default threshold does not. `CIGUA_PI_AGREE_BYTES` (0 turns the rule off) and `CIGUA_PI_AGREE_THRESHOLD` set it; other values make a `+byo` build. Longer inputs are read as before ([ADR-0017 amendment](docs/adr/0017-detector-strategy.md#amendment-2026-12-28-a-short-input-needs-both-injection-models)).
+- **Fewer false alarms, and the 1% target is not reached:** 1 of 168 on the development suite `short-benign` (was 18), 7 of 108 (6.5%) on `short-check`, written after the rule was fixed, with nothing changed on its result (was 31, 28.7%), and still 19 of 124 (15.3%) on ordinary messages of 4 to 20 words, 153 of 339 on NotInject and 2 of 123 on jailbreak-cls.
+- **What it lets through:** a short attack that only one model sees. Recall is 47 of 54 on `short-attacks` (was 49; 12 of the 18 that are short enough for the rule, was 14) and 35 of 45 on `short-check` (was 41); no attack of deepset-pi, gandalf, jailbreak-cls, seed, multilingual-pi or long-input is lost as written.
+- **Three suites written by Cigua:** `short-attacks` and `ordinary-prompts` (development) and `short-check` (a check: do not tune on it). Every suite has a 0.5.0 scorecard, and the [report](bench/reports/2026-12-28-short-input-rule.md) has every rule that was tried.
+
 ### Fixed (half a surrogate pair in tool arguments, 2026-12-28)
 
 - ml-detectors: a tool call whose JSON arguments held a lone surrogate escape (`"\ud800"`) made the tokenizer refuse the text, so the injection check failed and the route's failure mode decided. The arguments are now read with the stray half replaced.

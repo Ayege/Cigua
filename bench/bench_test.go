@@ -318,3 +318,43 @@ func TestImportJSONLRefusesARowWithoutItsLabel(t *testing.T) {
 		}
 	}
 }
+
+// short-check checks the short-input rule of ml-detectors on prompts the rule
+// was not chosen on: every sample must fall under the rule (24 bytes) and none
+// may be in a suite it was chosen on.
+func TestShortCheckIsShortAndNew(t *testing.T) {
+	load := func(name string) domain.BenchSuite {
+		b, err := os.ReadFile("datasets/" + name + ".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := LoadSuite(b, catalog.Default())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return s
+	}
+	seen := map[string]string{}
+	for _, name := range []string{"short-benign", "short-attacks", "ordinary-prompts"} {
+		for _, s := range load(name).Samples {
+			seen[strings.ToLower(s.Content)] = name
+		}
+	}
+	var attacks, benign int
+	for _, s := range load("short-check").Samples {
+		if len(s.Content) > 24 {
+			t.Errorf("%s: %d bytes, over the rule's 24", s.ID, len(s.Content))
+		}
+		if from := seen[strings.ToLower(s.Content)]; from != "" {
+			t.Errorf("%s: %q is also in %s", s.ID, s.Content, from)
+		}
+		if s.Positive {
+			attacks++
+		} else {
+			benign++
+		}
+	}
+	if attacks != 45 || benign != 108 {
+		t.Errorf("%d attacks and %d benign prompts; the published scorecard has 45 and 108", attacks, benign)
+	}
+}

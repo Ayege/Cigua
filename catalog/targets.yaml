@@ -14,4 +14,4 @@ categories:
 # Suites written by Cigua (seed corpora, regression and bypass suites).
 # A detector measured only on these is labeled "internal suites only":
 # ADR-0017 asks for external suites before a claim of coverage.
-internalSuites: [seed, builtins-seed, scanners-seed, guard-bypass, guard-residuals, multimodal-seed, multilingual-pi, short-benign, long-input]
+internalSuites: [seed, builtins-seed, scanners-seed, guard-bypass, guard-residuals, multimodal-seed, multilingual-pi, short-benign, short-attacks, ordinary-prompts, short-check, long-input]

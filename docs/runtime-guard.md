@@ -366,6 +366,19 @@ an error that says so.
   | A card number, redacted | 0.44 s |
   | 8,000 characters | 10.9 s |
 
+  **The default profile waits 1 second (`detectorTimeoutMs`) and then lets a
+  prompt pass, flagged**, so on such a node a long prompt is not checked, and an
+  attacker can pad an injection to get there. That run used 20 seconds. Measure
+  on your nodes, raise `detectorTimeoutMs`, give the plugin more CPU, or set
+  `failureModes.PROMPT: closed`. A 10-core laptop took 0.7 s for the long one,
+  but over 1 s for its first prompt after a pause.
+- **Short inputs.** Up to 24 bytes, about four words, an injection is reported
+  only when both models fire; one model alone counts as a suspicion (0.49) that
+  [sessions](#session-assessment-multi-turn) add up. This cuts false alarms on prompts such as `continue`
+  and lets a short attack through that only one model sees
+  ([what it costs](bench.md#the-short-input-rule)). To have one model decide,
+  set `CIGUA_PI_AGREE_BYTES` to `"0"` in `mlDetectors.env`; the plugin then
+  reports a `+byo` build, which Cigua's scorecards do not describe.
   A detector that runs out of time lets the prompt pass, flagged, under the
   default profile, so an attacker can pad an injection to get there. While
   `mlDetectors` is on, the chart therefore raises that profile's
@@ -378,7 +391,8 @@ an error that says so.
   ends it first, as an error and never as a pass. Profiles of your own keep the
   value you give them.
 - **False alarms.** The injection classifiers also flag harmless text: one
-  sentence about a shipping report repeated 130 times is blocked. See
+  sentence about a shipping report repeated 130 times is blocked, and so were
+  15% of 124 ordinary messages of 4 to 20 words. See
   [known gaps](known-gaps.md) and `cigua coverage` for the measured rates.
 
 `hack/chart-ml-detectors-test.sh` tests the chart. `ML=1

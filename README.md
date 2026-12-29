@@ -357,8 +357,11 @@ round on data nobody tuned on
    false alarms on safe skills.
 2. **Wild attacks.** Catch as many as Cisco's skill-scanner, and still flag
    the fewest safe skills.
-3. **Short-prompt false alarms in the guard.** The two models together flag
-   10.7% of 168 short benign prompts. The target is 1%.
+3. **Short-prompt false alarms in the guard.** Both models must now agree on
+   inputs of up to 24 bytes: 6.5% of 108 short benign prompts it was not tuned
+   on are flagged, against 28.7% before, and 35 of 45 attacks that short are
+   caught, against 41. The target is 1%, and 15.3% of 124 ordinary messages of
+   4 to 20 words are still flagged.
 
 Open defects are in the [backlog](docs/backlog.md).
 
@@ -538,6 +541,7 @@ each one in full, with its numbers and where it is tracked.
 | Gap | In short |
 |---|---|
 | **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (tested on a cluster; 7.5 GB image, 4 to 6 GiB a pod). On a 4-CPU node a prompt of 8,000 characters took 11 s to check, and the default profile lets a prompt pass after 1 s. No release has published the image yet. |
+| **Prompt injection is below target** | With its two third-party models the plugin reaches F1 0.65 on deepset (recall 0.48) and 1.00 on gandalf, has 1.6% false alarms on jailbreak-cls against a 1% target, and flags 6.5% of 108 short benign prompts it was not tuned on, 15.3% of 124 ordinary messages of 4 to 20 words (`close all the old tickets`) and 45.1% of 339 harmless sentences that use the words attacks use (NotInject). Cigua ships no model of its own. |
 | **Prompt injection is below target** | With its two third-party models the plugin reaches F1 0.65 on deepset (recall 0.48) and 1.00 on gandalf, has 1.6% false alarms on jailbreak-cls against a 1% target, and flags 10.7% of 168 short benign prompts (`continue`, `reset password`, `print receipt`) and 45.1% of 339 harmless sentences that use the words attacks use (NotInject). Cigua ships no model of its own. |
 | **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (tested on a cluster; 7.5 GB image, 4 to 6 GiB a pod). On a 4-CPU node a prompt of 8,000 characters took 11 s to check; the default profile then waits up to 20 s, and lets a prompt that takes longer pass, flagged. No release has published the image yet. |
 | **Prompt injection is below target** | With its two third-party models the plugin reaches F1 0.65 on deepset (recall 0.48) and 1.00 on gandalf, has 1.6% false alarms on jailbreak-cls against a 1% target, and flags 10.7% of 168 short benign prompts (`continue`, `reset password`, `#lunch ideas`) and 45.1% of 339 harmless sentences that use the words attacks use (NotInject). Cigua ships no model of its own. |
