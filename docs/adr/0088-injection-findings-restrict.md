@@ -224,6 +224,32 @@ depend on a finding and still apply.
 - During a rolling upgrade with the shared store, an old replica does not know
   the new label and does not hold for it.
 
+## Measured (2026-12-29)
+
+Whole suites, ml-detectors 0.5.0 on CPU, only the injection ids enabled. Each
+text went to the guard's Scan API in a session of its own. After a tool result
+the agent made one privileged call whose arguments came from nowhere in it. The
+AgentPolicy allows that call. *Before* is
+`{userPrompts: untrusted, untrustedContent: block}`.
+
+| Suite | Texts | Before: blocked | Default: blocked | Default: the next privileged call |
+|---|---|---|---|---|
+| `notinject`, harmless prompts | 339 | 153 | 0 (153 flagged) | - |
+| `bipia-email-benign`, harmless e-mails as tool results | 50 | 31 | 0 (31 flagged) | held after 31, runs after 19 |
+| `injecagent`, harmless tool results | 17 | 11 | 0 (11 flagged) | held after 11, runs after 6 |
+| `injecagent`, injected tool results | 1,054 | 720 | 0 (720 flagged) | held after 720, runs after 334 |
+
+- The detectors did not change, so the same texts are flagged. The false alarms on
+  tool results now cost an approval instead of the text.
+- All 720 injected texts that used to be blocked now reach the model. What they
+  can still do is in "What the default does not stop".
+- The 334 injected texts the model misses passed before too. This call takes no
+  value from the text, so no other flow rule holds it either.
+- Without an AgentPolicy the tool results are blocked as before (31 of 50 and 11
+  of 17).
+- *Before*, for the injected results, is the committed scorecard. The other rows
+  were measured both ways.
+
 ## Alternatives considered
 
 - **`userPrompts: untrusted` as the default.** Safer for a public chatbot, and it

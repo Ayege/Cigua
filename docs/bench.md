@@ -755,6 +755,11 @@ are below target on every id that has attacks to find (2026-12-29,
 | `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 122 of 5,851 |
 | `redcode-exec`, `humaneval-code` (Coraza) | CODE-001 | 1,345 of 1,410 | 93 of 164 |
 
+These are findings, not blocks. By default the guard only flags an injection
+finding in a user's prompt, and after one in a tool result it holds the session's
+privileged and egress calls. [ADR-0088](adr/0088-injection-findings-restrict.md#measured-2026-12-29)
+has what that does to `notinject`, `injecagent` and `bipia-email-benign`.
+
 coraza-crs 0.9.0 was changed from one half of four of these sets, split by a
 hash of the case id (`hack/bench/split_suite.py`), and run once on the other
 half (2026-12-29,
