@@ -50,7 +50,7 @@ ENVOY_PORT=${ENVOY_PORT:-19710}
 PIDS=()
 PF=()
 cleanup() {
-  for p in ${PIDS[@]+"${PIDS[@]}"} ${PF[@]+"${PF[@]}"}; do kill "$p" 2>/dev/null || true; done
+  stop_pids ${PIDS[@]+"${PIDS[@]}"} ${PF[@]+"${PF[@]}"}
   docker rm -f cigua-envoy-gwin >/dev/null 2>&1 || true
   if [ -z "${SKIP_CLUSTER:-}" ] && [ -z "${KEEP_CLUSTER:-}" ]; then kind_delete || true; fi
   rm -rf "$WORK"
@@ -372,7 +372,7 @@ gateway_svc() {
 forward() {
   local svc
   svc=$(gateway_svc)
-  for p in ${PF[@]+"${PF[@]}"}; do kill "$p" 2>/dev/null || true; done
+  stop_pids ${PF[@]+"${PF[@]}"}
   PF=()
   kubectl -n envoy-gateway-system port-forward "svc/$svc" 19780:80 >/dev/null 2>&1 & PF+=($!)
   kubectl -n cigua-system port-forward svc/cigua-guard 19790:9090 >/dev/null 2>&1 & PF+=($!)

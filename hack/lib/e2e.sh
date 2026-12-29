@@ -28,6 +28,23 @@ check() {
   fi
 }
 
+# stop_pids [PID...]: stops background jobs of this shell and returns when they
+# are gone, so the ports they listened on are free for what runs next. A job
+# still there after STOP_TICKS tenths of a second (100) is killed.
+stop_pids() {
+  local p i
+  for p in "$@"; do kill "$p" 2>/dev/null || true; done
+  # bash reports each job a signal ended; a stopped job is not news.
+  for p in "$@"; do
+    for ((i = 0; i < ${STOP_TICKS:-100}; i++)); do
+      kill -0 "$p" || break
+      sleep 0.1
+    done
+    if kill -0 "$p"; then kill -KILL "$p" || true; fi
+    wait "$p" || true
+  done 2>/dev/null
+}
+
 # kind_cluster [ARGS...]: creates the cluster CLUSTER with its kubeconfig in
 # $WORK/kubeconfig and exports KUBECONFIG. KIND_NODE_IMAGE picks the node
 # image and KIND_WAIT how long to wait for it. ARGS go to kind create cluster;

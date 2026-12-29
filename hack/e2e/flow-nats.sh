@@ -44,7 +44,7 @@ STREAM=KV_cigua-flow
 PFS=()
 WORK=$(mktemp -d)
 cleanup() {
-  for p in ${PFS[@]+"${PFS[@]}"}; do pkill -P "$p" 2>/dev/null || true; kill "$p" 2>/dev/null || true; done
+  stop_pids ${PFS[@]+"${PFS[@]}"}
   if [ -z "${E2E_KUBECONFIG:-}" ]; then
     if [ -n "${KEEP_CLUSTER:-}" ]; then kind_kept; else kind_delete || true; fi
   fi
@@ -194,7 +194,15 @@ done
 check "both guards loaded the AgentPolicy" 2 "$loaded"
 # forward NAMESPACE RESOURCE LOCAL:REMOTE: a port-forward that is started
 # again when it drops, as kubectl's does once a connection through it fails.
-forward() { while :; do kubectl -n "$1" port-forward "$2" "$3" >>"$WORK/forward.log" 2>&1 || true; sleep 0.5; done; }
+forward() {
+  local c=
+  trap '[ -z "$c" ] || { kill "$c" 2>/dev/null || true; wait "$c" 2>/dev/null || true; }; exit 0' TERM
+  while :; do
+    kubectl -n "$1" port-forward "$2" "$3" >>"$WORK/forward.log" 2>&1 & c=$!
+    wait "$c" || true
+    sleep 0.5
+  done
+}
 forward "$NS" "pod/${PODS[0]}" 18181:8080 & PFS+=($!)
 forward "$NS" "pod/${PODS[1]}" 18182:8080 & PFS+=($!)
 svc=""

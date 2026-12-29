@@ -18,7 +18,7 @@ CTX=${CTX:-kind-$CLUSTER}
 NS=ai-demo
 WORK=$(mktemp -d)
 OP_PID=
-cleanup() { [ -n "$OP_PID" ] && kill "$OP_PID" 2>/dev/null || true; kubectl --context "$CTX" delete namespace "$NS" --wait=false >/dev/null 2>&1 || true; rm -rf "$WORK"; }
+cleanup() { [ -z "$OP_PID" ] || stop_pids "$OP_PID"; kubectl --context "$CTX" delete namespace "$NS" --wait=false >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 k() { kubectl --context "$CTX" "$@"; }
 [ -n "$own_ctx" ] || kind_use

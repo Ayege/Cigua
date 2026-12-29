@@ -35,7 +35,7 @@ NS=cigua-system
 WORK=$(mktemp -d)
 PF=
 cleanup() {
-  [ -z "$PF" ] || kill "$PF" 2>/dev/null || true
+  [ -z "$PF" ] || stop_pids "$PF"
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -107,8 +107,7 @@ store_errors() {
   PF=$!
   : >"$WORK/metrics"
   for _ in $(seq 30); do curl -sf -o "$WORK/metrics" http://127.0.0.1:19790/metrics && break; sleep 0.5; done
-  kill "$PF" 2>/dev/null || true
-  wait "$PF" 2>/dev/null || true
+  stop_pids "$PF"
   PF=
   grep -q '^cigua_' "$WORK/metrics" || { echo "the guard's metrics were not read" >&2; return 1; }
   awk '/^cigua_flow_store_errors_total/ {n += $NF} END {print n + 0}' "$WORK/metrics"

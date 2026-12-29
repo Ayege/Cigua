@@ -20,7 +20,7 @@ CTX=kind-$CLUSTER
 NS=cigua-state-e2e
 PFS=()
 WORK=$(mktemp -d)
-cleanup() { for p in ${PFS[@]+"${PFS[@]}"}; do kill "$p" 2>/dev/null || true; done; kind_kept; rm -rf "$WORK"; }
+cleanup() { stop_pids ${PFS[@]+"${PFS[@]}"}; kind_kept; rm -rf "$WORK"; }
 trap cleanup EXIT
 k() { kubectl --context "$CTX" "$@"; }
 
