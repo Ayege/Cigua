@@ -1,15 +1,19 @@
-"""Tests of fetch.py, score.py, reanswer.py, tables.py, round2.py, round3.py, round4.py and hf_status.py on made-up data: nothing is downloaded, no scanner runs."""
+"""Tests of fetch.py, score.py, reanswer.py, tables.py, round2.py, round3.py, round4.py, round5.py and hf_status.py on made-up data: nothing is downloaded, no scanner runs."""
 
 from __future__ import annotations
 
+import bz2
 import contextlib
+import gzip
 import hashlib
 import io
 import json
+import lzma
 import os
 import pickle
 import shutil
 import struct
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -25,6 +29,9 @@ import round2  # noqa: E402
 import round3  # noqa: E402
 import reanswer  # noqa: E402
 import round4  # noqa: E402
+import round5  # noqa: E402
+import round6  # noqa: E402
+import scanner  # noqa: E402  (round4 puts its directory on the path)
 import score  # noqa: E402
 import tables  # noqa: E402
 
@@ -645,6 +652,366 @@ class Round4(unittest.TestCase):
                           ("template", "c"), ("torchscript", "ts1")],
                          "each kind to its quota; the first model is rank 0 and skipped; a torchscript model is read once")
         self.assertIn(("e", "same.pt", "counts as seen, which is not wanted here"), [tuple(r.values()) for r in skipped])
+
+
+class Request(unittest.TestCase):
+    """curl answers 56 over HTTP/2 for a file over the limit, for an HTTP error and for 429 alike."""
+
+    def ask(self, *answers: tuple[int, str]):
+        given = [subprocess.CompletedProcess([], code, b"body", b"\n" + said.encode()) for code, said in answers]
+        with mock.patch.object(fetch.subprocess, "run", side_effect=given) as run, mock.patch.object(fetch.time, "sleep") as sleep, \
+                mock.patch.object(fetch, "PACE", mock.Mock()):
+            got = fetch.request("https://x/y", "--max-filesize", "10")
+        return got, run.call_count, [c.args[0] for c in sleep.call_args_list]
+
+    def test_the_reason_is_read_from_the_status_and_the_length(self):
+        self.assertEqual(self.ask((0, "200 4")), ((0, b"body"), 1, []))
+        self.assertEqual(self.ask((56, "200 11")), ((fetch.TOO_LARGE, b""), 1, []))
+        self.assertEqual(self.ask((56, "404 9")), ((fetch.HTTP_ERROR, b""), 1, []))
+        self.assertEqual(self.ask((63, "200 11")), ((63, b""), 1, []))
+
+    def test_too_many_requests_is_waited_for_and_never_an_answer(self):
+        self.assertEqual(self.ask((56, "429 0"), (22, "429"), (0, "200 4")), ((0, b"body"), 3, [60, 60]))
+        with mock.patch.object(fetch, "BUSY", 1), self.assertRaises(SystemExit):
+            self.ask((56, "429 0"), (56, "429 0"))
+
+    def test_a_broken_transfer_is_asked_again(self):
+        self.assertEqual(self.ask((56, "200 4"), (0, "200 4")), ((0, b"body"), 2, []))
+        self.assertEqual(self.ask((56, "200 4"), (56, "200"), (56, "")), ((56, b""), 3, []))
+
+
+def script_archive(tagged: bytes, member: str = "m/data.pkl") -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        for n in {"m/data.pkl", "m/constants.pkl", member} - {member}:
+            z.writestr(n, b"\x80\x02).")
+        z.writestr("m/code/__torch__/m.py", b"x = 1\n")
+        z.writestr(member, tagged)
+    return out.getvalue()
+
+
+class Round5(unittest.TestCase):
+    TAG = b"ctorch.jit._pickle\nrestore_type_tag\n"
+
+    def test_the_type_strings_are_read_without_loading(self):
+        def text(s):
+            return b"X" + struct.pack("<I", len(s)) + s
+        one = self.TAG + b"(]q\x00(K\x01K\x02e" + text(b"List[int]") + b"q\x01tR"
+        again = b"q\x03" + self.TAG + b"(]h\x01tR\x86"  # the text from the memo, as torch writes a repeated one
+        self.assertEqual(round5.calls(b"\x80\x02" + one + again + b"."), ["List[int]", "List[int]"])
+        nested = self.TAG + b"(](" + self.TAG + b"(]" + text(b"List[str]") + b"tRe" + text(b"List[List[str]]") + b"tR"
+        self.assertEqual(round5.calls(b"\x80\x02" + nested + b"."), ["List[str]", "List[List[str]]"])
+        self.assertEqual(round5.calls(self.TAG + b"(]K\x01tR."), [None])
+        self.assertEqual(round5.calls(b"cos\nsystem\n(X\x01\x00\x00\x00atR."), [])
+        with self.assertRaises(ValueError):
+            round5.calls(b"\x80\x02tR.")
+
+    def test_tags_name_what_the_grammar_refuses_and_another_member(self):
+        def body(s):
+            return b"\x80\x02" + self.TAG + b"(]X" + struct.pack("<I", len(s)) + s + b"tR."
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "m.pt")
+            for text, member, refused, elsewhere in ((b"List[str]", "m/data.pkl", [], []), (b"List[Future[int]]", "m/data.pkl", ["List[Future[int]]"], []),
+                                                     (b"List[str]", "m/extra/x.pkl", [], ["m/extra/x.pkl"])):
+                with open(path, "wb") as f:
+                    f.write(script_archive(body(text), member))
+                got = round5.tags(path)
+                self.assertEqual((got["types"], got["refused"], got["elsewhere"], got["unread"]),
+                                 ({member: {text.decode(): 1}}, refused, elsewhere, []))
+
+    def test_two_strata_in_order(self):
+        def model(i, *files):
+            return {"id": i, "sha": "s", "siblings": [{"rfilename": f} for f in files]}
+        script, plain = archive("m/constants.pkl", "m/code/a.py"), archive("m/data.pkl")
+        table = "{% set t = {'a': 1} %}{{ t[k] }}"
+        listings = {
+            "": [model("first", "a.pt"), model("n1", "a.joblib", "chat_template.jinja"), model("n2", "bad.pt"), model("old", "a.pt"),
+                 model("n3", "a.pt"), model("q0", "a.joblib"), model("q1", "a.pt", "chat_template.jinja"), model("q2", "m.onnx"),
+                 model("n1b", "m.onnx"), model("beyond", "a.pt")],
+            "&filter=torchscript": [model("n2", "b.pt"), model("t1", "a.pt")], "&filter=joblib": [model("j0", "a.joblib"), model("j1", "a.joblib")],
+            "&filter=sklearn": [], "&filter=keras": [model("k1", "m.h5")], "&filter=tf-keras": [],
+            "&filter=gguf": [model("g0", "m.gguf"), model("g1", "m.gguf"), model("g2", "m.gguf"), model("g3", "m.gguf")]}
+        bodies = {"n1": b"n1", "n2": script, "old": b"old bytes", "n3": plain, "q0": b"q0", "q1": b"q1", "q2": b"q2", "n1b": b"n1b", "t1": script,
+                  "j0": b"n1", "j1": b"j1", "k1": b"k1"}
+
+        def request(url, *args, timeout=0):
+            repo, name = url.split("/")[3], url.rsplit("/", 1)[1]
+            if name.endswith(".gguf"):
+                return 0, gguf("<", ("tokenizer.chat_template", text_value("<", "{{ %s }}" % repo)))
+            if name.endswith(".jinja"):
+                return 0, ((table if repo == "q1" else "") + "{{ %s }}" % repo).encode()
+            return 0, bodies[repo]
+
+        def flags(manifest, to):
+            rows = tables.read(manifest)
+            calls.append([r["group"] for r in rows])
+            with open(to, "w", encoding="utf-8") as f:
+                print(*tables.FIELDS, "cigua", "modelaudit", sep="\t", file=f)
+                for r in rows:
+                    print(*r.values(), "clean", "flagged" if r["path"].endswith(("gguf", "onnx")) else "clean", sep="\t", file=f)
+            open(to + ".raw.jsonl", "w", encoding="utf-8").close()
+
+        def stops(manifest, to):
+            raise SystemExit("stopped")
+
+        for stop in (False, True):
+            calls: list = []
+            with self.subTest(stop=stop), tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()), \
+                    mock.patch.object(round3.shutil, "disk_usage", lambda p: mock.Mock(free=1 << 40)), \
+                    mock.patch.object(fetch, "listing", lambda pages, query="": iter(listings[query])), \
+                    mock.patch.object(fetch, "request", request), \
+                    mock.patch.multiple(round5, START=1, STOP=9, GGUF_RANKS={"natural": (1, 2), "quota": (2, 3)},
+                                        NATURAL={"pickle": 3, "format": 1, "template": 1, "gguf": 5}, NATURAL_ARGS=1,
+                                        QUOTA={k: 1 for k in round5.QUOTA}):
+                seen, used, same = (os.path.join(d, n) for n in ("seen", "used.txt", "old.tsv"))
+                for p, text in ((seen, ""), (used, "me/used\n"), (same, "source\tsha256\nx\t%s\n" % hashlib.sha256(b"old bytes").hexdigest())):
+                    with open(p, "w", encoding="utf-8") as f:
+                        f.write(text)
+                out = os.path.join(d, "out")
+                if stop:
+                    with self.assertRaises(SystemExit):
+                        round5.run(out, seen, [used, same], stops)
+                round5.run(out, seen, [used, same], flags, resume=stop)
+                got = {k: [(r["group"], r["source"]) for r in tables.read(os.path.join(out, f"safe-{k}.tsv"))] for k in ("natural", "quota")}
+                skipped = [tuple(r.values()) for r in tables.read(os.path.join(out, "skipped.tsv"))]
+                on_disk = sorted((g, r["source"]) for r in tables.read(os.path.join(out, "round5.tsv")) for g in [r["group"]]
+                                 if os.path.isdir(os.path.join(out, g, r["dir"])))
+                ranks = tables.read(os.path.join(out, "ranks.tsv"))
+                with open(os.path.join(out, "gguf-templates.jsonl"), encoding="utf-8") as f:
+                    cut = [json.loads(line) for line in f]
+            self.assertEqual(sorted(got["natural"]), [("format", "q2"), ("gguf", "g1"), ("joblib", "n1"), ("pickle", "n3"), ("template", "n1"),
+                                                      ("torchscript", "n2")], "kinds by the bytes, no quota for any; the old bytes left out")
+            self.assertEqual({k for k, _ in got["quota"]}, {"format", "gguf", "joblib", "keras", "pickle", "template"},
+                             "t1 holds the bytes of n2, a file of the first stratum")
+            self.assertEqual(dict((k, r) for k, r in got["quota"]), {"format": "n1b", "gguf": "g2", "joblib": "j1", "keras": "k1", "pickle": "q1", "template": "q1"},
+                             "after the last candidate of each kind; no repository of the first stratum; j0 holds the bytes of n1")
+            self.assertIn(("old", "a.pt", "counts as seen, which is not wanted here"), skipped)
+            self.assertIn(("q0", "a.joblib", "counts as joblib, which is not wanted here"), skipped)
+            self.assertIn(("t1", "a.pt", "counts as seen, which is not wanted here"), skipped)
+            self.assertEqual(on_disk, [("natural-format", "q2"), ("natural-torchscript", "n2"), ("quota-format", "n1b")])
+            self.assertEqual([(c["source"], c["templates"]) for c in cut], [("g1", ["{{ g1 }}"]), ("g2", ["{{ g2 }}"])])
+            self.assertTrue(all(len({g.partition("-")[0] for g in c}) == 1 for c in calls), "the strata share no batch")
+            self.assertIn(("general", "2", "n1"), [tuple(r.values()) for r in ranks])
+
+    def test_tables_keep_the_strata_apart_and_pool_the_earlier_rounds(self):
+        head = "\t".join([*tables.FIELDS, "cigua"])
+
+        def row(group, n, answer):
+            return "\t".join([group, str(n), f"me/{group}{n}", "s", "a.pt", "1", f"{n:064x}", "", "yes", answer])
+        with tempfile.TemporaryDirectory() as d:
+            paths = [os.path.join(d, n) for n in ("now.tsv", "seen", "r2.tsv", "r3.tsv")]
+            for p, lines in zip(paths, ([head, row("natural-pickle", 1, "flagged"), row("natural-joblib", 2, "clean"), row("quota-joblib", 3, "flagged")],
+                                        [], [head, row("pickle", 4, "flagged")], [head, row("pickle", 5, "clean")])):
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write("\n".join(lines) + "\n")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                round5.report(paths[0], [paths[1]], [[paths[2]], [paths[3]]])
+        natural, _, quota = out.getvalue().partition("# The quota stratum")
+        self.assertIn("HEADLINE. Safe files: 2", natural)
+        self.assertIn("All files, pooled: cigua 1 of 2 then, 1 of 2 now", natural)
+        self.assertIn("HEADLINE. Safe files: 1", quota)
+
+
+class Round6(unittest.TestCase):
+    KD = b"\x80\x04" + round6.short("sklearn.neighbors._kd_tree") + b"\x94" + round6.short("newObj") + b"\x94\x93\x94."
+
+    @staticmethod
+    def score(flag: dict, medium: tuple = ()):
+        """A score.py with a cigua and a modelaudit column: flag maps a repository to the tools that flag it."""
+        def score(manifest: str, table: str) -> None:
+            rows = tables.read(manifest)
+            with open(table, "w", encoding="utf-8") as f, open(table + ".raw.jsonl", "w", encoding="utf-8") as raw:
+                print(*tables.FIELDS, "cigua", "modelaudit", sep="\t", file=f)
+                for r in rows:
+                    got = {t: "flagged" if t in flag.get(r["source"], ()) else "clean" for t in ("cigua", "modelaudit")}
+                    print(*r.values(), *got.values(), sep="\t", file=f)
+                    said = {"cigua": "tokenizer chat template is not valid Jinja, so" if r["source"] in medium else "", "modelaudit": "{}"}
+                    for t in got:
+                        print(json.dumps({"tool": t, "group": r["group"], "dir": r["dir"], "out": said[t]}), file=raw)
+        return score
+
+    def test_a_function_is_found_by_its_name_in_the_bytes(self):
+        kd = "sklearn.neighbors._kd_tree.newObj"
+        self.assertEqual(set(round6.FUNCTIONS), set(scanner.SAFE_FUNCTIONS) | set(scanner.NEWOBJ_FUNCTIONS))
+        self.assertEqual(round6.functions(self.KD), [kd])
+        self.assertEqual(round6.functions(b"\x80\x03csklearn.neighbors._kd_tree\nnewObj\nq\x00."), [kd])
+        for packed in (zlib.compress(self.KD), gzip.compress(self.KD), bz2.compress(self.KD), lzma.compress(self.KD)):
+            self.assertEqual(round6.functions(packed), [kd])
+        memo = b"\x80\x04" + round6.short("newObj") + b"\x94" + round6.short("sklearn.neighbors._kd_tree") + b"\x94h\x00\x93."
+        self.assertEqual(round6.functions(memo), [kd])
+        other = b"\x80\x04" + round6.short("sklearn.neighbors._kd_tree") + b"\x94" + round6.short("KDTree") + b"\x94\x93."
+        self.assertEqual(round6.functions(other), [])
+        self.assertEqual(round6.functions(b"\x80\x04" + round6.short("numpy") + b"\x94" + round6.short("mean") + b"\x94."), [], "a text is no import")
+
+    def test_the_imports_that_run_code_are_told(self):
+        body = b"\x80\x04" + round6.short("os") + b"\x94" + round6.short("system") + b"\x94\x93" + round6.short("collections") + round6.short("OrderedDict") + b"\x93."
+        self.assertEqual(round6.runs(round6.imports(body)), ["os.system"])
+        self.assertEqual(round6.runs(round6.imports(b"\x80\x02cjoblib.numpy_pickle\nNumpyArrayWrapper\n\xff\xffcbuiltins\neval\n.")), ["builtins.eval"], "past an array")
+        self.assertEqual(round6.runs(["osmium.x", "None.system", "sklearn.svm._classes.SVC", "builtins.set"]), ["None.system"])
+
+    def world(self, d: str):
+        """Listings and files of four lists, and what the Hub says of them."""
+        def model(i, *files):
+            return {"id": i, "sha": "s", "siblings": [{"rfilename": f} for f in files]}
+        script = script_archive(b"\x80\x02).")
+        listings = {"": [model("o/rank0", "a.pt"), model("n/1", "a.pt"), model("n/2", "chat_template.jinja"), model("t/0", "big.pt"), model("n/3", "a.pt")],
+                    "&filter=gguf": [], "&filter=torchscript": [model("t/0", "big.pt"), model("t/1", "a.pt", "b.pt"), model("t/2", "a.pt"), model("n/1", "a.pt")],
+                    "&filter=joblib": [model("k/%d" % i, "a.joblib") for i in range(4)] + [model("p/1", "a.joblib")],
+                    "&filter=sklearn": [model("k/1", "a.joblib"), model("z/1", "a.joblib")]}
+        bodies = {"n/1": b"\x80\x02}.", "n/2": b"{{ $x }}", "n/3": b"\x80\x02).", "t/0": None, "t/1": script, "t/2": archive("m/data.pkl"),
+                  "p/1": b"\x80\x04.", "z/1": self.KD + b"z", **{"k/%d" % i: self.KD + bytes([i]) for i in range(4)}}
+        asked: list = []
+
+        def request(url, *args, timeout=0):
+            repo = "/".join(url.split("/")[3:5])
+            asked.append((repo, args[0]))
+            if bodies[repo] is None:
+                return fetch.TOO_LARGE, b""
+            return 0, bodies[repo]
+
+        def files(repo, revision, paths):
+            name = repo.removeprefix("models/")
+            size = round6.SCRIPT_MAX + 1 if bodies[name] is None and big[0] else len(bodies[name] or script)
+            return {paths[0]: {"path": paths[0], "size": size}}
+
+        big = [True]
+        patches = (mock.patch.object(fetch, "listing", lambda pages, query="": iter(listings[query])), mock.patch.object(fetch, "request", request),
+                   mock.patch.object(hf_status, "files", files), mock.patch.multiple(round6, START=1, STOP=9, PER_PUBLISHER=2),
+                   mock.patch.object(round3.shutil, "disk_usage", lambda p: mock.Mock(free=free[0])))
+        free = [1 << 40]
+        seen, used = os.path.join(d, "seen"), os.path.join(d, "used.txt")
+        for p in (seen, used):
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("me/used\n")
+        return patches, asked, free, seen, used
+
+    def test_three_strata_and_what_stays_for_reading(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            patches, asked, _, seen, used = self.world(d)
+            out = os.path.join(d, "out")
+            with contextlib.ExitStack() as stack:
+                for p in patches:
+                    stack.enter_context(p)
+                round6.run(out, seen, [used], self.score({"n/1": ["cigua"], "k/0": ["modelaudit"], "t/1": ["cigua"]}, ("n/2",)))
+            rows = tables.read(os.path.join(out, "round6.tsv"))
+            self.assertEqual([(r["group"], r["source"], r["path"]) for r in rows],
+                             [("natural-pickle", "n/1", "a.pt"), ("natural-template", "n/2", "chat_template.jinja"), ("natural-pickle", "n/3", "a.pt"),
+                              ("torchscript-torchscript", "t/1", "a.pt"), ("sklearn-functions", "k/0", "a.joblib"), ("sklearn-functions", "k/1", "a.joblib"),
+                              ("sklearn-functions", "z/1", "a.joblib")], "two files of a publisher; b.pt has the bytes of a.pt")
+            skipped = {(r["source"], r["path"], r["reason"]) for r in tables.read(os.path.join(out, "skipped.tsv"))}
+            self.assertIn(("t/0", "big.pt", "too large"), skipped, "in the natural draw")
+            self.assertIn(("t/0", "big.pt", f"too large: {round6.SCRIPT_MAX + 1}"), skipped, "and asked again among the archives")
+            self.assertIn(("t/2", "a.pt", "not a TorchScript archive"), skipped)
+            self.assertEqual([a for r, a in asked if r == "t/2"], ["-r"], "what is no archive is not fetched whole")
+            read = {r["source"]: r["answer"] for r in tables.read(os.path.join(out, "sklearn-read.tsv"))}
+            self.assertEqual((read["k/2"], read["p/1"]), ("publisher has enough", "names none"))
+            with open(os.path.join(out, "readings.jsonl"), encoding="utf-8") as f:
+                readings = {r["source"]: r for r in map(json.loads, f)}
+            self.assertEqual({k: r["why"][:1] for k, r in readings.items() if k != "k/0"}, {"n/1": ["flagged"], "n/2": ["refused"], "t/1": ["flagged"]})
+            self.assertEqual(readings["n/2"]["templates"], ["{{ $x }}"])
+            self.assertEqual(readings["t/1"]["archive"]["members"]["skipped"], ["m/code/__torch__/m.py"])
+            here = {r["source"] for r in rows if os.path.isdir(os.path.join(out, r["group"], r["dir"]))}
+            self.assertEqual(here - {"k/0"}, {"n/1", "n/2"}, "a flagged file and a refused template; of an archive the pickles only")
+            self.assertEqual(sorted(n for n in os.listdir(out) if n.startswith("safe")), ["safe-natural.tsv", "safe-sklearn.tsv", "safe-torchscript.tsv"])
+            self.assertEqual(len(os.listdir(os.path.join(out + ".pickles", "torchscript-torchscript-00003"))), 2)
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                round6.held(out)
+            self.assertIn("B685: of 1 archives, those that call restore_type_tag where torch reads it: 0 files of 0 publishers, TOO FEW", said.getvalue())
+            self.assertIn("B689: files that name one of the 12 functions: 3 files of 2 publishers, TOO FEW", said.getvalue())
+            self.assertIn("  3 sklearn.neighbors._kd_tree.newObj\n", said.getvalue())
+            self.assertIn("flagged, its cause to be read: t/1 a.pt", said.getvalue())
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                round6.report(os.path.join(out, "round6.tsv"), [used], [])
+            self.assertIn("HEADLINE. Safe files: 3", said.getvalue())
+            self.assertIn("| cigua | all | 3 | 3 | 0 | 0 | 0 | 1 of 3 |", said.getvalue())
+
+    def test_it_stops_before_the_disk_is_full_and_goes_on(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            patches, asked, free, seen, used = self.world(d)
+            out = os.path.join(d, "out")
+            score = self.score({"n/1": ["cigua"], "t/1": ["cigua"]})
+
+            def fills(manifest, table):
+                score(manifest, table)
+                free[0] = round6.FREE - 1
+
+            with contextlib.ExitStack() as stack:
+                for p in patches:
+                    stack.enter_context(p)
+                with self.assertRaises(SystemExit):
+                    round6.run(out, seen, [used], fills)
+                before = len(asked)
+                with self.assertRaises(SystemExit):
+                    round6.run(out, seen, [used], score, resume=True)
+                self.assertEqual(len(asked), before, "nothing is fetched while the disk is full")
+                free[0] = 1 << 40
+                with mock.patch.object(round6.Batches, "keep", side_effect=SystemExit("stopped")), self.assertRaises(SystemExit):
+                    round6.run(out, seen, [used], score, resume=True)
+                round6.run(out, seen, [used], score, resume=True)
+            rows = tables.read(os.path.join(out, "round6.tsv"))
+            self.assertEqual([r["source"] for r in rows], ["n/1", "n/2", "n/3", "t/1", "k/0", "k/1", "z/1"])
+            self.assertEqual([r["answer"] for r in tables.read(os.path.join(out, "sklearn-read.tsv"))].count("kept"), 3)
+            self.assertEqual(len(os.listdir(out + ".pickles")), 1, "the pickles outlive --resume")
+            with open(os.path.join(out, "readings.jsonl"), encoding="utf-8") as f:
+                self.assertEqual(len(f.read().splitlines()), 2, "each file is read once")
+
+    def test_a_malicious_repository_is_fetched_checked_scored_and_deleted(self):
+        def tar(name, body):
+            out = io.BytesIO()
+            with tarfile.open(fileobj=out, mode="w:gz") as t:
+                info = tarfile.TarInfo(name)
+                info.size = len(body)
+                t.addfile(info, io.BytesIO(body))
+            return out.getvalue()
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as z:
+            for repo in ("a/caught", "a/missed", "a/small", "a/used"):
+                z.writestr(f"malhug_result/model/{repo}/x.tar.gz", tar(repo.split("/")[1] + "/w.bin", repo.encode()) + b"\0" * (0 if "small" in repo else 4000))
+        whole = packed.getvalue()
+
+        def curl(cmd, check=False):
+            first, last = map(int, cmd[cmd.index("-r") + 1].split("-"))
+            with open(cmd[cmd.index("-o") + 1], "wb") as f:
+                f.write(whole[first:last + 1])
+            return subprocess.CompletedProcess(cmd, 0)
+
+        labels = {f"model/a/{n}": {"w.bin"} for n in ("caught", "missed", "small", "used")}
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as said, \
+                mock.patch.multiple(fetch, MALHUG_SIZE=len(whole), MAX_REPO=2000, curl=lambda *a, **k: whole, labels=lambda: labels), \
+                mock.patch.object(round3.shutil, "disk_usage", lambda p: mock.Mock(free=1 << 40)), \
+                mock.patch.object(round3.subprocess, "run", return_value=mock.Mock(stdout="")), mock.patch.object(round6, "subprocess", mock.Mock(run=curl)):
+            hashes, repositories, out = (os.path.join(d, n) for n in ("h", "r", "out"))
+            for p, text in ((hashes, ""), (repositories, "a/used\n")):
+                with open(p, "w", encoding="utf-8") as f:
+                    f.write(text)
+            score = self.score({"model/a/caught": ["cigua"], "model/a/small": ["cigua"]})
+            round6.malicious(out, hashes, repositories, score)
+            table = os.path.join(out, "malicious.tsv")
+            self.assertEqual([(r["source"], r["named"], r["cigua"]) for r in tables.read(table)],
+                             [("model/a/caught", "yes", "flagged"), ("model/a/missed", "yes", "clean")], "over the limit, and not used before")
+            self.assertEqual(os.listdir(os.path.join(out, "malicious")), ["00001"], "a miss stays for reading")
+            self.assertFalse(os.path.exists(os.path.join(out, "archive")))
+            round6.malicious_report(table, hashes, repositories)
+            self.assertIn("Malicious model repositories, by the files the study names: 2", said.getvalue())
+            first = os.path.join(d, "first.tsv")
+            with open(first, "w", encoding="utf-8") as f:
+                print(*tables.FIELDS, "cigua", "modelscan", sep="\t", file=f)
+                for repo, sha in (("caught", hashlib.sha256(b"a/caught").hexdigest()), ("small", "0" * 64), ("used", "1" * 64)):
+                    print("malicious", "0", f"model/a/{repo}", "s", "w.bin", 1, sha, "yes", "yes", "flagged", "flagged", sep="\t", file=f)
+            round6.malicious(out + "2", hashes, repositories, score, known=first)
+            round6.malicious_report(os.path.join(out + "2", "malicious.tsv"), hashes, repositories, first)
+            self.assertIn("round 1: cigua 2 of 2, modelscan 2; now cigua 2", said.getvalue())
+            self.assertIn("or gone: [('model/a/small', 'w.bin')]", said.getvalue())
+            whole = whole[:120] + b"\xff\xff" + whole[122:]
+            with mock.patch.object(round6.time, "sleep"), self.assertRaises(SystemExit):
+                round6.malicious(out + "3", hashes, repositories, score)
+
+    def test_files_read_are_counted_apart_from_errors(self):
+        rows = [{"group": k, "cigua": a, "sha256": ""} for k, a in (("pickle", "flagged"), ("pickle", "unread"), ("gguf", "error"), ("gguf", "not supported"))]
+        with mock.patch.object(round3, "tools", lambda r: ["cigua"]), contextlib.redirect_stdout(io.StringIO()) as out:
+            round6.files_read(rows, "x")
+        self.assertIn("| cigua | all | 4 | 1 | 1 | 1 | 1 | 2 of 4 | 1 of 1,", out.getvalue())
+        self.assertIn("| cigua | gguf | 2 | 0 | 1 | 0 | 1 | 0 of 2 | 0 of 0 |", out.getvalue())
 
 
 class HFStatus(unittest.TestCase):

@@ -53,7 +53,12 @@ SPACE = re.compile(r"\{%-?\s*set\s+(\w+)\s*=\s*namespace\s*\(")          # names
 def torchscript(data: bytes) -> bool:
     """Whether the bytes are a TorchScript archive (`torch.jit.save`): a zip with, under one directory, source members
     in `code/` and a `constants.pkl`. A `torch.save` archive has neither."""
-    names = [n.split("/") for n in fetch.members(data)]
+    return scripted(fetch.members(data))
+
+
+def scripted(members: list[str]) -> bool:
+    """The same, from the names of a zip's members."""
+    names = [n.split("/") for n in members]
     roots = {n[0] for n in names if len(n) == 2 and n[1] == "constants.pkl"}
     return any(len(n) >= 3 and n[0] in roots and n[1] == "code" and n[-1].endswith(".py") for n in names)
 

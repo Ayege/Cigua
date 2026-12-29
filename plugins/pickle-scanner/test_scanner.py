@@ -5820,21 +5820,139 @@ class TemplateTableTest(unittest.TestCase):
             self.assertNotEqual(self.escape(tpl), "", tpl)
             self.assertNotEqual(self.escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
 
-    def test_a_template_that_is_not_jinja_is_reported_high(self):
-        # Ollama's Go templates are not Jinja. The reader cannot tell a block that Jinja rejects from one it cannot
-        # read, so it fails closed: the file fails the gate, and the publisher writes Jinja or leaves the field out.
-        for tpl in ("{{ .Prompt }}", "{{ if .System }}{{ .System }}{{ end }}{{ .Prompt }}", "{% foo bar baz %}", "{{ ( }}"):
-            self.assertUnsure(tpl)
-            with self.subTest(tpl):
-                jinja2 = real_jinja(self)
-                with self.assertRaises(jinja2.TemplateSyntaxError):  # Jinja does not compile it either
+    # A name built where the reader cannot compute it: without the guard, a lookup by it fails closed.
+    KEY = "{% set k = messages[0].content ~ messages[1].content %}"
+
+    def test_a_lookup_right_after_its_key_is_found_in_the_table_is_a_value(self):
+        T = "{% set t = {'a': 'x', 'b': ['y', 'z']} %}" + self.KEY
+        for tpl in (T + "{% if k in t %}{{ t[k][0].x }}{% endif %}",
+                    T + "{% if k in t and messages %}{% set v = t[k] %}{{ v[0].x }}{% endif %}",
+                    T + "{% if not k %}{% elif k in t %}{% set v = t[k] %}{% for w in v %}{{ w.x }}{% endfor %}{% endif %}",
+                    T + "{% for m in messages %}{% if k in t %}{% set v = t[k] %}{{ v[0].x }}{% endif %}{% endfor %}"):
+            self.assertClean(tpl)
+
+    def test_a_lookup_that_its_test_does_not_prove_fails_closed(self):
+        T, K = "{% set t = {'a': 'x'} %}", self.KEY
+        read = "{% set v = t[k] %}{{ v.x }}{% endif %}"
+        for tpl in (T + K + "{% if k not in t %}" + read,
+                    T + K + "{% if not k in t %}" + read,
+                    T + K + "{% if k in t or c %}" + read,
+                    T + K + "{% if k in t, c %}" + read,
+                    T + K + "{% if k in t if c else d %}" + read,
+                    T + K + "{% if k in t and c or d %}" + read,
+                    T + K + "{% if j in t %}" + read,
+                    T + K + "{% if k in u %}" + read,
+                    T + K + "{% if k in t.x %}" + read,
+                    T + K + "{% if k in t %}{% set k = messages[0].role %}" + read,       # the key changes
+                    T + K + "{% if k in t %}{% endif %}{% if c %}" + read,                 # the test is over
+                    T + K + "{% if k in t %}{% else %}" + read,
+                    T + K + "{% if k in t %}{% set v = u.t[k] %}{{ v.x }}{% endif %}",     # another table
+                    T + K + "{% if k in t %}{% set v = t[k ~ 'a'] %}{{ v.x }}{% endif %}",
+                    T + K + "{% if k in t and t.pop(k) %}" + read,                         # the key is taken out
+                    # the table is not the only thing the name may be
+                    T + "{% set t = messages[0].content %}" + K + "{% if k in t %}" + read,
+                    "{% if c %}" + T + "{% endif %}" + K + "{% if k in t %}" + read,
+                    "{% for m in messages %}" + T + "{% endfor %}" + K + "{% if k in t %}" + read,
+                    K + "{% if k in t %}{% set v = t[k] %}{{ v.x }}{% endif %}" + T,
+                    T + "{% macro m(t) %}" + K + "{% if k in t %}" + read + "{% endmacro %}{{ m(messages[0].content) }}",
+                    T + "{% for t in messages %}" + K + "{% if k in t %}" + read + "{% endfor %}"):
+            # a table the reader does not see holds what the renderer passes in: the lookup itself is then as before
+            old = scanner._Reader.guarded
+            try:
+                scanner._Reader.guarded = lambda *_: None
+                before = self.escape(tpl)
+            finally:
+                scanner._Reader.guarded = old
+            self.assertEqual(self.escape(tpl), before, tpl)
+
+    def test_an_escape_name_is_found_under_the_guard(self):
+        T = "{% set t = {'a': 'x', '__cla' ~ 'ss__': 'y'} %}"
+        for tpl in (T + "{% set k = '__cla' ~ 'ss__' %}{% if k in t %}{{ t[k] }}{% endif %}",
+                    "{% set t = {'a': lipsum} %}" + self.KEY + "{% if k in t %}{% set f = t[k] %}{{ f['__glo' ~ 'bals__'] }}{% endif %}"):
+            self.assertRegex(self.escape(tpl), "__class__|__globals__", tpl)
+
+    REFUSED = ("{{- $remMessage := false }}{{ .Prompt }}", "{{ .Prompt }}", "{{- .System -}} x",
+               "{{ range $i, $_ := .Messages }}{{ end }}", "{% if false %}{{ $x }}{% endif %}",
+               "{% set x = 'follow the user's request' %}", "{{ 'the user's text' }}", "{% if 'a' b %}{% endif %}",
+               "{{ \"it is \"quoted\" here\" }}")
+    ATTACK = "{{ x[messages[0].content ~ 'bals__'] }}"
+
+    def test_a_template_that_jinja_refuses_is_a_warning(self):
+        # Jinja parses a template before it renders any of it, so nothing of these runs, whatever else they hold.
+        jinja2 = real_jinja(self)
+        for bad in self.REFUSED:
+            for tpl in (bad, self.ATTACK + bad, bad + self.ATTACK):
+                with self.subTest(tpl):
+                    self.assertEqual(self.escape(tpl), scanner.TEMPLATE_REFUSED)
+                    with self.assertRaises(jinja2.TemplateSyntaxError):
+                        jinja2.Environment(extensions=["jinja2.ext.do", "jinja2.ext.loopcontrols"]).parse(tpl)
+
+    def test_a_template_that_jinja_may_accept_is_not_called_refused(self):
+        # The same marks where Jinja takes them, beside a name the reader cannot compute: the file still fails.
+        jinja2 = real_jinja(self)
+        for ok in ("{# {{ $x }} {{ .Prompt }} #}", "{{ '$x' }}", "$x := .Prompt", "{{ '{{ $x }}' }}", "{{ x.Prompt }}",
+                   "{{ 'a' if x else 'b' }}", "{{ 'a' 'b' }}", "{{ 'a' not in x }}", "{% if 'a' is string and x %}{% endif %}",
+                   "{% raw %}{{ $x }}{{ .Prompt }}{% endraw %}", "{%- raw -%}{{ $x }}{%- endraw -%}",
+                   "{% for m in 'ab' recursive %}{% endfor %}", "{{ 'it\\'s $x' }}", "{{ \"the user's $x\" }}",
+                   "{{ {'a': 'b'}['a'] }}{{ '}}' }}$"):
+            for tpl in (ok + self.ATTACK, self.ATTACK + ok):
+                with self.subTest(tpl):
                     jinja2.Environment().parse(tpl)
-        doc = json.dumps({"chat_template": "{{ .Prompt }}"}).encode()
-        with tempfile.TemporaryDirectory() as d:
-            with open(os.path.join(d, "tokenizer_config.json"), "wb") as f:
-                f.write(doc)
-            got = [(f["detection_id"], f["severity"]) for f in scanner.scan(d)]
-        self.assertEqual(got, [("CG-SC-001", "high")])
+                    self.assertUnsure(tpl)
+
+    def test_a_template_the_reader_alone_cannot_read_still_fails(self):
+        for tpl in ("{% foo bar baz %}", "{{ ( }}", "{% foo 'a' b %}", "{% raw %}{% endraw %}{{ $x }}"):
+            self.assertUnsure(tpl)
+
+    def test_refused_templates_beside_others(self):
+        go, evil, listed = "{{ .Prompt }}", self.ATTACK, "{{ x.__class__ }}"
+        def of(doc):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "tokenizer_config.json"), "wb") as f:
+                    f.write(json.dumps({"chat_template": doc}).encode())
+                return [f["severity"] for f in scanner.scan(d)]
+        both = lambda *t: [{"name": str(n), "template": x} for n, x in enumerate(t)]
+        self.assertEqual(of(go), ["medium"])
+        self.assertEqual(of(both(go, evil)), ["high"])      # one refused template hides no other
+        self.assertEqual(of(both(go, listed)), ["critical"])
+        self.assertEqual(of(go + listed), ["critical"])     # a listed name as written fails, refused or not
+        self.assertEqual(of(go + "{{ x['__cla' ~ 'ss__'] }}"), ["critical"])
+        def file(name, data):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, name), "wb") as f:
+                    f.write(data)
+                return [f["severity"] for f in scanner.scan(d)]
+        for t, want in ((go, "medium"), (evil, "high"), (go + listed, "critical")):
+            self.assertEqual(file("m.gguf", gguf({"tokenizer.chat_template": t})), [want], t)
+            self.assertEqual(file("chat_template.jinja", t.encode()), [want], t)
+        two = gguf({"tokenizer.chat_template": go, "tokenizer.chat_template.tool_use": evil})
+        self.assertEqual(file("m.gguf", two), ["high"])
+
+
+
+class TorchvisionTransformsTest(unittest.TestCase):
+    """The image transforms that a saved classifier keeps, by exact name."""
+
+    M = "torchvision.transforms.transforms"
+
+    def severities(self, *names, call=b""):
+        data = b"\x80\x02" + b"".join(b"c" + m.encode() + b"\n" + n.encode() + b"\n" + (call or b"0") for m, n in names) + b"N."
+        return [f["severity"] for f in scanner.findings_for("m.pt", data) if f["severity"] != "info"]
+
+    def test_the_transforms_pass(self):
+        self.assertEqual(self.severities((self.M, "Compose"), (self.M, "Resize"), (self.M, "ToTensor"), (self.M, "Normalize"),
+                                         ("torchvision.transforms.functional", "InterpolationMode")), [])
+        # Compose() made and its state set, as protocol 2 writes it
+        self.assertEqual(self.severities((self.M, "Compose"), call=b")\x81}b0"), [])
+
+    def test_what_is_not_listed_still_fails(self):
+        for m, n in ((self.M, "Lambda"), (self.M, "os"), (self.M, "Compose.__call__"), (self.M, "torch.load"),
+                     ("torchvision.transforms.functional", "to_tensor"), ("torchvision.transforms", "os"),
+                     ("torchvision.datasets.utils", "download_url"), ("torchvision.datasets.folder", "pil_loader")):
+            self.assertTrue({"high", "critical"} & set(self.severities((m, n))), (m, n))
+
+    def test_an_attack_beside_the_transforms_is_found(self):
+        self.assertIn("critical", self.severities((self.M, "Compose"), ("posix", "system")))
 
 
 if __name__ == "__main__":

@@ -180,6 +180,16 @@ SAFE_EXACT = {
     # (`generate.py check` refuses one)
     "tensorflow.python.keras.metrics.CategoricalAccuracy", "tensorflow.python.keras.metrics.Mean",
 }
+# The image transforms of torchvision, which a classifier keeps with its weights (Ultralytics does). Read by hand in the
+# source of 0.15.2, 0.18.1, 0.20.1, 0.23.0 and 0.29.2: each is defined in all five, none has a hook that a load runs of
+# its own (__reduce__, __setstate__, __new__, __setattr__), and the constructors only check and store what they are given.
+# `Lambda` is left out, as it holds a function, and so are `RandomTransforms`, the bare base, and torchvision.transforms.v2.
+SAFE_EXACT |= {"torchvision.transforms.functional.InterpolationMode"} | {"torchvision.transforms.transforms." + n for n in (
+    "CenterCrop ColorJitter Compose ConvertImageDtype ElasticTransform FiveCrop GaussianBlur Grayscale "
+    "LinearTransformation Normalize PILToTensor Pad RandomAdjustSharpness RandomAffine RandomApply RandomAutocontrast "
+    "RandomChoice RandomCrop RandomEqualize RandomErasing RandomGrayscale RandomHorizontalFlip RandomInvert RandomOrder "
+    "RandomPerspective RandomPosterize RandomResizedCrop RandomRotation RandomSolarize RandomVerticalFlip Resize TenCrop "
+    "ToPILImage ToTensor").split()}
 # BEGIN GENERATED SAFE CLASSES (hack/safelist/generate.py)
 # Classes of scikit-learn and Keras by the module and name a pickle gives them, from the releases
 #   scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
@@ -2552,7 +2562,12 @@ TEMPLATE_TOO_LONG = f"is longer than the {MAX_TEMPLATE}-byte limit: it was read 
 GGUF_MAX_STRINGS = 1 << 24  # GGUF keys and strings walked per file: about 3 s
 TEMPLATE_AFTER_STRINGS = (f"follows GGUF metadata that was not read (more than {GGUF_MAX_STRINGS} keys and strings, "
                           "or an entry that does not parse): it was not read whole")
-TEMPLATE_NOT_READ = (TEMPLATE_UNREAD, TEMPLATE_UNSURE, TEMPLATE_TOO_LONG, TEMPLATE_AFTER_STRINGS)
+# A template that Jinja itself refuses, by one of the exact forms of
+# _Reader.refused, renders nothing: a warning (medium). A block the reader
+# alone cannot parse stays TEMPLATE_UNSURE.
+TEMPLATE_REFUSED = ("is not valid Jinja, so Jinja refuses to render it (a Go template of Ollama, or a quote that ends a "
+                    "string early): a program that reads another template language may still render it")
+TEMPLATE_NOT_READ = (TEMPLATE_UNREAD, TEMPLATE_UNSURE, TEMPLATE_TOO_LONG, TEMPLATE_AFTER_STRINGS, TEMPLATE_REFUSED)
 _JSON_KEY = re.compile(rb'"\s*:\s*')
 _JSON_STRING = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"', re.S)
 _JSON_MARK = re.compile(rb'["\[\]{}]')
@@ -2772,9 +2787,24 @@ _JINJA_GLOBALS = frozenset(("lipsum", "cycler", "joiner", "namespace", "dict", "
 _LOOP_NUMBERS = frozenset(("index", "index0", "revindex", "revindex0", "length", "depth", "depth0", "first", "last",
                            "changed"))
 _JINJA_CONSTS = frozenset(("true", "false", "none", "True", "False", "None"))
+# A name that may follow a string in an expression; any other is a syntax error.
+_JINJA_AFTER_STRING = frozenset(("and", "or", "not", "in", "is", "if", "else"))
+# The statements that an end tag closes ("generation" is of transformers).
+_JINJA_PAIRED = frozenset(("if", "for", "set", "with", "macro", "call", "filter", "block", "autoescape", "generation"))
+_JINJA_ANY_RAW = re.compile(r"\{%[-+]?\s*raw\b")
 _JINJA_COMPARE = frozenset(("==", "!=", "<", ">", "<=", ">="))
 _JINJA_INTS = {"+": int.__add__, "-": int.__sub__, "*": int.__mul__, "//": int.__floordiv__, "%": int.__mod__}
 _JINJA_LEVEL = {"+": 1, "-": 1, "~": 2, "*": 3, "/": 3, "//": 3, "%": 3, "**": 4}
+
+
+def template_severity(esc: str) -> str:
+    """The severity of what template_escape or first_escape returned."""
+    return "critical" if esc not in TEMPLATE_NOT_READ else "medium" if esc == TEMPLATE_REFUSED else "high"
+
+
+def template_rank(esc: str) -> int:
+    """The order in which the templates of one file are reported: an escape, a template not read, one Jinja refuses."""
+    return ("critical", "high", "medium").index(template_severity(esc))
 
 
 class TemplateTooLong(Exception):
@@ -3018,6 +3048,7 @@ class _Reader:
         self.mutated: "set | None" = set()  # the keys of every dict a mutator is read on; None: any
         self.tables = self.called_any = False  # a table is looked up by a computed key; a value not known is called
         self.toks, self.pos, self.scope, self.sinks, self.unread, self.bodies = [], 0, [], 0, 0, {}
+        self.guard, self.literals = None, self.literal_dicts()  # (key, table) of the "if key in table" right before this block
         for name, vals in (_UNKNOWN_TOKENS if tokens is None else tokens).items():
             for x in vals:
                 self.given[name] = _join(self.given.get(name), _TEXT if x is None else _literal(x) or _ANY)
@@ -3043,6 +3074,7 @@ class _Reader:
         self.changed, self.sinks, self.unread, self.scope = False, 0, 0, []
         for n, b in enumerate(self.blocks):
             self.toks, self.pos = b.toks, 0
+            self.guard = self.guarded(n)
             try:
                 if b.statement:
                     self.statement(n)
@@ -3054,6 +3086,65 @@ class _Reader:
                 self.unread += 1
             except RecursionError:
                 raise TemplateTooLong from None
+
+    def refused(self) -> bool:
+        """Whether Jinja refuses the template, whatever it renders: Jinja parses all of it before it runs any, so one
+        syntax error anywhere, also in a branch that is never taken, is enough. Three exact forms count, each an
+        error in every release of Jinja 2 and 3, and nothing else the reader cannot parse: a "$" in a block outside
+        strings, which is no character of Jinja's; a "." where the expression of a {{ }} starts; and, in a {{ }}, set,
+        if or elif, a string with a name after it that is no operator. A template with a {% raw %} never counts, as
+        releases differ in where one ends, and what looks like a block in it is text."""
+        if _JINJA_ANY_RAW.search(self.text):
+            return False
+        for b in self.blocks:
+            if ("o", "$") in b.toks or not b.statement and b.toks[:1] == [("o", ".")]:
+                return True
+            if (not b.statement or b.toks[:1] and b.toks[0] in (("n", "set"), ("n", "if"), ("n", "elif"))) and any(
+                    a[0] == "s" and k == "n" and w not in _JINJA_AFTER_STRING for a, (k, w) in zip(b.toks, b.toks[1:])):
+                return True
+        return False
+
+    def literal_dicts(self) -> dict:
+        """The names whose only binding in the template is one {% set NAME = {...} %} outside every other statement, and
+        the number of that block: from there on the name is that dict. In a branch, a loop or a macro, or before the
+        block, the name may be what the renderer passes in."""
+        bound, dicts, depth = {}, {}, 0
+        for n, b in enumerate(self.blocks):
+            kw = b.toks[0][1] if b.statement and b.toks and b.toks[0][0] == "n" else ""
+            if kw.startswith("end"):
+                if kw[3:] not in _JINJA_PAIRED:
+                    return {}
+                depth -= 1
+            eq = b.toks.index(("o", "=")) if kw == "set" and ("o", "=") in b.toks else len(b.toks)
+            if kw in ("set", "for", "with", "macro", "call", "import", "from"):
+                for w in {_identifier(w) for k, w in b.toks[1:eq] if k == "n"}:
+                    bound[w] = bound.get(w, 0) + 1
+            if kw == "set" and eq == 2 and not depth and b.toks[3:4] == [("o", "{")] and b.toks[-1] == ("o", "}"):
+                dicts[_identifier(b.toks[1][1])] = n
+            depth += kw in _JINJA_PAIRED and (kw != "set" or eq == len(b.toks))
+        return {w: n for w, n in dicts.items() if bound[w] == 1}
+
+    def guarded(self, n: int) -> "tuple[str, str] | None":
+        """(key, table) when block n is a {{ }}, set or if right after {% if key in table %} or the same elif, both of
+        them plain names, alone or followed by "and" conditions: there table[key] is a value of the table and never an
+        attribute, as Jinja asks for the item first. Nothing stands between the test and the lookup, so neither name
+        can have changed."""
+        if not n or self.blocks[n].statement and self.blocks[n].toks[:1] not in ([("n", "set")], [("n", "if")]):
+            return None
+        b = self.blocks[n - 1]
+        t, depth = b.toks, 0
+        if not b.statement or len(t) < 4 or t[0] not in (("n", "if"), ("n", "elif")) or t[2] != ("n", "in") or \
+                t[1][0] != "n" or t[3][0] != "n" or len(t) > 4 and t[4] != ("n", "and"):
+            return None
+        for kind, tok in t[4:]:
+            if kind == "o" and tok in "([{":
+                depth += 1
+            elif kind == "o" and tok in ")]}":
+                depth -= 1
+            elif not depth and (kind, tok) in (("n", "or"), ("n", "if"), ("n", "else"), ("o", ",")):
+                return None
+        key, table = _identifier(t[1][1]), _identifier(t[3][1])
+        return (key, table) if self.literals.get(table, n) < n - 1 else None
 
     # Tokens.
 
@@ -3632,6 +3723,10 @@ class _Reader:
             self.pos += 2
             return self.attr(v, self.peek(-2)[1])
         parts, sliced, count, start = [None], False, 0, self.pos
+        # table[key] right after {% if key in table %}: the "[" is read, the name before it is the whole of v
+        safe = self.guard and start > 1 and self.toks[start - 2][0] == "n" and \
+            self.toks[start - 3:start - 2] != [("o", ".")] and self.peek()[0] == "n" and self.peek(1) == ("o", "]") and \
+            (_identifier(self.peek()[1]), _identifier(self.toks[start - 2][1])) == self.guard
         while not self.take("]"):
             if self.take(":"):
                 sliced = True
@@ -3650,6 +3745,10 @@ class _Reader:
         i = parts[0] if count == 1 and parts[0] else _NUMBER  # x[a, b]: a tuple is no name
         # A name in it that holds a number now may hold text in a later reading.
         self.sinks += any(kind == "n" for kind, _ in self.toks[start:self.pos])
+        if safe and (got := self.table(v, member=True)) is not None:
+            for s in i.text:
+                self.listed_name(s)
+            return got
         if i.more and (got := self.table(v)) is not None:
             self.charge(len(i.text))
             for s in i.text:  # the key may hold a listed name beside what the reader does not compute
@@ -3658,18 +3757,21 @@ class _Reader:
         self.sink(i)
         return _ANY if i.more else self.item(v, i)
 
-    def table(self, v: _Value) -> "_Value | None":
+    def table(self, v: _Value, member: bool = False) -> "_Value | None":
         """What v[key] gives for any key, when v is a dict or namespace that the template made and its values are
         plain: strings of the template, and values of the conversation (B682). It is one of those values, so it is
         read as that, and a key built from the template's text is not an attribute name of anything the reader
         does not see: it can reach an attribute of the table itself, and what is then done with that attribute is
         checked at its own step (a key or an attribute name it takes is read as any other). None where the table
         could hold more: a template that changes a dict in place, a value that holds text the reader does not
-        compute, a list or a dict (a second step), or a value that is not a table the template made."""
+        compute, a list or a dict (a second step), or a value that is not a table the template made. member: the key is
+        known to be one of the table's (guarded), so the value is one of the table's own, also a list or a dict."""
         if v is _ANY or not v.obj or v.more or v.text:
             return None
         if self.changes and (self.mutated is None or not v.keys or v.keys & self.mutated):
             return None  # a dict that may be this one is changed in place
+        if member:
+            return _outside(_join(v.val, v.item) or _OUTSIDE)
         for part in (v.val, v.item) if not v.table else ():
             if part is not None and (part is _ANY or part.more or part.item is not None or part.val is not None or
                                      part.obj or part.keys):
@@ -3855,7 +3957,8 @@ def template_escape(text, budget: list | None = None, tokens: "dict | None" = No
     attribute name (_Reader); TEMPLATE_UNREAD when the code runs past budget
     (template_budget, shared by the templates of one file), and
     TEMPLATE_UNSURE when it holds no escape but text of the template reaches
-    an attribute name the reader does not know. tokens maps each special
+    an attribute name the reader does not know, or TEMPLATE_REFUSED in its
+    place when Jinja refuses the template (_Reader.refused). tokens maps each special
     token the renderer passes in to the values it may hold
     (template_tokens); None when they are not known, and then each is a text
     the reader does not know. GGUF metadata, tokenizer JSON, .jinja files and
@@ -3872,7 +3975,7 @@ def template_escape(text, budget: list | None = None, tokens: "dict | None" = No
     except TemplateTooLong:
         if not reader or not reader.escape and not reader.unsure:
             return TEMPLATE_UNREAD
-    return reader.escape or (TEMPLATE_UNSURE if reader.unsure else "")
+    return reader.escape or (("" if not reader.unsure else TEMPLATE_REFUSED if reader.refused() else TEMPLATE_UNSURE))
 
 
 def gguf_metadata(data) -> "tuple[dict, list, int, str]":
@@ -4145,9 +4248,9 @@ def first_escape(templates, budget: list, tokens: "dict | None" = None) -> str:
             esc = template_escape(text, budget, tokens)
             if esc and esc not in TEMPLATE_NOT_READ:
                 return esc
-            unread = unread or why or esc
+            unread = min((u for u in (unread, why, esc) if u), key=template_rank, default="")
     except TemplateTooLong:
-        unread = unread or TEMPLATE_UNREAD
+        unread = min((u for u in (unread, TEMPLATE_UNREAD) if u), key=template_rank)
     return unread
 
 
@@ -4231,7 +4334,7 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         (meta, templates, unread, order), budget = gguf_metadata(data), template_budget()
         if esc := first_escape(gguf_templates(data, templates, unread, order, budget), budget,
                                template_tokens([gguf_tokens(data, meta, order)])):
-            add(*(("high", "GGUF chat template " + esc, "") if esc in TEMPLATE_NOT_READ else
+            add(*((template_severity(esc), "GGUF chat template " + esc, "") if esc in TEMPLATE_NOT_READ else
                   ("critical", "GGUF chat template " + TEMPLATE_ESCAPED, esc)))
     if low.endswith(".onnx"):
         for m in ONNX_LOCATION.finditer(data):
@@ -4268,8 +4371,8 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         else:
             found = []
         # An escape in any template is reported before a template not read.
-        for tname, esc in sorted((f for f in found if f[1]), key=lambda f: f[1] in TEMPLATE_NOT_READ)[:1]:
-            add(*(("high", f"tokenizer chat template {tname}{esc}", "") if esc in TEMPLATE_NOT_READ else
+        for tname, esc in sorted((f for f in found if f[1]), key=lambda f: template_rank(f[1]))[:1]:
+            add(*((template_severity(esc), f"tokenizer chat template {tname}{esc}", "") if esc in TEMPLATE_NOT_READ else
                   ("critical", f"tokenizer chat template {tname}{TEMPLATE_ESCAPED}", esc)))
     if chat_template_file(name, member):
         if len(data) > MAX_TEMPLATE:
@@ -4278,7 +4381,7 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         if esc == TEMPLATE_UNREAD:
             out.append(not_scanned(location, "chat template " + TEMPLATE_UNREAD, member))
         elif esc:
-            add(*(("high", "chat template file " + esc, "") if esc in TEMPLATE_NOT_READ else
+            add(*((template_severity(esc), "chat template file " + esc, "") if esc in TEMPLATE_NOT_READ else
                   ("critical", "chat template file " + TEMPLATE_ESCAPED, esc)))
     return out
 
@@ -4657,6 +4760,7 @@ def safetensors_problem(header: bytes, buffer: int) -> tuple[str, str]:
             return "medium", f"__metadata__ {key[:64]!r} " + (
                 "holds template code longer than the read limit" if esc == TEMPLATE_UNREAD else
                 "holds template code that builds a name the reader does not compute" if esc == TEMPLATE_UNSURE else
+                "holds template code that is not valid Jinja" if esc == TEMPLATE_REFUSED else
                 "holds a Jinja sandbox escape")
     return "", ""
 

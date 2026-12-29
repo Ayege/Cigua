@@ -121,9 +121,14 @@ read first.
 1. The scanner is frozen after B685 and B686 are fixed and audited, and before any file is fetched. The commit and the
    SHA-256 of `plugins/pickle-scanner/scanner.py` are written here in a commit that changes only this file:
 
-   > Frozen: (to be written at the freeze; nothing was fetched before it). The records of the generated lists as they
-   > are now: SHA-256 `ff2e75841a43f404f900a2d701cf32b25e05709a75b74149c688d4c543c786aa` (`hack/safelist/records/sklearn.jsonl`
-   > and `keras.jsonl`, one after the other; the headers of both blocks carry it), to be confirmed or replaced at the freeze.
+   > Frozen: commit `c64a6f00f05027c3d0c32ceff343d61bc332bb5b`, with `plugins/pickle-scanner/scanner.py` of SHA-256
+   > `b139beb387db5538a0a849933ef8b47e9b818829470c2a12c8d890cb8b71abf2`, on 2026-12-28 16:33, after B685, B686 and B689 were fixed,
+   > audited and merged to main (`5b94c9af`). No file had been fetched. `generate.py check` passes. The records of the
+   > generated lists are confirmed: SHA-256 `ff2e75841a43f404f900a2d701cf32b25e05709a75b74149c688d4c543c786aa` (`hack/safelist/records/sklearn.jsonl`
+   > and `keras.jsonl`, one after the other; the headers of both blocks carry it); 771 class names, SHA-256
+   > `574f414d8ef530337f579552e1383344bd32c674d560d8081e5a390178f03b81`; 12 function names, SHA-256
+   > `836f6b782084b480462fc97b00bf8622ad6a9e261e50e06f4fcf2f920558268b`. This pass runs the two safe strata only; the malicious stratum
+   > is not fetched or scored in it, and stays to be run by these rules with its own number.
 
    The commits of this round after it change only `hack/eval/model-files/` and documents. The generated lists (the marked
    blocks `SAFE_CLASSES`, and `SAFE_FUNCTIONS` with `NEWOBJ_FUNCTIONS`, in `plugins/pickle-scanner/scanner.py`; there is

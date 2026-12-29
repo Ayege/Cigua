@@ -1,0 +1,9 @@
+# The parser that checks the templates Cigua says Jinja refuses (ROUND-6.md, `round6.py refused`): it parses and never renders.
+#   uv run --no-project --isolated --with-requirements tools-round6.txt python -I round6.py refused OUT/readings.jsonl
+# PyPI's SHA-256 of the wheels for macOS on Apple silicon with Python 3.12, and of the source archives, as listed on 2026-12-28.
+jinja2==3.1.6 \
+    --hash=sha256:85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67 \
+    --hash=sha256:0137fb05990d35f1275a587e9aee6d56da821fc83491a0fb838183be43f66d6d
+markupsafe==3.0.4 \
+    --hash=sha256:0930db9bdc62d22944e10b066448bb65dc9abe9112880c7cab8da54db4284d5f \
+    --hash=sha256:2e9ad7dd851bf45fab9f75cbff4cb493fee9979e8d8c7c9c3ee119022518edd6
