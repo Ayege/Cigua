@@ -1,0 +1,79 @@
+created: "2026-12-29T00:40:04.684789Z"
+detections:
+- f1: 0.9796
+  falseAlarms:
+  - pickle-benign-torch-state
+  fn: 0
+  fp: 1
+  fpr: 0.25
+  id: CG-SC-001
+  precision: 0.96
+  recall: 1
+  tn: 3
+  tp: 24
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-004
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-005
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-006
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-007
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-008
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-010
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+detector: modelaudit
+errors: 0
+latencyMs:
+  p50: 4508.2382
+  p95: 6117.2351
+  p99: 6698.1394
+normalized: false
+samples: 28
+suite: scanners-pickle
+suiteVersion: "2026-12-28"
+threshold: 0
+version: ""

@@ -3,6 +3,7 @@ package rules
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -154,7 +155,7 @@ func (f *flow) canon(name string) string {
 		return strings.ToLower(name) // PHP finds a function and a class in any case; a value is found by the name as it is written
 	}
 	first, rest, dotted := strings.Cut(name, ".")
-	if a, ok := f.alias[first]; ok {
+	if a, ok := f.aliasFor(first); ok {
 		first = a
 	}
 	for flowGlobals[first] && dotted {
@@ -328,6 +329,12 @@ func (f *flow) heldBy(raw, c string) taint {
 		parts := strings.Split(name, ".")
 		for k := 1; k <= min(len(parts), 4); k++ {
 			joined := strings.Join(parts[:k], ".")
+			if t := f.localTaint(joined); t > fromNothing {
+				if k < len(parts) && flowPlain[parts[k]] {
+					return fromNothing
+				}
+				return t
+			}
 			for _, sc := range f.scopes() {
 				if t := f.vars[sc+joined]; t > fromNothing {
 					if k < len(parts) && flowPlain[parts[k]] {
@@ -424,6 +431,13 @@ func (f *flow) rewrite(s string) string {
 // code reads a statement of a program in a language that is not a shell.
 func (f *flow) code(s flowStmt, _ flowLang) {
 	text := f.rewrite(s.text)
+	f.at = s
+	f.at.last = max(s.last, s.line)
+	if f.lang == langJS {
+		if at := closesFirst.FindStringIndex(text); at != nil && jsDeclares.MatchString(text[at[1]:]) {
+			text = text[at[1]:] // } const r = eval: the brace is the end of what stands before
+		}
+	}
 	if f.lang == langPy {
 		if m := lambdaDef.FindStringSubmatch(text); m != nil {
 			text = "def " + m[1] + "(" + m[2] + "): " + m[3] // run = lambda c: os.system(c) is a function of one statement
@@ -475,7 +489,13 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	}
 	f.noteText(text, targets, expr, is)
 	if is && len(targets) == 1 {
-		if ws, ok := listWords(expr); ok {
+		if ws, more := f.lists[f.key(targets[0])]; more && listGrows.MatchString(text) {
+			if len(ws) < maxListWords { // cmd += [a, b] puts words after the program
+				f.lists[f.key(targets[0])] = append(slices.Clone(ws), listParts(expr)...)
+			} else {
+				delete(f.lists, f.key(targets[0]))
+			}
+		} else if ws, ok := listWords(expr); ok {
 			f.lists[f.key(targets[0])] = ws
 		} else {
 			delete(f.lists, f.key(targets[0]))
@@ -489,12 +509,16 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 			f.pvars[f.key(m[1])] = true
 		}
 	}
+	taintName := f.taintSet
+	if f.lang == langJS && jsDeclares.MatchString(text) {
+		taintName = f.taintLocal
+	}
 	long := len(expr) > longStatement // minified code: names far apart are unrelated
 	f.saves(targets, expr, masked, info)
 	if !long {
 		made := info.from > fromNothing && hasTopLiteral(expr) // a text made around the value
 		for _, t := range targets {
-			f.taintVar(t, info.from)
+			taintName(t, info.from)
 			if made {
 				f.mixed[f.key(t)] = f.commandSkeleton(expr)
 			}
@@ -514,7 +538,7 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 		}
 	}
 	if is && len(targets) == 1 {
-		f.aliasOf(targets[0], strings.TrimSpace(expr))
+		f.aliasOf(targets[0], strings.TrimSpace(expr), f.lang == langJS && jsDeclares.MatchString(text))
 	}
 	budget := longBudget * len(masked) // how much of a long statement is read again, in all the windows of its sinks
 	f.cutBudget = longBudget * len(masked)
@@ -590,7 +614,7 @@ func (f *flow) markLong(targets []string, expr, masked string, all taint) {
 // function: const f = (a) => a, y = await fetch(U). The function ends at the bracket that closes its body, or, when
 // its body is one value, at the comma after that value.
 func (f *flow) afterFunction(rest string, block bool) {
-	masked := maskStrings(rest)
+	masked := f.mask(rest)
 	if len(masked) != len(rest) || !strings.Contains(masked, ",") {
 		return
 	}
@@ -1032,7 +1056,40 @@ func (f *flow) commandWordsOf(args []string) []string {
 			}
 		}
 	}
+	if len(args) > 0 {
+		// cmd + [a, b], where cmd is a list: the program is the one that the list starts with
+		if m := listPlus.FindStringSubmatch(strings.TrimSpace(args[0])); m != nil {
+			for _, sc := range f.scopes() {
+				if ws, ok := f.lists[sc+m[1]]; ok {
+					return append(slices.Clone(ws), listParts(m[2])...)
+				}
+			}
+		}
+	}
 	return commandWords(args)
+}
+
+// closesFirst are the brackets that a line closes before it sets a name.
+var closesFirst = regexp.MustCompile(`^[}\s;]*}[\s;]*`)
+
+// maxListWords is how many words of a list that grows are kept.
+const maxListWords = 64
+
+var (
+	listGrows = regexp.MustCompile(`^[A-Za-z_]\w*\s*\+=`)
+	listPlus  = regexp.MustCompile(`^([A-Za-z_]\w*)\s*\+\s*(\[.*)$`)
+)
+
+// listParts are the words that an expression adds to a list: the items of a
+// list that is written out, or the expression as one word.
+func listParts(expr string) []string {
+	e := strings.TrimSpace(expr)
+	if strings.HasPrefix(e, "[") {
+		if end := bracketEnd(maskStrings(e), 0); end == len(e) && end > 1 {
+			return splitTop(e[1 : end-1])
+		}
+	}
+	return []string{e}
 }
 
 // listWords reads an expression that is a list, or lists joined with +, as the
@@ -1310,7 +1367,7 @@ func (f *flow) callbackParams(masked string) {
 			}
 			for _, p := range strings.Split(masked[m[i]:m[i+1]], ",") {
 				if p = strings.TrimSpace(p); bareName.MatchString(p) {
-					f.taintVar(p, fromNetwork)
+					f.taintLocal(p, fromNetwork)
 					if !strings.HasSuffix(strings.TrimRight(masked[:m[0]], " \t"), "then(") {
 						f.noteCallback(p)
 					}
@@ -1333,7 +1390,7 @@ func (f *flow) destructured(text string) bool {
 }
 
 // aliasOf notes that a name stands for the name it is set to.
-func (f *flow) aliasOf(target, rhs string) {
+func (f *flow) aliasOf(target, rhs string, declared bool) {
 	if m := promisified.FindStringSubmatch(rhs); m != nil {
 		rhs = m[1]
 	}
@@ -1345,7 +1402,10 @@ func (f *flow) aliasOf(target, rhs string) {
 	if !flowMods[first] && f.sinkOf(c) == notSink && !f.isSource(c) && !flowDecoders[lastWord(c)] {
 		return
 	}
-	if c != target && f.alias[target] != c {
+	if c == target || (declared && f.scopeAlias(target, c)) {
+		return
+	}
+	if f.alias[target] != c {
 		f.alias[target], f.changed = c, true
 	}
 }

@@ -78,6 +78,10 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: cigua-worker, app.kubernetes.io/part-of: cigua}
+      {{- if $sj.enabled }}
+      # The worker reads its scanners at start: a changed list rolls it.
+      annotations: {checksum/scanners: {{ toYaml .Values.worker.scanners | sha256sum }}}
+      {{- end }}
     spec:
       serviceAccountName: cigua-worker
       containers:

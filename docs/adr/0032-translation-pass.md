@@ -26,8 +26,8 @@ Options considered:
 
 1. A multilingual prompt-injection classifier. Meta's Prompt Guard 2 is
    multilingual but under the Llama license, which fails the Tier C
-   admission bar (Apache-2.0, MIT or BSD). The open fine-tuned model is
-   launch-track L2 and will be measured on the same suite.
+   admission bar (Apache-2.0, MIT or BSD). The open fine-tuned model was
+   launch-track L2; it was removed on 2026-12-28 (ADR-0017 amendment).
 2. Translate, then take the higher score of the original and the
    translation. Measured: no change in false positives (10 of 28), because the
    original still fires.
@@ -97,8 +97,8 @@ above. In flagged mode, translation can only clear a detection, never add one.
 It gives up attacks that only the translation shows; none were measured on
 these suites with 0.4.0.
 
-Measured with ml-detectors 0.4.0 (`CIGUA_MODEL_PI3`), guard path, concurrency
-1, CPU, load average about 4.5:
+Measured with ml-detectors 0.4.0 (the two shipped models and a third that
+Cigua had trained, removed on 2026-12-28), guard path, concurrency 1, CPU, load average about 4.5:
 
 | Suite | always | flagged |
 |---|---|---|

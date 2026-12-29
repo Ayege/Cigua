@@ -2,6 +2,7 @@
 # Helm upgrade N-1 -> N and CRD version move (Phase 14, ADR-0038).
 # Installs the chart and images of BASE_REF on kind, creates objects the way
 # that release wrote them, upgrades to the working tree, and checks:
+#   - the chart refuses the upgrade while the CRDs do not serve v1beta1;
 #   - every Deployment rolls out on the new release;
 #   - objects created before the upgrade read back at v1beta1 and v1alpha1;
 #   - the operator renders them into the guard config;
@@ -46,8 +47,21 @@ check "object created at $OLD" "kubectl -n $NS get securityprofile before-upgrad
 
 log "upgrade to the working tree"
 chart_images "$ROOT" dev
+# The chart must refuse the upgrade while the installed CRDs do not serve
+# v1beta1 (cigua.crdServes). A base that already serves it gets it switched
+# off for the check; applying the CRDs below switches it back on.
+v1beta1_served() { kubectl get crd securityprofiles.cigua.dev -o json | python3 -c 'import json,sys; sys.exit(not any(v["name"]=="v1beta1" and v["served"] for v in json.load(sys.stdin)["spec"]["versions"]))'; }
+if v1beta1_served; then
+  i=$(kubectl get crd securityprofiles.cigua.dev -o json | python3 -c 'import json,sys; print([v["name"] for v in json.load(sys.stdin)["spec"]["versions"]].index("v1beta1"))')
+  kubectl patch crd securityprofiles.cigua.dev --type=json -p "[{\"op\":\"replace\",\"path\":\"/spec/versions/$i/served\",\"value\":false}]" >/dev/null
+fi
+# shellcheck disable=SC2046
+if out=$(helm upgrade cigua "$C" -n $NS --dry-run=server $(chart_values dev) 2>&1); then out="not refused"; fi
+check "chart refuses to upgrade over CRDs that do not serve v1beta1" '[[ $out == *"do not serve v1beta1"*"kubectl apply --server-side"* ]] || { echo "$out" | tail -3; false; }'
 # Helm never upgrades CRDs in crds/: apply them first (docs/compatibility.md).
 kubectl apply --server-side --force-conflicts -f "$C/crds" >/dev/null
+# shellcheck disable=SC2046
+check "chart accepts the upgrade once they do" 'helm upgrade cigua "$C" -n $NS --dry-run=server $(chart_values dev) >/dev/null'
 # shellcheck disable=SC2046
 helm upgrade cigua "$C" -n $NS --wait --timeout 5m $(chart_values dev) >/dev/null
 check "new release rolled out" rolled_out

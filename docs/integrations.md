@@ -33,7 +33,10 @@ still work but put the token in the Helm values; the [SIEM README](https://githu
 says how to move them. Events wait on disk until the SIEM has taken them
 (`file_storage` in `CIGUA_SIEM_QUEUE_DIR`: mount a volume that outlives the
 pod) and failed exports are retried, so a SIEM outage or a collector restart
-loses nothing. `secops.yaml` and `sentinel.yaml` queue on disk but have no
+loses nothing. `datadog.yaml` and `sentinel.yaml` are weaker: their exporters
+take events off the disk and hold them in memory until they are sent, so a
+collector that stops during an outage of Datadog or Application Insights loses
+them. `secops.yaml` and `sentinel.yaml` queue on disk but have no
 exporter retry setting: their clients retry on their own.
 
 `tls.yaml` serves the receiver over TLS, so the header and the findings do
@@ -64,7 +67,9 @@ which Secrets the collector needs and the guard's egress rule.
 Each log record's body is the CloudEvent JSON with the OCSF finding in
 `data`, so SIEM parsers read OCSF fields directly. `hack/e2e/siem.sh` checks
 that one finding reaches the Splunk, Elastic and Datadog intake APIs (fakes)
-over TLS; CI runs it whenever these files change. `hack/e2e/siem-k8s.sh`
+over TLS, and that an outage of the three loses nothing, for Splunk and
+Elastic also when the collector is killed during it; CI runs it whenever these
+files change. `hack/e2e/siem-k8s.sh`
 runs the Kubernetes manifest on kind.
 
 The collector has no exporter for the Azure Logs Ingestion API and cannot

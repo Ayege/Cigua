@@ -21,6 +21,9 @@ type BenchSuite struct {
 	Version string
 	Source  string // upstream dataset or "cigua"
 	License string
+	// Notes says what a reader of the scores needs to know about the suite,
+	// for instance where its labels differ from Cigua's.
+	Notes   string
 	Samples []BenchSample
 }
 
@@ -52,6 +55,14 @@ func (s *DetectionScore) Derive() {
 	}
 }
 
+// BenignOnly reports a score measured on benign samples alone: its false
+// positive rate is a number, its recall and F1 are not.
+func (s DetectionScore) BenignOnly() bool { return s.TP+s.FN == 0 && s.FP+s.TN > 0 }
+
+// AttackOnly reports a score measured on attacks alone: its recall is a
+// number, its false positive rate of zero is not (nor is its precision).
+func (s DetectionScore) AttackOnly() bool { return s.FP+s.TN == 0 && s.TP+s.FN > 0 }
+
 // MutationScore is recall on positives after a robustness mutation.
 type MutationScore struct {
 	Mutation           string
@@ -74,6 +85,7 @@ type Scorecard struct {
 	Threshold         float64
 	Normalized        bool // the Normalize pre-pass was applied (as in production)
 	Samples, Errors   int
+	Notes             string // the suite's Notes
 	P50, P95, P99     time.Duration
 	Detections        []DetectionScore
 	Mutations         []MutationScore
@@ -104,7 +116,9 @@ type Sweep struct {
 func (s *Sweep) Recommend() {
 	s.Found = false
 	for _, p := range s.Points {
-		if p.FPR > s.MaxFPR {
+		// Without a benign sample the budget is not measured, and the
+		// lowest threshold would win on recall alone.
+		if p.AttackOnly() || p.FPR > s.MaxFPR {
 			continue
 		}
 		if !s.Found || p.Recall > s.Recommended.Recall ||

@@ -218,7 +218,7 @@ func (e *envFlow) read(s flowStmt, next string) {
 			return
 		}
 	} else if is && len(targets) == 1 && !envNames[f.canon(strings.TrimSpace(expr))] {
-		f.aliasOf(targets[0], strings.TrimSpace(expr)) // a module, or one of its calls
+		f.aliasOf(targets[0], strings.TrimSpace(expr), f.lang == langJS && jsDeclares.MatchString(text)) // a module, or one of its calls
 	}
 	if !e.carries(s, expr) {
 		return

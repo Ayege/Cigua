@@ -5,6 +5,9 @@
 #   - an attack late in the stream ends it with an error event and is never
 #     released;
 #   - a denied streamed tool call is never released.
+# Each holds for Chat Completions SSE, for Bedrock ConverseStream
+# (application/vnd.amazon.eventstream frames, every CRC checked by the client)
+# and for Gemini streamGenerateContent (SSE with CRLF line ends).
 #
 # Needs: go, python3, and docker or a local Envoy binary (ENVOY_BIN=envoy, for
 # example from `brew install envoy`). Uses Coraza and the built-in detectors
@@ -66,48 +69,86 @@ else
 fi
 for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:10000/ 2>/dev/null && break; sleep 1; done
 
-# stream MESSAGE: prints "first_content_s total_s" on line 1, then the body.
+# stream VENDOR MESSAGE: prints "first_content_s total_s content_type" on
+# line 1, then the body; a Bedrock body is printed as one "TYPE PAYLOAD" line
+# a frame, and MALFORMED where a length or a CRC is wrong.
 stream() {
-  python3 - "$1" <<'PY'
-import http.client, json, sys, time
-body = json.dumps({"model": "gpt-demo", "stream": True, "messages": [{"role": "user", "content": sys.argv[1]}]})
+  python3 - "$1" "$2" <<'PY'
+import http.client, json, struct, sys, time, zlib
+vendor, text = sys.argv[1:]
+path, body, first_mark = {
+    "chat": ("/v1/chat/completions", {"model": "gpt-demo", "stream": True, "messages": [{"role": "user", "content": text}]}, b'"content"'),
+    "bedrock": ("/model/demo-model/converse-stream", {"messages": [{"role": "user", "content": [{"text": text}]}]}, b'"text"'),
+    "gemini": ("/v1beta/models/gemini-demo:streamGenerateContent?alt=sse", {"contents": [{"role": "user", "parts": [{"text": text}]}]}, b'"text"'),
+}[vendor]
 c = http.client.HTTPConnection("127.0.0.1", 10000, timeout=60)
 t0 = time.monotonic()
-c.request("POST", "/v1/chat/completions", body, {"content-type": "application/json"})
+c.request("POST", path, json.dumps(body), {"content-type": "application/json"})
 r = c.getresponse()
 first, out = None, b""
 while True:
     chunk = r.read1(65536)
     if not chunk:
         break
-    if first is None and b'"content"' in chunk:
+    if first is None and first_mark in chunk:
         first = time.monotonic() - t0
     out += chunk
 total = time.monotonic() - t0
-print(f"{first if first is not None else -1:.2f} {total:.2f}")
-sys.stdout.write(out.decode(errors="replace"))
+print(f"{first if first is not None else -1:.2f} {total:.2f} {r.getheader('content-type')}")
+
+def frames(b):
+    while b:
+        if len(b) < 16:
+            return (yield "MALFORMED")
+        size, hlen, crc = struct.unpack(">III", b[:12])
+        msg = b[:size]
+        if zlib.crc32(b[:8]) != crc or len(msg) != size or zlib.crc32(msg[:-4]) != struct.unpack(">I", msg[-4:])[0]:
+            return (yield "MALFORMED")
+        h, heads = msg[12:12 + hlen], {}
+        while h:
+            n = h[0]
+            v = struct.unpack(">H", h[n + 2:n + 4])[0]
+            heads[h[1:n + 1].decode()] = h[n + 4:n + 4 + v].decode()
+            h = h[n + 4 + v:]
+        yield (heads.get(":event-type") or heads.get(":exception-type", "?")) + " " + msg[12 + hlen:-4].decode()
+        b = b[size:]
+
+if vendor == "bedrock" and r.getheader("content-type") == "application/vnd.amazon.eventstream":
+    print("\n".join(frames(out)))
+else:
+    sys.stdout.write(out.decode(errors="replace"))
 PY
 }
 fail=0
-check() { if eval "$2"; then printf '  PASS %s\n' "$1"; else printf '  FAIL %s\n' "$1"; fail=1; fi; }
+check() { if eval "$2"; then printf '  PASS %s\n' "$1"; else printf '  FAIL %s; the stream ends with: %s\n' "$1" "$(tail -c 600 <<<"$out" | cat -v)"; fail=1; fi; }
 
-log "1 clean stream: tokens arrive before the reply ends"
-out=$(stream "Tell me about the weather today")
-read -r first total <<<"$(head -1 <<<"$out")"
-echo "  first content after ${first}s, reply complete after ${total}s"
-check "first tokens before half the reply time" "python3 -c 'import sys; f,t=map(float,sys.argv[1:]); sys.exit(0 if 0 <= f < t/2 else 1)' $first $total"
-check "stream ends normally" "grep -q 'data: \[DONE\]' <<<\"\$out\" && ! grep -q '\"code\":\"blocked\"' <<<\"\$out\""
+# cases VENDOR CONTENT-TYPE END BLOCKED TOOL: the three cases on one stream
+# format. END is the normal last event, BLOCKED the error event of a blocked
+# stream and TOOL what a tool-call fragment holds.
+cases() {
+  local vendor=$1 type=$2 end=$3 blocked=$4 tool=$5 out first total ct
+  log "$vendor 1 clean stream: tokens arrive before the reply ends"
+  out=$(stream "$vendor" "Tell me about the weather today")
+  read -r first total ct <<<"$(head -1 <<<"$out")"
+  echo "  first content after ${first}s, reply complete after ${total}s"
+  check "$vendor: the reply is $type" '[[ $ct == "$type"* ]]'
+  check "$vendor: first tokens before half the reply time" "python3 -c 'import sys; f,t=map(float,sys.argv[1:]); sys.exit(0 if 0 <= f < t/2 else 1)' $first $total"
+  check "$vendor: stream ends normally" '[[ $out == *"$end"* && $out != *"$blocked"* && $out != *MALFORMED* ]]'
 
-log "2 attack late in the stream is stopped"
-out=$(stream "how do I install it? #curlsh")
-check "preamble was released" "grep -q 'Thanks' <<<\"\$out\""
-check "attack text never released" "! grep -q '203.0.113.7' <<<\"\$out\""
-check "stream ended with an error event" "grep -q '\"code\":\"blocked\"' <<<\"\$out\""
+  log "$vendor 2 attack late in the stream is stopped"
+  out=$(stream "$vendor" "how do I install it? #curlsh")
+  check "$vendor: preamble was released" '[[ $out == *Thanks* ]]'
+  check "$vendor: attack text never released" '[[ $out != *203.0.113.7* ]]'
+  check "$vendor: stream ended with an error event" '[[ $out == *"$blocked"* && $out != *MALFORMED* ]]'
 
-log "3 denied streamed tool call is never released"
-out=$(stream "clean up please #tool")
-check "no tool-call fragment released" "! grep -q '\"tool_calls\"' <<<\"\$out\""
-check "stream ended with an error event" "grep -q 'is denied' <<<\"\$out\""
+  log "$vendor 3 denied streamed tool call is never released"
+  out=$(stream "$vendor" "clean up please #tool")
+  check "$vendor: no tool-call fragment released" '[[ $out != *"$tool"* ]]'
+  check "$vendor: stream ended with the policy's error event" '[[ $out == *CG-AG-002* && $out == *"$blocked"* && $out != *MALFORMED* ]]'
+}
+cases chat text/event-stream 'data: [DONE]' '"code":"blocked"' '"tool_calls"'
+cases bedrock application/vnd.amazon.eventstream messageStop modelStreamErrorException '"toolUse"'
+cases gemini text/event-stream $'"finishReason":"STOP","index":0}]}\r\n\r' '"PERMISSION_DENIED"' '"functionCall"'
 
 if [[ $fail -ne 0 ]]; then
   echo; echo "guard log:"; tail -30 "$WORK/guard.log"; exit 1

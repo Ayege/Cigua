@@ -154,4 +154,12 @@ func cellBool(b bool) string { return strconv.FormatBool(b) }
 
 func cellFloat(f float64) string { return strconv.FormatFloat(f, 'f', 4, 64) }
 
+// cellRate is cellFloat for a rate: empty where nothing measured it.
+func cellRate(f float64, unmeasured bool) string {
+	if unmeasured {
+		return ""
+	}
+	return cellFloat(f)
+}
+
 func cellList(xs []string) string { return strings.Join(xs, "; ") }

@@ -2,13 +2,15 @@
 # Phase 3 exit criterion on kind: an unsigned or unscanned modelcar is denied;
 # a signed modelcar with a passing Cigua scan attestation is admitted.
 #
-# Needs: docker, kind, kubectl, helm, go. Builds cigua and cosign into bin/.
+# Needs: docker, kind, kubectl, helm, go, python3. Builds cigua and cosign into bin/.
 # Usage: hack/e2e/phase3-admission.sh [--keep]
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 CLUSTER=${CLUSTER:-cigua-e2e}
-REG_NAME=kind-registry
+# The registry container; set REG_NAME and REG_PORT to leave a kind-registry
+# that belongs to something else alone.
+REG_NAME=${REG_NAME:-kind-registry}
 REG_PORT=${REG_PORT:-5001}
 KEEP=${1:-}
 WORK=$(mktemp -d)
@@ -90,7 +92,13 @@ kubectl -n kyverno rollout status deploy/kyverno-admission-controller --timeout=
 log "build modelcar images"
 mkdir -p "$WORK/good/models" "$WORK/evil/models"
 echo '{"architecture":"tiny"}' > "$WORK/good/models/config.json"
-head -c 8192 /dev/urandom > "$WORK/good/models/model.safetensors"
+# A valid safetensors file (header length, header, one tensor): the scan fails
+# a file its loader would refuse.
+python3 - "$WORK/good/models/model.safetensors" <<'PY'
+import json, os, sys
+h = json.dumps({"w": {"dtype": "F32", "shape": [2048], "data_offsets": [0, 8192]}}).encode()
+open(sys.argv[1], "wb").write(len(h).to_bytes(8, "little") + h + os.urandom(8192))
+PY
 printf 'cos\nsystem\n(S%secho pwned%s\ntR.' "'" "'" > "$WORK/evil/models/model.pkl"
 for v in good evil; do
   printf 'FROM busybox:1.37\nCOPY models /models\nUSER 65532\n' > "$WORK/$v/Dockerfile"
@@ -116,6 +124,9 @@ for ref in "$GOOD" "$EVIL" "$UNSCANNED"; do
 done
 "$BIN/cigua" attest scan "$WORK/good/models" --predicate-only good.pred.json
 "$BIN/cigua" attest scan "$WORK/evil/models" --predicate-only evil.pred.json || true
+passed() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["passed"])' "$1"; }
+[ "$(passed good.pred.json)" = True ] || { echo "FAIL: the scan of the clean model did not pass" >&2; exit 1; }
+[ "$(passed evil.pred.json)" = False ] || { echo "FAIL: the scan of the malicious model passed" >&2; exit 1; }
 for pair in "$GOOD:good" "$EVIL:evil"; do
   ref=${pair%:*}; pred=${pair##*:}
   "$COSIGN" attest "${SIGN_FLAGS[@]}" --type https://cigua.dev/attestation/scan/v1 --predicate "$pred.pred.json" "$ref" >/dev/null 2>&1
@@ -187,6 +198,7 @@ if [ "${TLOG:-0}" = 1 ]; then
   check signed-scanned "$GOOD" allow
 else
   echo "  NOTE signed-scanned: positive path needs Rekor entries (Kyverno 1.20); run with TLOG=1 and a Rekor-backed signer"
+  echo "  NOTE failed-scan: denied because its attestation has no Rekor entry, not for the failed result in it"
 fi
 check unsigned         "$UNSIGNED"  deny
 check signed-unscanned "$UNSCANNED" deny

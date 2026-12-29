@@ -19,13 +19,12 @@ CG-DLP-001 redaction does nothing. Set mlDetectors.enabled=true (4 GB of
 memory per pod), or add a detector of your own to guard.detectors.
 {{- end }}
 {{- end }}
-{{- if and .Values.mlDetectors.enabled .Values.defaultProfile.create (lt (int (default 1000 .Values.defaultProfile.spec.detectorTimeoutMs)) 5000) (ne (dig "failureModes" "PROMPT" "open" .Values.defaultProfile.spec) "closed") }}
+{{- if and .Values.mlDetectors.enabled .Values.defaultProfile.create (ne (dig "failureModes" "PROMPT" "open" .Values.defaultProfile.spec) "closed") }}
 
-WARNING: the default profile waits {{ default 1000 .Values.defaultProfile.spec.detectorTimeoutMs | int }} ms for a detector and then lets the
-prompt pass, flagged. ml-detectors runs on the CPU and needs longer for a long
-prompt (8,000 characters took 11 s on 4 CPUs), so such prompts are not checked.
-Raise defaultProfile.spec.detectorTimeoutMs, or set
-defaultProfile.spec.failureModes.PROMPT=closed.
+The default profile waits {{ include "cigua.detectorTimeoutMs" . }} ms for a detector. A prompt that
+takes longer passes, flagged: 8,000 characters took 11 s on 4 CPUs. To refuse
+it instead, set defaultProfile.spec.failureModes.PROMPT=closed. Profiles of your
+own need a detectorTimeoutMs of their own.
 {{- end }}
 {{- if .Values.plugins.tls }}
 

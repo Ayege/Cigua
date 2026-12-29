@@ -196,6 +196,84 @@ class PicklescanTest(WrapTest):
         self.assertEqual([f["attributes"]["count"] for f in findings if f["severity"] == "info"], ["1"])
 
 
+def modelaudit_issue(severity, location="", message="m"):
+    return {"severity": severity, "message": message, "location": location}
+
+
+class ModelauditTest(WrapTest):
+    """ModelAudit 0.3.3 (`modelaudit scan --help`): exit 0 no warning or
+    critical finding, 1 such a finding, 2 a scan error or an incomplete or
+    empty scan."""
+
+    def test_scans_statically_and_stays_home(self):
+        _, _, calls = self.run_tool("modelaudit", report={"issues": []})
+        self.assertEqual(calls[0][:6], ["modelaudit", "scan", "--no-cache", "--no-triage", "-f", "json"])
+        env = self.run_kwargs["env"]
+        self.assertEqual((env["PROMPTFOO_DISABLE_TELEMETRY"], env["NO_ANALYTICS"]), ("1", "1"))
+        # Not the caller's directory: ModelAudit reads a configuration there.
+        self.assertNotEqual(os.path.realpath(self.run_kwargs["cwd"]), os.path.realpath(os.getcwd()))
+
+    def test_a_target_is_never_a_remote_name_or_a_flag(self):
+        # ModelAudit downloads hf://, s3:// and models:/ targets.
+        for target in ("hf://org/model", "--triage", "models:/m/1"):
+            _, _, calls = self.run_tool("modelaudit", report={"issues": []}, target=target)
+            self.assertEqual(calls[0][-1], os.path.abspath(target))
+
+    def test_warnings_and_criticals_are_findings(self):
+        # Bench counts a finding whatever its severity, so what ModelAudit
+        # does not fail on (info, debug) is left out.
+        issues = [modelaudit_issue("critical", "/m/a.pkl (pos 4)"), modelaudit_issue("warning", "/m/b.pkl"),
+                  modelaudit_issue("info", "/m/c"), modelaudit_issue("debug", "/m/d")]
+        rc, findings, _ = self.run_tool("modelaudit", returncode=1, report={"issues": issues})
+        self.assertEqual(rc, 0)
+        self.assertEqual([(f["severity"], f["location"]) for f in findings],
+                         [("critical", "/m/a.pkl (pos 4)"), ("high", "/m/b.pkl")])
+        self.assertEqual({f["detection_id"] for f in findings}, {"CG-SC-001"})
+        self.assertEqual({f["attributes"]["upstream"] for f in findings}, {"modelaudit"})
+
+    def test_a_scan_that_did_not_finish_is_not_clean(self):
+        for code in (2, 70, -9):
+            report = {"issues": [modelaudit_issue("info", "/m/a", "Tensor data does not cover entire file")]}
+            _, findings, _ = self.run_tool("modelaudit", returncode=code, report=report)
+            self.assertEqual(len(self.not_scanned(findings)), 1, code)
+
+    def test_exit_1_without_a_finding_it_names_is_not_clean(self):
+        report = {"issues": [modelaudit_issue("info")]}
+        _, findings, _ = self.run_tool("modelaudit", returncode=1, report=report)
+        self.assertEqual(len(self.not_scanned(findings)), 1)
+
+    def test_an_unknown_severity_is_a_finding(self):
+        _, findings, _ = self.run_tool("modelaudit", returncode=1,
+                                       report={"issues": [modelaudit_issue("catastrophic", "/m/a")]})
+        self.assertEqual([f["severity"] for f in findings], ["high"])
+
+    def test_a_report_it_cannot_read_is_an_error(self):
+        for report in (None, [], {}, {"issues": "none"}, {"issues": ["x"]}):
+            rc, findings, _ = self.run_tool("modelaudit", report=report)
+            self.assertEqual((rc, findings), (1, []), report)
+
+
+@unittest.skipUnless(shutil.which("modelaudit"), "modelaudit is not installed (it is compared with Bench, not shipped)")
+class RealModelauditTest(unittest.TestCase):
+    """Runs ModelAudit for real, where a Bench comparison installed it."""
+
+    def test_real_output(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        files = {"evil.pkl": b"cos\nsystem\n(S'echo hi'\ntR.",  # scanned, never loaded
+                 "fine.pkl": b"\x80\x02}q\x00."}
+        for name, data in files.items():
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(data)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = wrap.modelaudit(d)
+        self.assertEqual(rc, 0)
+        findings = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+        self.assertTrue(findings)
+        self.assertEqual({"evil.pkl"}, {os.path.basename(f["location"]).split(" ")[0] for f in findings})
+
+
 def betterleaks_report():
     """A Betterleaks 1.10.1 JSON report of a `dir` scan run with --redact=100.
     The format is not documented apart from the code: the report is

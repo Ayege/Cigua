@@ -613,6 +613,9 @@ func valueName(s string, i int) int {
 
 // mask is maskStrings, which keeps in PHP and Perl the names that a string in double quotes puts the value of.
 func (f *flow) mask(s string) string {
+	if f.lang == langJS {
+		return maskJS(s)
+	}
 	masked := maskStrings(s)
 	if (f.lang != langPHP && f.lang != langPl) || !strings.Contains(s, "$") || len(masked) != len(s) {
 		return masked

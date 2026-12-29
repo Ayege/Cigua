@@ -346,8 +346,12 @@ It deploys `cigua-ml-detectors` with its own service account and
 X.509-SVID, no egress, and registers it with the guard; a second
 `ml-detectors` in `guard.detectors` fails the render. The image
 (`plugins/ml-detectors/Dockerfile`) holds the four default models, pinned by
-revision and SHA-256, and downloads nothing when it runs. It reports 0.3.0:
-Cigua's own open model, which makes it 0.4.0, is not published.
+revision and SHA-256, and downloads nothing when it runs. The two
+prompt-injection models are third-party ones: Cigua trains and ships none.
+To run another, mount it and name it in `mlDetectors.env`
+([ADR-0079](adr/0079-bring-your-own-detector.md)); an environment that still
+sets `CIGUA_MODEL_PI3`, the removed third model, stops the plugin at start with
+an error that says so.
 
 - **Size.** The image is 7.5 GB. Each pod asks for 2 CPUs and 4 GiB and is
   limited to 6 GiB; one held 1.7 GiB at most over 32 requests sent one after
@@ -368,8 +372,27 @@ Cigua's own open model, which makes it 0.4.0, is not published.
   on your nodes, raise `detectorTimeoutMs`, give the plugin more CPU, or set
   `failureModes.PROMPT: closed`. A 10-core laptop took 0.7 s for the long one,
   but over 1 s for its first prompt after a pause.
+- **Short inputs.** Up to 24 bytes, about four words, an injection is reported
+  only when both models fire; one model alone counts as a suspicion (0.49) that
+  [sessions](#session-assessment-multi-turn) add up. This cuts false alarms on prompts such as `continue`
+  and lets a short attack through that only one model sees
+  ([what it costs](bench.md#the-short-input-rule)). To have one model decide,
+  set `CIGUA_PI_AGREE_BYTES` to `"0"` in `mlDetectors.env`; the plugin then
+  reports a `+byo` build, which Cigua's scorecards do not describe.
+  A detector that runs out of time lets the prompt pass, flagged, under the
+  default profile, so an attacker can pad an injection to get there. While
+  `mlDetectors` is on, the chart therefore raises that profile's
+  `detectorTimeoutMs` from 1,000 to 20,000 (`mlDetectors.detectorTimeoutMs`; a
+  higher value of the profile wins). **A prompt that takes longer still
+  passes**: on 4 CPUs that is somewhere above 8,000 characters. Give the plugin
+  more CPU, or set `failureModes.PROMPT: closed` to refuse it instead. Keep the
+  value under the gateway's ext_proc timeout (30 s in the shipped configs). A
+  body over 64 KiB gets up to ten of these timeouts, so the gateway's timeout
+  ends it first, as an error and never as a pass. Profiles of your own keep the
+  value you give them.
 - **False alarms.** The injection classifiers also flag harmless text: one
-  sentence about a shipping report repeated 130 times is blocked. See
+  sentence about a shipping report repeated 130 times is blocked, and so were
+  15% of 124 ordinary messages of 4 to 20 words. See
   [known gaps](known-gaps.md) and `cigua coverage` for the measured rates.
 
 `hack/chart-ml-detectors-test.sh` tests the chart. `ML=1
@@ -555,7 +578,19 @@ payload from the detectors (threat T100, [ADR-0012](adr/0012-expansion-security-
   accepts a gRPC message as large as the larger of the request and reply
   limits plus 1 MiB, since Envoy sends a buffered body in one message;
   gRPC's 4 MiB default refused a larger body and Envoy failed closed with
-  500 (B434).
+  500 (B434). A request of exactly 32 MiB passes both shipped gateways
+  (`hack/e2e/gateway-inputs.sh`).
+- A tool call's arguments have no smaller limit of their own: flow control
+  reads them to the end, for destinations and for untrusted values. An
+  argument of 32 MiB took it 2 to 15 seconds of CPU on a developer machine,
+  depending on the text, and up to about 100 bytes of memory for each byte
+  in the worst shapes (T252). When the request ends first, because the
+  client or the gateway's timeout gave up, it stops reading and the call is
+  blocked with the reason "the request ended before this call's arguments
+  were read", in every flow mode: a call read in part never counts as one
+  without destinations. A detector can still take longer than its deadline
+  on tens of MiB of text; that call is blocked (oversized content fails
+  closed), never passed unread.
 - Every `Content-Encoding` line is read. Repeated lines are one list joined
   with commas (RFC 9110 §5.3, 2022-06), as the upstream reads them, so
   `gzip` on one line and `br` on the next is a stacked coding and is
@@ -671,7 +706,8 @@ STREAMED. The local guard streams the same way.
 Trade-off: an attack longer than one window, or one only the whole reply
 shows, can be partly released before it is detected. Keep `buffered` where
 that is not acceptable, for example strict DLP. End-to-end test:
-`hack/e2e/streaming.sh` (real Envoy).
+`hack/e2e/streaming.sh` (real Envoy; Chat Completions, Bedrock
+ConverseStream and Gemini streams).
 
 ## Actions
 
@@ -909,7 +945,7 @@ rewritten request carried it to the upstream (B466).
 
 ## Shadow detectors
 
-A candidate detector, such as a retrained model, can see real traffic
+A candidate detector, such as one with another model, can see real traffic
 without deciding anything ([ADR-0035](adr/0035-detector-lifecycle.md)):
 
 ```yaml

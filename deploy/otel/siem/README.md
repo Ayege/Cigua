@@ -282,7 +282,10 @@ Limits to know:
 - Every file parses as YAML or JSON, and `hack/e2e/siem.sh` checks statically
   that each pipeline authenticates senders, queues on disk and retries. With
   Docker or `otelcol-contrib` it also runs the collector against fakes of the
-  Splunk, Elastic and Datadog intake APIs.
+  Splunk, Elastic and Datadog intake APIs. An event accepted while all three
+  are down is delivered when they are back; when the collector is killed
+  during the outage, Splunk and Elastic still get it from the disk queue and
+  Datadog does not (the exporter had it in memory; run on 2026-12-28).
 - `hack/e2e/siem.sh` serves the receiver with `tls.yaml` and a throwaway
   CA, and checks that plain http and a missing header are refused.
   `hack/e2e/siem-k8s.sh` applies the Kubernetes manifest on kind and checks

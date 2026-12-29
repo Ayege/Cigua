@@ -78,8 +78,12 @@ COPY --from=build /opt/ffmpeg/lib /opt/ffmpeg/lib
 COPY --from=build /opt/venv /opt/venv
 COPY plugins/asr-extractor/extractor.py plugins/asr-extractor/worker.py /app/
 RUN chmod -R a+rX,a-w /models /app
+# The decode worker runs with an environment of its own (cigua_sdk
+# run_isolated), so FFmpeg is registered with the linker, not named in
+# LD_LIBRARY_PATH. The import is the worker's: no environment, isolated mode.
+RUN echo /opt/ffmpeg/lib >/etc/ld.so.conf.d/ffmpeg.conf && ldconfig \
+ && env -i /opt/venv/bin/python3 -I -c 'import av; print("worker import gate: FFmpeg", av.ffmpeg_version_info)'
 ENV PATH=/opt/venv/bin:$PATH \
-    LD_LIBRARY_PATH=/opt/ffmpeg/lib \
     CIGUA_ASR_MODEL=/models/faster-whisper-small \
     TMPDIR=/tmp \
     PYTHONDONTWRITEBYTECODE=1 \

@@ -510,12 +510,10 @@ CIGUA_MODEL_PI=meta-llama/Llama-Prompt-Guard-2-86M \
   uv run python plugins/ml-detectors/detector.py 127.0.0.1:50062
 ```
 
-The plugin then reports `0.4.0+byo.<8 hex>` (or `0.3.0+byo...`), so no
-scorecard Cigua measured on its default models counts for it, and its
-Describe says what you swapped. The same holds for a Hugging Face id in
-`CIGUA_MODEL_PI3`: the third ensemble member is Cigua's own model only as a
-local directory (any local directory is taken at its word, since Cigua
-records no digest of its model). Without `CIGUA_ML_ALLOW_DOWNLOAD=1` the
+The plugin then reports `<version>+byo.<8 hex>`, so no scorecard Cigua
+measured on its default models counts for it, and its Describe says what you
+swapped. `CIGUA_MODEL_PI2` replaces the second ensemble member the same way.
+Without `CIGUA_ML_ALLOW_DOWNLOAD=1` the
 plugin sets `HF_HUB_OFFLINE=1` for such a model, even when your environment
 sets `HF_HUB_OFFLINE=0`, so it loads from the cache or a local directory
 only. After the first run the model is cached: drop

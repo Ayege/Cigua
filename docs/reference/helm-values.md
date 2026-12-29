@@ -113,7 +113,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `worker.image.repository` | `"ghcr.io/ayege/cigua-worker"` |  |
 | `worker.image.tag` | `""` |  |
 | `worker.image.digest` | `""` |  |
-| `worker.sink` | `""` |  |
+| `worker.sink` | `""` | Where scan findings go. For the chart's own store (http://cigua-store), admit the worker in store.allowFrom as well: without it the store's NetworkPolicy drops them, and every scan request is answered with 500. |
 | `worker.sinkHeaders` | `{}` | headers for worker.sink, from Secrets (as guard.sinkHeaders) |
 | `worker.sinkCA` | `{}` | CA for an https worker.sink (as guard.sinkCA) |
 | `worker.sinkClientCert` | `{}` | client certificate for worker.sink (as guard.sinkClientCert) |
@@ -239,13 +239,14 @@ Scheduled Bench checks (ADR-0035): nightly `cigua bench check` against the runni
 
 ## mlDetectors
 
-Prompt injection, personal data, secrets, toxicity, topics, grounding and URL checks on live traffic (plugins/ml-detectors: Presidio and open classifiers, on the CPU). Without it, or a detector of your own in guard.detectors, none of these is detected: Coraza reads for SQL and command injection only. Off by default because of its size: the image holds the model weights (no egress is needed), and each pod loads all of them. A long prompt takes longer than the profile's detectorTimeoutMs on a slow CPU, and the default profile lets a prompt pass when a detector times out: measure it on your nodes (docs/runtime-guard.md).
+Prompt injection, personal data, secrets, toxicity, topics, grounding and URL checks on live traffic (plugins/ml-detectors: Presidio and open classifiers, on the CPU). Without it, or a detector of your own in guard.detectors, none of these is detected: Coraza reads for SQL and command injection only. Off by default because of its size: the image holds the model weights (no egress is needed), and each pod loads all of them. detectorTimeoutMs: while this is on, the default profile waits at least this long for a detector (a higher defaultProfile.spec.detectorTimeoutMs wins). The profile lets a prompt pass, flagged, when a detector runs out of time, and 8,000 characters took 11 s on 4 CPUs. Keep it under the gateway's ext\_proc message timeout (30 s in the shipped configs). Profiles of your own set their own: measure on your nodes (docs/runtime-guard.md).
 
 | Key | Default | Description |
 |---|---|---|
 | `mlDetectors.enabled` | `false` |  |
 | `mlDetectors.replicas` | `1` |  |
 | `mlDetectors.image` | `{"digest":"","repository":"ghcr.io/ayege/cigua-ml-detectors","tag":""}` |  |
+| `mlDetectors.detectorTimeoutMs` | `20000` |  |
 | `mlDetectors.env` | `[]` | e.g. \[{name: CIGUA\_TORCH\_THREADS, value: "4"}\] |
 | `mlDetectors.resources` | `{"limits":{"memory":"6Gi"},"requests":{"cpu":"2","memory":"4Gi"}}` |  |
 

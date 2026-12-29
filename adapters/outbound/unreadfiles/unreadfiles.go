@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -70,6 +71,7 @@ func (Finder) Unread(ctx context.Context, root string, formats []domain.ModelFor
 	if err != nil {
 		return nil, 0, err
 	}
+	beside := &neighbours{}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -110,7 +112,7 @@ func (Finder) Unread(ctx context.Context, root string, formats []domain.ModelFor
 			if fi, ierr := d.Info(); ierr != nil || fi.Size() == 0 {
 				return ierr
 			}
-			if f, kinds, packed, unread := domain.UnreadFormat(d.Name(), false, openFile(p), formats, claims); unread {
+			if f, kinds, packed, unread := domain.UnreadFormat(d.Name(), false, openFile(p), formats, claims); unread && !other(p, f, packed, formats, beside) {
 				add(domain.UnreadFile{Rel: rel, Format: f, Kinds: kinds, Packed: packed})
 			}
 		}
@@ -120,6 +122,51 @@ func (Finder) Unread(ctx context.Context, root string, formats []domain.ModelFor
 		return nil, 0, err
 	}
 	return out, total, nil
+}
+
+// neighbours remembers the directory of the last file asked about, since the
+// walk goes through one directory after the other.
+type neighbours struct {
+	dir    string
+	beside domain.Neighbours
+}
+
+func (n *neighbours) of(p string) domain.Neighbours {
+	if dir := filepath.Dir(p); dir != n.dir {
+		es, _ := os.ReadDir(dir) // one that cannot be read has no neighbours to go by
+		names := make([]string, len(es))
+		for i, e := range es {
+			names[i] = e.Name()
+		}
+		n.dir, n.beside = dir, domain.NeighboursOf(names)
+	}
+	return n.beside
+}
+
+// other reports a file that has the extension of a model format and is the file
+// of another program: a .bin that nothing says is a model, or a .pth that lists
+// paths for Python. A compressed one is listed whatever its name.
+func other(p, format, packed string, formats []domain.ModelFormat, beside *neighbours) bool {
+	if packed != "" {
+		return false
+	}
+	name := filepath.Base(p)
+	if strings.EqualFold(filepath.Ext(name), ".pth") {
+		return domain.PythonPathFile(name, headOf(p))
+	}
+	i := slices.IndexFunc(formats, func(f domain.ModelFormat) bool { return f.Name == format })
+	return i >= 0 && formats[i].Shared && !domain.ModelNamed(name, filepath.Dir(p), beside.of(p))
+}
+
+func headOf(p string) []byte {
+	f := openFile(p)()
+	if f == nil {
+		return nil
+	}
+	defer f.Close() // #nosec G307 -- read only
+	b := make([]byte, domain.HeadBytes)
+	n, _ := f.ReadAt(b, 0)
+	return b[:n]
 }
 
 // linkOf judges the link at p, once, by where it leads: its own name or the

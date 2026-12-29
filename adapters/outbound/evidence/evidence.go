@@ -284,7 +284,7 @@ func Scorecards(now time.Time, paths ...string) ([]domain.Evidence, []domain.Car
 				ids = append(ids, d.ID)
 			}
 			cards = append(cards, domain.CardScore{Detector: sc.Detector, Version: sc.Version, Suite: sc.Suite, ID: d.ID,
-				Precision: d.Precision, Recall: d.Recall, FPR: d.FPR, Samples: d.TP + d.FP + d.FN + d.TN})
+				Precision: d.Precision, Recall: d.Recall, FPR: d.FPR, NoRecall: d.BenignOnly(), NoFPR: d.AttackOnly(), Samples: d.TP + d.FP + d.FN + d.TN})
 		}
 		out = append(out, stamp(domain.Evidence{Kind: domain.EvidenceScorecard, Source: f, Covers: ids, Passed: true, Time: sc.Created,
 			Detail: fmt.Sprintf("%s %s on %s: %d sample(s), %d measured id(s)", sc.Detector, sc.Version, sc.Suite, sc.Samples, len(ids))}, now))

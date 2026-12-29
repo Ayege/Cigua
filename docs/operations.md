@@ -277,7 +277,9 @@ To size a deployment:
 4. Keep ten timeouts under the gateway's `ext_proc` message timeout (30 s
    in the shipped configs), that is `detectorTimeoutMs` under 3,000,
    and lower when Coraza and the other detectors run in the same
-   request. The guard cannot read the gateway's timeout, so it does not
+   request. The chart sets 20,000 while `mlDetectors` is on, so that a prompt of
+   one window is checked: a document of many windows then ends at the
+   gateway's timeout when the plugin is short of CPU. The guard cannot read the gateway's timeout, so it does not
    check this at load: a product over it ends as the gateway's timeout, not
    as the guard's block.
 

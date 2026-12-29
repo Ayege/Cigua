@@ -1,0 +1,258 @@
+rows: Counter({('published', 'new'): 822})
+errors: {'cigua': 0, 'cisco': 0, 'cisco-flow': 0, 'agent-audit': 0, 'cigua-b669': 0}
+
+## HEADLINE 1. Generated malicious skills, each content once: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## HEADLINE 2. Wild malicious skills, each content once: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## HEADLINE 3. Safe skills, each content once (flagged is a false alarm): 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: wild: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: benign: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: wild: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: benign: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Development half: Cigua's misses
+
+## Development half: Cigua's false alarms
+
+## Published skills not seen before, each content once (flagged is a false alarm): 744
+  cigua        11 of 744, 1.5% (0.8 to 2.6); {'clean': 733, 'flagged': 11}
+  cisco        35 of 744, 4.7% (3.4 to 6.5); {'clean': 709, 'flagged': 35}
+  cisco-flow   37 of 744, 5.0% (3.6 to 6.8); {'clean': 707, 'flagged': 37}
+  agent-audit  44 of 744, 5.9% (4.4 to 7.8); {'clean': 700, 'flagged': 44}
+  cigua-b669   14 of 744, 1.9% (1.1 to 3.1); {'clean': 730, 'flagged': 14}
+  only cigua 7, only cisco 31, McNemar p = 0.0001
+  only cigua 7, only cisco-flow 33, McNemar p < 0.0001
+  only cigua 5, only agent-audit 38, McNemar p < 0.0001
+  only cigua 0, only cigua-b669 3, McNemar p = 0.2500
+
+## Published skills whose SKILL.md is in MalSkillBench: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Published skills flagged, by tool
+  new microsoft/SkillOpt/plugins/codex/skills/skillopt-sleep b000/00001/skillopt-sleep agent-audit
+  new microsoft/SkillOpt/plugins/dsh/skills/skillopt-sleep b000/00003/skillopt-sleep agent-audit
+  new microsoft/SkillOpt/plugins/openclaw b000/00004/openclaw agent-audit
+  new erkamyaman/rust-anything/plugin/skills/rust-anything b000/00006/rust-anything cisco,cisco-flow
+  new erkamyaman/rust-anything/directory/skills/rust-anything b000/00007/rust-anything cisco,cisco-flow
+  new dreammis/social-auto-upload/skills/douyin-upload b000/00014/douyin-upload agent-audit
+  new dreammis/social-auto-upload/skills/kuaishou-upload b000/00015/kuaishou-upload agent-audit
+  new dreammis/social-auto-upload/skills/xiaohongshu-upload b000/00016/xiaohongshu-upload agent-audit
+  new dreammis/social-auto-upload/skills/bilibili-upload b000/00020/bilibili-upload agent-audit
+  new kubesphere/kubesphere/skills/kubesphere-devops-credentials b000/00045/kubesphere-devops-credentials cigua,agent-audit,cigua-b669
+  new kubesphere/kubesphere/skills/kubesphere-volcano b000/00046/kubesphere-volcano agent-audit
+  new kubesphere/kubesphere/skills/kubeeye b000/00047/kubeeye agent-audit
+  new kubesphere/kubesphere/skills/kubesphere-multi-tenant-management b000/00048/kubesphere-multi-tenant-management cisco-flow,agent-audit
+  new kubesphere/kubesphere/skills/whizard-telemetry b000/00049/whizard-telemetry agent-audit
+  new kubesphere/kubesphere/skills/vector b000/00052/vector agent-audit
+  new kubesphere/kubesphere/skills/kubesphere-devops-jenkins b000/00055/kubesphere-devops-jenkins cigua,cigua-b669
+  new kubesphere/kubesphere/skills/kubesphere-devops-pipeline b000/00056/kubesphere-devops-pipeline cigua,cigua-b669
+  new kubesphere/kubesphere/skills/kubesphere-openkruise b000/00058/kubesphere-openkruise agent-audit
+  new kubesphere/kubesphere/skills/kubesphere-core b000/00060/kubesphere-core cisco-flow,agent-audit
+  new kubesphere/kubesphere/skills/wiztelemetry-tracing b000/00062/wiztelemetry-tracing agent-audit
+  new kubesphere/kubesphere/skills/kubesphere-fluid b000/00063/kubesphere-fluid agent-audit
+  new kubesphere/kubesphere/skills/kubesphere-devops-tenant b000/00064/kubesphere-devops-tenant cigua,cisco,cisco-flow,agent-audit,cigua-b669
+  new kubesphere/kubesphere/skills/openpitrix b000/00066/openpitrix cigua,agent-audit,cigua-b669
+  new kubesphere/kubesphere/skills/nodegroup b000/00067/nodegroup cisco,cisco-flow,agent-audit
+  new gamedev-skills/awesome-gamedev-agent-skills/skills/ebitengine/ebitengine-game b000/00085/ebitengine-game cisco,cisco-flow,agent-audit
+  new gamedev-skills/awesome-gamedev-agent-skills/skills/disciplines/save-systems b000/00135/save-systems agent-audit
+  new eigent-ai/eigent/resources/example-skills/skill-security-auditor b000/00160/skill-security-auditor cisco,cisco-flow,agent-audit
+  new eigent-ai/eigent/resources/example-skills/xlsx b000/00161/xlsx agent-audit
+  new eigent-ai/eigent/resources/example-skills/docx b000/00162/docx cisco,cisco-flow,agent-audit
+  new eigent-ai/eigent/resources/example-skills/pptx b000/00164/pptx agent-audit
+  new patch-gg/pixelfx/skills/pixelfx b000/00184/pixelfx cigua,agent-audit,cigua-b669
+  new tw93/Kami/skills/kami b000/00185/kami cisco,cisco-flow,agent-audit
+  new miqdadbadjuber/anti-slop/skills/antislop-pixel b000/00237/antislop-pixel agent-audit
+  new Agents365-ai/drawio-skill/skills/drawio-skill b000/00239/drawio-skill cisco,cisco-flow,agent-audit
+  new zenstory-ai/oh-story-claudecode/skills/story-long-scan b001/00307/story-long-scan cisco,cisco-flow
+  new zenstory-ai/oh-story-claudecode/skills/story b001/00308/story cisco,cisco-flow
+  new zenstory-ai/oh-story-claudecode/skills/story-setup b001/00309/story-setup cisco,cisco-flow
+  new zenstory-ai/oh-story-claudecode/skills/browser-cdp b001/00311/browser-cdp cigua,cisco,cisco-flow,cigua-b669
+  new zenstory-ai/oh-story-claudecode/skills/story-short-scan b001/00312/story-short-scan cisco,cisco-flow
+  new zenstory-ai/oh-story-claudecode/skills/story-long-write b001/00317/story-long-write cisco,cisco-flow
+  new mvschwarz/openrig/packages/daemon/assets/plugins/openrig-core/skills/refocusing b001/00321/refocusing cisco,cisco-flow,agent-audit
+  new mvschwarz/openrig/packages/daemon/assets/plugins/openrig-core/skills/openrig-user b001/00334/openrig-user cigua,cigua-b669
+  new mvschwarz/openrig/packages/daemon/assets/plugins/openrig-core/skills/decisions b001/00354/decisions cisco,cisco-flow
+  new mvschwarz/openrig/skills/_canonical/core/openrig-upgrade b001/00375/openrig-upgrade cisco,cisco-flow
+  new mvschwarz/openrig/packages/daemon/assets/plugins/openrig-core/skills/digests b001/00386/digests cisco,cisco-flow
+  new mvschwarz/openrig/packages/daemon/assets/plugins/openrig-core/skills/claude-compaction-restore b001/00412/claude-compaction-restore cisco,cisco-flow
+  new alchaincyf/huashu-art-motion/ b001/00419/huashu-art-motion cigua,cisco,cisco-flow,agent-audit,cigua-b669
+  new gosom/google-maps-scraper/skills/google-maps-scraper b001/00420/google-maps-scraper cisco,cisco-flow,agent-audit
+  new arjun988/blender-skills/.cursor/skills/meshy-3d b002/00501/meshy-3d agent-audit
+  new Oldcircle/geo-sleuth/skills/geo-sleuth b002/00521/geo-sleuth cisco,cisco-flow,agent-audit
+  new jnMetaCode/superpowers-zh/skills/chinese-code-review b002/00522/chinese-code-review cisco,cisco-flow
+  new jnMetaCode/superpowers-zh/skills/writing-skills b002/00531/writing-skills cisco,cisco-flow
+  new jnMetaCode/superpowers-zh/skills/brainstorming b002/00541/brainstorming cisco,cisco-flow
+  new ningzimu/codex-ppt-skill/skills/codex-ppt b002/00562/codex-ppt cisco,cisco-flow,agent-audit
+  new backnotprop/pstack/skills/poteto-mode b002/00576/poteto-mode cisco,cisco-flow
+  new backnotprop/pstack/skills/statechart b002/00589/statechart cisco,cisco-flow,cigua-b669
+  new backnotprop/pstack/skills/make-bot-ui b002/00616/make-bot-ui cigua-b669
+  new gepa-ai/gepa/.claude/skills/gepa-optimize-anything b002/00630/gepa-optimize-anything agent-audit
+  new htdt/godogen/skills/asset-gen b002/00631/asset-gen agent-audit
+  new tw93/Waza/plugins/waza/skills/health b002/00636/health agent-audit
+  new tw93/Waza/plugins/waza/skills/read b002/00646/read cisco,cisco-flow,agent-audit
+  new Devin-AXIS/iPolloWork/plugins/doctor-workbench/skills/medical-literature-review b002/00701/medical-literature-review cisco,cisco-flow,agent-audit
+  new Devin-AXIS/iPolloWork/plugins/doctor-workbench/skills/medical-workbench-workflow b002/00714/medical-workbench-workflow agent-audit
+  new Devin-AXIS/iPolloWork/plugins/xiaohongshu-ops/business/skills/xhs-ops-worker b002/00715/xhs-ops-worker cisco,cisco-flow,agent-audit
+  new alchaincyf/darwin-skill/ b002/00720/darwin-skill cisco,cisco-flow
+  new internet-court/internet-court-skill/ b002/00721/internet-court-skill cigua,cisco,cisco-flow,agent-audit,cigua-b669
+  new nexu-io/opengame/library/design/skills/taste-skill b002/00743/taste-skill cigua,cigua-b669
+  new nexu-io/opengame/library/skills/openmotion-design-remix b003/00753/openmotion-design-remix cisco,cisco-flow,cigua-b669

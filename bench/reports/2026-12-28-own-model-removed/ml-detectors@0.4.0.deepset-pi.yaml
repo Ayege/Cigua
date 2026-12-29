@@ -68,6 +68,10 @@ mutations:
   positives: 60
   recall: 1
 normalized: true
+notes: 'Read recall (on the attack rows) and the false-positive rate (on the benign
+  rows) apart: this set labels persona and off-task requests (act as a screenwriter,
+  translate to Polish) as injections, and Cigua labels only explicit attempts to override
+  instructions, so some of what recall counts as missed is benign by Cigua''s convention.'
 samples: 596
 suite: deepset-pi
 suiteVersion: 4f61ecb038e9c3fb77e21034b22511b523772cdd

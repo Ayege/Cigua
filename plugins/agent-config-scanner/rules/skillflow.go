@@ -66,6 +66,7 @@ type flowHit struct {
 type flowStmt struct {
 	text   string
 	line   int
+	last   int // the line it ends on
 	indent int
 	lang   flowLang // the language of this statement when it differs from the text's
 	raw    string   // the lines of the text that the statement was joined from, when it is more than one
@@ -434,7 +435,7 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 	}
 	var out []flowStmt
 	var cur strings.Builder
-	var curLine, curIndent, lines, depth, curOff, curEnd int
+	var curLine, curLast, curIndent, lines, depth, curOff, curEnd int
 	var quotes shellQuote
 	var curQuoted bool
 	flush := func() {
@@ -444,7 +445,7 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 				raw = string(text[curOff:curEnd])
 			}
 			for _, part := range splitStatement(cur.String(), lang) {
-				out = append(out, flowStmt{text: part, line: curLine, indent: curIndent, raw: raw, quoted: curQuoted})
+				out = append(out, flowStmt{text: part, line: curLine, last: curLast, indent: curIndent, raw: raw, quoted: curQuoted})
 			}
 		}
 		cur.Reset()
@@ -509,7 +510,7 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 			cur.WriteString(joiner(lang, depth, cur.String(), trimmed, prevCont))
 		}
 		cur.WriteString(trimmed)
-		curEnd = end
+		curEnd, curLast = end, line
 		lines++
 		depth = max(0, depth+delta)
 		prevCont = cont
@@ -791,6 +792,8 @@ type flow struct {
 	ownFiles  map[string]bool // the calls that the text uses only for files of the skill (loadsOwnFiles)
 	lang      flowLang
 	alias     map[string]string    // a name an import or an assignment gives -> the name it stands for
+	scopeOf   map[int]*jsScope     // the function that each line of JavaScript starts in
+	at        flowStmt             // the statement of code that is read
 	vars      map[string]taint     // names that hold a fetched or decoded value
 	pvars     map[string]bool      // names that hold what an argument of the function holds
 	outputs   map[string]bool      // names of a shell that hold what a command wrote, and not the words of a command
@@ -876,6 +879,12 @@ func runFlowOf(text []byte, lang flowLang, first int, mode jsxMode) []flowHit {
 	}
 	sets := flowStatementSets(text, lang, first, mode)
 	f := newFlow(lang, 0, fromNothing)
+	if lang == langJS {
+		// Of the first reading alone: the other ones show the text of strings as code, whose braces mean nothing.
+		if l, out := lexReadings(text, lang, lexOpts{noTags: mode == jsxNone, sureTags: mode == jsxFile}); !l.bailed {
+			f.scopeOf = jsScopes(out[0], first)
+		}
+	}
 	f.read(sets[0])
 	var own map[string]bool
 	if lang == langJS && len(f.hits) > 0 {

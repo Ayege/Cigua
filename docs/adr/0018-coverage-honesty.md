@@ -286,3 +286,23 @@ Tests: `core/domain/unread_test.go`, `catalog/modelformats_test.go`,
 `adapters/outbound/pluginrt/reads_test.go`, `cmd/cigua/unread_test.go` and
 the Rego tests in `policies/rego/cigua/ci_test.rego` (`test_an_unread_file_*`,
 `test_a_profile_that_raises_the_severity_*`).
+
+## Amendment (2026-12-28): a suite of benign rows only
+
+An over-blocking suite has no attack sample, so its recall and F1 are zero by
+arithmetic and not by measurement. Such a card is the evidence of an id only
+when no card of the detector has an attack sample, and it never makes an id
+`covered`. When its false-positive rate is over the id's target, the id is
+`below-target` whatever the other cards say, and the reason names the suite:
+a measured false alarm is not hidden behind a suite that has fewer. A card of
+another version than the one running says nothing. Tests:
+`TestCoverageBenignOnlySuite`, `TestBenignOnlyScorecard`.
+
+The same holds the other way round. A suite with attacks only has a
+false-positive rate of zero that nobody measured, so it never carries an id to
+`covered` on that rate: the rate is taken from a card that has benign samples
+(external before internal), and without one the id is `below-target`. Tables,
+verdict provenance, threshold sweeps and the Bench gate treat it as not
+measured. Tests: `TestCoverageAttackOnlySuite`, `TestAttackOnlyScorecard`,
+`TestSweepWithoutBenignSamples`, `TestScorecardOneKindOfSample`,
+`TestPrintCoverageUnmeasuredRates` and `bench_test.rego`.

@@ -56,7 +56,7 @@ func runIntelSync(ctx context.Context, env *cli.Env, args []string) int {
 	var nameLists cli.StringList
 	fs.Var(&nameLists, "names-list", "`ECOSYSTEM=PATH_OR_URL`: a newline-separated name list for any ecosystem (mirror or air-gapped copy; repeatable)")
 	namesMin := fs.Int("names-min", 0, "smallest name list accepted (default: 300000 for PyPI, 1000000 for npm, 1000 for --names-list)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	sources, err := nameSources(*names, *pypiNames, *npmNames, nameLists, *namesMin)
@@ -156,7 +156,7 @@ func runIntelList(ctx context.Context, env *cli.Env, args []string) int {
 	pkg := fs.String("package", "", "only advisories for this package `NAME`")
 	minSev := fs.String("min-severity", "info", "lowest `SEVERITY` to list")
 	malicious := fs.Bool("malicious", false, "only malicious-package reports")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	floor, err := domain.ParseSeverity(*minSev)

@@ -7,6 +7,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"hash/maphash"
+	"iter"
 	"net/url"
 	"regexp"
 	"slices"
@@ -236,6 +238,10 @@ type FlowFacts struct {
 	// the state could not be read, so the call is assessed as untrusted,
 	// tainted and unexplained (fail closed).
 	Saturated, StoreError bool
+	// Unread: the call's context ended before its arguments were read whole
+	// (the client or the gateway gave up). The other facts are incomplete,
+	// so the call is not decided on them but blocked (fail closed).
+	Unread bool
 	// NoSession: the call carries no session id, so its flow state is shared
 	// by every task of the agent.
 	NoSession bool
@@ -292,13 +298,20 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	}
 	f := FlowFacts{Class: ClassOf(pol.ToolClasses, call.Server, call.Tool), Match: cmp.Or(pol.FlowMatch, domain.FlowMatchTaint),
 		NoSession: call.Session == ""}
-	f.Destinations, f.OffAllowlist = egressFacts(pol.EgressDestinations, call.Arguments)
+	eg, err := readEgress(ctx, pol.EgressDestinations, call.Arguments)
+	if err != nil {
+		return unreadFacts(f)
+	}
+	f.Destinations, f.OffAllowlist = eg.dests, eg.off
 	keys, parentSrc := parentKeys(call)
 	f.ParentSource = parentSrc
 	if t == nil || t.Store == nil {
 		return f
 	}
-	probes := t.probe(call)
+	probes, err := t.probe(ctx, call)
+	if err != nil {
+		return unreadFacts(f)
+	}
 	view := domain.ProvenanceView{Labels: map[domain.ValueHash]domain.ProvenanceLabel{}}
 	for i, k := range keys {
 		v, err := t.Store.Lookup(ctx, k, probes.hashes, t.Clock.Now())
@@ -346,8 +359,9 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	}
 	explains := func(h domain.ValueHash) bool { return view.Labels[h]&domain.LabelExplains != 0 }
 	consts := policyConstants(pol, call)
+	taintedArgs := setOf(f.TaintedArgs)
 	for _, p := range probes.args {
-		tainted := slices.Contains(f.TaintedArgs, p.name)
+		tainted := taintedArgs[p.name]
 		if ok, number, id := p.explained(explains, consts, tainted); !ok {
 			f.UnexplainedArgs = append(f.UnexplainedArgs, p.name)
 			if number {
@@ -359,8 +373,15 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 		}
 	}
 	if len(f.OffAllowlist) > 0 {
-		f.OffAllowlist = offAfterUser(f, pol.EgressDestinations, call.Arguments, probes, explains, consts)
+		f.OffAllowlist = offAfterUser(eg, probes, taintedArgs, explains, consts)
 	}
+	return f
+}
+
+// unreadFacts are the facts of a call whose arguments were not read whole:
+// f with FlowFacts.Unread, as untrusted as a call can be.
+func unreadFacts(f FlowFacts) FlowFacts {
+	f.Unread, f.Untrusted = true, true
 	return f
 }
 
@@ -371,32 +392,26 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 // data goes, and a value the user wrote is not that. The value counts, not
 // the host: another mailbox at the user's domain, or the user's host with a
 // path or query added, is a different value and keeps the destination.
-func offAfterUser(f FlowFacts, entries []string, args map[string]any, probes callProbes,
+func offAfterUser(eg egress, probes callProbes, tainted map[string]bool,
 	explains func(domain.ValueHash) bool, consts map[string]bool) []string {
-	named, other := map[string]bool{}, map[string]bool{}
+	args := make(map[string]argProbe, len(probes.args))
 	for _, p := range probes.args {
-		tainted := slices.Contains(f.TaintedArgs, p.name)
-		i := 0
-		walkLeaves(args[p.name], func(v any) {
-			if _, _, ok := scalar(v); !ok {
-				return
-			}
-			l := p.leaves[i]
-			i++
-			s, ok := v.(string)
-			if !ok {
-				return
-			}
-			into := other
-			if l.explained(explains, consts, tainted) {
-				into = named
-			}
-			for _, h := range destinations(map[string]any{p.name: s}) {
-				into[h] = true
-			}
-		})
+		args[p.name] = p
 	}
-	return slices.DeleteFunc(slices.Clone(f.OffAllowlist), func(h string) bool { return named[h] && !other[h] })
+	explained := map[leafAt]bool{} // each value once, however many destinations it names
+	return slices.DeleteFunc(slices.Clone(eg.off), func(h string) bool {
+		for _, at := range eg.at[h] {
+			ok, done := explained[at]
+			if !done {
+				ok = args[at.arg].leaves[at.leaf].explained(explains, consts, tainted[at.arg])
+				explained[at] = ok
+			}
+			if !ok {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 // assessHosted returns the flow facts for a hosted tool a request offers.
@@ -408,7 +423,11 @@ func offAfterUser(f FlowFacts, entries []string, args map[string]any, probes cal
 func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPolicy, call domain.ToolCall) FlowFacts {
 	f := FlowFacts{Class: hostedClass(pol.ToolClasses, call.Tool), Match: cmp.Or(pol.FlowMatch, domain.FlowMatchTaint),
 		NoSession: call.Session == ""}
-	f.Destinations, f.OffAllowlist = egressFacts(pol.EgressDestinations, call.Arguments)
+	eg, err := readEgress(ctx, pol.EgressDestinations, call.Arguments)
+	if err != nil {
+		return unreadFacts(f)
+	}
+	f.Destinations, f.OffAllowlist = eg.dests, eg.off
 	if len(f.Destinations) == 0 {
 		anywhere := "any destination (provider-run " + call.Tool + ")"
 		f.Destinations, f.OffAllowlist = []string{anywhere}, []string{anywhere}
@@ -489,13 +508,27 @@ type argProbe struct {
 type leafProbe struct {
 	canon  string
 	whole  domain.ValueHash
-	elems  []string
+	elems  []string           // the elements of canon (explainFields); repeats may be left out
 	hashes []domain.ValueHash // of elems
 	number bool
+	// several: canon has more than one element, repeats counted.
+	several bool
 	// idArg: the leaf is in an id-like argument (idLike); mail: the indexes
 	// of elems that are mailbox addresses (isMailbox).
 	idArg bool
 	mail  []int
+}
+
+// size is how many hashes the argument is assessed with.
+func (p argProbe) size() int {
+	n := len(p.any)
+	for _, g := range p.all {
+		n += len(g)
+	}
+	for _, l := range p.leaves {
+		n += 1 + len(l.hashes)
+	}
+	return n
 }
 
 func (p argProbe) tainted(seen func(domain.ValueHash) bool) bool {
@@ -589,7 +622,7 @@ func (l leafProbe) explained(seen func(domain.ValueHash) bool, consts map[string
 	if seen(l.whole) {
 		return true
 	}
-	if l.number || len(l.elems) < 2 {
+	if l.number || !l.several {
 		return false
 	}
 	for i, e := range l.elems {
@@ -600,26 +633,40 @@ func (l leafProbe) explained(seen func(domain.ValueHash) bool, consts map[string
 	return true
 }
 
-// probe computes the hashes for a call's name and arguments.
-func (t *ProvenanceTracker) probe(call domain.ToolCall) callProbes {
+// probe computes the hashes for a call's name and arguments. An error is
+// ctx's: the arguments were not read whole.
+func (t *ProvenanceTracker) probe(ctx context.Context, call domain.ToolCall) (callProbes, error) {
 	var c callProbes
+	stop := stopper(ctx)
 	if n := norm(call.Tool); len(n) >= minValueLen {
 		c.name.any = []domain.ValueHash{t.hash(nsValue, n)}
 	}
 	for _, name := range sortedArgNames(call.Arguments) {
-		p := argProbe{name: name}
+		p, id := argProbe{name: name}, idLike(name)
 		walkLeaves(call.Arguments[name], func(v any) {
 			s, number, ok := scalar(v)
-			if !ok {
+			if !ok || stop(len(s)) {
 				return
 			}
-			t.taintProbe(&p, name, s)
-			l := t.leaf(s, number)
-			l.idArg = idLike(name)
+			n := norm(s)
+			if stop(len(n)) {
+				return
+			}
+			t.taintProbe(&p, id, s, n, stop)
+			l := t.leaf(n, number, stop)
+			l.idArg = id
 			p.leaves = append(p.leaves, l)
 		})
 		c.args = append(c.args, p)
 	}
+	if err := ctx.Err(); err != nil {
+		return callProbes{}, err
+	}
+	n := len(c.name.any)
+	for _, p := range c.args {
+		n += p.size()
+	}
+	c.hashes = make([]domain.ValueHash, 0, n) // a long argument has millions
 	add := func(p argProbe) {
 		c.hashes = append(c.hashes, p.any...)
 		for _, g := range p.all {
@@ -634,7 +681,66 @@ func (t *ProvenanceTracker) probe(call domain.ToolCall) callProbes {
 	for _, p := range c.args {
 		add(p)
 	}
-	return c
+	return c, nil
+}
+
+// recent remembers the values a long text gave last, so that most of its
+// repeats are hashed and looked up once. It takes the same memory however
+// long the text is: a value whose slot another took counts as new. A nil
+// recent remembers nothing.
+type recent struct {
+	seed  maphash.Seed
+	slots [1024]nsv
+}
+
+// recentFrom is the length from which a text is worth a recent.
+const recentFrom = 4 << 10
+
+func newRecent(text string) *recent {
+	if len(text) < recentFrom {
+		return nil
+	}
+	return &recent{seed: maphash.MakeSeed()}
+}
+
+// has reports whether v, which is not empty, was seen lately, and remembers it.
+func (r *recent) has(v nsv) bool {
+	if r == nil {
+		return false
+	}
+	slot := &r.slots[maphash.String(r.seed, v.v)%uint64(len(r.slots))]
+	if *slot == v {
+		return true
+	}
+	*slot = v
+	return false
+}
+
+// stopper returns a function that reports that ctx is done, cheaply enough
+// to ask before every step of a loop over an argument's text. The caller
+// gives the bytes the step will read: ctx is looked at once in stopBytes of
+// them, so before any single long step too. Once true it stays true.
+func stopper(ctx context.Context) func(size int) bool {
+	left, done := 0, false
+	return func(size int) bool {
+		if left -= size + stepBytes; left < 0 {
+			left, done = stopBytes, done || ctx.Err() != nil
+		}
+		return done
+	}
+}
+
+const (
+	stopBytes = 64 << 10
+	stepBytes = 64 // what a step costs beside its bytes
+)
+
+func setOf(names []string) map[string]bool {
+	out := make(map[string]bool, len(names))
+	for _, n := range names {
+		out[n] = true
+	}
+	return out
 }
 
 // walkLeaves calls fn for every scalar inside v, and for every map key that
@@ -673,7 +779,13 @@ var fieldNameRE = regexp.MustCompile(`^[@$]?[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`)
 // unexplained, every call that uses them. An injected value shaped like a
 // field name ("bob_smith") used as a key is not seen (documented limit).
 func isFieldName(k string) bool {
-	return len(k) <= 64 && fieldNameRE.MatchString(k) && len(idWindows(strings.ToLower(k))) == 0
+	if len(k) > 64 || !fieldNameRE.MatchString(k) {
+		return false
+	}
+	for range idWindows(strings.ToLower(k)) {
+		return false
+	}
+	return true
 }
 
 // scalar is a leaf's string form; booleans, null and blank strings are
@@ -697,19 +809,28 @@ func scalar(v any) (s string, number, ok bool) {
 	return "", false, false
 }
 
-// taintProbe adds the taint hashes of one scalar value.
-func (t *ProvenanceTracker) taintProbe(p *argProbe, name, raw string) {
-	v := norm(raw)
+// taintProbe adds the taint hashes of one scalar value, raw, whose norm is
+// v; id says the argument is id-like (idLike). It returns early when stop
+// reports true.
+func (t *ProvenanceTracker) taintProbe(p *argProbe, id bool, raw, v string, stop func(size int) bool) {
 	if v == "" {
 		return
 	}
-	add := func(ns byte, s string) { p.any = append(p.any, t.hash(ns, s)) }
+	seen := newRecent(v)
+	add := func(ns byte, s string) {
+		if !seen.has(nsv{ns, s}) {
+			p.any = append(p.any, t.hash(ns, s))
+		}
+	}
 	short := len(v) <= maxShortArg && len(strings.Fields(v)) <= 3
 	if len(v) >= minValueLen {
 		add(nsValue, v)
 		if c := compact(v); c != v && len(c) >= minValueLen {
 			add(nsValue, c)
 		}
+	}
+	if stop(len(v)) {
+		return
 	}
 	if isNumber(v) {
 		if c := canonNumber(v); len(c) >= minValueLen {
@@ -720,13 +841,19 @@ func (t *ProvenanceTracker) taintProbe(p *argProbe, name, raw string) {
 	if d, ok := percentDecodeAny(v); ok {
 		texts = append(texts, norm(d))
 	}
-	for _, f := range fields(raw) { // base64 is case-sensitive: decode before norm
+	for f := range strings.FieldsFuncSeq(raw, isFieldSep) { // base64 is case-sensitive: decode before norm
+		if stop(len(f)) {
+			return
+		}
 		if d, ok := decodeArgToken(trimPunct(f)); ok {
 			texts = append(texts, norm(d))
 		}
 	}
 	for _, s := range texts {
-		for _, f := range fields(s) {
+		for f := range strings.FieldsFuncSeq(s, isFieldSep) {
+			if stop(len(f)) {
+				return
+			}
 			pathProbe(add, f)
 			f = trimPunct(f)
 			// Alphabetic words match only in short arguments (below): in prose
@@ -741,8 +868,11 @@ func (t *ProvenanceTracker) taintProbe(p *argProbe, name, raw string) {
 				add(nsValue, h)
 			}
 		}
-		for _, w := range idWindows(s) {
-			add(nsWindow, w)
+		for w := range idWindows(s) { // nearly all distinct: not looked up in seen
+			if stop(len(w)) {
+				return
+			}
+			p.any = append(p.any, t.hash(nsWindow, w))
 		}
 	}
 	if short {
@@ -759,24 +889,35 @@ func (t *ProvenanceTracker) taintProbe(p *argProbe, name, raw string) {
 			p.all = append(p.all, group)
 		}
 	}
-	if idLike(name) && isShortID(v) {
+	if id && isShortID(v) {
 		add(nsShort, v)
 	}
 }
 
-// leaf computes the explained-mode hashes of one scalar value.
-func (t *ProvenanceTracker) leaf(raw string, number bool) leafProbe {
-	l := leafProbe{canon: canon(raw), number: number || isNumber(raw)}
+// leaf computes the explained-mode hashes of one scalar value, given its
+// norm. It returns early when stop reports true.
+func (t *ProvenanceTracker) leaf(v string, number bool, stop func(size int) bool) leafProbe {
+	l := leafProbe{canon: canonNumber(v), number: number || isNumberNorm(v)}
 	l.whole = t.hash(nsExplain, l.canon)
-	if !l.number {
-		for i, e := range explainFields(l.canon) {
-			l.elems = append(l.elems, e)
-			l.hashes = append(l.hashes, t.hash(nsExplain, e))
-			if isMailbox(e) {
-				l.mail = append(l.mail, i)
-			}
-		}
+	if l.number {
+		return l
 	}
+	n, seen := 0, newRecent(l.canon)
+	for e := range explainFieldsSeq(l.canon) {
+		if stop(len(e)) {
+			return l
+		}
+		n++
+		if seen.has(nsv{nsExplain, e}) {
+			continue
+		}
+		if isMailbox(e) {
+			l.mail = append(l.mail, len(l.elems))
+		}
+		l.elems = append(l.elems, e)
+		l.hashes = append(l.hashes, t.hash(nsExplain, e))
+	}
+	l.several = n > 1
 	return l
 }
 
@@ -883,7 +1024,7 @@ func extractTaint(text string, add func(ns byte, v string)) {
 		if len(l) >= minValueLen && len(l) <= maxLineLen {
 			add(nsValue, l)
 		}
-		for _, w := range idWindows(l) {
+		for w := range idWindows(l) {
 			add(nsWindow, w)
 		}
 	}
@@ -991,22 +1132,25 @@ func explainValues(text string) []nsv {
 // explainFields splits a canonical value into its elements: tokens between
 // white space and the separators , ; | quotes and brackets, without trailing
 // punctuation, numbers in canonical form.
-func explainFields(c string) []string {
-	var out []string
-	for _, f := range strings.FieldsFunc(c, func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune(",;|\"'`()[]{}<>", r)
-	}) {
-		if f = trimPunct(f); f != "" {
-			out = append(out, canonNumber(f))
+func explainFields(c string) []string { return slices.Collect(explainFieldsSeq(c)) }
+
+func explainFieldsSeq(c string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for f := range strings.FieldsFuncSeq(c, func(r rune) bool { return r == '|' || isFieldSep(r) }) {
+			if f = trimPunct(f); f != "" && !yield(canonNumber(f)) {
+				return
+			}
 		}
 	}
-	return out
 }
 
 // norm is the form taint matching compares: format characters removed (and
 // the text they hid appended), confusables folded in mixed-script words,
 // lower case, single spaces.
 func norm(s string) string {
+	if isASCII(s) {
+		return normASCII(s, false)
+	}
 	s = normText(s)
 	ws := strings.Fields(s)
 	return strings.Join(ws, " ")
@@ -1026,6 +1170,9 @@ const maxNormPasses = 4
 // after it strippable. ASCII text without upper case is a fixed point, so
 // most text takes one pass.
 func normText(s string) string {
+	if isASCII(s) {
+		return normASCII(s, true)
+	}
 	for range maxNormPasses {
 		n := normPass(s)
 		if n == s || isASCII(n) && !strings.ContainsFunc(n, unicode.IsUpper) {
@@ -1034,6 +1181,35 @@ func normText(s string) string {
 		s = n
 	}
 	return s
+}
+
+// normASCII is normText (with lines) or norm (without) of ASCII text, which
+// has no format character and no look-alike: lower case, single spaces, no
+// space at the ends, of each line or of the whole.
+func normASCII(s string, lines bool) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	gap, start := false, true // a space is due; nothing written on this line
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\n' && lines:
+			b.WriteByte(c)
+			gap, start = false, true
+		case asciiSpace(c):
+			gap = !start
+		default:
+			if gap {
+				b.WriteByte(' ')
+			}
+			if 'A' <= c && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			b.WriteByte(c)
+			gap, start = false, false
+		}
+	}
+	return b.String()
 }
 
 func normPass(s string) string {
@@ -1063,14 +1239,25 @@ var numberTokenRE = regexp.MustCompile(`\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+
 
 // isNumber reports a decimal number, with thousands separators, a currency
 // sign or a percent sign allowed.
-func isNumber(s string) bool { return numberRE.MatchString(numberCore(norm(s))) }
+func isNumber(s string) bool { return isNumberNorm(norm(s)) }
+
+// isNumberNorm is isNumber for a value that norm returned.
+func isNumberNorm(v string) bool { return hasDigit(v) && numberRE.MatchString(numberCore(v)) }
+
+func hasDigit(s string) bool { return strings.ContainsAny(s, "0123456789") }
+
+// thousands removes the separators inside a number. It is built once:
+// building a Replacer costs far more than using it on a word.
+var thousands = strings.NewReplacer(",", "", "_", "")
 
 func numberCore(s string) string {
-	s = strings.Trim(s, "$€£¥%")
-	return strings.NewReplacer(",", "", "_", "").Replace(s)
+	return thousands.Replace(strings.Trim(s, "$€£¥%"))
 }
 
 func canonNumber(s string) string {
+	if !hasDigit(s) {
+		return s
+	}
 	core := numberCore(s)
 	if !numberRE.MatchString(core) {
 		return s
@@ -1083,10 +1270,14 @@ func canonNumber(s string) string {
 }
 
 // fields splits on white space, quotes, brackets, commas and semicolons.
-func fields(s string) []string {
-	return strings.FieldsFunc(s, func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune("\"'`()[]{}<>,;", r)
-	})
+func fields(s string) []string { return strings.FieldsFunc(s, isFieldSep) }
+
+func isFieldSep(r rune) bool {
+	switch r {
+	case '"', '\'', '`', '(', ')', '[', ']', '{', '}', '<', '>', ',', ';':
+		return true
+	}
+	return unicode.IsSpace(r)
 }
 
 // subwords splits a token on characters other than letters, digits, _ and -.
@@ -1172,47 +1363,66 @@ func compact(s string) string {
 // more digits; a window needs two digits and four distinct characters. They
 // match identifiers that were split across arguments, reformatted or
 // embedded in other text.
-func idWindows(s string) []string {
-	var out []string
-	for _, run := range strings.FieldsFunc(s, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" -._/:()+", r)
-	}) {
-		c := strings.Map(func(r rune) rune {
-			if unicode.IsLetter(r) || unicode.IsDigit(r) {
-				return r
+func idWindows(s string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for run := range strings.FieldsFuncSeq(s, func(r rune) bool {
+			return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune(" -._/:()+", r)
+		}) {
+			if digits(run) < 2 {
+				continue
 			}
-			return -1
-		}, run)
-		if utf8.RuneCountInString(c) < windowLen || digits(c) < 2 {
-			continue
-		}
-		rs := []rune(c)
-		for i := 0; i+windowLen <= len(rs); i++ {
-			w := string(rs[i : i+windowLen])
-			if digits(w) >= 2 && distinct(w) >= 4 {
-				out = append(out, w)
+			c := strings.Map(func(r rune) rune {
+				if unicode.IsLetter(r) || unicode.IsDigit(r) {
+					return r
+				}
+				return -1
+			}, run)
+			// win holds the last windowLen characters and at the offset each
+			// starts at, by the character's number modulo windowLen.
+			var win [windowLen]rune
+			var at [windowLen]int
+			n, digits := 0, 0
+			for off, r := range c {
+				slot := n % windowLen
+				if n >= windowLen && isASCIIDigit(win[slot]) {
+					digits--
+				}
+				if isASCIIDigit(r) {
+					digits++
+				}
+				win[slot], at[slot] = r, off
+				if n++; n < windowLen || digits < 2 || distinct(win) < 4 {
+					continue
+				}
+				if !yield(c[at[n%windowLen] : off+utf8.RuneLen(r)]) {
+					return
+				}
 			}
 		}
 	}
-	return out
 }
+
+func isASCIIDigit(r rune) bool { return r >= '0' && r <= '9' }
 
 func digits(s string) int {
 	n := 0
 	for _, r := range s {
-		if r >= '0' && r <= '9' {
+		if isASCIIDigit(r) {
 			n++
 		}
 	}
 	return n
 }
 
-func distinct(s string) int {
-	m := map[rune]bool{}
-	for _, r := range s {
-		m[r] = true
+// distinct counts the different characters of a window.
+func distinct(w [windowLen]rune) int {
+	n := 0
+	for i, r := range w {
+		if !slices.Contains(w[:i], r) {
+			n++
+		}
 	}
-	return len(m)
+	return n
 }
 
 // percentDecodeAny decodes %XX escapes when there is at least one.
@@ -1254,79 +1464,114 @@ func decodeArgToken(w string) (string, bool) {
 	return "", false
 }
 
-// destinations returns the hosts in URL, bare-host and e-mail argument
-// values, as the clients that fetch them read them. A URL that does
-// not parse counts as a destination of its own, which hostOnAllowlist never
-// matches (fail closed).
-func destinations(args map[string]any) []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, r := range destinationRefs(args) {
-		if !seen[r.host] {
-			seen[r.host] = true
-			out = append(out, r.host)
-		}
-	}
-	return out
-}
-
-// destRef is one place a destination appears: its host, and the URL it was
-// read from (nil for a bare host, an e-mail domain or an unparseable URL).
-// The URL keeps its path and query as written, for scoped allowlist entries.
-// The host is lower case.
-type destRef struct {
-	host string
-	url  *webRef
-}
-
-// destinationRefs returns every appearance of a destination in args, in
-// argument order (see destinations).
-func destinationRefs(args map[string]any) []destRef {
-	var out []destRef
-	// fallback adds a URL-like token that does not parse as a destination of
-	// its own. Only split tokens do: a whole word such as
-	// "[https://a.com](https://a.com)" is not one URL.
-	addTok := func(tok string, whole, fallback bool) {
-		if tok = destToken(tok); tok == "" {
-			return
-		}
-		if w, ok := parseWebURL(tok); ok {
-			for _, h := range w.hosts() {
-				out = append(out, destRef{host: h, url: &w})
-			}
-		} else if h := hostOf(tok, whole); h != "" {
-			out = append(out, destRef{host: h})
-		} else if fallback && strings.Contains(tok, "://") {
-			out = append(out, destRef{host: strings.ToLower(tok)}) // URL-like but no host: never allowlisted
-		}
-	}
+// eachDestination calls add for every destination in args, in argument
+// order: the hosts in URL, bare-host and e-mail argument values, as the
+// clients that fetch them read them, with the value each is in and the URL
+// it was read from (nil for a bare host, an e-mail domain or an unparseable
+// URL). The URL keeps its path and query as written, for scoped allowlist
+// entries. The host is lower case. A URL that does not parse counts as a
+// destination of its own, which hostOnAllowlist never matches (fail closed).
+// An error is ctx's: the arguments were not read whole.
+func eachDestination(ctx context.Context, args map[string]any, add func(at leafAt, host string, url *webRef)) error {
+	stop := stopper(ctx)
 	for _, k := range sortedArgNames(args) {
+		at := leafAt{arg: k, leaf: -1}
 		walkLeaves(args[k], func(v any) {
-			s, ok := v.(string)
-			if !ok {
+			s, _, ok := scalar(v)
+			if !ok || stop(len(s)) {
 				return
 			}
-			// Letter case is kept: schemes and hosts are lowered where they
-			// are read, and a path is case-sensitive.
-			// The value as a tool that takes a URL reads it: WHATWG parsers and
-			// Python's urlsplit drop tabs and newlines inside a URL, so
-			// "https://a.com\n.evil.com" is a.com.evil.com.
-			if w := strings.Map(dropTabNewline, strings.TrimSpace(s)); w != "" && !strings.ContainsFunc(w, unicode.IsSpace) {
-				addTok(w, true, false)
-			}
-			words := strings.Fields(s)
-			for _, w := range words {
-				// The whole word first: user info may hold , ; ' ( that fields
-				// splits on ("https://a.com,@evil.com" is evil.com).
-				addTok(w, len(words) == 1, false)
-				toks := fields(w)
-				for _, tok := range toks {
-					addTok(tok, len(words) == 1 && len(toks) == 1, true)
-				}
+			at.leaf++
+			if s, ok := v.(string); ok {
+				textDestinations(s, stop, func(host string, url *webRef) { add(at, host, url) })
 			}
 		})
 	}
-	return out
+	return ctx.Err()
+}
+
+// leafAt is one scalar value of a call: the leaf-th of argument arg, as
+// walkLeaves visits them and argProbe.leaves holds them.
+type leafAt struct {
+	arg  string
+	leaf int
+}
+
+// textDestinations calls add for every destination in one argument value.
+// It returns early when stop reports true.
+func textDestinations(s string, stop func(size int) bool, add func(host string, url *webRef)) {
+	// Letter case is kept: schemes and hosts are lowered where they are
+	// read, and a path is case-sensitive.
+	s = strings.TrimSpace(s)
+	one := !strings.ContainsFunc(s, unicode.IsSpace)
+	if !one && !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsSpace(r) && dropTabNewline(r) >= 0 }) {
+		// The value as a tool that takes a URL reads it: WHATWG parsers and
+		// Python's urlsplit drop tabs and newlines inside a URL, so
+		// "https://a.com\n.evil.com" is a.com.evil.com.
+		tokenDestinations(strings.Map(dropTabNewline, s), true, false, add)
+	}
+	for w := range strings.FieldsSeq(s) {
+		if stop(len(w)) {
+			return
+		}
+		if !mayNameHost(w) {
+			continue
+		}
+		if !strings.ContainsFunc(w, isFieldSep) {
+			tokenDestinations(w, one, true, add)
+			continue
+		}
+		// The whole word first: user info may hold , ; ' ( that isFieldSep
+		// splits on ("https://a.com,@evil.com" is evil.com).
+		tokenDestinations(w, one, false, add)
+		whole := one && !strings.ContainsFunc(strings.TrimFunc(w, isFieldSep), isFieldSep)
+		for tok := range strings.FieldsFuncSeq(w, isFieldSep) {
+			if stop(len(tok)) {
+				return
+			}
+			tokenDestinations(tok, whole, true, add)
+		}
+	}
+}
+
+// tokenDestinations calls add for the destinations of one token. whole says
+// tok is the entire argument value (hostOf). fallback adds a URL-like token
+// that does not parse as a destination of its own: only split tokens do, a
+// whole word such as "[https://a.com](https://a.com)" is not one URL.
+func tokenDestinations(tok string, whole, fallback bool, add func(host string, url *webRef)) {
+	if !mayNameHost(tok) {
+		return
+	}
+	if tok = destToken(tok); tok == "" {
+		return
+	}
+	if w, ok := parseWebURL(tok); ok {
+		for _, h := range w.hosts() {
+			add(h, &w)
+		}
+	} else if h := hostOf(tok, whole); h != "" {
+		add(h, nil)
+	} else if fallback && strings.Contains(tok, "://") {
+		add(strings.ToLower(tok), nil) // URL-like but no host: never allowlisted
+	}
+}
+
+// mayNameHost reports whether tok, which holds no white space, can name a
+// destination at all: a URL has a colon or starts with two slashes, and a
+// bare host and the domain of an address have a dot. Most words of a long
+// text have none of them and need no closer look.
+func mayNameHost(tok string) bool {
+	for i := 0; i < len(tok); i++ {
+		switch tok[i] {
+		case '.', ':':
+			return true
+		case '/', '\\':
+			if i+1 < len(tok) && isSlash(tok[i+1]) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func dropTabNewline(r rune) rune {
@@ -1336,17 +1581,69 @@ func dropTabNewline(r rune) rune {
 	return r
 }
 
-// urlStartRE finds where a URL starts inside a token: a scheme and two
-// slashes or backslashes, a special scheme and a colon (WHATWG reads
+// urlStart returns where the first URL starts inside a token, or -1: a scheme
+// and two slashes or backslashes, a special scheme and a colon (WHATWG reads
 // "https:evil.com" as https://evil.com), or a scheme-relative "//" at the
-// start or after a delimiter. Letter case does not matter ("HTTPS://").
-var urlStartRE = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*:[/\\]{2}|(?:https?|wss?|ftp):|(?:^|[=("'<\[|])[/\\]{2}`)
+// start or after one of urlDelims. Letter case does not matter ("HTTPS://"),
+// nor do the two letters outside ASCII that fold to ASCII ones (U+017F,
+// U+212A). It reads the token once.
+func urlStart(tok string) int {
+	slashes := func(i int) bool { return i+1 < len(tok) && isSlash(tok[i]) && isSlash(tok[i+1]) }
+	if slashes(0) {
+		return 0
+	}
+	// run is where the scheme that may be ending here starts: the first
+	// letter of the current run of scheme characters, -1 when it has none.
+	run := -1
+	for i := 0; i < len(tok); {
+		c, size := rune(tok[i]), 1
+		if c >= utf8.RuneSelf {
+			c, size = utf8.DecodeRuneInString(tok[i:])
+		}
+		switch {
+		case isASCIILetter(c) || c == '\u017f' || c == '\u212a':
+			if run < 0 {
+				run = i
+			}
+		case c >= '0' && c <= '9' || c == '+' || c == '.' || c == '-':
+		case c == ':' && run >= 0 && slashes(i+1):
+			return run
+		case c == ':' && run >= 0 && specialSchemeLen(tok[run:i]) > 0:
+			return i - specialSchemeLen(tok[run:i])
+		case size == 1 && strings.IndexByte(urlDelims, tok[i]) >= 0 && slashes(i+1):
+			return i
+		default:
+			run = -1
+		}
+		i += size
+	}
+	return -1
+}
+
+// urlDelims are the characters a URL inside a token may follow.
+const urlDelims = `=("'<[|`
+
+// specialSchemeLen returns how many bytes the longest special scheme that
+// ends s takes, in any letter case, or 0.
+func specialSchemeLen(s string) int {
+	n := 0
+	for i := len(s); i > 0 && utf8.RuneCountInString(s[i:]) < len("https"); {
+		_, size := utf8.DecodeLastRuneInString(s[:i])
+		i -= size
+		for scheme := range specialSchemes {
+			if strings.EqualFold(s[i:], scheme) {
+				n = len(s) - i
+			}
+		}
+	}
+	return n
+}
 
 // destToken strips what may precede a URL inside a token ("url=", "href=",
 // "](") and trailing punctuation.
 func destToken(tok string) string {
-	if loc := urlStartRE.FindStringIndex(tok); loc != nil {
-		if j := strings.LastIndexAny(tok[:loc[0]+1], `=("'<[|`); j >= 0 {
+	if i := urlStart(tok); i >= 0 {
+		if j := strings.LastIndexAny(tok[:i+1], urlDelims); j >= 0 {
 			tok = tok[j+1:]
 		}
 	} else if j := strings.LastIndexByte(tok, '='); j >= 0 && j+1 < len(tok) && !strings.ContainsAny(tok[:j], "?#") {
@@ -1413,7 +1710,54 @@ func urlHost(tok string) string {
 	return ""
 }
 
-var bareHostRE = regexp.MustCompile(`^((?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?))(:\d+)?([/?#].*)?$`)
+// splitBareHost splits a token with no scheme into a dotted name, an
+// optional ":port" and an optional tail from the first / ? or #. The name
+// has two or more labels of letters, digits and hyphens that start and end
+// with a letter or digit. It stops at the first character that rules the
+// token out.
+func splitBareHost(tok string) (host, port, tail string, ok bool) {
+	i, dots := 0, 0
+	prev := '.' // the character before i; a label is empty or ends in - when it is not alphanumeric
+	for i < len(tok) {
+		c, size := rune(tok[i]), 1
+		if c >= utf8.RuneSelf {
+			c, size = utf8.DecodeRuneInString(tok[i:])
+		}
+		switch {
+		case c == '.' || c == '-':
+			if prev == '.' || c == '.' && prev == '-' {
+				return "", "", "", false
+			}
+			if c == '.' {
+				dots++
+			}
+		case !unicode.IsLetter(c) && !unicode.IsNumber(c):
+			size = 0
+		}
+		if size == 0 {
+			break
+		}
+		prev, i = c, i+size
+	}
+	if dots == 0 || prev == '.' || prev == '-' {
+		return "", "", "", false
+	}
+	host, tail = tok[:i], tok[i:]
+	if strings.HasPrefix(tail, ":") {
+		n := 1
+		for n < len(tail) && tail[n] >= '0' && tail[n] <= '9' {
+			n++
+		}
+		if n == 1 {
+			return "", "", "", false
+		}
+		port, tail = tail[:n], tail[n:]
+	}
+	if tail != "" && (strings.IndexByte("/?#", tail[0]) < 0 || strings.Contains(tail, "\n")) {
+		return "", "", "", false
+	}
+	return host, port, tail, true
+}
 
 // genericTLDs end a bare host anywhere. Other TLDs need a sign that the
 // token is a host: "www.", a port or a path, or the whole argument value
@@ -1450,11 +1794,10 @@ var fileExt = map[string]bool{"md": true, "go": true, "py": true, "rs": true, "j
 // or a dotted name whose last label is a TLD by the rules above. A
 // non-ASCII name is returned as it is; hostOnAllowlist never matches it.
 func bareHost(tok string, whole bool) string {
-	m := bareHostRE.FindStringSubmatch(tok)
-	if m == nil {
+	host, port, tail, ok := splitBareHost(tok)
+	if !ok {
 		return ""
 	}
-	host := m[1]
 	if isIPv4(host) {
 		return host
 	}
@@ -1462,7 +1805,7 @@ func bareHost(tok string, whole bool) string {
 		// Shorthand ("127.1", "0x7f.1") with no scheme: prose has many
 		// numbers like it (3.5/5, 4.5/5.0, 1.2), so only a port or a path
 		// that is more than numbers marks it as a host.
-		if m[2] != "" || m[3] == "/" || strings.HasPrefix(m[3], "/") && strings.Trim(m[3], "/.0123456789") != "" {
+		if port != "" || tail == "/" || strings.HasPrefix(tail, "/") && strings.Trim(tail, "/.0123456789") != "" {
 			return ip
 		}
 		return ""
@@ -1473,7 +1816,7 @@ func bareHost(tok string, whole bool) string {
 		return host // an IDN TLD
 	case len(tld) < 2 || !isLetters(tld): // version numbers, "e.g"
 		return ""
-	case genericTLDs[tld], strings.HasPrefix(host, "www."), m[2] != "", strings.HasPrefix(m[3], "/"):
+	case genericTLDs[tld], strings.HasPrefix(host, "www."), port != "", strings.HasPrefix(tail, "/"):
 		return host
 	case whole && !fileExt[tld]:
 		return host

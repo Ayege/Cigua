@@ -222,8 +222,9 @@ Image hygiene (ADR-0014 amendment):
 - Debian packages are pinned to exact versions. A security update that
   removes a pinned version fails the build on purpose; bump the pin with the
   base digest.
-- `asr-extractor` ships FFmpeg libraries under the LGPL; see the amendment
-  for what that means when you redistribute the image.
+- `asr-extractor` ships an audio-only FFmpeg under the LGPL and no GPL
+  codec; see the amendment of 2026-12-28 for what that means when you
+  redistribute the image.
 
 Write your own with the `cigua.plugin.v1.Extractor` service
 (`contracts/proto`), then check it:

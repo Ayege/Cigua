@@ -5,11 +5,13 @@
 # at local fakes of the three intake APIs, posts one OCSF finding CloudEvent
 # over https the way Cigua's publisher does, and checks that all three
 # received it. Also checks that the receiver refuses events without the
-# shared Authorization header and in plain http, and that the
-# exporters queue on disk. With mtls.yaml a second collector requires a
-# client certificate from its own CA on top of the header: no certificate and
-# one from another CA fail the handshake, and a valid one without the header
-# is still refused.
+# shared Authorization header and in plain http, and that the exporters queue
+# on disk: an event accepted while all three APIs are down is delivered once
+# they are back, and to Splunk and Elastic also when the collector was killed
+# in between (the Datadog exporter keeps it in memory). With mtls.yaml a second
+# collector requires a client certificate from its own CA on top of the
+# header: no certificate and one from another CA fail the handshake, and a
+# valid one without the header is still refused.
 # Needs: python3, curl, openssl, and either otelcol-contrib on PATH or Docker
 # (OTELCOL_IMAGE, default the pinned contrib image below).
 # SIEM_STATIC_ONLY=1 stops after the configuration checks (no collector).
@@ -92,6 +94,9 @@ class H(http.server.BaseHTTPRequestHandler):
         api = "splunk" if self.path.startswith("/services/collector") else "elastic" if "_bulk" in self.path else "datadog" if "/api/v2/logs" in self.path else ""
         if api and "cigua-e2e-finding" in text:
             seen.write(api + "\n"); seen.flush()
+        for case in "outage", "restart":
+            if api and "cigua-e2e-" + case in text:
+                seen.write(case + "-" + api + "\n"); seen.flush()
         if "cigua-e2e-refused" in text:
             seen.write("refused\n"); seen.flush()
         reply = {}
@@ -106,7 +111,8 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 http.server.ThreadingHTTPServer(("0.0.0.0", int(sys.argv[1])), H).serve_forever()
 EOF
-python3 "$WORK/fake.py" $FAKE "$WORK/seen" & PIDS+=($!)
+start_fake() { python3 "$WORK/fake.py" $FAKE "$WORK/seen" & FAKE_PID=$!; PIDS+=($FAKE_PID); }
+start_fake
 
 HOST=127.0.0.1
 AUTH="Bearer cigua-e2e-token"
@@ -119,19 +125,26 @@ TLS=$WORK/tls
 pki_ca "$TLS" && pki_cert "$TLS" tls DNS:localhost
 ENVS=(SPLUNK_HEC_TOKEN=t SPLUNK_INDEX=main ELASTIC_API_KEY=k DD_API_KEY=k DD_SITE=datadoghq.com "CIGUA_SIEM_AUTHORIZATION=$AUTH")
 FILES=(base tls splunk elastic datadog)
-if command -v otelcol-contrib >/dev/null; then
-  CFG=(); for f in "${FILES[@]}"; do CFG+=(--config "deploy/otel/siem/$f.yaml"); done
-  env "${ENVS[@]}" CIGUA_SIEM_QUEUE_DIR="$QUEUE" CIGUA_SIEM_TLS_DIR="$TLS" SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector ELASTIC_URL=http://$HOST:$FAKE DD_LOGS_URL=http://$HOST:$FAKE \
-    otelcol-contrib "${CFG[@]}" >"$WORK/otel.log" 2>&1 & PIDS+=($!)
-else
-  HOST=host.docker.internal
-  CFG=(); for f in "${FILES[@]}"; do CFG+=(--config "/siem/$f.yaml"); done
-  args=(); for e in "${ENVS[@]}"; do args+=(-e "$e"); done
-  CID=$(docker run -d -p 8088:8088 -p 13133:13133 --add-host host.docker.internal:host-gateway -v "$ROOT/deploy/otel/siem:/siem:ro" -v "$QUEUE:/queue" -v "$TLS:/tls:ro" \
-    -e CIGUA_SIEM_QUEUE_DIR=/queue -e CIGUA_SIEM_TLS_DIR=/tls "${args[@]}" \
-    -e SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector -e ELASTIC_URL=http://$HOST:$FAKE -e DD_LOGS_URL=http://$HOST:$FAKE \
-    "$OTELCOL_IMAGE" "${CFG[@]}")
-fi
+start_collector() {
+  if command -v otelcol-contrib >/dev/null; then
+    CFG=(); for f in "${FILES[@]}"; do CFG+=(--config "deploy/otel/siem/$f.yaml"); done
+    env "${ENVS[@]}" CIGUA_SIEM_QUEUE_DIR="$QUEUE" CIGUA_SIEM_TLS_DIR="$TLS" SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector ELASTIC_URL=http://$HOST:$FAKE DD_LOGS_URL=http://$HOST:$FAKE \
+      otelcol-contrib "${CFG[@]}" >>"$WORK/otel.log" 2>&1 & COL_PID=$!; PIDS+=("$COL_PID")
+  else
+    HOST=host.docker.internal
+    CFG=(); for f in "${FILES[@]}"; do CFG+=(--config "/siem/$f.yaml"); done
+    args=(); for e in "${ENVS[@]}"; do args+=(-e "$e"); done
+    CID=$(docker run -d -p 8088:8088 -p 13133:13133 --add-host host.docker.internal:host-gateway -v "$ROOT/deploy/otel/siem:/siem:ro" -v "$QUEUE:/queue" -v "$TLS:/tls:ro" \
+      -e CIGUA_SIEM_QUEUE_DIR=/queue -e CIGUA_SIEM_TLS_DIR=/tls "${args[@]}" \
+      -e SPLUNK_HEC_URL=http://$HOST:$FAKE/services/collector -e ELASTIC_URL=http://$HOST:$FAKE -e DD_LOGS_URL=http://$HOST:$FAKE \
+      "$OTELCOL_IMAGE" "${CFG[@]}")
+  fi
+}
+# kill_collector stops it with SIGKILL: only what is on disk survives.
+kill_collector() {
+  if [ -n "${CID:-}" ]; then docker rm -f "$CID" >/dev/null; CID=""; else kill -KILL "$COL_PID"; wait "$COL_PID" 2>/dev/null || true; fi
+}
+start_collector
 wait_http http://127.0.0.1:13133/
 
 # post ID [curl options]: one OCSF finding CloudEvent over https; prints the
@@ -155,6 +168,40 @@ for api in splunk elastic datadog; do
 done
 check "refused events reached no SIEM" no "$(grep -qx refused "$WORK/seen" 2>/dev/null && echo yes || echo no)"
 check "the sending queues are on disk" yes "$([ -n "$(ls -A "$QUEUE")" ] && echo yes || echo no)"
+
+# Two outages: the APIs are gone when the event arrives. In the second the
+# collector is killed before they are back, so only the disk holds the event.
+# outage CASE: posts the event with the APIs down and waits past the exporters'
+# 5 s batch and a failed first try.
+outage() {
+  kill "$FAKE_PID"; wait "$FAKE_PID" 2>/dev/null || true
+  check "$1: an event is accepted while the APIs are down" 200 "$(post "cigua-e2e-$1" -H "Authorization: $AUTH")"
+  sleep 8
+}
+# reached CASE API...: each API gets the event within two minutes.
+reached() {
+  local case=$1 api; shift
+  for api in "$@"; do
+    for _ in $(seq 240); do grep -qx "$case-$api" "$WORK/seen" && break; sleep 0.5; done
+    check "$case: the event reached $api" yes "$(grep -qx "$case-$api" "$WORK/seen" && echo yes || echo no)"
+  done
+}
+echo "==> outage"
+outage outage
+start_fake
+reached outage splunk elastic datadog
+echo "==> outage and restart"
+outage restart
+kill_collector
+check "restart: the event reached no API before it" no "$(grep -q '^restart-' "$WORK/seen" && echo yes || echo no)"
+start_fake
+start_collector
+wait_http http://127.0.0.1:13133/
+reached restart splunk elastic
+# The Datadog exporter takes events off the disk queue into its own memory, so
+# a crash during a Datadog outage loses them (datadog.yaml says so).
+sleep 10
+grep -qx restart-datadog "$WORK/seen" && echo "  NOTE restart: datadog got the event too; correct datadog.yaml if every run does"
 
 # mTLS: a second collector with mtls.yaml on port 8089, the same
 # Splunk fake behind it. Its client CA is not the one that signs the

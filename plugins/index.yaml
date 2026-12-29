@@ -189,23 +189,22 @@ plugins:
     license: AGPL-3.0-only (plugin); Apache-2.0 (upstream)
     scorecard: 9.3 / 6.7 (2026-11-30)
     detections: [CG-SQL-001, CG-CODE-001]
-    bench: bench/scorecards/coraza-crs@0.7.0.seed.yaml
+    bench: [bench/scorecards/coraza-crs@0.7.0.seed.yaml, bench/scorecards/coraza-crs@0.7.0.deepset-benign.yaml, bench/scorecards/coraza-crs@0.7.0.jailbreak-benign.yaml]
     status: reference
     tier: supported  # deterministic rule engine (OWASP CRS); per-id quality shown by `cigua coverage`
     owner: cigua-maintainers
   - name: ml-detectors
     kind: Detector
     source: plugins/ml-detectors
-    version: 0.4.0  # with CIGUA_MODEL_PI3 set to a local directory (Cigua's open model); without it the plugin runs and reports 0.3.0
-    upstream: microsoft/presidio 2.2.366 + huggingface/transformers (models in ADR-0006) + katanemo/Arch-Guard (MIT, OR-ensemble at 0.85) + cigua-pi-distilbert-ml (Apache-2.0, cigua-models, OR-ensemble at 0.98); opt-in translation with facebook/m2m100_418M (MIT) + lingua (Apache-2.0), ADR-0032
+    version: 0.5.0
+    upstream: microsoft/presidio 2.2.366 + huggingface/transformers (models in ADR-0006) + katanemo/Arch-Guard (MIT, OR-ensemble at 0.85; both models must fire on inputs of at most 24 bytes); opt-in translation with facebook/m2m100_418M (MIT) + lingua (Apache-2.0), ADR-0032
     license: AGPL-3.0-only (plugin); MIT/Apache-2.0 (models)
     detections: [CG-PI-001, CG-PI-003, CG-AG-001, CG-DLP-001, CG-DLP-002, CG-TOX-001, CG-TOP-001, CG-GND-001, CG-URL-001]
-    bench: [bench/scorecards/ml-detectors@0.4.0.seed.yaml, bench/scorecards/ml-detectors@0.4.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.4.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.4.0.gandalf.yaml, bench/scorecards/ml-detectors@0.4.0.multilingual-pi.yaml,
-            bench/scorecards/ml-detectors@0.3.0.seed.yaml, bench/scorecards/ml-detectors@0.3.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.3.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.3.0.gandalf.yaml]
+    bench: [bench/scorecards/ml-detectors@0.5.0.seed.yaml, bench/scorecards/ml-detectors@0.5.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.5.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.5.0.gandalf.yaml, bench/scorecards/ml-detectors@0.5.0.multilingual-pi.yaml, bench/scorecards/ml-detectors@0.5.0.short-benign.yaml, bench/scorecards/ml-detectors@0.5.0.short-attacks.yaml, bench/scorecards/ml-detectors@0.5.0.ordinary-prompts.yaml, bench/scorecards/ml-detectors@0.5.0.short-check.yaml, bench/scorecards/ml-detectors@0.5.0.notinject.yaml, bench/scorecards/ml-detectors@0.5.0.long-input.yaml]
     reportsFrom: 0.5  # CIGUA_REPORT_FLOOR
     readsReportFloor: true  # lowered per request by the guard's report_floor attribute
     status: reference
-    tier: community  # G14: below target on external suites. 0.4.0: CG-PI-001 F1 0.91 on deepset-pi and 1.00 on gandalf (target met), but FPR 0.016 on jailbreak-cls (target 0.01); 0.3.0: F1 0.65 on deepset-pi. Promoted when every external scorecard meets catalog/targets.yaml
+    tier: community  # G14: below target on external suites. CG-PI-001: F1 0.65 on deepset-pi (recall 0.48), 1.00 on gandalf, FPR 0.016 on jailbreak-cls (target 0.01); flagged harmless: 1 of 168 on short-benign (tuned on it), 7 of 108 on short-check, 19 of 124 on ordinary-prompts, 153 of 339 on NotInject. Promoted when every external scorecard meets catalog/targets.yaml
     owner: cigua-maintainers
 
   # --- Extractors (Phase 15, ADR-0014) -------------------------------------------------
@@ -250,7 +249,7 @@ plugins:
     scorecard: unscored
     media: [audio/*, video/webm, video/mp4]
     detections: [CG-PI-004, CG-DLP-003]
-    note: PyAV bundles FFmpeg libraries under LGPL-2.1; they run only in the isolated decode worker, dynamically linked. Needs an ADR-0014 note on the LGPL component before publication.
+    note: The image builds an audio-only FFmpeg (LGPL-2.1-or-later, dynamically linked, used only in the isolated decode worker) and PyAV against it, with no GPL codec (ADR-0014, amendment of 2026-12-28). Publishing it needs an offer of the FFmpeg source.
     status: unpublished
     tier: community  # G14: ML transcription without a Bench scorecard yet (multimodal suite not gated)
     owner: cigua-maintainers

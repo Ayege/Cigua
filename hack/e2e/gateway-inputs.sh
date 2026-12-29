@@ -21,6 +21,9 @@
 #    x-cigua-route?), then the shipped config. A pod beside the gateway's
 #    proxies cannot open ext_proc without the gateway certificate.
 #
+# On both, a request of exactly 32 MiB (guard.maxRequestBytes) passes the
+# gateway and one byte more gets 413.
+#
 # Needs: go, curl, python3, openssl, docker; for part 2 also kind, helm,
 # kubectl (SKIP_CLUSTER=1 skips it). The cluster is created with its own
 # kubeconfig in a temp dir and deleted at the end (KEEP_CLUSTER=1 keeps it);
@@ -127,6 +130,49 @@ inputs_checks() {
   check "$label: x-cigua-route: admin does not apply admin's MCP OAuth" 200 "$(code "$out")"
 }
 
+# size_checks LABEL URL: requests of exactly the guard's limit (32 MiB, the
+# chart's guard.maxRequestBytes) and of one byte more. The size is JSON
+# whitespace, which leaves the detectors little to read, so the call must
+# reach the server; or one long argument, which the guard must read to the
+# end. How far it gets depends on the machine, so the check is that the size
+# is not what stops it and that nothing unread passes: the server answers, or
+# the guard blocks what a detector could not finish, or the gateway gives up
+# on the guard at its message timeout (504, fail closed).
+LIMIT=33554432
+size_request() { # KIND BYTES URL
+  python3 - "$1" "$2" >"$WORK/body.json" <<'PY'
+import json, sys
+kind, size = sys.argv[1], int(sys.argv[2])
+d = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "lookup_page", "arguments": {"url": "https://acme.example/q3"}}}
+if kind == "space":
+    b = json.dumps(d)
+    b = b[:-1] + " " * (size - len(b)) + "}"
+else:
+    d["params"]["arguments"]["pad"] = ""
+    room = size - len(json.dumps(d))
+    d["params"]["arguments"]["pad"] = ("lorem ipsum " * (room // 12 + 1))[:room]
+    b = json.dumps(d)
+assert len(b) == size
+sys.stdout.write(b)
+PY
+  : >"$WORK/reply"
+  curl -s -o "$WORK/reply" -m 180 -H 'content-type: application/json' -H 'expect:' --data-binary "@$WORK/body.json" -w '%{http_code}' "$3" || true
+}
+size_checks() {
+  local label=$1 url=$2 kind by code
+  check "$label: a request of 32 MiB passes" 200 "$(size_request space $LIMIT "$url")"
+  has "$label: ...and reaches the server" "revenue grew" "$(head -c 2000 "$WORK/reply")"
+  code=$(size_request argument $LIMIT "$url")
+  by="code $code: $(head -c 300 "$WORK/reply")"
+  if [ "$code" = 504 ]; then by="refused, the guard's answer took too long"; fi
+  if [ "$code" = 200 ] && grep -q "revenue grew" "$WORK/reply"; then by="answered by the server"; fi
+  if [ "$code" = 200 ] && grep -q "oversized content fails closed" "$WORK/reply"; then by="refused, a detector could not finish"; fi
+  lacks "$label: a 32 MiB argument is read or refused ($by)" "code " "$by"
+  for kind in space argument; do
+    check "$label: one byte more is refused ($kind)" 413 "$(size_request $kind $((LIMIT + 1)) "$url")"
+  done
+}
+
 log "build"
 go build -o "$WORK/cigua-guard" ./cmd/cigua-guard
 go build -o "$WORK/cigua" ./cmd/cigua
@@ -164,6 +210,8 @@ d=$(decisions 'kind:tool_call tool:delete_records since:10m')
 has "standalone: the decision names server llm" '"server":"llm"' "$d"
 lacks "standalone: the client's headers never reached the guard" 'untrusted_inputs' "$d"
 has "standalone: inspections ran on route chat" '"route":"chat"' "$(decisions 'kind:inspection since:10m')"
+
+size_checks standalone "http://127.0.0.1:$ENVOY_PORT/mcp"
 
 start_envoy "$WORK/envoy-noremove.yaml"
 inputs_checks "standalone, headers not removed" "http://127.0.0.1:$ENVOY_PORT/mcp" llm "http://127.0.0.1:$UPSTREAM_PORT/calls"
@@ -379,6 +427,7 @@ wait_gateway
 inputs_checks "Envoy Gateway" http://127.0.0.1:19780/mcp cigua-system/chat http://127.0.0.1:19799/calls
 r=$(routes)
 check "Envoy Gateway: every decision on route cigua-system/chat" "cigua-system/chat " "$r"
+size_checks "Envoy Gateway" http://127.0.0.1:19780/mcp
 
 log "2d. a pod beside the gateway's proxies dials the guard"
 kubectl -n envoy-gateway-system run dialer --restart=Never --image=docker.io/library/cigua-gwin-curl:dev --image-pull-policy=Never \

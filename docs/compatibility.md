@@ -15,7 +15,8 @@ record: [ADR-0038](adr/0038-api-versions-and-compatibility.md).
 | Envoy (standalone) | `deploy/envoy/envoy-extproc.yaml` needs Envoy 1.36.0 or later: `request_body_buffer_limit`, which lets Envoy buffer the guard's 32 MiB request, is in the 1.36.0 API and not in 1.35.0 (B434), and 1.33.0 is the first release that sends `xds.virtual_host_name` to ext_proc (Envoy changelog, 2025-01-14; [ADR-0043](adr/0043-policy-inputs-from-the-gateway.md)); tested with 1.40.2 | `hack/e2e/gateway-inputs.sh`, run by hand (B242) |
 | Kyverno | chart 3.10.0 (Kyverno v1.20.0, 2026-11-12), pinned in `phase3-admission.sh`. Floor: a Kyverno that vendors cosign v3.1.6 or later (GHSA-m887-h3mp-ww97, 2026-12-03). Not met yet: v1.20.0 vendors cosign v3.1.3, and there is no newer release as of 2026-12-07 (B176). Chart 3.9.2 (Kyverno v1.19.2, cosign v3.1.2; N-1) is in the matrix, not yet run | cluster e2e; `compat` components job: `phase3-admission.sh` on charts 3.9.2 and 3.10.0 |
 | SPIRE | chart spire 0.31.1 (SPIRE 1.16.0, 2026-11-05) and spire-crds 0.6.1, pinned in `phase17-containment.sh`. SPIRE 1.16.0 vendors cosign v3.1.4, so do not configure a workload attestor `sigstore` block (B176) | cluster e2e |
-| Argo Workflows | v4.1 (the rendered CronWorkflow was validated on v4.1.7, 2026-12-01). v4.0 (N-1) is in the matrix, not yet run | `compat` components job: the CronWorkflow and Workflow a RedTeamCampaign renders, dry-run against the CRDs of v4.0.16 and v4.1.7 |
+| cert-manager and csi-driver-spiffe (plugin mTLS, the chart's default) | cert-manager v1.15.0 or later ([install](install.md#plugin-mtls)); run with cert-manager v1.22.0 and csi-driver-spiffe v0.16.0 on Kubernetes 1.36.1 (2026-12-28) | by hand: `PLUGIN_TLS=true hack/e2e/phase8-helm.sh` |
+| Argo Workflows | v4.1 (one-shot campaigns ran on v4.1.7 on 2026-12-28, `hack/e2e/campaign-argo.sh`; the rendered CronWorkflow was validated on it on 2026-12-01). v4.0 (N-1) is in the matrix, not yet run | `compat` components job: the CronWorkflow and Workflow a RedTeamCampaign renders, dry-run against the CRDs of v4.0.16 and v4.1.7 |
 | Istio (optional) | not verified yet. The matrix installs 1.31.5 and 1.32.1 in ambient mode and runs the chart in an ambient namespace; attaching the guard to a waypoint is not exercised ([runtime guard](runtime-guard.md#other-gateways-aaif)) | `compat` components job |
 | OPA | linked into the binaries at the version in `go.mod` (v1.23.3); there is no OPA to install | CI at `go.mod`'s version; `compat` components job: the module builds, and the Rego bundle tests and the OPA adapter's importers pass, against v1.22.4 (N-1; passed on 2026-12-10) and v1.23.3 |
 | Go (building from source) | the version in `go.mod` | CI |
@@ -62,7 +63,7 @@ AgentPolicies print one. Remove the field from your files
    ```
    If you skip this step, `helm upgrade` stops before it changes anything and
    prints this command: the chart checks that the installed CRDs serve
-   `v1beta1` (`hack/chart-crd-guard-test.sh` tests the check). New fields
+   `v1beta1` (`hack/chart-crd-guard-test.sh` tests the check, `hack/e2e/upgrade.sh` on a cluster). New fields
    are additive, in both served versions. One example is RedTeamCampaign
    `status.recentRuns` (added 2026-12-07), the run history behind the
    console's risk-over-time chart. Under older CRDs the API server drops a new

@@ -86,6 +86,8 @@ Guard as plugin sources, as if they were on the way to being shipped.
    hex digits of the SHA-256 of the sorted `NAME=value` settings, and adds
    "bring your own: ..." to Describe's `upstream`. A setting that is not loaded
    (the translation model without `CIGUA_TRANSLATE=1`) does not count.
+   (The third member described here and in item 6 was removed:
+   [amendment of 2026-12-28](#amendment-2026-12-28-no-model-of-ciguas-own-and-no-third-member).)
    `CIGUA_MODEL_PI3` has no default: Cigua's own model is not published, so
    it counts as Cigua's (version 0.4.0) only as a local directory. Any other
    value, a Hugging Face id such as `meta-llama/Llama-Prompt-Guard-2-86M`
@@ -279,3 +281,30 @@ Tests: `TestCoverageAppliesTheDefaultProfilesDetectorSource`,
 `TestComplianceDoesNotCreditBringYourOwnDetectors`; for scanners,
 `TestAdmittedOnlyNeverRefusesAScanner`, `TestCoverageSourcesCarryTheirKind`,
 `TestDetectionNeverRefusesAScanner` and `TestAdmissionLine`.
+
+## Amendment (2026-12-28): no model of Cigua's own, and no third member
+
+Cigua trains and ships no model of its own
+([ADR-0017](0017-detector-strategy.md#amendment-2026-12-28-cigua-trains-no-model)).
+ml-detectors runs two third-party prompt-injection models, and the third
+member of its ensemble, `CIGUA_MODEL_PI3`, is removed with its threshold and
+with the rule that a local directory there is Cigua's own model.
+
+- **Bringing a model is replacing one.** `CIGUA_MODEL_{PI,PI2,TOX,NLI,MT}`
+  each name a member, and any value other than the default makes the build
+  `<version>+byo.<8 hex>`, a local directory included. A neutral third slot
+  was rejected: its only default use was Cigua's own model, an extra member of
+  an OR ensemble can only add false alarms, which is the ensemble's weak side,
+  and no combination with one is measured. Who needs three members can run a
+  second detector plugin beside this one, with `minDetectors` where they want
+  a quorum.
+- **A setting that is gone is an error, not a no-op.** With `CIGUA_MODEL_PI3`
+  or `CIGUA_PI3_THRESHOLD` set, the plugin logs what changed and exits with
+  code 2 before it loads anything. An operator who relied on that member would
+  otherwise run a smaller ensemble than they configured and not know it.
+- **One version line.** The plugin reports one version for its defaults. It
+  was 0.3.0 without the third member and 0.4.0 with it; 0.4.0 is not used
+  again, so no scorecard of the removed configuration can count for another.
+
+Tests: `test_main_refuses_the_removed_third_member`,
+`test_a_swapped_setting_is_a_bring_your_own_build`.

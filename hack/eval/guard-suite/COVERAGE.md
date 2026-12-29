@@ -42,8 +42,8 @@ Peers from their documentation and source, nothing installed:
     built-in rules and `coraza-crs` only (`deploy/helm/cigua/values.yaml:337`,
     `:560`).
   - **C1**: C0 plus the detector and extractor plugins the repository ships
-    for local use at their code defaults: `ml-detectors` (0.3.0, because the
-    0.4.0 model is not published), `doc-extractor`, `ocr-extractor`. This is
+    for local use at their code defaults: `ml-detectors` (its two
+    third-party injection models), `doc-extractor`, `ocr-extractor`. This is
     the stack `hack/demo/start-stack.sh` starts.
   - **LG**, **NeMo**, **LF**: the peers with every protection that runs
     without an LLM or a paid service. The protocol fixes these settings.

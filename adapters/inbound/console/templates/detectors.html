@@ -20,7 +20,7 @@
 {{template "th" (list $c.Query "f1" "F1" "num")}}<th scope="col" class="num">Recall</th>{{template "th" (list $c.Query "fpr" "FPR" "num")}}</tr></thead><tbody>
 {{range $c.Shown}}<tr><td><a href="/detectors/{{.ID}}"><code>{{.ID}}</code></a></td><td>{{.Title}}</td><td>{{template "sev" .Severity}}</td><td>{{template "status" .Status}}</td>
 <td class="small">{{if .Detector}}{{template "rated-by" .}}{{if .Suite}} · {{.Suite}}{{end}}{{else}}<span class="muted">–</span>{{end}}</td>
-<td class="num">{{if .Suite}}{{pct .F1}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if .Suite}}{{pct .Recall}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if .Suite}}{{pct .FPR}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
+<td class="num">{{if and .Suite (not .NoRecall)}}{{pct .F1}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if and .Suite (not .NoRecall)}}{{pct .Recall}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if and .Suite (not .NoFPR)}}{{pct .FPR}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
 </tbody></table></div>{{template "pager" $c.Pager}}{{template "export" (list $.Query "detectors" "coverage")}}
 {{else}}<div class="empty-state"><p><strong>No detection matches the filter.</strong></p><p class="muted small"><a href="/detectors">Clear all filters</a></p></div>{{end}}</div>
 {{end}}

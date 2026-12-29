@@ -155,9 +155,10 @@ content.
   recorded or documented reply shapes (fakes), not live accounts.
   - Real Bedrock, Gemini, Azure, Cohere and guardrail calls need cloud
     accounts.
-  - The collector pipelines have not been run locally. That needs Docker or the
-    collector binary, and neither was available in this session. The CI job
-    runs them.
+  - The Splunk, Elastic and Datadog pipelines run against fakes in CI, and
+    ran locally in Docker on 2026-12-28 (`hack/e2e/siem.sh`). The run showed
+    that the `datadog` exporter does not keep an event on disk until Datadog
+    has it (`deploy/otel/siem/datadog.yaml`).
 - Streamed replies in the new formats are buffered (inspected whole). Windowed
   release (ADR-0031) covers only the OpenAI, Responses and Anthropic formats.
   Since 2026-12-10 it covers Gemini and Cohere SSE and Bedrock event

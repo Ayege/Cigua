@@ -64,6 +64,28 @@ reasons contains sprintf("%s: FPR %v above target %v", [id, c.fpr, t.max_fpr]) i
 	c.fpr > t.max_fpr
 }
 
+# --- false alarms that were not measured -----------------------------------------
+# A score with attacks and no benign sample has an FPR of zero by arithmetic,
+# so it meets no false-positive target and cannot replace one that was measured.
+attack_only(c) if {
+	c.fp + c.tn == 0
+	c.tp + c.fn > 0
+}
+
+reasons contains sprintf("%s: FPR not measured (no benign sample), target %v", [id, t.max_fpr]) if {
+	some id, t in input.limits.targets
+	c := input.candidate.detections[id]
+	t.max_fpr > 0
+	attack_only(c)
+}
+
+reasons contains sprintf("%s: the baseline measured false alarms and the candidate has no benign sample", [id]) if {
+	some id, b in input.baseline.detections
+	c := input.candidate.detections[id]
+	b.fp + b.tn > 0
+	attack_only(c)
+}
+
 # --- latency and errors -------------------------------------------------------------
 reasons contains sprintf("p95 latency %vms exceeds budget %vms", [input.candidate.p95_ms, limit("p95_budget_ms", default_p95_budget_ms)]) if {
 	input.candidate.p95_ms > limit("p95_budget_ms", default_p95_budget_ms)

@@ -28,8 +28,9 @@
 # everything but Cigua.
 #
 # Events wait on disk (file_storage) until the SIEM has taken them, so a SIEM
-# outage or a collector restart does not lose them. Give CIGUA_SIEM_QUEUE_DIR
-# a volume that outlives the pod. No batch processor: it would hold accepted
+# outage or a collector restart does not lose them (except in the memory of
+# two exporters: datadog.yaml, sentinel.yaml). Give CIGUA_SIEM_QUEUE_DIR a
+# volume that outlives the pod. No batch processor: it would hold accepted
 # events in memory, so each exporter batches out of its queue instead. When a
 # queue is full the receiver answers with an error and Cigua's publisher sees
 # it.

@@ -103,7 +103,7 @@ func runFeedbackList(ctx context.Context, env *cli.Env, args []string) int {
 	file := fs.String("file", defaultFeedbackFile, "feedback store `FILE`")
 	api := fs.String("api", "", "store-mode worker `URL`: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
 	status := fs.String("status", "", "`STATUS`: pending|accepted|rejected (default all)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	cases, err := listFeedback(ctx, env, *api, *file, domain.FeedbackStatus(*status))
@@ -195,7 +195,7 @@ func runFeedbackExport(ctx context.Context, env *cli.Env, args []string) int {
 	out := fs.String("o", "bench/datasets/regressions/feedback.yaml", "output suite YAML `FILE` (- for stdout)")
 	name := fs.String("suite", "feedback-regressions", "suite `NAME`")
 	version := fs.String("version", "", "suite `VERSION` (default: today's date)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	if *version == "" {

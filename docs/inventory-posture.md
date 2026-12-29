@@ -313,7 +313,7 @@ cigua intel list --malicious       # what the cache knows
   `core/app.Launches`, B333;
   Claude, Cursor and VS Code formats), and the AI packages in
   [`catalog/ai-packages.yaml`](../catalog/ai-packages.yaml) found in
-  requirements, pyproject, `uv.lock`, `poetry.lock`, `package.json` and
+  requirements, pyproject, `uv.lock`, `poetry.lock`, `go.mod`, `package.json` and
   `package-lock.json`. General dependencies are left to osv-scanner, Trivy
   or Grype.
 - **Offline:** the cache (`$CIGUA_INTEL_DIR`, default

@@ -1,3 +1,23 @@
+{{/* The guard's plugins file, read once at start: its hash rolls the pods. */}}
+{{- define "cigua.guardPlugins" -}}
+{{- if .Values.plugins.tls -}}
+tls: {{ include "cigua.svidFiles" . }}
+{{- end }}
+plugins:
+{{- range .Values.guard.detectors }}
+  - {name: {{ .name }}, kind: Detector, endpoint: {{ .endpoint | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" .endpoint "identity" .identity "plaintext" .plaintext) }}{{ with .bringYourOwn }}, bringYourOwn: {{ . | quote }}{{ end }}}
+{{- end }}
+{{- if .Values.mlDetectors.enabled }}
+{{- range .Values.guard.detectors }}{{ if eq .name "ml-detectors" }}{{ fail "mlDetectors.enabled deploys and registers ml-detectors: remove it from guard.detectors" }}{{ end }}{{ end }}
+  - {name: ml-detectors, kind: Detector, endpoint: "cigua-ml-detectors:50062", {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" "cigua-ml-detectors:50062") }}}
+{{- end }}
+{{- range $name, $x := .Values.extractors }}
+{{- if $x.enabled }}
+{{- $ep := printf "cigua-%s:%v" $name $x.port }}
+  - {name: {{ $name }}, kind: Extractor, endpoint: {{ $ep | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" $ep) }}}
+{{- end }}
+{{- end }}
+{{- end -}}
 {{- if .Values.guard.enabled }}
 {{- $pb := .Values.guard.policyBundle }}
 {{- if $pb.configMap }}
@@ -79,23 +99,7 @@ data:
   # Plugin transport (ADR-0046 decision 1): mTLS with each plugin's identity
   # pinned, or plaintext stated per plugin with plugins.tls=false.
   plugins.yaml: |
-    {{- if .Values.plugins.tls }}
-    tls: {{ include "cigua.svidFiles" . }}
-    {{- end }}
-    plugins:
-    {{- range .Values.guard.detectors }}
-      - {name: {{ .name }}, kind: Detector, endpoint: {{ .endpoint | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" .endpoint "identity" .identity "plaintext" .plaintext) }}{{ with .bringYourOwn }}, bringYourOwn: {{ . | quote }}{{ end }}}
-    {{- end }}
-    {{- if .Values.mlDetectors.enabled }}
-    {{- range .Values.guard.detectors }}{{ if eq .name "ml-detectors" }}{{ fail "mlDetectors.enabled deploys and registers ml-detectors: remove it from guard.detectors" }}{{ end }}{{ end }}
-      - {name: ml-detectors, kind: Detector, endpoint: "cigua-ml-detectors:50062", {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" "cigua-ml-detectors:50062") }}}
-    {{- end }}
-    {{- range $name, $x := .Values.extractors }}
-    {{- if $x.enabled }}
-    {{- $ep := printf "cigua-%s:%v" $name $x.port }}
-      - {name: {{ $name }}, kind: Extractor, endpoint: {{ $ep | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" $ep) }}}
-    {{- end }}
-    {{- end }}
+    {{- include "cigua.guardPlugins" . | nindent 4 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -110,10 +114,12 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: cigua-guard, app.kubernetes.io/part-of: cigua}
-      {{- if and $pb.configMap $pb.publicKey }}
-      # The guard reads the trusted key at start: a new key (rotation) rolls it.
-      annotations: {cigua.dev/policy-key-sha256: {{ $pb.publicKey | trim | sha256sum }}}
-      {{- end }}
+      annotations:
+        checksum/plugins: {{ include "cigua.guardPlugins" . | sha256sum }}
+        {{- if and $pb.configMap $pb.publicKey }}
+        # The guard reads the trusted key at start: a new key (rotation) rolls it.
+        cigua.dev/policy-key-sha256: {{ $pb.publicKey | trim | sha256sum }}
+        {{- end }}
     spec:
       serviceAccountName: cigua-guard
       # The drain, then queued playbook actions and quarantine releases (up

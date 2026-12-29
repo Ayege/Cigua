@@ -435,6 +435,38 @@ without the two lure rules, as the deviation note above asks. The table of the
 B669 round already has a column `cigua-first`, so this round's join names the
 B669 answers `cigua-b669`.
 
+**Note of 2026-12-28, after the freeze and before the new set of published skills is
+fetched.** The freeze note above left the new set out. The maintainer has now approved
+that step. Nothing above changes: the scanner stays the one frozen at `9cf11b19` (rules
+SHA-256 `fdb43e7a...`), and the rule that picks the set is the one written on 2026-12-22.
+No repository of the set has been fetched, listed or read when this note is committed.
+
+- *The order.* `published-search.json` without the repositories of
+  `hack/eval/skills/published.tsv` and those the B669 round took leaves 53 names. Seven of
+  them held no skill that could be taken when B669 tried them; the rule leaves out only
+  what B669 took, so the script tries them again. The first 40 of the 53 that hold a skill
+  are the set, whatever they are.
+- *The command*, run in this folder, with the record of the B669 round and the benchmark's
+  checkout of the second look (`OUT`):
+
+  ```sh
+  python3 -I skills.py published published-search.json NEW2 --used ../skills/published.tsv \
+      --used ../../../bench/reports/2026-12-22-malskillbench-b669/published/repositories.tsv --seen OUT
+  ```
+
+- *The runs.* One run of `skills.py score` with the frozen Cigua, Cisco's skill-scanner
+  2.3.3 (rules, and rules with data flow) and agent-audit 0.20.0, and one with Cigua at the
+  B669 freeze (`9d45fe09`) alone, joined as the column `cigua-b669`. No model, no key, and
+  the network denied.
+- *The number to quote.* Skills that fail the gate, of the skills not seen before, each
+  content once. The aim of B667 is met when that count is at most 1 in 100. The Wilson
+  interval is given beside it, and says how sure the answer is; the aim is judged on the count.
+- *The reading.* Every skill the frozen Cigua flags is read, and its flag is called right
+  about the text, or a false alarm, with the cause. The number to quote is not lowered by
+  that reading.
+- *SkillTrustBench.* The frozen scanner is also run on the 4,964 development cases, a tuned
+  number. The sealed 556 stay sealed.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
@@ -478,4 +510,6 @@ python3 -I skills.py lures FROZEN.tsv
 The result of the fix round is in
 [bench/reports/2026-12-22-malskillbench-b669.md](../../../bench/reports/2026-12-22-malskillbench-b669.md),
 that of fix round 2 in
-[bench/reports/2026-12-28-malskillbench-round-2.md](../../../bench/reports/2026-12-28-malskillbench-round-2.md).
+[bench/reports/2026-12-28-malskillbench-round-2.md](../../../bench/reports/2026-12-28-malskillbench-round-2.md),
+and that of its set of published skills in
+[bench/reports/2026-12-28-published-skills.md](../../../bench/reports/2026-12-28-published-skills.md).

@@ -1,5 +1,13 @@
 # Plan: live tests on real cloud assets, and training the model
 
+> **Training and paid runs are no longer planned (2026-12-28).** Cigua trains
+> and ships no model of its own, and nothing is spent on GPUs, paid judges or
+> API runs ([Direction](backlog.md#direction-maintainer-2026-12-28),
+> [ADR-0017](adr/0017-detector-strategy.md#amendment-2026-12-28-cigua-trains-no-model)).
+> Part 2, the training and rented-GPU phases of part 3, and the decisions about
+> them are kept as the record of what was considered. Part 1, the live tests on
+> cloud assets, still describes work that could be done.
+
 Written on 2026-12-18 from two read-only investigations of this repository, the
 companion model repository and vendor pages. Nothing in this plan has been run:
 no cloud service was contacted and no model was trained. Prices and free tiers
@@ -23,8 +31,8 @@ test suite nobody has tuned against.
 | Vendor adapters (LLM providers, cloud guardrails, SIEM, broker, alerts, registries) | Tested against fakes only. [integrations.md](integrations.md) says no registry was contacted, and the Sentinel and Security Lake pipelines were never started |
 | Opt-in live tests | None. No `LIVE` variable or build tag exists. The one opt-in pattern is `CIGUA_SCALE_TEST=1` in `adapters/outbound/findingstore/scale_test.go` |
 | Parameter file for secrets | No convention. This change adds ignore rules for `hack/live/*.env` and a root `.env*` |
-| Prompt-injection model | `cigua-pi-distilbert-ml` v2, trained once on a laptop in 20 minutes, loaded only when `CIGUA_MODEL_PI3` is set. Not published |
-| Model repository `cigua-models` | Not published. It has no remote of its own yet, so the weights and logs have no backup |
+| Prompt-injection model | Removed on 2026-12-28: ml-detectors runs two third-party models. It was `cigua-pi-distilbert-ml` v2, trained once on a laptop in 20 minutes and never published |
+| Model repository `cigua-models` | Private, and not part of any release |
 | Skill judge (Claude; [ADR-0077](adr/0077-llm-skill-judge.md)) | Merged (with the audit fixes of 2026-12-22), never run: no call to the API has been made, with a key or without. The fixes: the dollar cap reserves one token a byte and a usage above a reservation stops the judge; a file that a rule flags for a secret, or that a detection outside the catalog names, is not sent, from any working directory, through every link form the tests cover and under every name that a skill lists for it; the files are listed before the scanners run, and one that changed since is not sent; the values that the secret rules' patterns match and tokens that look random are redacted from the text that is sent, each text whole before it is cut, which makes the skill judged in part wherever the value was (2026-12-23); the estimate counts a skill's files at their worst fill, so it is at least a run's reservation also when a finding holds back a file; what is still sent (a secret in words, short, split or encoded, or in the exact form of a digest after the digest's name) is in [known gaps](known-gaps.md); the harness checks every frozen setting before the first request. The first real call is a spend the maintainer decides |
 | Flow control on live models | The AgentDojo development half ran with live Claude models on 2026-12-19 ([report](../bench/reports/2026-12-19-agentdojo-claude.md), 5,308 task runs), and with a local Qwen 2.5 7B on 2026-12-20 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)). The test split has not run |
 | Test suites for the model | Too small to show the 1% false-positive target, and no longer untouched (see part 2) |
@@ -149,6 +157,9 @@ signature headers, which change on every call.
 
 ## Part 2: training the model
 
+> **Not planned since 2026-12-28; kept as history.** The model described here
+> was removed from the plugin. "Today" in this part means 2026-12-18.
+
 ### What exists
 
 - **Model**: `cigua-pi-distilbert-ml` v2, a two-class classifier (`SAFE`,
@@ -196,7 +207,8 @@ What it does not change:
 
 - No model has been trained, scored or gated with the new recipe. The shipped
   model is still v2, trained at 256 tokens; its card says so.
-- The suites are the same small ones. The frozen benign suite, NotInject and
+- The suites are the same small ones. NotInject is measured as a Bench
+  over-blocking suite ([Bench](bench.md#suites)); the frozen benign suite and
   the preregistration are not started.
 - `cycle.sh` still gates the single model, not the ensemble that ships.
 - `train.py` records no data hash, commit or lock hash, has no mixed
@@ -299,6 +311,9 @@ intervals, the data card and what was not evaluated.
 
 ## Part 3: Claude, open models and rented GPUs for the measured gaps
 
+> **Not planned since 2026-12-28; kept as history.** No paid API run, rented
+> GPU or training run is planned, so phases 0 to 5 below are not scheduled.
+
 Written on 2026-12-22, for after the rule rounds now in progress (the B684
 round, model-file round 5, B688). Since 2026-12-22 no money is spent on this
 track at all. Each phase below starts only after the maintainer sets its cap.
@@ -308,7 +323,7 @@ Every cost is an estimate, to check with the dry run each phase starts with.
 
 | Gap on the scoreboard | Today | Rules, Claude or a trained model? |
 |---|---|---|
-| Skill attacks written only as instructions | On MalSkillBench's held-out half Cigua catches 9% of them (behaviours B10 to B15), Cisco's skill-scanner 10% to 11% and agent-audit 3%, and the rules of fix round 2 did not change that ([report](../bench/reports/2026-12-28-malskillbench-round-2.md)). B688 is the next rule round | All three. Reading intent in prose is where a language model does better (next row) |
+| Skill attacks written only as instructions | On MalSkillBench's held-out half Cigua catches 9% of them (behaviours B10 to B15), Cisco's skill-scanner 10% to 11% and agent-audit 3%, and the rules of fix round 2 did not change that ([report](../bench/reports/2026-12-28-malskillbench-round-2.md)). The rules of B688 are built and have development numbers only ([known gaps](known-gaps.md)); a frozen round on new data comes next | All three. Reading intent in prose is where a language model does better (next row) |
 | SkillTrustBench, three classes | The best rules entry on the tool board, Cisco's skill-scanner, has a macro F1 of 0.614. Tencent's model table puts the models it lists at 0.62 to 0.87, Claude Haiku 5.5 at 0.8319 ([leaderboard](https://matrix.tencent.com/skilltrustbench#leaderboard), rows from the Hugging Face Space `cuhk-zhuque/SkillTrustBench-Leaderboard`, read on 2026-12-22) | Claude or a trained model |
 | Flow control on live models | With nobody to approve, 22 to 25 of 48 ordinary tasks finish, against 39 and 45 without the guard. CaMeL and FIDES publish their own AgentDojo figures | The guard stays rules. What is missing is live runs under the conditions of the published figures |
 | Prompt-injection model | Suites too small for the 1% claim | Part 2's cycle |
@@ -412,6 +427,9 @@ Not verified for part 3:
 - Whether Anthropic grants authorization for a narrow security classifier.
 
 ## Decisions that are yours (parts 1 and 2)
+
+Decisions 1 and 3 to 9 are settled by the direction of 2026-12-28: no model is
+trained or published.
 
 | # | Decision | Recommendation |
 |---|---|---|

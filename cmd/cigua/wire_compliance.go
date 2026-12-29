@@ -55,7 +55,7 @@ const (
 func runComplianceFrameworks(_ context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "compliance frameworks")
 	controls := fs.Bool("controls", false, "list every control")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	c := catalog.DefaultControls()
@@ -263,7 +263,7 @@ func runComplianceReport(ctx context.Context, env *cli.Env, args []string) int {
 	out := fs.String("o", "", "output `DIR`: assessment-results.json (OSCAL), report.md and, with --key, the signed attestation")
 	key := fs.String("key", "", "sign the OSCAL file as an in-toto attestation with the private key in `FILE`")
 	failOnGap := fs.Bool("fail-on-gap", false, "exit 1 when any control has a gap")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	controls := catalog.DefaultControls()
@@ -431,7 +431,7 @@ func cell(s string) string { return strings.NewReplacer("|", "\\|", "\n", " ").R
 func runComplianceCards(ctx context.Context, env *cli.Env, args []string) int {
 	s, fs := addSourceFlags(env, "compliance cards")
 	out := fs.String("o", "system-cards", "output `DIR`")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	now := time.Now().UTC().Truncate(time.Second)
@@ -554,7 +554,7 @@ func runAuditAppend(ctx context.Context, env *cli.Env, args []string) int {
 	subject := fs.String("subject", "", "`SUBJECT`: what it was done to")
 	var details cli.StringList
 	fs.Var(&details, "detail", "`KEY=VALUE` detail (repeatable)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	if *actor == "" || *action == "" {
@@ -592,7 +592,7 @@ func runAuditCheckpoint(ctx context.Context, env *cli.Env, args []string) int {
 	var af auditFlags
 	af.register(fs)
 	key := fs.String("key", "", "private key `FILE` that signs the checkpoint (required)")
-	if _, err := cli.Parse(fs, args); err != nil || *key == "" {
+	if err := cli.ParseFlags(fs, args); err != nil || *key == "" {
 		fmt.Fprintln(env.Err, "usage: cigua audit checkpoint --log DIR --key signing.key")
 		return 2
 	}
@@ -617,7 +617,7 @@ func runAuditVerify(ctx context.Context, env *cli.Env, args []string) int {
 	var keys cli.StringList
 	fs.Var(&keys, "key", "public key `FILE` trusted for checkpoints (repeatable, required)")
 	asJSON := fs.Bool("json", false, "print the result as JSON")
-	if _, err := cli.Parse(fs, args); err != nil || len(keys) == 0 {
+	if err := cli.ParseFlags(fs, args); err != nil || len(keys) == 0 {
 		fmt.Fprintln(env.Err, "usage: cigua audit verify --log DIR --key signer.pub")
 		return 2
 	}

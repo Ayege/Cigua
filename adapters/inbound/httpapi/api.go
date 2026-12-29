@@ -626,7 +626,14 @@ func verdictJSON(v domain.Verdict, d time.Duration) map[string]any {
 	if len(v.Coverage) > 0 {
 		cov := map[string]any{}
 		for id, q := range v.Coverage {
-			cov[string(id)] = map[string]any{"detector": q.Detector, "version": q.Version, "recall": q.Recall, "fpr": q.FPR, "status": q.Status}
+			m := map[string]any{"detector": q.Detector, "version": q.Version, "status": q.Status}
+			if !q.NoRecall { // a rate nothing measured is left out, not zero
+				m["recall"] = q.Recall
+			}
+			if !q.NoFPR {
+				m["fpr"] = q.FPR
+			}
+			cov[string(id)] = m
 		}
 		out["coverage"] = cov
 	}
