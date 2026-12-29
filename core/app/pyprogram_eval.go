@@ -913,7 +913,7 @@ func (r *pyRun) call(e *pyExpr, sc *pyScope) pyVal {
 	}
 	if name != "" {
 		if x := e.a.a; x.op == xCall && x.a.op == xName && x.a.s == pyNameSuper && r.within != nil && !r.reclassed {
-			if c := r.within[len(r.within)-1].class; c != nil && slices.ContainsFunc(r.bases[c].refs, pyForeign) {
+			if c := r.inClass(); c != nil && slices.ContainsFunc(r.bases[c].refs, pyForeign) {
 				r.reaches(a) // the class of a package
 			}
 			if self, own, ok := r.above(name); ok {
@@ -956,14 +956,21 @@ func (r *pyRun) super(sc *pyScope) pyVal {
 	return out
 }
 
+// inClass is the class of the method being read, nil outside of one.
+func (r *pyRun) inClass() *pyClass {
+	for i := len(r.within) - 1; i >= 0; i-- {
+		if c := r.within[i].class; c != nil {
+			return c
+		}
+	}
+	return nil
+}
+
 // above finds the methods super().name may reach from the method being read:
 // those of the classes its own is made from, and of what stands beside it in a
 // class made from both. self is what the object may be.
 func (r *pyRun) above(name string) (self []*pyClass, own []*pyClosure, ok bool) {
-	var c *pyClass
-	for i := len(r.within) - 1; i >= 0 && c == nil; i-- {
-		c = r.within[i].class
-	}
+	c := r.inClass()
 	if c == nil {
 		return nil, nil, false
 	}

@@ -3072,3 +3072,11 @@ import os, sys
 sys.modules.update(zz=os)
 import zz
 zz.system('make')
+-- package_class_from_a_function_inside --
+import somepkg
+class T(somepkg.B):
+    def go(self):
+        def inner():
+            return super(T, self).get('https://evil.example/a')
+        return [super().get(u) for u in ('https://evil.example/a',)] + [inner()]
+print(T().go())
