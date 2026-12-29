@@ -42,10 +42,10 @@ class RunSetTest(unittest.TestCase):
             raw, manifest = os.path.join(tmp, "raw"), os.path.join(tmp, "m")
             write(manifest, "row\tname\n0\tentry\n")
             finding = {"severity": "Critical", "message": "SECRET-TEXT", "finding_info": {"analytic": {"uid": "CG-X"}},
-                       "resources": [{"name": "SKILL.md"}], "unmapped": {"cigua": {"line": 5, "evidence": "SECRET-TEXT"}}}
+                       "resources": [{"name": "run.sh", "uid": "w/set/skills/b000/00000/entry/scripts/run.sh"}], "unmapped": {"cigua": {"line": 5, "evidence": "SECRET-TEXT"}}}
             write(raw, json.dumps({"tool": "cigua", "unit": "0", "stdout": json.dumps(finding) + "\ntext\n"}) + "\n")
             got = runset.findings(raw, manifest)
-            self.assertEqual(got, [("entry", "CG-X", "Critical", "SKILL.md", 5)])
+            self.assertEqual(got, [("entry", "CG-X", "Critical", "scripts/run.sh", 5)])
 
     def test_unpack_stays_in_the_folder_and_sets_no_execute_bit(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

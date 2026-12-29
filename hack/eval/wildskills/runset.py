@@ -27,7 +27,7 @@ for the count, so it is approximate).
 run is skills.py's scoring, with one job, Cigua without the indicator feed,
 and no sandbox of its own: it refuses to start when an interface
 besides the loopback is up. findings keeps of Cigua's answers the entry,
-rule, severity, file and line. Messages and evidence are text of the samples
+rule, severity, path inside the skill and line. Messages and evidence are text of the samples
 and are not written.
 """
 
@@ -162,8 +162,9 @@ def findings(raw: str, manifest: str) -> list[tuple]:
                 continue
             f = json.loads(line)
             own = f.get("unmapped", {}).get("cigua", {})
-            name = next((r.get("name", "") for r in f.get("resources", [])), "")
-            rows.append((ids[run["unit"]], f["finding_info"]["analytic"]["uid"], f["severity"], skills.plain(name),
+            ident = ids[run["unit"]]
+            where = next((r.get("uid", "") for r in f.get("resources", [])), "")
+            rows.append((ident, f["finding_info"]["analytic"]["uid"], f["severity"], skills.plain(where.split(f"/{ident}/", 1)[-1]),
                          int(own.get("line", 0))))
     return sorted(rows)
 
