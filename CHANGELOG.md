@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (model files, round 6 scored once, 2026-12-29)
+
+- `bench/reports/2026-12-29-fresh-model-files-round-6.md` and its data: Cigua flags 5 of 1,126 new safe files (0.4%, 0.2 to 1.0; modelscan 1, picklescan 0), lower than the 37 of 3,186 of rounds 2, 3 and 5 (p = 0.034). It catches 28 of 28 malicious repositories that no round had used, as many as modelscan (picklescan 25), and all of the first round's 56, a check on known files.
+- **B685 closed:** none of 24 new TorchScript archives with the type tag is flagged for it. **B686 closed:** the fix held in round 5 and no known attack is lost. **B689 stays open:** a file made with an older scikit-learn is still flagged. B682 stays open for a decision: none of 350 new templates is flagged.
+- 3 of the 37 TorchScript archives are flagged for two other faults of the scanner, listed in the [known gaps](docs/known-gaps.md).
+
 ### Fixed (the console refused every decision made in a browser, backlog row B39, 2026-12-29)
 
 - The console sent `Referrer-Policy: no-referrer`, so a browser posted its forms with `Origin: null` and the Origin check refused them: approve, deny and hiding the setup strip all answered "Request refused". It now sends `same-origin` ([ADR-0025](docs/adr/0025-built-in-console.md), amendment). Cross-site posts are refused as before.

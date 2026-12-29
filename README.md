@@ -177,8 +177,9 @@ on, and the losses are published too.
 **In short:**
 
 - **Model files.** Cigua catches about as many malicious model repositories
-  as modelscan (52 of 56, against 55) and more than picklescan (44). It
-  raises more false alarms than either: 1.2% of new safe files, against 0.3%.
+  as modelscan (52 of 56 new ones, against 55, then 28 of 28 each) and more
+  than picklescan (44 and 25). It raises more false alarms than either: 0.4%
+  of the newest safe files, against 0.1% and none.
 - **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
   descriptions, with far fewer false alarms on genuine servers. Both miss
   attacks that are worded freely.
@@ -209,7 +210,9 @@ on, and the losses are published too.
 | What was measured | Cigua | Best other open-source scanner | Result |
 |---|---|---|---|
 | Malicious model repositories caught, of 56 new ones ([report](bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
-| Safe model files flagged, of 3,186 new ones in three rounds ([round 2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](bench/reports/2026-12-21-fresh-model-files-round-3.md), [round 5](bench/reports/2026-12-28-fresh-model-files-round-5.md)) | 37 (1.2%) | modelscan 10 (0.3%), picklescan 11 (0.3%) | Behind |
+| The same, 28 further ones ([round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 28 | modelscan 28 (picklescan 25) | Level |
+| Safe model files flagged, of 1,126 new ones, the newest round ([round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 5 (0.4%) | picklescan 0, modelscan 1 (0.1%) | Behind |
+| The same in the three rounds before, of 3,186 ([round 2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](bench/reports/2026-12-21-fresh-model-files-round-3.md), [round 5](bench/reports/2026-12-28-fresh-model-files-round-5.md)) | 37 (1.2%) | modelscan 10 (0.3%), picklescan 11 (0.3%) | Behind |
 
 ### MCP servers
 
@@ -607,7 +610,7 @@ each one in full, with its numbers and where it is tracked.
 |---|---|
 | **The skill check misses many malicious skills** | On a third look at MalSkillBench's held-out half it catches 59.9% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 55.5% of wild ones (Cisco 62% to 63%) and 50% of those written only as instructions. It is behind where the harm is in code (60%, against 79% for agent-audit). The half was looked at before and comes from the generator the rules were written against, so a benchmark from another source may give less. |
 | **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
-| **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1% (1.1% in the newest round, 12 of 1,094). Fixes made since, for templates that Jinja refuses and for torchvision classes, and the TorchScript fix of the fourth round are not yet measured on new files. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
+| **Model-file scanning raises false alarms** | 0.4% of new safe files fail the gate in the newest round (5 of 1,126, 0.2% to 1.0%), against 1.2% in the three rounds before and an aim of 1%. picklescan flags none of the same files and modelscan 1. TorchScript archives fail more often (3 of 37), and so do scikit-learn files that name the library's own functions (4 of 12). A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
 | **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
 | **Chat-template scan** | A template that takes attribute names from chat messages, one per subscript, is not reported. A genuine template can be flagged high. |
 | **The opt-in skill judge can still send some secrets** | It redacts what the secret rules match and tokens that look random, and holds back files with a secret finding. A passphrase, a short token, or a split or encoded key, in a file that no rule reports, still leaves with the skill. |

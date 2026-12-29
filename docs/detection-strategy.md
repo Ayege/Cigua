@@ -12,7 +12,7 @@ All three must be true:
 1. `go run ./hack/backlog stats` shows no open high or medium row.
 2. The rounds in flight are merged and scored: the skill rounds of the
    [roadmap priorities](roadmap.md#priorities-maintainer-2026-12-28) (B688,
-   B683, B684, B687, B667) and the model-file rounds (B682, B685, B686, B689).
+   B683, B684, B687, B667) and the model-file rounds (B682, B689).
 3. Their reports are published, so the numbers below can be replaced by the
    new ones.
 
