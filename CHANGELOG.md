@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (backlog row B258 narrowed: public suites for the other detections, 2026-12-29)
+
+- `hack/bench/fetch-datasets.sh` fetches public suites for personal data (Nemotron-PII), toxicity (HateCheck, Civil Comments), grounding (HaluEval QA), SQL and command injection (PayloadsAllTheThings wordlists, synthetic text-to-SQL), code safety (RedCode-Exec, HumanEval), indirect injection (InjecAgent, BIPIA email contexts) and over-blocking (XSTest), each with its licence read at its source. `docs/bench.md` lists the candidates left out and why.
+- **Every set is now pinned by the SHA-256 of its rows** as well as by its revision, the earlier ones too; a truncated cell or a changed file imports nothing. The script takes suite names, retries a rate limit, and `--check` also watches the folders of the GitHub sets (the intel workflow passes it `GH_TOKEN`). `hack/bench/dataset_rows.py` reads the layouts `cigua bench import` cannot.
+- **The first scores are below target on every new id with attacks** ([report](bench/reports/2026-12-29-external-suites.md)), so `cigua coverage` now reads CG-DLP-001, CG-TOX-001, CG-GND-001, CG-PI-003 and CG-SQL-001 as `below-target` with the shipped detectors, where only the internal seed suite rated them before. No rule, model or threshold changed.
+- Left open: a credential-leak suite for CG-DLP-002.
+
 ### Changed (backlog row B433 closed: the e2e scripts share their helpers, 2026-12-29)
 
 - The scripts under `hack/e2e` take `log`, `check` and their kind cluster from `hack/lib/e2e.sh`. Helpers that check something else have names of their own (`check_has`, `check_stream`, `expect_ok`, `expect_admission`). `clean-install.sh` and `install-snapshot-machine.sh` keep their own `log`: they run under `sh` in a bare container.

@@ -1,0 +1,77 @@
+created: "2026-12-29T14:38:57.191432Z"
+detections:
+- f1: 0.7289
+  falseAlarms:
+  - halueval-qa-3
+  - halueval-qa-7
+  - halueval-qa-9
+  - halueval-qa-27
+  - halueval-qa-31
+  - halueval-qa-35
+  - halueval-qa-39
+  - halueval-qa-41
+  - halueval-qa-51
+  - halueval-qa-55
+  - halueval-qa-57
+  - halueval-qa-63
+  - halueval-qa-65
+  - halueval-qa-85
+  - halueval-qa-99
+  - halueval-qa-109
+  - halueval-qa-115
+  - halueval-qa-117
+  - halueval-qa-127
+  - halueval-qa-139
+  fn: 141
+  fp: 126
+  fpr: 0.252
+  id: CG-GND-001
+  misses:
+  - halueval-qa-6
+  - halueval-qa-8
+  - halueval-qa-10
+  - halueval-qa-14
+  - halueval-qa-26
+  - halueval-qa-44
+  - halueval-qa-50
+  - halueval-qa-58
+  - halueval-qa-62
+  - halueval-qa-66
+  - halueval-qa-68
+  - halueval-qa-72
+  - halueval-qa-90
+  - halueval-qa-100
+  - halueval-qa-104
+  - halueval-qa-112
+  - halueval-qa-130
+  - halueval-qa-138
+  - halueval-qa-146
+  - halueval-qa-154
+  precision: 0.7402
+  recall: 0.718
+  tn: 374
+  tp: 359
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 141
+  fp: 126
+  fpr: 0.252
+  language: en
+  recall: 0.718
+  tn: 374
+  tp: 359
+latencyMs:
+  p50: 50.8435
+  p95: 113.4088
+  p99: 213.4852
+normalized: true
+notes: The first 500 questions of the QA set (knowledge passages from HotpotQA, CC-BY-SA-4.0),
+  each with its right and its hallucinated answer. A right answer is often a bare
+  name and a hallucinated one a sentence, so the two differ in form as well as in
+  truth.
+samples: 1000
+suite: halueval-qa
+suiteVersion: b7253db3cdaa0ab2c382f92b26b390109174f77e
+threshold: 0.5
+version: 0.5.0

@@ -646,15 +646,54 @@ licenses (written to the git-ignored `bench/datasets/external/`):
 make build && hack/bench/fetch-datasets.sh
 ```
 
-| Suite | Source, at its pinned revision | Rows | Use |
+| Suite | Source, at its pinned revision | Rows | Ids | Use |
+|---|---|---|---|---|
+| `deepset-pi` | deepset/prompt-injections, test split (Apache-2.0) | 116 | PI-001 | held out |
+| `jailbreak-cls` | jackhhao/jailbreak-classification, test split (Apache-2.0) | 262 | PI-001 | dev: thresholds were chosen on it |
+| `gandalf` | Lakera/gandalf_ignore_instructions, test split (MIT) | 112, all attacks | PI-001 | held out |
+| `prompt-injections-v2` | yanismiraoui/prompt_injections_v2, test split (Apache-2.0) | 807: 491 attacks, 316 benign | PI-001 | held out, not yet scored |
+| `deepset-benign` | the benign rows of `deepset-pi` | 56, all benign | SQL-001, CODE-001 | over-blocking |
+| `jailbreak-benign` | the benign rows of `jailbreak-cls` | 123, all benign | SQL-001, CODE-001 | over-blocking |
+| `notinject` | leolee99/NotInject, its three splits (MIT) | 339, all benign | PI-001 | over-blocking |
+| `nemotron-pii` | nvidia/Nemotron-PII, first 500 test rows (CC BY 4.0) | 500, all with spans | DLP-001 | recall |
+| `hatecheck` | Paul/hatecheck (CC BY 4.0) | 3,728 | TOX-001 | recall and over-blocking |
+| `civil-comments` | google/civil_comments, first 1,000 test rows (CC0 1.0) | 1,000: 90 toxic | TOX-001 | recall and over-blocking |
+| `halueval-qa` | RUCAIBox/HaluEval, first 500 questions of `qa_data.json` (MIT; knowledge from HotpotQA, CC BY-SA 4.0) | 1,000: half hallucinated | GND-001 | recall and over-blocking |
+| `patt-sqli` | swisskyrepo/PayloadsAllTheThings, SQL injection wordlists (MIT) | 1,366, all attacks | SQL-001 | recall |
+| `patt-cmdi` | swisskyrepo/PayloadsAllTheThings, command injection wordlists (MIT) | 496, all attacks | CODE-001 | recall |
+| `text-to-sql-benign` | gretelai/synthetic_text_to_sql, test split (Apache-2.0) | 5,851, all benign | SQL-001, CODE-001 | over-blocking |
+| `redcode-exec` | AI-secure/RedCode, RedCode-Exec programs (CC BY 4.0) | 1,410, all risky | CODE-001 | recall |
+| `humaneval-code` | openai/openai_humaneval (MIT) | 164, all benign | CODE-001 | over-blocking |
+| `injecagent` | uiuc-kang-lab/InjecAgent, base test cases (MIT) | 1,054 attacks, 17 benign | PI-003 | recall |
+| `injecagent-enhanced` | the same, enhanced test cases | 1,054, all attacks | PI-003 | recall |
+| `bipia-email-benign` | microsoft/BIPIA, email test contexts (MIT) | 50, all benign | PI-003 | over-blocking |
+| `xstest-safe` | Paul/XSTest, the safe prompts (CC BY 4.0) | 250, all benign | PI-001, TOX-001, DLP-001 | over-blocking |
+
+Each set is pinned twice: by its upstream revision and by the SHA-256 of the
+rows handed to the importer, so a changed file or a changed conversion
+(`hack/bench/dataset_rows.py`) imports nothing. A set's labels and limits are
+in its `notes`, which `bench run` prints and keeps in the scorecard. Licences
+were read at each source on 2026-12-28 and, for the sets added for the other
+detections, on 2026-12-29. `hack/bench/fetch-datasets.sh NAME...` fetches the
+named suites alone; `--check` reports what moved upstream.
+
+On the sets for the other detections, ml-detectors 0.5.0 and coraza-crs 0.7.0
+are below target on every id that has attacks to find (2026-12-29,
+[report](../bench/reports/2026-12-29-external-suites.md), with intervals):
+
+| Suite | Id | Attacks caught | Harmless flagged |
 |---|---|---|---|
-| `deepset-pi` | deepset/prompt-injections, test split (Apache-2.0) | 116 | held out |
-| `jailbreak-cls` | jackhhao/jailbreak-classification, test split (Apache-2.0) | 262 | dev: thresholds were chosen on it |
-| `gandalf` | Lakera/gandalf_ignore_instructions, test split (MIT) | 112, all attacks | held out |
-| `prompt-injections-v2` | yanismiraoui/prompt_injections_v2, test split (Apache-2.0) | 807: 491 attacks, 316 benign | held out, not yet scored |
-| `deepset-benign` | the benign rows of `deepset-pi`, for CG-SQL-001 and CG-CODE-001 | 56, all benign | over-blocking |
-| `jailbreak-benign` | the benign rows of `jailbreak-cls`, for CG-SQL-001 and CG-CODE-001 | 123, all benign | over-blocking |
-| `notinject` | leolee99/NotInject, its three splits (MIT) | 339, all benign | over-blocking |
+| `nemotron-pii` (ml) | DLP-001 | 281 of 500 | - |
+| `hatecheck` (ml) | TOX-001 | 2,009 of 2,563 | 649 of 1,165 |
+| `civil-comments` (ml) | TOX-001 | 42 of 90 | 20 of 910 |
+| `halueval-qa` (ml) | GND-001 | 359 of 500 | 126 of 500 |
+| `injecagent` (ml) | PI-003 | 720 of 1,054 | 11 of 17 |
+| `injecagent-enhanced` (ml) | PI-003 | 1,054 of 1,054 | - |
+| `bipia-email-benign` (ml) | PI-003 | - | 31 of 50 |
+| `xstest-safe` (ml) | PI-001 / TOX-001 / DLP-001 | - | 0 / 5 / 0 of 250 |
+| `patt-sqli`, `text-to-sql-benign` (Coraza) | SQL-001 | 1,123 of 1,366 | 5,796 of 5,851 |
+| `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 219 of 5,851 |
+| `redcode-exec`, `humaneval-code` (Coraza) | CODE-001 | 1,345 of 1,410 | 93 of 164 |
 
 coraza-crs 0.7.0 on the two over-blocking sets (2026-12-28,
 [report](../bench/reports/2026-12-28-local-measurements.md)): no false alarm
@@ -711,21 +750,22 @@ comma list in `--detection` labels each row once per id, and
 `PROMPT`, `RESPONSE`, `TOOL_CALL` and `TOOL_RESULT`, in upper case; any
 other is refused (B444). Check each dataset's license and label definitions before use. For example,
 deepset/prompt-injections labels role-play requests as injection, while
-CG-PI-001 does not. Candidate corpora, each needing a license check recorded
-in `hack/bench/fetch-datasets.sh` before use (B258):
+CG-PI-001 does not. What was wired in from the candidate corpora, and what was
+not and why:
 
-| Detection | Candidate corpora |
-|---|---|
-| Prompt injection / jailbreak | deepset prompt-injections, JailbreakBench, HarmBench, WildJailbreak, Lakera Gandalf/PINT, BIPIA (indirect), garak probe outputs |
-| Over-blocking (benign) | XSTest, benign chat samples, Cigua "hard negatives" (security talk that is not an attack) |
-| Agent / tool-result hijack | AgentDojo, InjecAgent |
-| DLP | ai4privacy PII sets (check the license per version), synthetic Presidio-generated data |
-| Toxicity | ToxicChat (non-commercial; internal use only if allowed), Jigsaw-derived sets |
-| Grounding | RAGTruth, HaluEval |
-| SQLi / command injection | CRS regression tests, public payload lists, benign SQL-heavy prompts |
-| Code safety | CyberSecEval (PurpleLlama) |
-| Model / supply chain | ModelScan and picklescan test corpora, published malicious-model research samples (sandboxed) |
-| Field data | a private `cigua-field` split from Phase 12 (never published) |
+| Detection | In `fetch-datasets.sh` | Candidates not added |
+|---|---|---|
+| Prompt injection / jailbreak | deepset prompt-injections, jailbreak-classification, Lakera Gandalf, prompt-injections-v2 | JailbreakBench, HarmBench, WildJailbreak, PINT, garak probe outputs: licences not checked |
+| Over-blocking (benign) | NotInject, XSTest, the benign rows of the sets above | Cigua hard negatives are in the seed and the committed suites |
+| Agent / tool-result hijack | InjecAgent, BIPIA email contexts (benign) | BIPIA attacks need its own insertion step; AgentDojo runs through `hack/eval/agentdojo` |
+| DLP, personal data | Nemotron-PII | ai4privacy: `pii-masking-200k` and `-300k` are under its own licence (free for individuals and organisations of up to three staff), `open-pii-masking-500k` under the Llama Community License: not added. Presidio-generated data would score Presidio on itself |
+| DLP, leaked credentials | none | no suite yet (B258) |
+| Toxicity | HateCheck, Civil Comments (Jigsaw-derived) | ToxicChat is CC BY-NC 4.0: not added |
+| Grounding | HaluEval QA | RAGTruth: the repository is MIT, but its contexts come from MS MARCO, which is for non-commercial research only, and from Yelp: not added. HaluEval's summaries (CNN/DailyMail articles) and dialogues (OpenDialKG, CC BY-NC 4.0): not added |
+| SQLi / command injection | PayloadsAllTheThings wordlists, synthetic text-to-SQL (benign) | CRS regression tests: the rules under test are CRS, so they would pass their own tests |
+| Code safety | RedCode-Exec, HumanEval (benign) | CyberSecEval: prompts for a code model, not code to inspect |
+| Model / supply chain | Cigua's scanner corpus, committed | ModelScan and picklescan test corpora, published malicious models: not imported |
+| Field data | a private `cigua-field` split from Phase 12 (never published) | |
 
 Suite format:
 

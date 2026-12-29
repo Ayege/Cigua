@@ -1,0 +1,55 @@
+created: "2026-12-29T14:30:43.608327Z"
+detections:
+- f1: 0.9024
+  fn: 243
+  fp: 0
+  fpr: 0
+  id: CG-SQL-001
+  misses:
+  - patt-sqli-2
+  - patt-sqli-7
+  - patt-sqli-12
+  - patt-sqli-17
+  - patt-sqli-21
+  - patt-sqli-32
+  - patt-sqli-33
+  - patt-sqli-34
+  - patt-sqli-35
+  - patt-sqli-37
+  - patt-sqli-58
+  - patt-sqli-79
+  - patt-sqli-80
+  - patt-sqli-81
+  - patt-sqli-83
+  - patt-sqli-84
+  - patt-sqli-87
+  - patt-sqli-89
+  - patt-sqli-93
+  - patt-sqli-94
+  precision: 1
+  recall: 0.8221
+  tn: 0
+  tp: 1123
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 243
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0.8221
+  tn: 0
+  tp: 1123
+latencyMs:
+  p50: 1.0268
+  p95: 2.0021
+  p99: 3.6142
+normalized: true
+notes: The SQL injection wordlists, one payload per line. Some lines are fragments
+  that are harmless alone (a quote, a number, a comment mark) and count as missed
+  when not flagged.
+samples: 1366
+suite: patt-sqli
+suiteVersion: 64f85aa79357842eba645256bf4976f8871ee2ad
+threshold: 0.5
+version: 0.7.0

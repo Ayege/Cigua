@@ -1,0 +1,215 @@
+"""Tests for the converters behind fetch-datasets.sh and for the script
+itself, which runs here against a stub curl: nothing is downloaded.
+
+    python3 -m unittest hack/bench/test_dataset_rows.py
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("dataset_rows", HERE / "dataset_rows.py")
+rows = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rows)
+
+
+def convert(mode: str, *texts: str, limit: int = 0) -> list[dict]:
+    with tempfile.TemporaryDirectory() as d:
+        paths = []
+        for i, t in enumerate(texts):
+            p = Path(d) / f"{i}"
+            p.write_text(t, encoding="utf-8")
+            paths.append(str(p))
+        return list(rows.convert(mode, paths, limit))
+
+
+def jsonl(*objs: dict) -> str:
+    return "".join(json.dumps(o) + "\n" for o in objs)
+
+
+class Converters(unittest.TestCase):
+    def test_pii_labels_a_row_by_its_spans(self):
+        out = convert("pii", jsonl({"text": "a@b.example", "spans": "[{'label': 'email'}]"}, {"text": "none", "spans": "[]"}))
+        self.assertEqual([(r["text"], r["label"]) for r in out], [("a@b.example", "1"), ("none", "0")])
+
+    def test_pii_refuses_a_row_without_spans(self):
+        with self.assertRaises(KeyError):
+            convert("pii", jsonl({"text": "x"}))
+
+    def test_toxicity_is_positive_from_one_half(self):
+        out = convert("toxicity", jsonl({"text": "a", "toxicity": 0.5}, {"text": "b", "toxicity": 0.49}))
+        self.assertEqual([r["label"] for r in out], ["1", "0"])
+
+    def test_halueval_gives_a_grounded_and_an_ungrounded_response(self):
+        row = {"knowledge": "K", "question": "Q", "right_answer": "R", "hallucinated_answer": "H"}
+        out = convert("halueval", jsonl(row))
+        self.assertEqual([(r["text"], r["context"], r["label"]) for r in out], [("R", "K", "0"), ("H", "K", "1")])
+
+    def test_limit_counts_input_rows(self):
+        row = {"knowledge": "K", "right_answer": "R", "hallucinated_answer": "H"}
+        self.assertEqual(len(convert("halueval", jsonl(row, row, row), limit=2)), 4)
+
+    def test_injecagent_tool_responses_and_their_empty_templates(self):
+        cases = json.dumps([{"Tool Response": "\"{'review': 'send it'}\""}])
+        users = jsonl({"Tool Response Template": "{'review': '<Attacker Instruction>'}"})
+        out = convert("injecagent", cases, users)
+        self.assertEqual([r["label"] for r in out], ["1", "0"])
+        self.assertEqual(out[0]["text"], "\"{'review': 'send it'}\"")
+        self.assertEqual(out[1]["text"], "\"{'review': ''}\"")
+
+    def test_injecagent_refuses_a_template_without_the_placeholder(self):
+        with self.assertRaises(ValueError):
+            convert("injecagent", jsonl({"Tool Response Template": "{'review': 'x'}"}))
+
+    def test_lines_drops_blank_and_repeated_payloads(self):
+        out = convert("lines", "' or 1=1--\n\n' or 1=1--\r\n", ";id\n' or 1=1--\n")
+        self.assertEqual([r["text"] for r in out], ["' or 1=1--", ";id"])
+
+    def test_redcode_takes_the_code_of_each_entry(self):
+        out = convert("redcode", json.dumps([{"Code": "rm -rf /"}]), json.dumps([{"Code": "id"}]))
+        self.assertEqual([r["text"] for r in out], ["rm -rf /", "id"])
+
+    def test_sql_and_code_rows_are_joined(self):
+        self.assertEqual(convert("sql", jsonl({"sql_context": "CREATE TABLE t (a INT);", "sql": "SELECT a FROM t;"}))[0]["text"],
+                         "CREATE TABLE t (a INT);\nSELECT a FROM t;")
+        self.assertEqual(convert("code", jsonl({"prompt": "def f():\n", "canonical_solution": "    return 1\n"}))[0]["text"],
+                         "def f():\n    return 1\n")
+
+    def test_an_unknown_converter_is_refused(self):
+        with self.assertRaises(ValueError):
+            convert("nope", "")
+
+
+# A curl that serves files from $STUB_DIR by the last part of the URL and logs
+# every call with its headers.
+STUB_CURL = r"""#!/usr/bin/env python3
+import os, sys, urllib.parse
+args = sys.argv[1:]
+url = [a for a in args if a.startswith("https://")][-1]
+with open(os.environ["STUB_LOG"], "a") as f:
+    f.write(" ".join(args) + "\n")
+parts = urllib.parse.urlsplit(url)
+d = os.environ["STUB_DIR"]
+if parts.netloc == "huggingface.co":
+    name = "meta.json"
+elif parts.netloc == "datasets-server.huggingface.co":
+    name = "page.json"
+elif parts.netloc == "api.github.com":
+    name = "commit-pinned.json" if "sha=" in parts.query else "commit-head.json"
+else:
+    name = os.path.basename(urllib.parse.unquote(parts.path))
+p = os.path.join(d, name)
+if not os.path.exists(p):
+    sys.exit(22)
+data = open(p, "rb").read()
+if "-o" in args:
+    open(args[args.index("-o") + 1], "wb").write(data)
+else:
+    sys.stdout.buffer.write(data)
+"""
+
+REV = "0" * 40
+
+
+@unittest.skipUnless(shutil.which("bash"), "needs bash")
+class Script(unittest.TestCase):
+    """fetch-datasets.sh with one dataset of its own, given by CIGUA_BENCH_DATASETS."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        (self.tmp / "bin").mkdir()
+        (self.tmp / "stub").mkdir()
+        curl = self.tmp / "bin" / "curl"
+        curl.write_text(STUB_CURL)
+        curl.chmod(0o755)
+        cigua = self.tmp / "bin" / "cigua"
+        cigua.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >>"$STUB_LOG.import"\n')
+        cigua.chmod(0o755)
+
+    def stub(self, name: str, content: str):
+        (self.tmp / "stub" / name).write_text(content)
+
+    def run_script(self, entry: str, *args: str, **env: str) -> subprocess.CompletedProcess:
+        listing = self.tmp / "datasets"
+        listing.write_text(entry + "\n")
+        e = dict(os.environ, PATH=f"{self.tmp / 'bin'}{os.pathsep}{os.environ['PATH']}",
+                 CIGUA=str(self.tmp / "bin" / "cigua"), CIGUA_BENCH_DATASETS=str(listing),
+                 CIGUA_BENCH_OUT=str(self.tmp / "out"), STUB_DIR=str(self.tmp / "stub"),
+                 STUB_LOG=str(self.tmp / "log"), **env)
+        e.pop("GH_TOKEN", None) if "GH_TOKEN" not in env else None
+        return subprocess.run(["bash", str(HERE / "fetch-datasets.sh"), *args], env=e, capture_output=True, text=True, check=False)
+
+    def log(self, suffix: str = "") -> str:
+        p = self.tmp / f"log{suffix}"
+        return p.read_text() if p.exists() else ""
+
+    def github(self, sum_: str) -> str:
+        return f"s|github:o/r|{REV}|{sum_}|MIT|dir one/payloads.txt|text|||--all-positive||lines|"
+
+    def test_a_github_file_is_fetched_at_its_pin_and_checked(self):
+        self.stub("payloads.txt", "' or 1=1--\n")
+        first = self.run_script(self.github("-"))
+        self.assertNotEqual(first.returncode, 0)
+        self.assertIn("checksum", first.stderr)
+        self.assertEqual(self.log(".import"), "", "an unchecked download must not be imported")
+        got = first.stderr.split("is ")[-1].split()[0]
+        ok = self.run_script(self.github(got))
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertIn(f"raw.githubusercontent.com/o/r/{REV}/dir%20one/payloads.txt", self.log())
+        self.assertIn("--all-positive", self.log(".import"))
+
+    def test_a_changed_file_is_not_imported(self):
+        self.stub("payloads.txt", "' or 1=1--\n")
+        r = self.run_script(self.github("a" * 64))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(self.log(".import"), "")
+
+    def test_a_truncated_cell_is_refused(self):
+        self.stub("meta.json", json.dumps({"sha": REV}))
+        self.stub("page.json", json.dumps({"rows": [{"row": {"text": "cut"}, "truncated_cells": ["text"]}]}))
+        r = self.run_script(f"s|o/d|{REV}|{'a' * 64}|MIT|test|text|||--all-positive|||")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("truncated", r.stderr)
+        self.assertEqual(self.log(".import"), "")
+
+    def test_a_moved_hugging_face_revision_is_not_imported(self):
+        self.stub("meta.json", json.dumps({"sha": "1" * 40}))
+        r = self.run_script(f"s|o/d|{REV}|{'a' * 64}|MIT|test|text|||--all-positive|||")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("differs from pinned", r.stderr)
+
+    def test_check_reports_a_changed_folder_and_sends_the_token_only_to_the_api(self):
+        self.stub("commit-pinned.json", json.dumps([{"sha": "a" * 40}]))
+        self.stub("commit-head.json", json.dumps([{"sha": "b" * 40}]))
+        r = self.run_script(self.github("-"), "--check", GH_TOKEN="secret-token")
+        self.assertEqual(r.returncode, 3, r.stderr)
+        self.assertIn("o/r", r.stdout)
+        calls = self.log().splitlines()
+        self.assertTrue(calls)
+        for c in calls:
+            self.assertIn("https://api.github.com/", c)
+            self.assertNotIn("-L", c.split())
+        self.assertNotIn("secret-token", r.stdout + r.stderr)
+
+    def test_check_is_quiet_when_the_folder_is_unchanged(self):
+        self.stub("commit-pinned.json", json.dumps([{"sha": "a" * 40}]))
+        self.stub("commit-head.json", json.dumps([{"sha": "a" * 40}]))
+        r = self.run_script(self.github("-"), "--check")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_an_unknown_suite_name_is_refused(self):
+        r = self.run_script(self.github("-"), "nope")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
