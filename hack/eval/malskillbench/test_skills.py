@@ -69,6 +69,20 @@ class Answers(unittest.TestCase):
         self.assertEqual(skills.agent_audit(json.dumps({"findings": [{**f, "severity": "medium"}]})), "clean")
         self.assertEqual(skills.agent_audit("Traceback"), "error")
 
+    def test_skillspector_gives_its_gate_and_the_high_rule(self):
+        def out(rec: str, top: str, ok: bool = True) -> str:
+            return json.dumps({"execution_successful": ok,
+                               "risk_assessment": {"recommendation": rec, "max_issue_severity": top}})
+        self.assertEqual(skills.skillspector(out("DO_NOT_INSTALL", "CRITICAL")), ("flagged", "flagged"))
+        self.assertEqual(skills.skillspector(out("CAUTION", "HIGH")), ("clean", "flagged"))
+        self.assertEqual(skills.skillspector(out("DO_NOT_INSTALL", "MEDIUM")), ("flagged", "clean"))
+        self.assertEqual(skills.skillspector(out("SAFE", "NONE")), ("clean", "clean"))
+        self.assertEqual(skills.skillspector(out("DO_NOT_INSTALL", "HIGH", ok=False)), ("error", "error"))
+        self.assertEqual(skills.skillspector("Traceback"), ("error", "error"))
+        self.assertEqual(skills.skillspector(json.dumps({"multi_skill": True})), ("error", "error"))
+        self.assertEqual(skills.answer("skillspector", "7", 1, out("DO_NOT_INSTALL", "LOW"), "", ""), {"7": "flagged"})
+        self.assertEqual(skills.answer("skillspector", "7", -1, "", "timeout", ""), {"7": "error"})
+
     def test_cisco_maps_results_to_rows(self):
         batch = "/x/skills/b000"
         out = {"results": [
@@ -267,6 +281,28 @@ class Tables(unittest.TestCase):
                 print(*(row(3, "wild", "dev", "c")[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
             with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
                 skills.join(*paths)
+
+    def test_join_adds_another_column_of_the_later_table(self):
+        first = [row(1, "wild", "dev", "a", cigua="flagged"), row(2, "benign", "held", "b")]
+        with tempfile.TemporaryDirectory() as d:
+            one, two = os.path.join(d, "first.tsv"), os.path.join(d, "later.tsv")
+            with open(one, "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, *skills.TOOLS, sep="\t", file=f)
+                for r in first:
+                    print(*(r[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
+            with open(two, "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, *skills.SKILLSPECTOR, sep="\t", file=f)
+                for r, a in zip(first, (("clean", "flagged"), ("flagged", "error"))):
+                    print(*(r[k] for k in skills.FIELDS), *a, sep="\t", file=f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.join(one, two, name="skillspector-high", column="skillspector-high")
+            lines = [line.split("\t") for line in out.getvalue().splitlines()]
+            self.assertEqual(lines[0][-2:], ["agent-audit", "skillspector-high"])
+            self.assertEqual([(x[-5], x[-1]) for x in lines[1:]], [("flagged", "flagged"), ("clean", "error")])
+            for bad in ({"column": "cigua"}, {"column": "row"}, {"column": "skillspector", "lead": True}):
+                with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+                    skills.join(one, two, name="x", **bad)
 
     def test_join_can_lead_with_the_later_cigua_and_chain(self):
         first = [row(1, "wild", "dev", "a", cigua="flagged", cisco="flagged"), row(2, "benign", "held", "b")]
