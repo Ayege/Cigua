@@ -3,6 +3,7 @@ package activity
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -213,6 +214,9 @@ func (r record) outcome() string {
 	if c == "" || action == allow && r.str("control") == domain.ControlDetector {
 		return phrase + "."
 	}
+	if r.str("control") == domain.ControlApproval && action == domain.ActionRequireApproval.String() {
+		c = "the AgentPolicy" // a rule of it that asks for a person
+	}
 	if r.str("control") == domain.ControlFlow {
 		if m := r.str("flow_mode"); m != "" {
 			c += " (flow mode " + m + ")"
@@ -254,7 +258,7 @@ func (r record) hitSentences(hits []string) []string {
 			h = "call to " + strings.TrimPrefix(h, "flagged_session: ")
 		default:
 			if m := argHit.FindStringSubmatch(h); m != nil {
-				h = fmt.Sprintf("argument %q of %s %s", m[1], m[2], m[3])
+				h = fmt.Sprintf("argument %s of %s %s", boundedQuote(m[1]), m[2], m[3])
 			}
 		}
 		out = append(out, sentence(h))
@@ -336,7 +340,8 @@ var parentOrigins = map[string]string{
 
 func (r record) sessionContext() []string {
 	var out []string
-	if r.flag("no_session") {
+	said := slices.ContainsFunc(r.list("reasons"), func(x string) bool { return strings.HasPrefix(x, "the call carries no session id") })
+	if r.flag("no_session") && !said {
 		out = append(out, "The call carried no session id, so its flow state is shared by every task of this agent.")
 	}
 	if s, ok := sessionOrigins[r.str("session_source")]; ok {

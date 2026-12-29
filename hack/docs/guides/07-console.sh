@@ -142,7 +142,7 @@ contains '"reasons":["tool billing/refund requires human approval"'
 step "7. decide it in Approvals"
 OUT="$(page /approvals)"
 contains "1 call waits for a person. The next expires in"
-contains "Why was this held? tool billing/refund requires human approval"
+contains "Why was this held? Held for approval by the AgentPolicy. Tool billing/refund requires human approval"
 contains "Agent bot-1"
 contains "Agent id spiffe://acme.dev/ns/support/bot-1"
 shot approvals approvals 760
