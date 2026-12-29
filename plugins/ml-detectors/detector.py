@@ -476,7 +476,9 @@ def natural_strings(raw: str, min_words: int = 5) -> list[str]:
             for x in v:
                 walk(x)
         elif isinstance(v, str) and len(v.split()) >= min_words:
-            out.append(v)
+            # JSON can carry half of a surrogate pair, which the tokenizers
+            # refuse: the call would fail and leave the arguments unread.
+            out.append(v.encode("utf-8", "replace").decode("utf-8"))
 
     walk(doc)
     return out

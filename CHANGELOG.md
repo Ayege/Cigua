@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (half a surrogate pair in tool arguments, 2026-12-28)
+
+- ml-detectors: a tool call whose JSON arguments held a lone surrogate escape (`"\ud800"`) made the tokenizer refuse the text, so the injection check failed and the route's failure mode decided. The arguments are now read with the stray half replaced.
+
 ### Removed (Cigua's own prompt-injection model, 2026-12-28)
 
 - **ml-detectors runs two third-party prompt-injection models and has no slot for a third.** ProtectAI's `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard` are what it already ran by default; the model Cigua had trained is gone from the plugin, the plugin index, the image's comments, the evaluation protocols and the docs. The plugin reports one version, 0.3.0, for its defaults, and 0.4.0 is not used again.
