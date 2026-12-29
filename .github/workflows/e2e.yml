@@ -83,11 +83,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: hack/e2e/siem.sh
   siem-k8s:
-    name: SIEM collector manifest serves TLS behind its NetworkPolicy (kind)
+    name: SIEM collector manifest serves TLS behind its NetworkPolicy (kind, ${{ matrix.cni }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # kind's own network plugin and a second implementation of
+        # NetworkPolicy.
+        cni: [kindnet, calico]
     steps:
       # Docker, kind and kubectl are on the runner image; the script makes
       # its own cluster and kubeconfig.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: hack/e2e/siem-k8s.sh
+        env:
+          CNI: ${{ matrix.cni }}

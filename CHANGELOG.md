@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (backlog row B371 closed: the SIEM NetworkPolicy on a second network plugin, 2026-12-29)
+
+- `hack/e2e/siem-k8s.sh` takes `CNI=calico` (Calico v3.33.1 in place of kindnet) and checks the policy's egress rules too: a pod under the policy resolves a name and reaches port 443, not another port. The nightly `siem-k8s` job runs both plugins. All 11 checks passed with each on a kind node (Kubernetes 1.37.0, i5-6500TE). Cilium was not run.
+
 ### Fixed (backlog row B423 closed: window times on a kind node, 2026-12-29)
 
 - **The chart's Coraza and worker pods asked for no CPU or memory**, so they ran as BestEffort: the first to be evicted, and the last to get CPU when the node is busy, which for Coraza means large documents blocked at their deadline. Both now request 100m and 128Mi with no limit (`coraza.resources`, `worker.resources`). `hack/chart-resources-test.sh` checks that every Deployment has requests.
