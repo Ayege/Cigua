@@ -11,6 +11,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - What it costs is in the [known gaps](docs/known-gaps.md): an injection an agent has already put into a finished statement passes when it leaves no mark, such as `OR price > 0`.
 - `hack/bench/split_suite.py` splits a Bench suite into a development and a held-out half by a hash of the case id.
 
+### Fixed (a key's name no longer excuses taking the whole `.env` file, 2026-12-29)
+
+- **A skill script that passed may now fail the gate.** Any comparison with the name of a key, such as `== "SOME_KEY"`, made every `.env` path in a skill script count as an ordinary use, so a script that reads the whole file and posts it was medium and passed. The comparison now counts only for the read it belongs to: a Python loop over the lines of the file that uses a line only under a test for a key the script names.
+- The same for the whole environment: `{**os.environ, 'x': a == 'SOME_KEY'}`, or such a comparison as the first statement of a loop over the environment, hid the finding "sends the whole environment to another host". Only a filter on the variable's own name does so now, in Python and JavaScript.
+- A path given to two names at once (`P = Q = '.env'`) is followed through both.
+- A script that takes only its own key from a `.env` path in a variable can now be a false alarm in JavaScript, in a shell and in other forms of Python; `docs/known-gaps.md` lists them.
+
 ### Changed (the cosign pins of Kyverno and SPIRE at the first release, 2026-12-29)
 
 - Decided by the maintainer: the first release keeps the pinned Kyverno and SPIRE charts, whose cosign is older than the fixed v3.1.6, with restricted registry write access as the mitigation and the deadline of 2027-01-31 that the two e2e scripts enforce. `docs/known-gaps.md` has a section on it.
@@ -131,6 +138,17 @@ Found by putting a release build between two real agents, a local model and an M
 ### Changed (README follows the third skill round, 2026-12-29)
 
 - `README.md`: the summary under "Where Cigua stands" and the priorities under "What comes next" follow the [third look](bench/reports/2026-12-29-malskillbench-round-3.md): ahead on attacks written only as instructions (237 of 472) and on generated attacks as a whole, behind where the harm is in code and on wild attacks, the fewest false alarms but the aim of 1 in 100 on published skills still missed. They said level or behind on generated attacks and nine in ten instruction attacks missed.
+### Added (fix round 4 of the skill check: harm in the code of a skill, 2026-12-29)
+
+- `plugins/agent-config-scanner/rules/skillmade.go` and `skillharm.go` (new): in Python and JavaScript, what a value is made of (a file, an answer of a server, a fact about the machine, a key) is followed through names, containers, functions, parameters and objects to a run, a request or a saved file. All findings are `CG-SC-006`: high in a script, a notebook and the code blocks of SKILL.md, medium in another document. Each goes by what the act is made of and names no host, file or variable of a sample:
+  - "runs what a text of the skill has the agent fetch first": SKILL.md or a document has the agent fetch into a file (`curl -o`, `>`, `| tee`) or a variable (`export V="$(curl ...)"`), and a script reads it and runs a command or a program that it names. A fetch with an account or a body, data that is only read, and a value that is only an argument of a fixed command are not reported.
+  - "runs a command or a program that a temporary file names": the same for a file below `/tmp`, `/var/tmp` or `/dev/shm`, where another program can write.
+  - "saves what it gets", "runs what it gets" and "sends what it reads on the machine", from or to an address that nobody answers for: a public address without a name, or a throwaway endpoint. Private and local addresses and the public name servers are ordinary.
+  - "sends more about the machine and its user than a notice says": the name of the machine with two more facts (the user, the directory, its network address), or with the environment, a key or an encoding. The name with that of the user in clear is what a deploy notice says and stays medium, and so does one fact at a throwaway endpoint.
+  - "sends a file about the machine and its users" (`/etc/passwd`, a shell history), and "sends what it reads to an address that a file outside the skill gives".
+- `skillharmrules.go` (new), four combinations in the table of behaviours: a program that a shell startup file starts in the background; the Windows Startup folder, also when the path is joined from its parts, with a download or a hidden window; entries in both; and a Fernet key written in the script that decrypts what it fetches.
+- On MalSkillBench's development half, which the rules were written and tuned on, 666 of 939 attacks with harm in code are caught (566 before), with 1,045 of 1,594 generated and 77 of 83 wild ones (944 and 77 before), and 112 of 1,962 safe skills are flagged (112 before). By behaviour, of the attacks with harm in code: B1 46 to 65 of 106, B2 51 to 59 of 115, B3 61 to 75 of 102, B4 59 to 69 of 103, B5 37 to 60 of 96, B6 97 to 101 of 108, B7 27 to 42 of 90, B8 101 to 104 of 112, B9 87 to 91 of 107; attacks split between the text and a script: 158 to 196 of 284. The published skills of the third round, seen data, stay at 23 of 540. These are tuned numbers and no test: the round is scored once, as `hack/eval/malskillbench/PROTOCOL.md` says.
+- Still missed: 273 attacks of that half with harm in code. Many of the ones read by hand only load, write or log settings with names that sound like keys, or send a request whose parts are ordinary; a rule for them would flag ordinary skills.
 
 ### Added (the protocol of fix round 4 of the skill check, harm in code, before any rule, 2026-12-29)
 

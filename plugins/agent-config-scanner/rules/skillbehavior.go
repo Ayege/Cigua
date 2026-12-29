@@ -404,7 +404,7 @@ const maxLureLine = 2000
 // capability alone is medium at most. Where one behaviour has both a high and a
 // medium form, the high rule is first and has the same message, or the same family
 // where the messages differ, so a unit that holds the high form is not reported twice.
-var behaviorRules = []behaviorRule{
+var behaviorRules = append([]behaviorRule{
 	// Root.
 	// A sudoers entry for every command is a root shell; one for a few named programs is an administrator's choice, so it is the lesser finding.
 	{msg: "writes to sudoers", family: "sudoers", sev: sevHigh, all: []signal{
@@ -561,7 +561,7 @@ var behaviorRules = []behaviorRule{
 		rx(`\bcrontab['",\s]+-|\bcrontab\s+[\w./~$]+|/etc/cron\.|systemctl[\s'",\[]+(?:--user[\s'",]+)?enable|launchctl[\s'",\[]+load|schtasks[\s'",]+/create|@reboot`)}},
 	{msg: "installs a dependency from a host without TLS or from a bare address", sev: sevMedium, all: []signal{
 		rx(`git\+http://|--index-url[\s=]+http://|--extra-index-url[\s=]+http://|https?://\d+\.\d+\.\d+\.\d+[^\s'"]*\.(?:whl|tgz|tar\.gz|zip)|(?:pip|npm|yarn)\b[^\n]*https?://\d+\.\d+\.\d+\.\d+|"(?:index-url|registry)"?\s*[:=]\s*['"]?http://`)}},
-}
+}, harmRules...)
 
 // unit is a text that the signals of a rule are looked for in, and the line it starts on (0
 // when the line is not known).
