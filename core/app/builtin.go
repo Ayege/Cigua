@@ -68,7 +68,7 @@ func (b *BuiltinDetectors) Detect(ctx context.Context, name string, c domain.Con
 	case name == DetectorExfil:
 		return ports.DetectResult{Detections: DetectExfil(string(c.Body), domainList(c.Attributes[AttrAllowedRenderDomains]))}, nil
 	case name == DetectorCodeSafety:
-		return ports.DetectResult{Detections: DetectCodeSafety(string(c.Body), c.Direction)}, nil
+		return ports.DetectResult{Detections: detectCodeSafety(string(c.Body), c.Direction, domainList(c.Attributes[AttrProgramArgs]))}, nil
 	case name == DetectorPromptLeak:
 		return ports.DetectResult{Detections: DetectPromptLeak(string(c.Body), string(c.System))}, nil
 	case name == DetectorToolDescriptions && b.ToolOrder != nil:
