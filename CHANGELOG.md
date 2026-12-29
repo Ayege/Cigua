@@ -7,7 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (two proposals for malicious skills that appear after the rules, 2026-12-29)
 
-- `hack/eval/wildskills/PROTOCOL.md`: a draft, not approved, of a test on malicious skills that no Cigua rule was written from: the sources, what counts as confirmed, grouping by campaign so that copies count once, and one scoring for each set. Nothing was gathered.
+- `hack/eval/wildskills/PROTOCOL.md`: the protocol of a test on malicious skills that no Cigua rule was written from, approved by the maintainer before anything was gathered: the sources, what counts as confirmed, grouping by campaign so that copies count once, one scoring for each set, and samples kept on the test lab only.
 - [ADR-0086](docs/adr/0086-skill-indicator-feed.md), proposed and not built: a signed feed of indicators for known malicious skills (content digests, near copies, addresses), fetched ahead of the scan and matched offline in the core. It catches copies and reuse, not a new campaign.
 - `docs/detection-strategy.md` has a section on the order of these steps, and its target for model-file false alarms is the maintainer's 0.3%.
 

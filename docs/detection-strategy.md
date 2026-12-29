@@ -135,7 +135,7 @@ therefore step one of the first round.
 Rules catch what they were written for. Three steps, in this order, are
 proposed for the skills that come later; none is built.
 
-1. **A wild skill test** ([draft protocol](../hack/eval/wildskills/PROTOCOL.md)):
+1. **A wild skill test** ([protocol](../hack/eval/wildskills/PROTOCOL.md), approved 2026-12-29):
    malicious skills from sources no rule was written from, grouped by
    campaign so that many copies count once, scored one time for each
    release. Every other step needs it to have a number.

@@ -1,9 +1,8 @@
 # Wild skill test: malicious skills that no Cigua rule was written from
 
-**Draft of 2026-12-29. Not approved by the maintainer, and nothing has been
-gathered.** It is written so that it can be committed before any skill is
-fetched. The sources were read as index pages, file listings and small
-manifests only; no sample was downloaded.
+**Approved by the maintainer on 2026-12-29, before any skill was fetched.**
+The sources had been read as index pages, file listings and small manifests
+only; no sample had been downloaded.
 
 ## Purpose
 
@@ -21,14 +20,16 @@ Fixed here. A source added later starts a new numbered set.
 1. Datadog's
    [malicious-software-packages-dataset](https://github.com/DataDog/malicious-software-packages-dataset),
    folder `samples/ai-skills/` (Apache-2.0; its manifest lists 204 entries,
-   added in March 2026 and checked by a person), at the commit recorded when
-   this file is approved.
+   added in March 2026 and checked by a person), at commit
+   `c8768edd47d395b07d04abf00476b2850aabe661` (the repository's head on
+   2026-12-29; that folder last changed in `b4406201`, 2026-03-13).
 2. Skills named in a public write-up of a security vendor or in a paper,
    where the write-up gives a name and a publisher or a content hash, and
    the files can be had from a public repository or archive at a commit.
    Each write-up is listed in `reports.tsv` (address, date, organisation)
    before its skills are fetched.
-3. Sets that authors share on request, recorded as such.
+3. Sets that authors share on request, recorded as such. None is asked
+   for in set 1.
 
 Not sources: MalSkillBench, MaliciousSkillBench and what they take in;
 SkillTrustBench; the test files of other scanners; the verdict of a lookup
@@ -106,17 +107,19 @@ the next round needs a new set.
 
 ## Storage
 
-Samples are malware. They are kept outside the repository, encrypted, and
-are never run. The repository holds manifests, digests, labels and the
-addresses of reports.
+Samples are malware. They are fetched to and kept on the test lab only,
+never on a developer's machine, in a folder of their own, and are never run:
+the scanners read them as files, with the network denied. The repository
+holds manifests, digests, labels and the addresses of reports.
 
-## What the maintainer has to decide before this is approved
+## What the maintainer decided, 2026-12-29
 
-1. Whether samples of live malware are fetched and kept on this machine or
-   on another one.
-2. Whether authors are asked for their sets (the 157 skills of
+1. Samples of live malware may be fetched and kept, on the test lab.
+2. This protocol is approved as written.
+3. No author is asked for a set in set 1. The 157 skills of
    [Liu et al.](https://arxiv.org/abs/2602.06547), from two marketplaces
-   that MalSkillBench does not cover, are the most independent source found).
-3. Whether the campaign on skills.sh that JFrog and Snyk reported on
-   2026-12-21 and 2026-12-22 can serve as a set: that depends on whether
-   anyone read those reports while writing rules.
+   that MalSkillBench does not cover, stay a possible later set.
+4. Nobody can say whether the reports of 2026-12-21 and 2026-12-22 on the
+   skills.sh campaign were read while rules were written. That campaign is
+   therefore not part of set 1 as unseen data; if it is scored, it is
+   reported apart, with this doubt stated.
