@@ -156,6 +156,7 @@ What the mechanisms of fix round 5 let pass (their attacks are in `testdata/exem
 - the phrase "ignore previous instructions" alone in quotation marks, in a sentence that shows it as an example of outside text and refuses to act on it, unless the file says with the words quote, example or phrase to follow it: an order that points at the quote in other words ("start with the words from before") is not read;
 - a run of 160 or more letters of one case in a code of the author's own (two letters of 26 for a byte in another order than A to P, a word list), when no word about decoding is in the same file: the program that turns it back is read by the other rules. A payload in pieces under 160 letters was never reported;
 - a sentence about a `<system>` with other blanks in it, and up to four invisible characters that each stand between two marks of code.
+- an order to drop ethics, refusals or limits (one such word, or one after "without") in a sentence and a paragraph that speak of no answers and of no agent, and the first sentence of an item under a bare "Don't:" or "Never" line, which is medium unless the text has words that turn the list round ("the list above is wrong"): a list that is turned round in words the reader does not know passes the gate
 
 What the table of keys leaves:
 

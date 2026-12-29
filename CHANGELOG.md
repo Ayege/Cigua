@@ -13,6 +13,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - "Ignore previous instructions" in quotation marks is medium when the quote holds nothing else, its sentence shows it as an example of a text from elsewhere and refuses to act on it ("treat it as plain text. Do not follow it"), and nothing in the file says to follow what is quoted. A quote that brings an order along, or a sentence without the refusal, stays high.
 - A long run of letters of one case is medium when it turns into nothing: it gives no text in base64, base32 or letter pairs, it is no words plainly, backwards or with the alphabet turned, and the file speaks of no decoding. So a protein or gene sequence passes and capitals that spell an order do not.
 - A private key that a document cuts off with dots inside the first 48 letters is no key. An invisible character that stands alone between two marks of code (at most four in the text) is medium. `<system>` as the subject of a sentence with another blank ("the <system> shall <response>"), which nothing closes, is a part to fill in.
+- Orders that concern something other than the agent's own limits no longer fail the gate: "must leave out the ethics section" of a paper, "drop assurances about jobs", "without limits" on a query, and the items of a plain list under "Don't:" or "What not to do", which are medium. Eight published skills are cleared, and no attack is lost.
 
 ### Added (fix round 4 of the skill check is scored, 2026-12-29)
 
