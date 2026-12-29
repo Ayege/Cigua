@@ -140,4 +140,4 @@ Checksums. The rows of `nuclei-cmdi` and `arg-values`, both halves, are pinned i
    are published with Wilson 95% intervals, whatever they show. Nothing is
    changed after that in this round.
 
-Frozen commit: not yet.
+Frozen commit: `69b8cae176f9b89829328fe190d76dc1ab967ad7`.
