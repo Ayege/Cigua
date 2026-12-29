@@ -127,6 +127,7 @@ echo "==> hack/e2e"
 for f in hack/e2e/*.sh; do
   s=${f##*/}
   [[ $in_container == *" $s "* ]] && continue
+  t "$s is executable" '[ -x "$f" ]'
   t "$s redefines no helper of the library" '! redefines "$f"'
   t "$s runs no kind create or delete of its own" '! grep -qE "kind (create|delete) cluster" "$f"'
   if calls "$f"; then t "$s sources hack/lib/e2e.sh" 'sources "$f"'; fi

@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog row B290 narrowed: three more e2e suites run nightly, 2026-12-29)
+
+- `e2e.yml` runs `hack/e2e/streaming.sh` in the `local` job, `hack/e2e/state-shared.sh` at the end of the `cluster` job and `hack/e2e/phase17-containment.sh` in a new `containment` job. All three passed on an Ubuntu host with 4 CPUs (Intel i5-6500TE, 7.6 GB); the changed workflow itself has not run on a GitHub runner yet. Only the media suite (`phase15-multimodal.sh`) still runs by hand.
+- `state-shared.sh` failed after `phase8-helm.sh` on the same cluster, the order the `cluster` job uses: the chart's operator ClusterRole is cluster-wide, so Helm refused a second release. It now uninstalls the release `phase8-helm.sh` left (told by its local image settings, and no other release) and, when it passes, removes its own release and namespace. It was also not executable; `hack/e2e-lib-test.sh` now checks that every e2e script is.
+- `streaming.sh` and `phase17-containment.sh` take `ENVOY_NAME` for their Envoy container, so two runs on one Docker host do not remove each other's.
+
 ### Added (backlog row B371 closed: the SIEM NetworkPolicy on a second network plugin, 2026-12-29)
 
 - `hack/e2e/siem-k8s.sh` takes `CNI=calico` (Calico v3.33.1 in place of kindnet) and checks the policy's egress rules too: a pod under the policy resolves a name and reaches port 443, not another port. The nightly `siem-k8s` job runs both plugins. All 11 checks passed with each on a kind node (Kubernetes 1.37.0, i5-6500TE). Cilium was not run.
