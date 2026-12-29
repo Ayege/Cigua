@@ -630,4 +630,6 @@ Cloud round trips often exceed the 200 ms default: raise `detectorTimeoutMs`
 on routes that use this plugin. Details, including rate limits (one circuit
 per quota) and shutdown (`-drain-delay`, `-grace`):
 [`plugins/cloud-guardrails`](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md).
-There is no scorecard yet (needs accounts; backlog B34).
+Bench has scorecards of one Bedrock guardrail configuration
+([report](https://github.com/Ayege/Cigua/blob/main/bench/reports/2026-12-29-bedrock-guardrail.md));
+Azure, Model Armor and OpenAI have none (needs accounts; backlog B34).
