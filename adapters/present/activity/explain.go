@@ -250,6 +250,8 @@ func (r record) hitSentences(hits []string) []string {
 			continue // said by failClosed
 		case strings.HasPrefix(h, "unknown_session: "):
 			h = "call to " + strings.TrimPrefix(h, "unknown_session: ")
+		case strings.HasPrefix(h, "flagged_session: "):
+			h = "call to " + strings.TrimPrefix(h, "flagged_session: ")
 		default:
 			if m := argHit.FindStringSubmatch(h); m != nil {
 				h = fmt.Sprintf("argument %q of %s %s", m[1], m[2], m[3])
@@ -371,6 +373,7 @@ func (r record) sessionContext() []string {
 // core/domain/flow.go). Only the core names the label type, so an adapter
 // reads the recorded strings (ADR-0016).
 var provenanceLabels = map[string]string{
+	"unknown":   "Part of the content's text has no known author: a prompt injection in it counts as one in untrusted content.",
 	"untrusted": "The content was labeled untrusted (a tool result, retrieved text, a file, another agent or extracted media): its values taint later tool calls in this session.",
 	"user":      "The content was labeled user input: its values explain later tool calls.",
 	"trusted":   "The content was labeled trusted (system prompt or operator configuration).",

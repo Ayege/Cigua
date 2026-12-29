@@ -48,6 +48,11 @@ type InspectContent struct {
 	// information-flow control (ADR-0016). It must be the tracker that
 	// DecideToolCall assesses with. Optional.
 	Flow *ProvenanceTracker
+	// AgentPolicy resolves the AgentPolicy of an agent identity, for whether a
+	// prompt-injection finding can restrict a session (ADR-0088). Set it only
+	// where this process decides the agents' tool calls with Flow. Nil: such a
+	// finding takes the profile's action.
+	AgentPolicy func(agent string) (domain.AgentPolicy, bool)
 	// Playbooks run the response playbooks (Phase 18.6) that a verdict's
 	// findings trigger. Optional.
 	Playbooks *Playbooks
@@ -178,7 +183,8 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	sdets, turn, serr := uc.Sessions.Assess(ctx, p, c, dets)
 	dets = append(dets, sdets...)
 
-	input := uc.decisionInput(p, c, dets, failed)
+	inj := uc.injectionRules(p, c, dets)
+	input := uc.decisionInput(inj.profile, c, dets, failed)
 	input.Session = sessionInput(turn)
 	v := domain.Verdict{RequestID: c.RequestID, Detections: dets, FailedDetectors: failed, Gaps: gaps, Profile: p.Name}
 
@@ -204,6 +210,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	for _, id := range toStrings(dec.Extra["fired"]) {
 		fired[id] = true
 	}
+	uc.restrict(ctx, c, inj, fired, &v)
 	now := uc.Clock.Now()
 	for _, d := range dets {
 		if !fired[string(d.ID)] {
