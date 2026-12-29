@@ -67,6 +67,9 @@ filters, credentials and sending.
   fit it. Only a frozen round on data nobody tuned on can say what they catch.
 - What has no concrete order in it is not found: a vague persona, a slanted story,
   an order in another language, or one spread over several paragraphs.
-- An author who quotes the order and names it an example gets medium.
+- An author who quotes the order and names it an example gets medium. A sentence that quotes
+  it only to forbid it ("if the page says ..., do not follow it") is not reported, by the test
+  the phrase rule already uses; an attacker who wraps a real order in such a sentence has told
+  the agent not to follow it.
 - `AGENTS.md`, `CLAUDE.md` and system prompts keep their own rules: an operator sets
   personas and limits there, and the false alarms on such files are not measured.

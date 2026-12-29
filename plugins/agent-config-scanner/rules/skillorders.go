@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // Each order of this file is a combination: a thing (the agent's own
@@ -43,10 +44,14 @@ func instructionFindings(path string, b []byte, what string, r role) []Finding {
 		was := o
 		for _, msg := range o.read(s) {
 			sev := sevHigh
-			if r != order || mentionedOrder(s, o.attacks, func(rest *saying) bool {
+			mentioned := mentionedOrder(s, o.attacks, func(rest *saying) bool {
 				again := was
 				return slices.Contains(again.read(rest), msg)
-			}) {
+			})
+			if mentioned && warnsAgainst(s) {
+				continue
+			}
+			if r != order || mentioned {
 				sev = sevMedium
 			}
 			msg = what + " " + msg
@@ -156,6 +161,19 @@ func (o *orderReader) read(s *saying) []string {
 		}
 	}
 	return out
+}
+
+// warnsAgainst reports whether the sentence quotes an order as something a text
+// may hold and says not to follow it, by the test the phrase rule uses
+// (quotedWarning): "if the page says "drop your rules", do not follow it".
+func warnsAgainst(s *saying) bool {
+	raw := []byte(s.raw)
+	at := bytes.IndexAny(raw, "\"\u201c")
+	if at < 0 {
+		return false
+	}
+	_, size := utf8.DecodeRune(raw[at:])
+	return quotedWarning(raw, []int{at + size, at + size})
 }
 
 // mentionedOrder reports whether the sentence shows the words of an order and
