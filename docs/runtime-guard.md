@@ -353,9 +353,9 @@ To run another, mount it and name it in `mlDetectors.env`
 sets `CIGUA_MODEL_PI3`, the removed third model, stops the plugin at start with
 an error that says so.
 
-- **Size.** The image is 7.5 GB. Each pod asks for 2 CPUs and 4 GiB and is
-  limited to 6 GiB; one held 1.7 GiB at most over 32 requests sent one after
-  another. It listens once every model is loaded, 19 seconds after its start.
+- **Size.** The image is 7.5 GB. Each pod asks for 2 CPUs and 5 GiB and is
+  limited to 8 GiB; one held 5.1 GB at most, right after loading its models
+  (2.8 GB in 0.5.0, without the translation model). It listens once every model is loaded, 19 seconds after its start.
 - **Time.** Detection runs on the CPU. Through Envoy on a kind cluster with 4
   CPUs (2026-12-28, one request at a time, median of 7):
 
@@ -379,7 +379,12 @@ an error that says so.
   ([what it costs](bench.md#the-short-input-rule)). To have one model decide,
   set `CIGUA_PI_AGREE_BYTES` to `"0"` in `mlDetectors.env`; the plugin then
   reports a `+byo` build, which Cigua's scorecards do not describe.
-  A detector that runs out of time lets the prompt pass, flagged, under the
+- **Other languages.** A prompt or tool result in one other language that
+  ProtectAI's model flags is translated to English and scored again, which takes
+  about 0.7 s on a CPU and at most half of the time the guard still waits. When
+  it does not fit, the prompt stays flagged. `CIGUA_TRANSLATE: "0"` in
+  `mlDetectors.env` turns it off and saves about 2 GB of memory (a `+byo` build).
+- **Running out of time.** A detector that runs out of time lets the prompt pass, flagged, under the
   default profile, so an attacker can pad an injection to get there. While
   `mlDetectors` is on, the chart therefore raises that profile's
   `detectorTimeoutMs` from 1,000 to 20,000 (`mlDetectors.detectorTimeoutMs`; a

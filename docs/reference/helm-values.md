@@ -250,7 +250,7 @@ Prompt injection, personal data, secrets, toxicity, topics, grounding and URL ch
 | `mlDetectors.image` | `{"digest":"","repository":"ghcr.io/ayege/cigua-ml-detectors","tag":""}` |  |
 | `mlDetectors.detectorTimeoutMs` | `20000` |  |
 | `mlDetectors.env` | `[]` | e.g. \[{name: CIGUA\_TORCH\_THREADS, value: "4"}\] |
-| `mlDetectors.resources` | `{"limits":{"memory":"6Gi"},"requests":{"cpu":"2","memory":"4Gi"}}` |  |
+| `mlDetectors.resources` | `{"limits":{"memory":"8Gi"},"requests":{"cpu":"2","memory":"5Gi"}}` |  |
 
 ## defaultProfile
 
