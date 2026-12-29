@@ -12,7 +12,7 @@
     python3 -I skills.py join FIRST.tsv LATER.tsv --column NAME --as NAME > TABLE  # another column of LATER
     python3 -I skills.py tables TABLE
     python3 -I skills.py lures TABLE                                       # Cigua's numbers without the two lure rules
-    python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv [--used EARLIER/repositories.tsv] --seen MSB-OUT   # the new set of PROTOCOL.md
+    python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv [--used EARLIER/repositories.tsv] --seen MSB-OUT [--seen EARLIER-OUT] [--seen-table EARLIER/scores.tsv]   # the new set of PROTOCOL.md
 
 fetch checks out the benchmark's skills at the pinned commit, with links kept as
 plain files, and copies each skill alone into OUT/skills/BATCH/ROW/NAME.
@@ -241,15 +241,25 @@ def prefetch(work: str, commit: str, dirs: list[str]) -> None:
             return
 
 
-def published(search: str, out: str, used_files: list[str], seen_out: str) -> None:
+def seen_before(outs: list[str], tables: list[str]) -> tuple[set[str], set[str]]:
+    """The SKILL.md texts of the skills in earlier outputs, and the content digests of the skills in earlier tables."""
+    texts = set()
+    for out in outs:
+        base = os.path.join(out, "skills")
+        if not os.path.isdir(base):
+            raise SystemExit(f"no skills in {out}")
+        for root, _, files in os.walk(base):
+            if "SKILL.md" in files:
+                with open(os.path.join(root, "SKILL.md"), "rb") as h:
+                    texts.add(text_key(h.read()))
+    return texts, {r["content"] for t in tables for r in read(t)}
+
+
+def published(search: str, out: str, used_files: list[str], seen_outs: list[str], seen_tables: list[str]) -> None:
     with open(search, encoding="utf-8") as f:
         items = json.load(f)["items"]
     used = used_repos(used_files)
-    seen = set()
-    for root, _, files in os.walk(os.path.join(seen_out, "skills")):
-        if "SKILL.md" in files:
-            with open(os.path.join(root, "SKILL.md"), "rb") as h:
-                seen.add(text_key(h.read()))
+    seen, digests = seen_before(seen_outs, seen_tables)
     os.makedirs(out)  # a new directory: an earlier run is never mixed in
     rows: list[tuple] = []
     repos: list[tuple] = []
@@ -286,7 +296,7 @@ def published(search: str, out: str, used_files: list[str], seen_out: str) -> No
                             ignore=shutil.ignore_patterns(".git") if d == "" else None)
             digest, count, size = content(os.path.join(out, "skills", rel))
             with open(os.path.join(src, "SKILL.md"), "rb") as h:
-                part = "seen" if text_key(h.read()) in seen else "new"
+                part = "seen" if text_key(h.read()) in seen or digest in digests else "new"
             rows.append((n, "published", part, plain(name), "", "", plain(f"{name}/{d}"), digest, count, size, plain(rel)))
         repos.append((name, item["stargazers_count"], commit, len(dirs), "taken"))
         shutil.rmtree(work)
@@ -620,7 +630,7 @@ def report(path: str) -> None:
     if pub:
         table("Published skills not seen before, each content once (flagged is a false alarm)",
               [r for r in pub if r["half"] == "new"])
-        table("Published skills whose SKILL.md is in MalSkillBench", [r for r in pub if r["half"] == "seen"])
+        table("Published skills seen before", [r for r in pub if r["half"] == "seen"])
         print("\n## Published skills flagged, by tool")
         for r in pub:
             hit = [t for t in tools_of(rows) if r[t] == "flagged"]
@@ -641,9 +651,12 @@ def main() -> int:
         ap.add_argument("out")
         ap.add_argument("--used", required=True, action="append",
                         help="a list of repositories left out; repeat it for each earlier list")
-        ap.add_argument("--seen", required=True)
+        ap.add_argument("--seen", required=True, action="append",
+                        help="an output of this script whose SKILL.md texts count as seen; repeat it for each")
+        ap.add_argument("--seen-table", default=[], action="append",
+                        help="an earlier table of scores whose skills, by content, count as seen; repeat it for each")
         a = ap.parse_args(sys.argv[2:])
-        published(a.search, a.out, a.used, a.seen)
+        published(a.search, a.out, a.used, a.seen, a.seen_table)
     elif sys.argv[1:2] == ["join"]:
         ap = argparse.ArgumentParser()
         ap.add_argument("first")

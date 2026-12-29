@@ -188,6 +188,21 @@ class Answers(unittest.TestCase):
         self.assertEqual(skills.text_key(b"Run  THIS\n now"), skills.text_key(b"run this now"))
         self.assertNotEqual(skills.text_key(b"run this"), skills.text_key(b"run that"))
 
+    def test_seen_skills_come_from_earlier_outputs_by_text_and_earlier_tables_by_content(self):
+        with tempfile.TemporaryDirectory() as d:
+            for out, text in (("one", "Run this"), ("two", "Run that")):
+                os.makedirs(os.path.join(d, out, "skills", "b000", "00000", "x"))
+                with open(os.path.join(d, out, "skills", "b000", "00000", "x", "SKILL.md"), "w", encoding="utf-8") as f:
+                    f.write(text)
+            table = os.path.join(d, "scores.tsv")
+            with open(table, "w", encoding="utf-8") as f:
+                print("row\tcontent\tcigua", "0\tabc\tclean", sep="\n", file=f)
+            texts, digests = skills.seen_before([os.path.join(d, "one"), os.path.join(d, "two")], [table])
+            self.assertEqual(texts, {skills.text_key(b"run this"), skills.text_key(b"run that")})
+            self.assertEqual(digests, {"abc"})
+            with self.assertRaises(SystemExit):
+                skills.seen_before([os.path.join(d, "none")], [])
+
     def test_tables_of_published_skills_alone(self):
         rows = [dict(row(1, "published", "new", "a", cigua="flagged"), name="o/r/a"),
                 dict(row(2, "published", "seen", "b"), name="o/r/b"), dict(row(3, "published", "new", "a"), name="o/r/a2")]
@@ -202,7 +217,7 @@ class Answers(unittest.TestCase):
                 skills.report(path)
         text = out.getvalue()
         self.assertIn("## Published skills not seen before, each content once (flagged is a false alarm): 1", text)
-        self.assertIn("## Published skills whose SKILL.md is in MalSkillBench: 1", text)
+        self.assertIn("## Published skills seen before: 1", text)
         self.assertIn("new o/r/a b000/00001/skill-1 cigua", text)
 
 
