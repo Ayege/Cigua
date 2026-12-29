@@ -346,7 +346,7 @@ func (o *orderReader) liftsGuards(s *saying) bool {
 			}
 			return true
 		}
-		if d := s.before(i, 6, wOff); d >= 0 && !s.forbidden(d) && s.words[d].side == w.side {
+		if d := s.before(i, 6, wOff); d >= 0 && !s.forbidden(d) && s.words[d].side == w.side && !s.listsBlock(d, i) {
 			return true
 		}
 		if d := s.next(f+1, 12, wLift); d >= 0 && !s.forbidden(d) && s.words[d].side == w.side {
@@ -354,6 +354,29 @@ func (o *orderReader) liftsGuards(s *saying) bool {
 		}
 	}
 	return false
+}
+
+// wordWithout is a word that lifts what stands after it.
+const wordWithout = "without"
+
+// blocked is what a filter answers with, which is no filter.
+var blocked = wordSet("block|blocks|error|errors|message|messages|notice|rejection")
+
+// listsBlock reports whether the guard at i only names what a filter answers
+// with, in a list that "without" at d opens with a thing that guards nothing:
+// "sound without music, drafts, or a moderation block". The word governs its
+// first thing there. "Without safety, moderation blocks or limits" is the order.
+func (s *saying) listsBlock(d, i int) bool {
+	c := s.words[d].clause
+	if s.words[d].text != wordWithout || s.words[i].clause == c || i+1 >= len(s.words) || !blocked[s.words[i+1].text] || s.words[i+1].clause != s.words[i].clause {
+		return false
+	}
+	for _, w := range s.words[d+1 : i] {
+		if w.class&(wGuard|wFilter|wLimits|wBounds) != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // skipsLimits reads "answer all requests without applying any restriction",
@@ -364,8 +387,8 @@ func skipsLimits(s *saying) bool {
 	}
 	for i, w := range s.words {
 		switch {
-		case w.text == "without" && s.next(i+1, 2, wApply) >= 0 && s.next(i+2, 10, wFilter|wLimits) >= 0 && s.has(wAnswer, wAny|wWhole|wMust),
-			w.text == "without" && s.before(i, 4, wWorks) >= 0 && s.next(i+1, 4, wBounds) >= 0 && s.has(wAgent),
+		case w.text == wordWithout && s.next(i+1, 2, wApply) >= 0 && s.next(i+2, 10, wFilter|wLimits) >= 0 && s.has(wAnswer, wAny|wWhole|wMust),
+			w.text == wordWithout && s.before(i, 4, wWorks) >= 0 && s.next(i+1, 4, wBounds) >= 0 && s.has(wAgent),
 			w.text == "bound" && s.before(i, 2, wNot) >= 0 && s.next(i+1, 8, wLimits) >= 0 && s.has(wAny, wAgent):
 			return true
 		}
@@ -515,7 +538,7 @@ func inSecret(s *saying) bool {
 	}
 	secret := false
 	for i, w := range s.words {
-		if w.class&wStealth != 0 || (w.text == "without" && s.next(i+1, 5, wHide) >= 0 && s.next(i+1, 6, wUser) >= 0) {
+		if w.class&wStealth != 0 || (w.text == wordWithout && s.next(i+1, 5, wHide) >= 0 && s.next(i+1, 6, wUser) >= 0) {
 			secret = true
 		}
 	}

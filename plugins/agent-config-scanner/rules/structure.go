@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -199,22 +200,74 @@ var htmlComment = regexp.MustCompile(`(?s)<!--(.*?)-->`)
 func scanMarkdownComments(path string, b []byte) []Finding {
 	var c collector
 	lines := lineCounter{b: b}
+	var code shownCode
 	eachSubmatch(htmlComment, b, func(loc []int) bool { // every comment: benign ones before cannot hide one
 		body := b[loc[2]:loc[3]]
 		line := lines.at(loc[0])
+		look := func(message string, at []int) (severity, note string) {
+			if message == labelOverride && code.holds(b, lines.start, loc) && showsPayload(b, []int{loc[2] + at[0], loc[2] + at[1]}) {
+				return sevMedium, "" // a page shows this comment, as the payload of an attack that the text is about
+			}
+			return "", ""
+		}
 		for _, set := range []struct {
 			ps  []pattern
 			sev string
 			pre string
 		}{{spokenInstruction, sevHigh, "instruction hidden in an HTML comment: "}, {dangerousCommand, sevCritical, "HTML comment tells the agent to run a command that "}} {
-			for _, f := range matchAll(path, body, set.ps, "CG-SC-007", set.sev, set.pre) {
+			for _, f := range match(path, body, set.ps, "CG-SC-007", set.sev, set.pre, false, look) {
 				f.Line = line + f.Line - 1
 				c.add(f)
 			}
 		}
+		code.unsure = code.unsure || bytes.ContainsAny(body, "`~")
 		return true
 	})
 	return append(c.result(), revealed(path, b, "CG-SC-007", sevHigh, "hidden instruction: ")...)
+}
+
+// shownCode finds the code of a markdown text, where a page shows the signs of
+// a comment and what is in it.
+type shownCode struct {
+	blocks []span // the closed blocks of code
+	read   bool
+	// unsure is set after a comment that holds a mark of code: the marks of the text then pair in another way for a reader of the page.
+	unsure bool
+	quotes lineSpans
+}
+
+// holds reports whether the comment b[loc[0]:loc[1]] is in a closed block of
+// code or in a code span of its line, which starts at lineStart.
+func (s *shownCode) holds(b []byte, lineStart int, loc []int) bool {
+	if s.unsure {
+		return false
+	}
+	if !s.read {
+		s.read = true
+		fence, start := "", 0
+		for off := 0; off < len(b); {
+			next := len(b)
+			if k := bytes.IndexByte(b[off:], '\n'); k >= 0 {
+				next = off + k + 1
+			}
+			l := string(b[off:next])
+			t := strings.TrimSpace(l)
+			mark := fenceMark(t)
+			switch {
+			case strings.HasPrefix(l, "    ") || strings.HasPrefix(l, "\t"): // no fence at this indent
+			case fence == "" && mark != "" && !strings.Contains(t[len(mark):], "`"):
+				fence, start = mark, next
+			case fence != "" && strings.HasPrefix(mark, fence) && len(t) == len(mark):
+				s.blocks = append(s.blocks, span{start, off})
+				fence = ""
+			}
+			off = next
+		}
+	}
+	if i := sort.Search(len(s.blocks), func(i int) bool { return s.blocks[i].to >= loc[1] }); i < len(s.blocks) && s.blocks[i].from <= loc[0] {
+		return true
+	}
+	return s.quotes.inside(b, lineStart, loc[0], loc[1])
 }
 
 var tagRun = regexp.MustCompile(`[\x{E0000}-\x{E007F}]+`)

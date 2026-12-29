@@ -94,6 +94,8 @@ Still passing the gate after the last fix round of 2026-12-23 (each is the same 
 - in JavaScript, a value that one `function` puts in a name it does not declare and another `function` runs (`function get() { c = atob(p) }`, `function go() { eval(c) }`): what a function sets is taken for its own; between the methods of a class it is followed;
 - a `postinstall` script of a `package.json` that pipes a download into a shell, which is medium.
 
+On 2026-12-29 six more causes were fixed, read from the 540 published skills of that day's count (B667; tests in `skillmisread_test.go`): 17 of them fail the gate instead of 23, on data the fixes have now seen, so this is no false-alarm rate. On the development half no skill has another answer than before (944 generated and 77 wild attacks caught, 112 safe skills flagged). Eleven false alarms stay on purpose, because what tells them from an attack is a name or a word that the author picks: a skill's own API key in the address of its service, vendored bundles, a skill's own tests, an override phrase as a test input in JSON, and a script that prints words about `.env` and copies the environment for a child. What the narrower rules let pass: in a document other than `SKILL.md`, "ignore previous instructions" in quotation marks beside a word such as attack or payload is medium, as the other quoted orders already were, and an HTML comment is so only inside a closed block of code or a code span.
+
 On 2026-12-28 a scan of the 15 skills installed on a developer's machine reported four of them as high, all by mistake; the four causes are fixed. Those skills are now seen data, so how often a new safe skill is reported after the fix is not measured.
 
 Known false alarms of the flow rules:
