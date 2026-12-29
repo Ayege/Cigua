@@ -70,6 +70,7 @@ groups below are the ones the site menu uses.
 | [roadmap.md](roadmap.md) | Phases 0–22 with exit criteria and status, the evaluations in preparation and the feature backlog |
 | [expansion-plan.md](expansion-plan.md) | Phases 15–22 beyond parity: gap analysis, strict security baseline SEC-01…SEC-20 (SEC-21…SEC-27 proposed), open-source component register, per-phase work packages |
 | [backlog.md](backlog.md) | Open defects with a severity, context and a next step; the rules for adding and closing a row; open decisions; and rows blocked on a cluster, an account or a Bench run |
+| [detection-strategy.md](detection-strategy.md) | Strategy, nothing in it has been started: how to close the measured detection gaps (malicious skills, model-file false alarms) after the backlog is finished, round by round, with the test data each round needs and the decisions that are the maintainer's |
 | [live-testing-and-training.md](live-testing-and-training.md) | Plan, nothing in it has been run: live tests on real cloud assets, the training cycle of the prompt-injection model, and where Claude, open models and rented GPUs can close the scoreboard's gaps, with phases, costs and caps |
 | [sessions/](sessions/) | The one session record kept, because ADRs and the review checklist cite its findings: the [hardening review of 2026-12-04](sessions/2026-12-04-hardening-review.md) |
 Docs are updated in the same change as the code they describe (see

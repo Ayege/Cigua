@@ -467,6 +467,60 @@ No repository of the set has been fetched, listed or read when this note is comm
 - *SkillTrustBench.* The frozen scanner is also run on the 4,964 development cases, a tuned
   number. The sealed 556 stay sealed.
 
+## SkillSpector, a comparison added later
+
+Written on 2026-12-28, after fix round 2 was scored and published, and before
+SkillSpector was run on any skill of this benchmark. Only its README, its
+`--help` and its report on two skills of this repository's `examples/` were
+read.
+
+Fix round 2 does not allow a scanner to be added to it after its freeze, so
+this is not a part of that round and changes none of its numbers. It is one
+more scanner on the same skills, reported apart, in its own report. It was
+chosen after Cigua's results were known, because a reader asked how Cigua
+compares with it; its result is published whatever it is.
+
+**The scanner.** NVIDIA's [SkillSpector](https://github.com/NVIDIA/SkillSpector)
+2.14.0 from PyPI, on Python 3.13, run as
+`skillspector scan SKILL-DIR --no-llm --format json`, one skill at a time,
+with no API key and the network denied by the operating system's sandbox, as
+the others. Two things follow, and the report says both:
+
+- `--no-llm` leaves out its second stage, a model that reads the skill.
+  SkillSpector asks for that stage by default and calls the scan without it
+  less accurate. This is SkillSpector with rules only, as Cisco's scanner and
+  agent-audit are here.
+- With no network it cannot look up a skill's dependencies at OSV.dev.
+
+**What counts as reported.** One run gives two columns:
+
+- `skillspector`: its recommendation is `DO_NOT_INSTALL`, which is its own
+  gate (a score above 50 or a critical finding). This is the number to quote,
+  as the default gate is for Cigua.
+- `skillspector-high`: its highest finding is high or critical, the rule
+  Cisco's scanner and agent-audit are counted by. It is given beside the
+  first.
+
+A run that times out (300 seconds), prints no report, or reports
+`execution_successful` false is an error, which is not counted as reported.
+
+**The skills.** The pinned tree, fetched again; its manifest is compared with
+the one of fix round 2 before anything is scanned, and `score` compares every
+skill's files with it. All 7,321 skills are scored one time. The columns are
+joined to the table of fix round 2, whose other columns are not run again.
+
+**The numbers to quote** are those of the held-out half: generated and wild
+malicious skills reported and safe skills flagged, each content once, with
+Wilson 95% intervals and an exact McNemar test of Cigua (the fix round 2
+freeze) against each column. For Cigua this half is the second look described
+above. For SkillSpector the halves do not differ, so the development half and
+both halves together are given too. Whether NVIDIA wrote its rules with this
+benchmark in hand is not known.
+
+No skill of the held-out half is read one by one for this, and the rows of
+that half are not opened: later fix rounds still need it. Nothing in Cigua
+changes for this comparison.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
@@ -505,6 +559,10 @@ python3 -I skills.py join OUT/both.tsv FROZEN.tsv --lead --as cigua-first > HELD
 # fix round 2: the same beside the table of the fix round, and the numbers without the two lure rules
 python3 -I skills.py join ../../../bench/reports/2026-12-22-malskillbench-b669/scores.tsv FROZEN.tsv --lead --as cigua-b669 > HELD2.tsv
 python3 -I skills.py lures FROZEN.tsv
+# SkillSpector, added later: scored alone, its two columns joined to the table of fix round 2
+python3 -I skills.py score OUT SS.tsv --skillspector SKILLSPECTOR
+python3 -I skills.py join HELD2.tsv SS.tsv --column skillspector --as skillspector > T.tsv
+python3 -I skills.py join T.tsv SS.tsv --column skillspector-high --as skillspector-high > HELD3.tsv
 ```
 
 The result of the fix round is in
@@ -512,4 +570,6 @@ The result of the fix round is in
 that of fix round 2 in
 [bench/reports/2026-12-28-malskillbench-round-2.md](../../../bench/reports/2026-12-28-malskillbench-round-2.md),
 and that of its set of published skills in
-[bench/reports/2026-12-28-published-skills.md](../../../bench/reports/2026-12-28-published-skills.md).
+[bench/reports/2026-12-28-published-skills.md](../../../bench/reports/2026-12-28-published-skills.md), and
+that of SkillSpector in
+[bench/reports/2026-12-28-malskillbench-skillspector.md](../../../bench/reports/2026-12-28-malskillbench-skillspector.md).

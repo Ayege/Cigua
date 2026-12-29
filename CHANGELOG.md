@@ -150,6 +150,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The README presents Cigua as what is released:** a supply-chain scanner for AI agents and its CI gate. The previews (runtime guard, flow control, console, operator and Helm chart, red teaming, inventory and posture, compliance) are in one table that links to their pages.
 - **A section "Where Cigua stands"** says where Cigua is ahead of, level with and behind Cisco's skill-scanner and agent-audit, that it ships no model of its own, what is not offered, and the three priorities that come next. The results and the known-gaps rows are unchanged.
 
+### Added (a strategy for the detection gaps after the backlog, and SkillSpector as a later comparison in the skill test, 2026-12-28)
+
+- [docs/detection-strategy.md](docs/detection-strategy.md): how to close the gaps the scoreboard still shows once the backlog is finished. It lists each gap with its number and target, the steps every round follows, the unseen test data a round needs, the order of five rounds and the decisions that are the maintainer's. Nothing in it has been started and it adds no backlog row. It holds the one approved paid step: up to 10 USD for the opt-in Claude skill judge, after the backlog is finished, on a sample of the development half.
+- The skill test's [protocol](hack/eval/malskillbench/PROTOCOL.md) has a section "SkillSpector, a comparison added later", written before NVIDIA's SkillSpector 2.14.0 was run on the benchmark: rules only (`--no-llm`), no network, its own gate as the number to quote. `skills.py score --skillspector` scores it and `join --column` adds its two columns to a table. It is apart from fix round 2 and changes none of that round's numbers.
+- [bench/reports/2026-12-28-malskillbench-skillspector.md](bench/reports/2026-12-28-malskillbench-skillspector.md): the result, on the held-out half. At its own gate SkillSpector catches 599 of 1,620 generated attacks (37.0%; Cigua 764, 47.2%) and 44 of 110 wild ones (Cigua 56), and flags 187 of 1,952 safe skills (9.6%; Cigua 121, 6.2%). Counting any high or critical finding it catches 1,036 (64.0%) and 85, and flags 491 safe skills (25.2%). The README, `docs/scanner-results.md` and the detection strategy carry the numbers.
+
 ### Changed (direction: a supply-chain scanner for AI agents, no model of Cigua's own, three priorities, 2026-12-28)
 
 - **Decided by the maintainer:** Cigua is released as an open-source supply-chain scanner for AI agents (skills, agent and MCP configuration, model files) with a CI gate; the runtime guard, flow control, the console and the operator are previews.
@@ -204,8 +210,6 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `plugins/agent-config-scanner/rules/skillreader.go` (new), `skillbehavior.go`: the behaviour rules read the first 768 KiB and the last 256 KiB of a script, so a script with a megabyte of padding around its middle gave no finding for a setuid shell, a miner or an encryption loop there. One pass now finds the words of all the rules in the whole text, and in a text over 1 MiB each expression reads the pieces that hold its words, with the lines around them. A signal may be anywhere in the script, as in a shorter one, and the finding names the line. Up to 1 MiB nothing changes.
 - The work is bounded: the expressions read at most 64 MiB in all of one text, about 15 seconds of one processor for the largest file the scanner reads (5 MiB). **A script that asks for more fails the gate** with "is too long and too dense in the words of harmful commands to be read in whole" (`CG-SC-006`, high; medium in a document that is not SKILL.md). Seven bundles of ordinary JavaScript of 1 to 3.5 MB use 5% to 41% of it and give no finding.
-
-
 
 ### Changed (ADR-0084 accepted, the design rules list `FindingImporter`, and the model repository's training fixes are committed, 2026-12-28)
 

@@ -1,0 +1,193 @@
+# Strategy: closing the detection gaps after the backlog
+
+Written on 2026-12-28. Nothing in it has been started. It says how to improve
+the scanner where it is measured behind other open-source scanners, once the
+backlog is finished. It adds no backlog row; each round below becomes a row
+only when the maintainer starts it.
+
+## When this starts
+
+All three must be true:
+
+1. `go run ./hack/backlog stats` shows no open high or medium row.
+2. The rounds in flight are merged and scored: the skill rounds of the
+   [roadmap priorities](roadmap.md#priorities-maintainer-2026-12-28) (B688,
+   B683, B684, B687, B667) and the model-file rounds (B682, B685, B686, B689).
+3. Their reports are published, so the numbers below can be replaced by the
+   new ones.
+
+The first step is then to rewrite the table below from those reports. A gap
+that a round in flight has closed drops out of this strategy.
+
+## Where the scanner is behind (2026-12-28)
+
+From the [second look at MalSkillBench's held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
+and the [model-file rounds](scanner-results.md).
+
+| Gap | Cigua | Best other open-source scanner | Target |
+|---|---|---|---|
+| Attacks split across instructions and code, of 284 | 152 (54%) | agent-audit 236 (83%); Cisco with data flow 186 (65%) | At least Cisco with data flow |
+| Persistence, of 122 | 59 (48%) | agent-audit 95 (78%); Cisco 88 (72%) | At least Cisco |
+| Malware delivery, of 100 | 62 (62%) | Cisco 81 (81%) | At least Cisco |
+| Remote code execution, of 110 | 62 (56%) | agent-audit 99 (90%); Cisco 82 (75%) | At least Cisco |
+| Credential theft, of 147 | 65 (44%) | agent-audit 104 (71%); Cisco with data flow 93 (63%) | At least Cisco with data flow |
+| Ransomware, of 118 | 35 (30%) | agent-audit 60 (51%); Cisco with data flow 53 (45%) | At least Cisco with data flow |
+| Wild malicious skills, of 110 | 56 (51%) | Cisco with data flow 69 (63%) | At least Cisco |
+| Behaviours that exist only as instructions, of 472 | 43 (9%) | Cisco with data flow 50 (11%) | The highest of the rule-based scanners |
+| Safe model files flagged, of 2,092 | 25 (1.2%) | modelscan and picklescan 5 (0.2%) | At most 1%, aim 0.5% |
+
+What must not get worse: safe skills flagged, 121 of 1,952 (6.2%), the lowest
+of the scanners measured. The ceiling for every skill round is Cisco's 9.0%;
+the aim is to stay lowest.
+
+NVIDIA's SkillSpector, with rules only, was
+[scored on the same skills](../bench/reports/2026-12-28-malskillbench-skillspector.md).
+At its own gate it is behind Cigua on catches and false alarms, so it moves
+no target above. Its findings matter for one row: a high finding of its
+rules reaches 161 of the 472 instruction-only attacks (34%), at 25.2% of safe
+skills flagged. The disagreement list of the round on instruction-only
+attacks starts with those 161's counterparts on the development half.
+
+## How each round works
+
+One round takes one gap. The steps are those of the rounds already run, and
+no round skips one.
+
+1. **Write the round down first.** A dated section in the test's
+   `PROTOCOL.md` names the gap, the data the rules may be written from, the
+   data that scores them, and the number that counts as success. It is
+   committed before any rule changes.
+2. **List the disagreements.** On the development half only, list the skills
+   another scanner reports and Cigua does not, grouped by that scanner's
+   finding type. Read the largest groups by hand. The B684 round did this
+   against Cisco and found the three behaviours that then improved most.
+3. **Write rules for what a skill does, not how it is worded.** In fix round
+   2, rules took the development half's wild skills from 29 to 66 of 83 and
+   the held-out half from 55 to 56 of 110. Two rules that matched one
+   campaign's wording explain 27 of those 37 gains. A rule that names a
+   phrase, a file name or a domain of one campaign is refused.
+4. **Check false alarms before the freeze.** The safe skills of the
+   development half and one published set kept for tuning. A rule that fails
+   an ordinary skill is narrowed or made medium, as in fix round 2.
+5. **One audit, then freeze.** One pre-freeze audit that reports
+   regressions, one bounded fix round, then a commit and a hash of the rules.
+6. **Score once.** On the test data of the next section, beside the previous
+   freeze and the other scanners, with intervals and a paired test.
+7. **Publish whatever it shows,** and update the README, `scanner-results.md`
+   and `known-gaps.md` in the same change.
+
+A gap gets at most two rounds. If the second does not reach its target on
+unseen data, the gap is written into [known gaps](known-gaps.md) as a limit of
+rules, and the work moves on.
+
+Every round is free and local: no paid model, no rented machine, no upload.
+The one exception is the judge budget below.
+
+## The judge budget: 10 USD
+
+On 2026-12-28 the maintainer approved up to 10 USD for the opt-in Claude skill
+judge (`--judge claude`, ADR-0077), to be spent only after the backlog is
+finished. Rules cannot read what an instruction means, so the judge is spent
+where rules are weakest and nowhere else.
+
+- **What it measures:** the judge on top of the frozen rules, on the
+  behaviours that exist only as instructions and on the same number of safe
+  skills, so that the catch rate and the false-alarm rate both have a number.
+- **When:** after round 4, on the rules frozen then, so the judge is measured
+  on what the rules still miss. If round 4 is not needed, after the last
+  skill round.
+- **How the money is kept:** the protocol section fixes the model, the prompt
+  and the sample before the first call. A trial of 20 skills gives the cost
+  for each skill; the sample is then sized to end under 9 USD, and the run
+  stops at 10 USD whatever is left.
+- **Which skills:** a random sample of the development half, picked by hash.
+  The held-out half and SkillTrustBench's sealed cases are not sent.
+- **What is published:** the judge's numbers beside the rules alone, as a
+  separate column that is never credited to the default scan, with what was
+  spent.
+
+## Test data: the first thing to settle
+
+MalSkillBench's held-out half has been scored twice and its totals seen, so a
+third score on it is a weak test. Each round needs skills nobody has scored.
+The choices, cheapest first:
+
+| Source | Gives | Needs |
+|---|---|---|
+| A new set of published skills, picked by rule before the round (`skills.py published`) | A false-alarm rate on unseen safe skills | Nothing; repeatable for every round |
+| Wild malicious skills collected after a fixed date from public registries and takedown lists | A catch rate on unseen wild attacks | A written collection rule and a hand check of each label |
+| The 510 wild skills MalSkillBench's paper counts and did not release | The same, with the authors' labels | A request to the authors; not confirmed that they share them |
+| SkillTrustBench's 556 sealed cases | One number on a public leaderboard | The maintainer's yes; it can be scored only once, so it is kept for the round expected to be the last before release |
+
+Until one of the malicious sources exists, a round can show fewer false alarms
+on unseen data but only a second-look catch rate. Collecting a wild set is
+therefore step one of the first round.
+
+## Order of the rounds
+
+Largest measured gap to the nearest peer first, and gaps that share a
+mechanism together.
+
+| Round | Gap | Approach |
+|---|---|---|
+| 1 | Split attacks; credential theft | Follow a value across files: a script that `SKILL.md` tells the agent to run is read as part of that instruction, and a secret read in one file and sent in another is one flow |
+| 2 | Persistence, malware delivery, remote code execution, ransomware | Behaviour rules as in B684, written from the disagreements with Cisco and agent-audit on the development half |
+| 3 | Wild skills | Rules for what the wild skills of the development half do after the lure: what is fetched, where it runs, what it reads. Scored on the wild set collected in round 1 |
+| 4 | Instruction-only attacks, if B688 left the number near one in ten | A second pass of the flow reading of B688. If two rounds do not move it, this is the limit of rules, and the opt-in judge, measured with the budget above, is the documented answer |
+| 5 | Model-file false alarms, if still above 1% | The file kinds that still fail: TorchScript archives first (16 of 20 after round 4), then joblib and Keras names. Scored on new safe files and a new set of malicious repositories, with "files read" counted for each scanner |
+
+Rounds 1 to 4 touch the skill rules and run one at a time. Round 5 touches
+other files and can run beside any of them.
+
+## What needs the maintainer
+
+| Decision | Blocks | Default if nothing is said |
+|---|---|---|
+| Start each round | That round | Not started |
+| The collection rule for a wild set | A real catch rate in rounds 1 and 3 | Second-look scores, reported as such |
+| Open SkillTrustBench's sealed 556 | The leaderboard number | Stays sealed |
+| Any paid run beyond the 10 USD approved for the Claude skill judge | More judge runs, other paid models, rented machines | Not run |
+| Submit a result to an outside board | Publication there | Not submitted |
+
+## When it is done
+
+The release bar set on 2026-12-22 is met: on each row of the table above
+Cigua reaches its target on data nobody tuned on, and safe skills flagged is
+still the lowest of the scanners measured. Rows that two rounds could not
+close are in known gaps with their numbers, and the README says so.
+
+## Then: prepare the public release
+
+Approved by the maintainer on 2026-12-28, to be done once every target above
+is met, and not before. It ends with a repository that is ready to publish and
+is not published.
+
+1. **Clean the tree.** Remove files a public reader does not need, and ignore
+   in git the working notes that stay local. Check tracked files for private
+   information: names, email addresses, paths of a local machine, account
+   identifiers and internal notes. The `.claude/` folder stays out of the
+   repository.
+2. **Remove the notes about where a thing was tested.** Phrases such as
+   "tested on a laptop", "not tested on a cloud" and "tested against fakes"
+   leave the README, the docs site and the guides. Where such a phrase is the
+   only place a real limit is stated, the test is run so the phrase is no
+   longer true, or the limit is stated once, in [known gaps](known-gaps.md),
+   in plain terms of what a user can rely on.
+3. **Check the history.** List what the history holds that the tree no longer
+   does. Removing it means rewriting history, which is not undone, so the
+   maintainer decides it.
+4. **README and docs for a first release.** The README leads with what v0.1
+   does, the results with their dates, and the install that works on that day.
+   Every number is checked against its report, every command is run, and
+   every link is followed (`make docs-test`, `make docs-site`).
+5. **The GitHub About text.** One sentence on what Cigua scans and for whom,
+   with the topics, written to match the README's first lines.
+6. **A second check.** The whole of steps 1 to 5 is read again by someone who
+   did not write it, from a fresh clone.
+7. **Prepare the official benchmark entry.** The scanner frozen, the entry
+   built in the form the board asks for, and the steps to send it written
+   down.
+
+Not part of this: a tag, a release, making the repository public, scoring
+SkillTrustBench's sealed cases, or sending an entry to any board. Each of
+those waits for the maintainer.
