@@ -138,7 +138,7 @@ that `cigua ui` printed.
 
 The overview answers "does anything need me, and how protected are we?"
 
-![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button, then 7 detections below target with a Close gaps button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 17 of 76 detections with 52 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
+![Console overview: Needs attention lists 1 critical or high posture check failing with a Fix posture button, then 7 detections below target with a Close gaps button; beside it, posture at 0% with 1 high and 3 medium failing checks; below, no findings in the last 7 days yet, coverage at 17 of 77 detections with 53 not measured, and the riskiest assets led by the github MCP server](../assets/guides/07-overview.png)
 
 **Needs attention** is the largest panel: one line per thing a person
 should act on, most urgent first, each with a button to the page that
@@ -245,7 +245,7 @@ version than the one that runs, or of a plugin the console has not asked
 (it does not probe; `cigua coverage --probe` does) does not make an id
 covered; the id's page says why.
 
-![Coverage page: 10 meet target, 7 rule-based, 7 below target, 52 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
+![Coverage page: 10 meet target, 7 rule-based, 7 below target, 53 not measured, with search and filters for status, category and severity](../assets/guides/07-detectors.png)
 
 Filter by **Status: not measured** and **Severity: high** to find the gaps
 that matter most. Open an id to see its OWASP and MITRE ATLAS mappings, the

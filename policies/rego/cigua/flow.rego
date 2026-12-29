@@ -31,6 +31,14 @@ flow_match := input.flow.match if input.flow.match != ""
 
 sensitive_class if input.flow.class in {"privileged", "egress"}
 
+# The session read content a detector flagged as a prompt injection
+# (ADR-0088): every sensitive call is held, whatever its arguments, because
+# the injection may have chosen one that carries no value of it.
+flow_hits contains sprintf("flagged_session: %s/%s in a session that read content flagged as a prompt injection (class %s)", [call.server, call.tool, input.flow.class]) if {
+	sensitive_class
+	input.flow.flagged
+}
+
 # Untrusted content may not choose or fill a privileged or egress call.
 flow_hits contains sprintf("untrusted content chose tool %s/%s (class %s)", [call.server, call.tool, input.flow.class]) if {
 	sensitive_class

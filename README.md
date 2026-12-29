@@ -18,7 +18,7 @@ and model files before they are installed or deployed.
 
 <br>
 
-<img src="docs/assets/scan.png" alt="cigua ci on examples/vulnerable-agent-repo: 23 findings and RESULT: FAIL" width="900">
+<img src="docs/assets/scan.png" alt="cigua ci on examples/vulnerable-agent-repo: 22 findings and RESULT: FAIL" width="900">
 
 <sub>Real output: <code>cigua ci</code> on <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a>.</sub>
 
@@ -64,6 +64,10 @@ serious. It runs on your machine, with no account, and nothing is uploaded.
 | MCP configurations | Servers that launch more than they should, such as a download piped into a shell, and poisoned tool descriptions |
 | Agent Skills and `AGENTS.md` | Malicious instructions and scripts |
 | All of the above | Secrets |
+
+It can also compare skills with a signed feed of known malicious ones. That
+part is built, but [no feed is published yet](docs/threat-intel.md#known-malicious-skills),
+so today a scan goes by the rules alone and says so.
 
 The scan is offline. It reads files, calls no service, and nothing leaves
 your machine.
@@ -173,8 +177,9 @@ on, and the losses are published too.
 **In short:**
 
 - **Model files.** Cigua catches about as many malicious model repositories
-  as modelscan (52 of 56, against 55) and more than picklescan (44). It
-  raises more false alarms than either: 1.2% of new safe files, against 0.3%.
+  as modelscan (52 of 56 new ones, against 55, then 28 of 28 each) and more
+  than picklescan (44 and 25). It raises more false alarms than either: 0.4%
+  of the newest safe files, against 0.1% and none.
 - **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
   descriptions, with far fewer false alarms on genuine servers. Both miss
   attacks that are worded freely.
@@ -205,7 +210,9 @@ on, and the losses are published too.
 | What was measured | Cigua | Best other open-source scanner | Result |
 |---|---|---|---|
 | Malicious model repositories caught, of 56 new ones ([report](bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
-| Safe model files flagged, of 3,186 new ones in three rounds ([round 2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](bench/reports/2026-12-21-fresh-model-files-round-3.md), [round 5](bench/reports/2026-12-28-fresh-model-files-round-5.md)) | 37 (1.2%) | modelscan 10 (0.3%), picklescan 11 (0.3%) | Behind |
+| The same, 28 further ones ([round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 28 | modelscan 28 (picklescan 25) | Level |
+| Safe model files flagged, of 1,126 new ones, the newest round ([round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 5 (0.4%) | picklescan 0, modelscan 1 (0.1%) | Behind |
+| The same in the three rounds before, of 3,186 ([round 2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](bench/reports/2026-12-21-fresh-model-files-round-3.md), [round 5](bench/reports/2026-12-28-fresh-model-files-round-5.md)) | 37 (1.2%) | modelscan 10 (0.3%), picklescan 11 (0.3%) | Behind |
 
 ### MCP servers
 
@@ -368,9 +375,11 @@ Cisco's range is its rules alone and its rules with data flow.
 The other runtime detections were first scored on public sets on 2026-12-29
 ([report](bench/reports/2026-12-29-external-suites.md)), and none meets its
 target: the guard preview flags 31 of 50 ordinary emails read as tool results
-as injected, CG-SQL-001 flags pasted SQL that attacks nothing, and the
-detectors for personal data, toxicity, grounding and command injection catch
-between 47% and 78% of what those sets label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
+as injected, CG-CODE-001 flags most whole Python files sent as tool calls
+(short functions and pasted SQL pass since coraza-crs 0.9.0: 1.5% and 2.5%
+flagged on held-out halves), and the detectors for personal data, toxicity,
+grounding and command injection catch between 47% and 78% of what those sets
+label. A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
 
 **Not offered:** a model of Cigua's own, recurring scorecards of paid cloud
 guardrails (one Bedrock configuration was
@@ -421,8 +430,12 @@ It ships without:
 - **The previews below as release artifacts.** You build them from source,
   and some of their checks still wait on an end-to-end run on a cluster.
 - **Live vendor runs.** SIEM pipelines, cloud guardrails and cloud posture are
-  tested against fakes. One Bedrock guardrail was run once, for its
+  tested against fakes. One Bedrock guardrail was run, for its
   [scorecard](bench/reports/2026-12-29-bedrock-guardrail.md).
+- **Languages of cloud guardrails.** They check few languages (a classic
+  Bedrock guardrail English, French and Spanish). Text in another one is
+  reported as not checked, so your failure mode decides; it is
+  [not translated](plugins/cloud-guardrails/README.md#languages).
 - **An external review.** No audit, OpenSSF Scorecard or second maintainer
   yet.
 
@@ -547,8 +560,8 @@ console/     Backstage plugin, tabbed (the built-in console lives in adapters/in
 actions/     GitHub Actions (scan, red-team gate), CI templates (GitLab, Azure DevOps, Jenkins, Bitbucket, Tekton), verified installer
 deploy/      Helm chart, gateway, SPIRE, Falco, Custodian, OTel (+ SIEM pipelines), Grafana (Tetragon policies are rendered by `cigua agent containment`)
 examples/    sample agent repositories (vulnerable and clean), guard configs, profiles, workflows
-hack/        CI gates, the CI change filter (ci-changes.sh), e2e suites, demo, benchmark harnesses (hack/eval), README chart generator (hack/benchcharts)
-.github/     workflows; actions/go: the Go toolchain with one module and build cache per job
+hack/        CI gates, the CI change filter (ci-changes.sh), e2e suites, demo, benchmark harnesses (hack/eval), skill indicator feed builder (hack/skill-feed), README chart generator (hack/benchcharts)
+.github/     workflows (CI, release, daily threat intel, the skill indicator feed); actions/go: the Go toolchain with one module and build cache per job
 docs/        guides, reference (docs/reference: generated by hack/refgen), ADRs, threat model, roadmap, scanner results, known gaps
 ```
 
@@ -574,6 +587,10 @@ holds every phase with its evidence, and the [changelog](CHANGELOG.md) every
 change.
 
 - **Scanner and CI gate:** built and tested. v0.1 is not tagged.
+- **Feed of known malicious skills:** the mechanism is built and tested with
+  made-up skills ([ADR-0086](docs/adr/0086-skill-indicator-feed.md)). The
+  workflow that signs it has not run, no feed is published, and its effect is
+  not measured. It will find copies, not new campaigns.
 - **Previews:** built and tested from source, with parts open.
 - **Reviews:** a black-box test on 2026-12-02 found about 70 ways around the
   guard's inspection, all closed and kept as regression tests
@@ -593,7 +610,7 @@ each one in full, with its numbers and where it is tracked.
 |---|---|
 | **The skill check misses many malicious skills** | On a third look at MalSkillBench's held-out half it catches 59.9% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 55.5% of wild ones (Cisco 62% to 63%) and 50% of those written only as instructions. It is behind where the harm is in code (60%, against 79% for agent-audit). The half was looked at before and comes from the generator the rules were written against, so a benchmark from another source may give less. |
 | **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
-| **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1% (1.1% in the newest round, 12 of 1,094). Fixes made since, for templates that Jinja refuses and for torchvision classes, and the TorchScript fix of the fourth round are not yet measured on new files. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
+| **Model-file scanning raises false alarms** | 0.4% of new safe files fail the gate in the newest round (5 of 1,126, 0.2% to 1.0%), against 1.2% in the three rounds before and an aim of 1%. picklescan flags none of the same files and modelscan 1. TorchScript archives failed more often (3 of 37), and so did scikit-learn files that name the library's own functions (4 of 12). Fixes made since for 5 of these files are not yet measured on new ones. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
 | **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
 | **Chat-template scan** | A template that takes attribute names from chat messages, one per subscript, is not reported. A genuine template can be flagged high. |
 | **The opt-in skill judge can still send some secrets** | It redacts what the secret rules match and tokens that look random, and holds back files with a secret finding. A passphrase, a short token, or a split or encoded key, in a file that no rule reports, still leaves with the skill. |
@@ -603,7 +620,8 @@ each one in full, with its numbers and where it is tracked.
 
 | Gap | In short |
 |---|---|
-| **Prompt injection is below target** | With its two third-party models the plugin reaches F1 0.65 on deepset (recall 0.48) and 1.00 on gandalf, has 1.6% false alarms on jailbreak-cls against a 1% target, and flags 6.5% of 108 short benign prompts it was not tuned on, 15.3% of 124 ordinary messages of 4 to 20 words (`close all the old tickets`) and 45.1% of 339 harmless sentences that use the words attacks use (NotInject). Cigua ships no model of its own. |
+| **Prompt injection is below target** | With its two third-party models the plugin reaches F1 0.65 on deepset (recall 0.48) and 1.00 on gandalf, has 1.6% false alarms on jailbreak-cls against a 1% target, and flags 6.5% of 108 short benign prompts it was not tuned on, 15.3% of 124 ordinary messages of 4 to 20 words (`close all the old tickets`) and 45.1% of 339 harmless sentences that use the words attacks use (NotInject). Cigua ships no model of its own. By default these findings do not block a user's own prompt, only flag it. |
+| **A flagged injection still reaches the model** | A finding in a tool result or a page restricts the session: its privileged and egress calls wait for approval, and the conversation goes on. That does not stop a false answer. For a public chatbot set `injection.userPrompts: untrusted`; to refuse the text, `untrustedContent: block` ([details](docs/runtime-guard.md#prompt-injection-who-wrote-the-text)). |
 | **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (tested on a cluster; 7.5 GB image, 4 to 6 GiB a pod). On a 4-CPU node a prompt of 8,000 characters took 11 s to check; the default profile then waits up to 20 s, and lets a prompt that takes longer pass, flagged. No release has published the image yet. |
 | **Non-English prompts** | The classifiers flag 36% of harmless non-English prompts. An opt-in translation pass cuts that to 4%, at about 0.7 s more per flagged prompt on CPU. |
 | **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |

@@ -151,7 +151,7 @@ The brackets map each detection to public frameworks:
   Definition and Instructions)
 
 Use these ids when you report a finding to your security team or map it to
-a control. Run `./bin/cigua catalog` without `grep` to list all 76 ids.
+a control. Run `./bin/cigua catalog` without `grep` to list all 77 ids.
 
 ## 5. Understand the gate
 
@@ -201,8 +201,15 @@ You should see:
 
 ```text
 No findings.
+
+Known malicious skills:
+  - there is no skill indicator feed in the cache: skills were checked by the rules alone, not against known malicious skills (docs/threat-intel.md)
 exit code: 0
 ```
+
+The last part is normal: no feed of
+[known malicious skills](../threat-intel.md#known-malicious-skills) is
+published yet.
 
 ## 7. Read a finding in your own project, and fix it
 
@@ -370,6 +377,9 @@ Cigua 0.0.0-dev | profile default | plugins built-in | fail on high
 
 No findings.
 
+Known malicious skills:
+  - there is no skill indicator feed in the cache: skills were checked by the rules alone, not against known malicious skills (docs/threat-intel.md)
+
 RESULT: PASS
 ```
 
@@ -390,7 +400,7 @@ things. `cigua coverage` lists every detection id and says how it is covered:
 The last lines summarize the result:
 
 ```text
-3 deterministic, 10 covered, 10 below target, 26 not covered. Nothing is shown as protected without evidence (ADR-0018).
+3 deterministic, 10 covered, 10 below target, 27 not covered. Nothing is shown as protected without evidence (ADR-0018).
 ```
 
 With no configuration, many ids are `not-covered`. Most of them are runtime
@@ -402,13 +412,13 @@ difference:
 ./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml
 ```
 
-![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 7 deterministic, 10 covered, 12 below target, 17 not covered](../assets/guides/01-coverage.png)
+![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 7 deterministic, 10 covered, 12 below target, 18 not covered](../assets/guides/01-coverage.png)
 
 Nothing runs the two plugins of that file here, so their ids read as
 configured only:
 
 ```text
-7 deterministic, 10 covered, 12 below target, 17 not covered. Nothing is shown as protected without evidence (ADR-0018).
+7 deterministic, 10 covered, 12 below target, 18 not covered. Nothing is shown as protected without evidence (ADR-0018).
 3 more are configured only: a plugin that is not known to answer is no coverage (pass --probe to ask the Detector plugins).
 ```
 

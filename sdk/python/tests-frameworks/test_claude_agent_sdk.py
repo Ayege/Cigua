@@ -167,7 +167,7 @@ def agent(api, tmp_path, monkeypatch):
             return {k: fill(x) for k, x in v.items()}
         return [fill(x) for x in v] if isinstance(v, list) else v
 
-    def run(client, name, tool_input, prompt="please run the tool", before=(), env=(), then=None, sub=(), **options):
+    def run(client, name, tool_input, prompt="please run the tool", before=(), env=(), then=None, sub=(), media="pass", **options):
         """One run: the calls of before (not under test: the hooks leave their output alone), then name."""
         CALLS.clear()
         SUBCALLS.clear()
@@ -192,7 +192,7 @@ def agent(api, tmp_path, monkeypatch):
         options.setdefault("permission_mode", "bypassPermissions")
         options.setdefault("setting_sources", [])
         opts = ClaudeAgentOptions(
-            hooks={k: [HookMatcher(hooks=[recorded(k, h)], on_failure="block")] for k, h in cigua_hooks(client).items()},
+            hooks={k: [HookMatcher(hooks=[recorded(k, h)], on_failure="block")] for k, h in cigua_hooks(client, uninspected_media=media).items()},
             allowed_tools=names, cwd=str(work), max_turns=len(before) + 4,
             env={"ANTHROPIC_BASE_URL": api, "ANTHROPIC_API_KEY": "sk-ant-test", "HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"),
                  "DISABLE_TELEMETRY": "1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1",
@@ -616,6 +616,8 @@ def test_a_report_after_the_turn_is_inspected_as_a_prompt(agent, cigua, monkeypa
     run = agent(cigua, "Agent", {"description": "d", "prompt": SUBAGENT, "subagent_type": "general-purpose"})
     assert any(event == "UserPromptSubmit" and out.get("decision") == "block" for event, out in run.hooks), run.hooks
     assert told() == []
+    (report,) = [s for s in SEEN if s.get("content", "").startswith("<task-notification>")][-1:]
+    assert report["direction"] == "PROMPT" and report["attributes"]["provenance"] == "untrusted"
 
 
 def test_what_no_hook_holds_back(agent, cigua, tmp_path):
@@ -754,6 +756,23 @@ def test_an_image_or_document_that_passes_reaches_the_model_as_it_was(agent, cig
     run = agent(cigua, name, tool_input, **setup)
     assert [out for event, out in run.hooks if event == "PostToolUse"] == [{}]
     assert payload in json.dumps(_media_blocks(ASKED[-1])), run.read
+
+
+@pytest.mark.parametrize("setting", ["pass", "withhold"])
+@pytest.mark.parametrize("kind", PICTURES)
+def test_media_the_guard_cannot_inspect_passes_unless_the_setting_withholds(agent, cigua, tmp_path, kind, setting):
+    name, tool_input, setup, payload = _picture(kind, "UNREADABLE picture", tmp_path)
+    seen = len(SEEN)
+    run = agent(cigua, name, tool_input, media=setting, **setup)
+    assert "does not match" not in run.log and len(ASKED) == 2
+    noted = [s for s in SEEN[seen:] if s.get("content") == "uninspected media"]
+    if setting == "pass":
+        assert [out for event, out in run.hooks if event == "PostToolUse"] == [{}]
+        assert payload in json.dumps(_media_blocks(ASKED[-1])) and len(noted) == 1, run.read
+    else:
+        assert len(run.read) == 1 and "not inspected" in run.read[0] and "content withheld" in run.read[0], run.read
+        assert all(payload not in json.dumps(b) and not _media_blocks(b) for b in ASKED) and not noted
+        assert run.transcript and all(payload not in t for t in run.transcript)
 
 
 @pytest.mark.parametrize("kind", PICTURES)

@@ -80,3 +80,13 @@ stack, auth and hosting. That leaves two problems:
 - **A single-page app with its own backend:** a frontend toolchain, auth and
   a database to maintain, for the same pages.
 - **Grafana only:** fine for metrics, but no approvals and no coverage logic.
+
+## Amendment (2026-12-29): the referrer policy is `same-origin`
+
+Decision 6 named `no-referrer`. A browser sends `Origin: null` on a form
+post from a page with that policy, so the Origin check refused every decision
+made in a browser; the tests posted the forms without a browser and passed.
+The console now sends `Referrer-Policy: same-origin`: its own forms name their
+origin, and nothing is sent to another site. The CSRF token and the Origin
+check are unchanged, and an opaque `null` origin is still refused.
+`hack/console-check.sh` decides calls in a real browser.

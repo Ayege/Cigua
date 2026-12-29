@@ -1066,6 +1066,7 @@ func detectNormalized(ctx context.Context, r ports.DetectorRunner, name string, 
 		orig.Uninspected = append(orig.Uninspected, domain.Uninspected{Span: whole, Reason: normalizedCopy + variant.r.Uninspected[0].Reason})
 	}
 	orig.Unchecked = unionIDs(orig.Unchecked, variant.r.Unchecked)
+	orig.Checked = commonIDs(orig.Checked, variant.r.Checked)
 	idx := map[domain.DetectionID]int{}
 	for i, d := range orig.Detections {
 		idx[d.ID] = i

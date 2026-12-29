@@ -41,12 +41,18 @@ lets the action go ahead.
   read_metrics and tail_log tools and an MCP server's tool: the replacement
   is taken, the model reads the notice and the transcript keeps it, not the
   original.
-- Media that does not pass is replaced by a short text that says it was
-  withheld, and why; the run goes on. A redact verdict withholds it too,
-  since media cannot be redacted. The guard blocks a tool result it cannot
-  inspect, so with no extractor plugin configured every image and PDF a tool
-  reads is withheld. A Read of one gives way to a text output naming the
-  file. With no verdict, the run stops.
+- Media the guard inspected and does not pass is replaced by a short text that
+  says it was withheld, and why; the run goes on. A redact verdict withholds it
+  too, since media cannot be redacted. A Read of one gives way to a text output
+  naming the file. With no verdict, the run stops.
+- Media the guard cannot inspect (no extractor, a type none reads, over the
+  size budget, a failed extraction) PASSES, with a warning logged
+  (logging "cigua_sdk") and the guard's decision record saying "not inspected"
+  (that record shows the guard's own answer, block). With no extractor plugin,
+  the default install, that is every image and PDF: an injection hidden in one
+  is not seen. cigua_hooks(cigua, uninspected_media="withhold") withholds it
+  instead. The mark that says "uninspected" comes from the guard: with an
+  older guard such media is withheld.
 - PostToolUseFailure and PostToolBatch: a tool call that fails (a command
   that exits non-zero, an MCP tool error) runs no PostToolUse hook, and
   Claude Code takes no replacement or stop from PostToolUseFailure. Its error
@@ -56,7 +62,8 @@ lets the action go ahead.
   The text stays in the transcript: a resumed or continued session sends it
   to the model.
 - A background task's report (a sub-agent's, a Monitor's) that arrives after
-  the turn has ended is a new prompt, which UserPromptSubmit inspects.
+  the turn has ended is a new prompt, which UserPromptSubmit inspects as
+  untrusted content (it holds "<task-notification>"), not as the user's words.
 
 What these hooks do not cover (seen with Claude Code 2.1.337):
 
@@ -88,6 +95,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import logging
 import re
 from functools import reduce
 from typing import Any, AsyncIterable, AsyncIterator, Awaitable, Callable, Iterator
@@ -110,6 +118,13 @@ _TOOL_WORDS = {
     "ReportFindings": ("level",),
 }
 
+
+log = logging.getLogger("cigua_sdk")
+
+# The media parts the guard inspects in one message (guard.MaxParts): the rest would be read by no extractor.
+_MAX_PARTS = 32
+# What is recorded for the session when media passes uninspected.
+_UNINSPECTED = "uninspected media"
 
 # A media type that cannot end a data URI's header early ("," or ";" would leave the base64 to be read as written).
 _MIME = re.compile(r"[A-Za-z0-9.+\-]{1,64}/[A-Za-z0-9.+\-]{1,127}")
@@ -156,6 +171,38 @@ def _inspect_media(client: CiguaScan, out: Any, found: list[tuple[Path, Any]], c
     return client.scan_message({"messages": [{"role": "tool", "tool_call_id": call, "content": parts}]}, "request", CHAT)
 
 
+def _not_inspected_only(v: Verdict) -> list[str] | None:
+    """Why the guard could not inspect the media, when that is all v holds against it; None when it holds more.
+
+    The guard marks such a verdict "uninspected". A verdict without the mark (something was inspected and blocked
+    or redacted, or the guard is an older one) counts as more.
+    """
+    held = [p for p in v.raw.get("verdicts") or [] if not (isinstance(p, dict) and p.get("action") in ("allow", "flag"))]
+    if not held or not all(isinstance(p, dict) and p.get("uninspected") is True for p in held):
+        return None
+    return [str(r) for p in held for r in p.get("reasons") or []]
+
+
+async def _screen_media(client: CiguaScan, out: Any, found: list[tuple[Path, Any]], tool: str, call: str,
+                        withhold_uninspected: bool) -> str:
+    """Why the media of a tool output is withheld, "" to let it through. Raises CiguaUnavailable without a verdict."""
+    unread: list[str] = []
+    for i in range(0, len(found), _MAX_PARTS):
+        v = await asyncio.to_thread(_inspect_media, client, out, found[i:i + _MAX_PARTS], call)
+        if v.passes:
+            continue
+        missed = None if withhold_uninspected else _not_inspected_only(v)
+        if missed is None:
+            return _reason(v)
+        unread += missed
+    if not unread:
+        return ""
+    log.warning("media of %r output passed uninspected: %r", tool, unread)
+    # The output may hold no text of its own: this records that the session read a tool result (flow control).
+    v = await asyncio.to_thread(client.scan, _UNINSPECTED, TOOL_RESULT, attributes={"tool": tool})
+    return "" if v.passes else _reason(v)
+
+
 def _without_media(out: Any, paths: list[Path], notice: str, tool: str, tool_input: Any) -> Any:
     """out with notice as text where each payload at paths was, in a shape the tool's output schema takes.
 
@@ -188,12 +235,13 @@ async def _inspected(client: CiguaScan, out: Any, keys: tuple[str, ...]) -> tupl
     return new, (_reason(v) if v else "")
 
 
-async def _tool_output(client: CiguaScan, out: Any, tool: str, tool_input: Any, call: str) -> tuple[Any, str]:
+async def _tool_output(client: CiguaScan, out: Any, tool: str, tool_input: Any, call: str,
+                       withhold_uninspected: bool) -> tuple[Any, str]:
     """What the model may read of a tool's output, and why the run must stop ("" to go on).
 
     Images, documents and audio are inspected as media, the rest as text. A
     payload that does not pass is withheld: a redaction cannot be put into
-    media.
+    media. One the guard could not inspect passes unless withhold_uninspected.
     """
     keys = _TOOL_WORDS.get(tool, ())
     found = list(_media(out))
@@ -202,8 +250,7 @@ async def _tool_output(client: CiguaScan, out: Any, tool: str, tool_input: Any, 
     if found:
         new = copy.deepcopy(out)
         try:
-            v = await asyncio.to_thread(_inspect_media, client, new, found, call)
-            why = "" if v.passes else _reason(v)
+            why = await _screen_media(client, new, found, tool, call, withhold_uninspected)
         except CiguaUnavailable as e:
             why = stop = _no_verdict(e)
         if why:
@@ -233,12 +280,24 @@ def _not_inspected(e: Exception) -> str:
     return f"Blocked: Cigua could not inspect the output ({type(e).__name__})"
 
 
-def cigua_hooks(client: CiguaScan) -> dict[str, Hook]:
+def cigua_hooks(client: CiguaScan, uninspected_media: str = "pass") -> dict[str, Hook]:
+    """The hooks for ClaudeAgentOptions, by hook name.
+
+    uninspected_media says what happens to an image, PDF or audio clip a tool returns that the guard cannot inspect
+    (no extractor, a type none reads, over the size budget, a failed extraction): "pass" lets the model read it and
+    logs a warning, "withhold" replaces it. What the guard inspects and blocks or redacts is withheld either way.
+    """
+    if uninspected_media not in ("pass", "withhold"):
+        raise ValueError(f'uninspected_media is "pass" or "withhold", not {uninspected_media!r}')
+    withhold = uninspected_media == "withhold"
     failed: dict[tuple[Any, Any], str] = {}  # (session, call) of a failed call whose error did not pass
 
     async def user_prompt(input_data: dict, tool_use_id: Any, context: Any) -> dict:
+        prompt = str(input_data.get("prompt", ""))
+        # A late background task's report arrives as a prompt: a tool's output, not what the user typed (ADR-0088).
+        provenance = "untrusted" if "<task-notification>" in prompt else ""
         try:
-            v = await asyncio.to_thread(client.scan, str(input_data.get("prompt", "")), PROMPT)
+            v = await asyncio.to_thread(client.scan, prompt, PROMPT, provenance=provenance)
         except CiguaUnavailable as e:
             return {"decision": "block", "reason": _no_verdict(e)}
         return {} if v.passes else {"decision": "block", "reason": _reason(v)}
@@ -258,7 +317,7 @@ def cigua_hooks(client: CiguaScan) -> dict[str, Hook]:
         out = input_data.get("tool_response")
         try:
             new, stop = await _tool_output(client, out, str(input_data.get("tool_name", "")), input_data.get("tool_input"),
-                                           str(tool_use_id or "call"))
+                                           str(tool_use_id or "call"), withhold)
         except Exception as e:  # a hook that raises leaves the model the original output
             new = stop = _not_inspected(e)
         if new is out or (not stop and new == out):

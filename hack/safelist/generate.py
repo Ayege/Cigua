@@ -19,7 +19,7 @@ byte with nothing installed, and `check` (no network) says whether the blocks, t
 committed records make. `read` makes the records from an earlier probe's output (`<package>-records.json`) and the
 unpacked package directory of each release (a wheel in uv's cache, or an sdist), when nothing may be installed.
 
-A release whose wheel holds its Cython modules compiled, with no .pyx (scikit-learn 1.3.2 and 1.4.2), is read with the
+A release whose wheel holds its Cython modules compiled, with no .pyx (scikit-learn 1.0.2 to 1.4.2), is read with the
 source of its sdist, which RELEASES pins by file name and SHA-256 (`--sdist`; `build` downloads it from PyPI): the
 tarball is unpacked, files and directories only, into a new directory that is removed afterwards, its PKG-INFO must be
 of the release and every .py of the wheel must be the same bytes in it, and only the .pyx or .pyx.tp of a module that
@@ -84,12 +84,21 @@ END = "# END GENERATED SAFE CLASSES"
 # What is installed: the pinned releases, the python of the environment and what the library needs to import. Several
 # minors, because a class moves between them (sklearn.compose._column_transformer._RemainderColsList is new in 1.4;
 # _loss.CyHalfBinomialLoss is `sklearn._loss._loss` in 1.3 and `_loss` in 1.5).
+_OLD = ("numpy==1.26.4", "scipy==1.11.4")
 RELEASES = {
     "sklearn": {"dist": "scikit-learn", "python": "3.12", "env": {},
-                "versions": ["1.3.2", "1.4.2", "1.5.2", "1.6.1", "1.7.2", "1.8.0", "1.9.1", "1.10.0"],
+                "versions": ["1.0.2", "1.1.3", "1.2.2", "1.3.2", "1.4.2", "1.5.2", "1.6.1", "1.7.2", "1.8.0", "1.9.1", "1.10.0"],
+                # a release from before Python 3.12 is installed with the python, numpy and scipy of its own time
+                "old": {"1.0.2": ("3.10", _OLD), "1.1.3": ("3.10", _OLD), "1.2.2": ("3.10", _OLD)},
                 # the wheels of these releases hold their Cython modules compiled, with no .pyx: the source of those
                 # modules is read from the release's sdist, by its file name and PyPI's SHA-256 (sdist_source)
-                "sdists": {"1.3.2": ("scikit-learn-1.3.2.tar.gz",
+                "sdists": {"1.0.2": ("scikit-learn-1.0.2.tar.gz",
+                                     "b5870959a5484b614f26d31ca4c17524b1b0317522199dc985c3b4256e030767"),
+                           "1.1.3": ("scikit-learn-1.1.3.tar.gz",
+                                     "bef51978a51ec19977700fe7b86aecea49c825884f3811756b74a3b152bb4e35"),
+                           "1.2.2": ("scikit-learn-1.2.2.tar.gz",
+                                     "8429aea30ec24e7a8c7ed8a3fa6213adf3814a6efbea09e16e0a0c71e1a1a3d7"),
+                           "1.3.2": ("scikit-learn-1.3.2.tar.gz",
                                      "a2f54c76accc15a34bfb9066e6c7a56c1e7235dda5762b990792330b52ccfb05"),
                            "1.4.2": ("scikit-learn-1.4.2.tar.gz",
                                      "daa1c471d95bad080c6e44b4946c9390a4842adc3082572c20e4f8884e39e959")}},
@@ -763,6 +772,11 @@ def _pyx_mod(mod: "Mod", text: str) -> None:
                     cls.methods[dm.group(2)] = _pyx_unit(mod, cls, body, f"{mod.name}.{qual}.{dm.group(2)}")
                     j = nxt
                 else:
+                    # a value of the class (`valid_metrics = VALID_METRIC_IDS`), read as in a Python class
+                    am = re.match(r"(\s+)(\w+)\s*=[^=]", block[j])
+                    if am and am.group(2) not in cls.methods and len(am.group(1)) == min(
+                            len(ln) - len(ln.lstrip()) for ln in block[1:] if ln.strip()):
+                        cls.methods[am.group(2)] = _pyx_unit(mod, cls, [block[j]], f"{mod.name}.{qual}.{am.group(2)}")
                     j += 1
             mod.classes[qual] = cls
             i = end
@@ -1584,9 +1598,10 @@ def build(work: str, scanner: str, records: str) -> None:
         for version in spec["versions"]:
             env = os.path.join(work, f"{package}-{version}")
             py = os.path.join(env, "bin", "python")
+            python, extras = spec.get("old", {}).get(version, (spec["python"], spec.get("extras", [])))
             if not os.path.exists(py):
-                uv("venv", "-q", env, "--python", spec["python"])
-            uv("pip", "install", "-q", "--python", py, f"{spec['dist']}=={version}", *spec.get("extras", []))
+                uv("venv", "-q", env, "--python", python)
+            uv("pip", "install", "-q", "--python", py, f"{spec['dist']}=={version}", *extras)
             quiet = subprocess.run([py, "-I", os.path.abspath(__file__), "probe", package], capture_output=True, text=True,
                                    check=False, cwd=work, env={**os.environ, **spec["env"]})
             if quiet.returncode:

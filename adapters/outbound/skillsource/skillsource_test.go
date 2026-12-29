@@ -174,6 +174,42 @@ func TestReadNeverGoesPastTheSizeItIsGiven(t *testing.T) {
 	}
 }
 
+// A digest is of the bytes on the disk, so Raw changes none; what it refuses is
+// what Read refuses.
+func TestRawGivesTheBytesOnTheDisk(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	want := map[string]string{"SKILL.md": "\xff\xfe#\x00a\x00", "latin1.txt": "caf\xe9\r\n", "blob.bin": "a\x00b"}
+	for name, text := range want {
+		write(t, root, "a/"+name, text)
+	}
+	write(t, outside, "secret", "TOP SECRET")
+	skills, err := Source{}.Skills(context.Background(), root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range skills[0].Files {
+		if b, err := (Source{}).Raw(context.Background(), skills[0], f, 1<<20); err != nil || string(b) != want[f.Path] {
+			t.Errorf("%s: %q %v", f.Path, b, err)
+		}
+		if _, err := (Source{}).Raw(context.Background(), skills[0], f, f.Size-1); err == nil {
+			t.Errorf("%s: more than the limit was read", f.Path)
+		}
+		p := filepath.Join(root, "a", f.Path)
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(outside, "secret"), p); err != nil {
+			t.Skip("no symlinks here:", err)
+		}
+		if b, err := (Source{}).Raw(context.Background(), skills[0], f, 1<<20); err == nil {
+			t.Errorf("read %q through a link", b)
+		}
+	}
+	if _, err := (Source{}).Raw(context.Background(), skills[0], domain.SkillFile{Path: "../x"}, 100); err == nil {
+		t.Error("a path out of the skill")
+	}
+}
+
 func TestBinaryAndTextAndUTF16(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "a/SKILL.md", "# a ünïcode")

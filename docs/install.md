@@ -97,6 +97,20 @@ published its image yet: until one does, build
 `plugins/ml-detectors/Dockerfile` from the repository root, push it to your
 registry and set `mlDetectors.image.repository` and `mlDetectors.image.tag`.
 
+**A public-facing chatbot must choose `untrusted`.** The chart's default profile
+trusts the people who write the prompts: a prompt injection or jailbreak in the
+user's own prompt is flagged and passes. That fits an assistant for your own
+staff. If strangers use the application, install with
+
+```sh
+--set defaultProfile.spec.injection.userPrompts=untrusted
+```
+
+and such a prompt blocks. The install notes repeat this until you set it. With a
+SecurityProfile of your own, set `spec.injection.userPrompts` there
+([who wrote the text](runtime-guard.md#prompt-injection-who-wrote-the-text)). It
+needs a detector for prompt injection, see above.
+
 The guard's NetworkPolicy admits ext_proc only from the Envoy Gateway
 namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
 (Envoy Gateway's Gateway namespace mode, another gateway), name them:
@@ -121,7 +135,7 @@ policies admit 15008 only from the peers they already admit (the broker's:
 the guard and `metricsFrom`), and so does the guard's when
 `guard.networkPolicy.scanAPIFrom` is set. Without it the Scan API is open to
 any peer, so the guard's admits 15008 from any peer, and any meshed pod
-reaches its metrics (9090) and ext_proc (9002) through it. ztunnel's mTLS authenticates the caller's mesh identity but authorizes
+reaches its metrics (9090) and ext_proc (9002) through it (seen on a kind cluster with Istio 1.32.1 on 2026-12-29: a meshed pod that is no gateway got an answer from 9002, and none from a Coraza plugin's port). ztunnel's mTLS authenticates the caller's mesh identity but authorizes
 nothing, so in ambient mode set `scanAPIFrom`, or add an Istio
 AuthorizationPolicy that admits only the scraper on 9090; and serve ext_proc
 with `guard.extprocTLS` or admit only the gateway on 9002 in that

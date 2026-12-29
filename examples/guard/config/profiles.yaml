@@ -6,6 +6,9 @@ spec:
   defaultAction: block
   failOn: high
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  # Strangers use this support chat, so a prompt injection by the user blocks.
+  # For an assistant of your own staff, leave it out (trusted, ADR-0088).
+  injection: {userPrompts: untrusted}
   detectorTimeoutMs: 3000          # CPU inference; use GPU/KServe for the 50 ms budget
   blockedTopics: ["financial investment advice", "medical diagnosis"]
   detections:

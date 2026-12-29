@@ -399,6 +399,8 @@ type MessageRequest struct {
 	// The request path of the message, used to detect its format.
 	Path string `json:"path,omitempty"`
 	Peer string `json:"peer,omitempty"`
+	// Says that the prompt of a request holds text the user did not write: `untrusted`, or `unknown` when it may. Any other value counts as `unknown`; it never raises the trust. Through a gateway, header `X-Cigua-Prompt-Origin` says the same (ADR-0088).
+	PromptOrigin string `json:"prompt_origin,omitempty"`
 	// The route whose SecurityProfile and GatewayPolicy apply. On a route that carries only MCP or only A2A, a JSON-RPC message is read as that protocol, a response scanned on its own too.
 	Route string `json:"route,omitempty"`
 	// Counts only under the AgentPolicy's `sessionSource: client` (see Sessions above).
@@ -530,9 +532,9 @@ type Removed struct {
 type ScanRequest struct {
 	// The text to inspect.
 	Content string `json:"content"`
-	// Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself. At most 131072 bytes, names and values together (400 otherwise): every detector call carries them.
+	// Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text and `provenance: unknown` a prompt that may hold some, such as a formatted template: a prompt injection in it counts as one in untrusted content (ADR-0088). The guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself. At most 131072 bytes, names and values together (400 otherwise): every detector call carries them.
 	Attributes map[string]string `json:"attributes,omitempty"`
-	// Default PROMPT. Any other value than the four is refused with 400.
+	// Any other value than the four is refused with 400. PROMPT says that the user wrote the text. Without a direction the text is inspected as a prompt of unknown origin, as with `provenance: unknown`.
 	Direction Direction `json:"direction,omitempty"`
 	// Source text a response is checked against. One detector call carries at most its first 64 KiB.
 	GroundingContext string `json:"grounding_context,omitempty"`
@@ -614,6 +616,8 @@ type Verdict struct {
 	// The text to use instead, on a redact verdict.
 	Redacted  string `json:"redacted,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
+	// Set on the verdict of an image, audio clip or file that nothing could inspect (no extractor, a type none reads, over the budget, a failed extraction): the profile's multimodal policy decided, not a detector.
+	Uninspected bool `json:"uninspected,omitempty"`
 }
 
 // checkVerdict refuses a reply that is not a verdict.

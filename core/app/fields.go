@@ -118,7 +118,7 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		F{Name: AttrProtocol, Desc: "LLM_CHAT, MCP, A2A", Get: str(func(d domain.DecisionEvent) string { return string(d.Protocol) })},
 		F{Name: fieldProfile, Desc: "SecurityProfile", Get: str(func(d domain.DecisionEvent) string { return d.Profile })},
 		F{Name: "flow_mode", Desc: "flow mode of the agent's policy: approve, strict, monitor", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.FlowMode })},
-		F{Name: "provenance", Desc: "label of inspected content: trusted, user, model, untrusted", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Provenance })},
+		F{Name: "provenance", Desc: "label of inspected content: trusted, user, unknown, model, untrusted", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Provenance })},
 		F{Name: "tainted_name", Desc: "true when the tool's name came from untrusted content", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.TaintedName) })},
 		F{Name: "tainted_arg", Desc: "argument name that came from untrusted content", Get: func(d domain.DecisionEvent) []string { return d.TaintedArgs }},
 		F{Name: "destination", Desc: "host or e-mail domain found in the call arguments", Get: func(d domain.DecisionEvent) []string { return d.Destinations }},

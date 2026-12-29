@@ -19,8 +19,14 @@ const (
 	defaultMaxPlans    = 10000 // the core's (app.PlanRegistry)
 )
 
-// labels is the number of provenance labels a session keeps.
-const labels = 3
+// labels is the number of provenance labels a session keeps; the first
+// agentLabels of them are also kept agent-wide. A replica of a version before
+// the fourth label reads neither its key nor a longer agent record, so the
+// agent record keeps its size.
+const (
+	labels      = 4
+	agentLabels = 3
+)
 
 // Provenance is a ports.ProvenanceStore on a JetStream key-value bucket.
 //
@@ -67,6 +73,8 @@ func labelIndex(l domain.ProvenanceLabel) (int, error) {
 		return 1, nil
 	case domain.LabelDefinition:
 		return 2, nil
+	case domain.LabelFlagged:
+		return 3, nil
 	}
 	return 0, fmt.Errorf("flow store: unknown provenance label %d", l)
 }
@@ -132,6 +140,9 @@ func (p *Provenance) Record(ctx context.Context, key domain.ProvenanceKey, rec d
 		return err
 	}
 	p.witness.wrote(lk, writes, exp, t)
+	if idx >= agentLabels {
+		return nil
+	}
 	return p.renewAgent(ctx, agentKey(k, key.Agent), idx, t, exp, ttl)
 }
 
@@ -211,7 +222,11 @@ func (p *Provenance) Lookup(ctx context.Context, key domain.ProvenanceKey, hashe
 func (p *Provenance) lookup(ctx context.Context, k []byte, key domain.ProvenanceKey, hashes []domain.ValueHash, now int64, v *domain.ProvenanceView) error {
 	sid := keyID(mac(k, "session", key.Agent, key.Session))
 	ak := agentKey(k, key.Agent)
-	keys := []string{labelKey(sid, 0), labelKey(sid, 1), labelKey(sid, 2), ak}
+	keys := make([]string, labels, labels+1)
+	for i := range keys {
+		keys[i] = labelKey(sid, i)
+	}
+	keys = append(keys, ak)
 	var snaps [labels]seen
 	for i := range labels {
 		snaps[i] = p.witness.before(keys[i], now)

@@ -21,10 +21,11 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
 ENVOY_BIN=${ENVOY_BIN:-}
+ENVOY_NAME=${ENVOY_NAME:-cigua-envoy-stream}
 PIDS=()
 cleanup() {
   for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
-  [[ -n "$ENVOY_BIN" ]] || docker rm -f cigua-envoy-stream >/dev/null 2>&1 || true
+  [[ -n "$ENVOY_BIN" ]] || docker rm -f "$ENVOY_NAME" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -64,7 +65,7 @@ if [[ -n "$ENVOY_BIN" ]]; then
   "$ENVOY_BIN" -c "$WORK/envoy.yaml" --base-id 71 -l warning >"$WORK/envoy.log" 2>&1 & PIDS+=($!)
 else
   log "start Envoy ($ENVOY_IMAGE) with ext_proc (allow_mode_override)"
-  docker run -d --name cigua-envoy-stream --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10000:10000 \
+  docker run -d --name "$ENVOY_NAME" --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10000:10000 \
     -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" -v "$WORK/pki:/etc/envoy/cigua-tls:ro" "$ENVOY_IMAGE" >/dev/null
 fi
 for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:10000/ 2>/dev/null && break; sleep 1; done
