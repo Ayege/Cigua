@@ -79,4 +79,8 @@ round stops short of it and the report says so.
 4. The "before" of the held-out halves is not run: it is the whole-set count
    of the first look (0.7.0) less the count of 0.7.0 on the development half.
 
-Frozen commit: not yet.
+Frozen commit: `ca90f428000d66bce2c7c8ab02c7ab0590fa8bf4`. Development halves at that commit: CG-SQL-001 flags 61 of
+2,864 ordinary texts (2.1%; before: 2,835) and catches 545 of 658 attacks
+(before: 545); CG-CODE-001 flags 2 of 97 ordinary functions (2.1%; before: 57)
+and 51 of 2,864 SQL texts (before: 66), and catches 692 of 731 programs
+(before: 692). The held-out halves have not been run.
