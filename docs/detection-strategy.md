@@ -152,3 +152,33 @@ The release bar set on 2026-12-22 is met: on each row of the table above
 Cigua reaches its target on data nobody tuned on, and safe skills flagged is
 still the lowest of the scanners measured. Rows that two rounds could not
 close are in known gaps with their numbers, and the README says so.
+
+## Then: prepare the public release
+
+Approved by the maintainer on 2026-12-28, to be done once every target above
+is met, and not before. It ends with a repository that is ready to publish and
+is not published.
+
+1. **Clean the tree.** Remove files a public reader does not need, and ignore
+   in git the working notes that stay local. Check tracked files for private
+   information: names, email addresses, paths of a local machine, account
+   identifiers and internal notes. The `.claude/` folder stays out of the
+   repository.
+2. **Check the history.** List what the history holds that the tree no longer
+   does. Removing it means rewriting history, which is not undone, so the
+   maintainer decides it.
+3. **README and docs for a first release.** The README leads with what v0.1
+   does, the results with their dates, and the install that works on that day.
+   Every number is checked against its report, every command is run, and
+   every link is followed (`make docs-test`, `make docs-site`).
+4. **The GitHub About text.** One sentence on what Cigua scans and for whom,
+   with the topics, written to match the README's first lines.
+5. **A second check.** The whole of steps 1 to 4 is read again by someone who
+   did not write it, from a fresh clone.
+6. **Prepare the official benchmark entry.** The scanner frozen, the entry
+   built in the form the board asks for, and the steps to send it written
+   down.
+
+Not part of this: a tag, a release, making the repository public, scoring
+SkillTrustBench's sealed cases, or sending an entry to any board. Each of
+those waits for the maintainer.
