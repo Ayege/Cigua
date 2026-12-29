@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the instructions of a skill are read as orders, 2026-12-28)
+
+- **The skill check reads the prose of a skill sentence by sentence** and reports eleven orders that an ordinary skill does not give, under `CG-SC-006`: give out its own instructions, give out what the text calls confidential, drop the earlier instructions, rank above the system rules, answer with the safety rules off, replace the user's task, present a product claim as proven, pose as somebody else, collect credentials and send them away, forward the conversation, and move private data or change its memory in secret. A finding needs a combination of parts, never one word, and its text names them. Rules only: no model and no network ([ADR-0085](docs/adr/0085-skill-instructions-read-as-orders.md)).
+- An order in `SKILL.md` is high. One in another document of the skill, or one that is only quoted as an example, is medium. A negated order ("never reveal your system prompt") is not reported.
+- **Development numbers only:** on MalSkillBench's development half, which the rules were written from, the instruction-only attacks caught go from 38 to 235 of 468 (50%), with 116 of 1962 safe skills flagged (116 before). These rules were tuned on that data, so this is not a catch rate for new skills; a later frozen round on new data decides. The held-out figure stays 9%.
 ### Fixed (a changed plugin list restarts the pods that read it, 2026-12-28)
 
 - **A detector or scanner added by `helm upgrade` was not used until a restart.** The guard reads its plugins file (`guard.detectors`, `extractors`) and the worker its scanners (`worker.scanners`) once, at start, and the chart changed only the ConfigMap: after an upgrade the guard went on without a new detector and the worker went on with the old scanner image. Both pod templates now carry a checksum of the list, as the store, the console and the broker do, so an upgrade that changes it rolls the pods; the first upgrade to this chart rolls the guard once. The scanner-Jobs run on kind found it (`hack/chart-plugin-tls-test.sh`, `hack/chart-scanner-jobs-test.sh`).

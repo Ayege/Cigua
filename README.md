@@ -525,7 +525,7 @@ each one in full, with its numbers and where it is tracked.
 
 | Gap | In short |
 |---|---|
-| **The skill check misses many malicious skills** | On a second look at MalSkillBench's held-out half it catches 47.2% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 50.9% of wild ones (Cisco 62% to 63%) and 9% of those written only as instructions. The newest rules did not raise the last two. |
+| **The skill check misses many malicious skills** | On a second look at MalSkillBench's held-out half it catches 47.2% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 50.9% of wild ones (Cisco 62% to 63%) and 9% of those written only as instructions. Rules written since read a skill's instructions as orders; they are measured only on the data they were tuned on, so no better figure is claimed yet. |
 | **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
 | **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1%. In the fourth round 16 of 20 TorchScript archives failed; the fix is not yet measured on new files. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
 | **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
