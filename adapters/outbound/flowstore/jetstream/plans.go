@@ -99,9 +99,9 @@ func (s *Plans) put(ctx context.Context, p domain.Plan, now time.Time, lim ports
 			return old.plan(p.Agent, p.Session), ports.ErrExists
 		case live:
 			// Same key: the counts do not change, the counted expiry may grow.
-			err = s.b.reserveOwned(ctx, k, p.Agent, id, exp, t, 0, 0, s.shards)
+			_, err = s.b.reserveOwned(ctx, k, p.Agent, id, exp, exp, t, 0, 0, s.shards)
 		default:
-			err = s.b.reserveOwned(ctx, k, p.Agent, id, exp, t, lim.PerAgent, lim.Max, s.shards)
+			_, err = s.b.reserveOwned(ctx, k, p.Agent, id, exp, exp, t, lim.PerAgent, lim.Max, s.shards)
 		}
 		if err != nil {
 			return p, err

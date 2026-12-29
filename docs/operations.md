@@ -267,6 +267,28 @@ agent in an attribute the guard does not read, so it measured one key, and
 the failed records it caused answered HTTP 200 and were not seen. Watch
 `cigua_flow_store_errors_total` when you measure your own.
 
+**A2A binding renewals.** When an owner uses one of its A2A contexts or
+tasks again, the guard renews the binding. Measured on the same cluster the
+same day with `TestStoreLatency` of the JetStream adapter, run from a pod on
+the guard's node, connected to the NATS server of that node, the flow and
+binding streams led from another zone; 1,000 renewals one after another,
+p50 and p99. "First" is the first renewal of a binding, "later" the ones
+that follow within one renewal slack (ttl/40, 36 minutes by default).
+
+| Bindings the owner holds | 3 copies, before | 3 copies, first | 3 copies, later | 1 copy, before | 1 copy, later |
+|---|---|---|---|---|---|
+| 1 | 6.4, 8.2 ms | 6.5 ms | 2.1, 2.9 ms | 4.9, 6.4 ms | 1.6, 2.4 ms |
+| 100 | 6.5, 7.9 ms | 6.5, 9.8 ms | 2.1, 3.1 ms | 5.0, 6.4 ms | 1.5, 2.5 ms |
+| 1,000 | 7.2, 10.1 ms | 7.2, 10.5 ms | 2.2, 3.3 ms | 5.4, 7.1 ms | 1.6, 2.4 ms |
+| 10,000 | 12.2, 19.0 ms | 12.0, 21.4 ms | 2.2, 2.9 ms | 9.5, 12.6 ms | 1.6, 2.5 ms |
+
+A renewal used to write the binding and both counted indexes, and the
+owner's index is 160 KB at 10,000 bindings. A later renewal now writes the
+binding only and costs what one flow record does (2.1 ms with three copies).
+Where the client connects matters as much as the store: through the NATS
+Service, a request can take two hops between zones, and the same operations
+took about 1.6 times as long.
+
 ### Large documents
 
 A body over 64 KiB is sent to each detector in 64 KiB windows, and each

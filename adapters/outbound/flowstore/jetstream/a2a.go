@@ -21,6 +21,10 @@ import (
 //	r.<mac(k, agent, owner)>   the owner's live bindings (A2ABindingLimits.PerAgent)
 //	q.<shard>                  live bindings (A2ABindingLimits.Max)
 //
+// A renewal writes the two indexes one renewal slack past the binding, and
+// reads and writes them again only when the binding has outlived that, so an
+// expired binding that was renewed counts for at most one slack more.
+//
 // The ref is in the key only. Get returns the owner and its session, so the
 // value holds them encrypted under k (sealOwner): the bucket holds no agent
 // or session id, as for flow state.
@@ -30,13 +34,21 @@ type A2ABindings struct {
 	ttl     time.Duration
 	shards  int
 	witness *witness
+	counted *memo[ownedID, int64] // counted in the indexes until (this replica's view)
+}
+
+// ownedID is a binding in its owner's index.
+type ownedID struct {
+	owner string
+	id    [8]byte
 }
 
 var _ ports.A2ABindingStore = (*A2ABindings)(nil)
 
 func newA2ABindings(b *bucketKV, keys Keys, ttl time.Duration, maxBindings int) *A2ABindings {
 	n, _ := shards(maxBindings)
-	return &A2ABindings{b: b, keys: keys, ttl: ttl, shards: n, witness: newWitness(maxBindings)}
+	return &A2ABindings{b: b, keys: keys, ttl: ttl, shards: n, witness: newWitness(maxBindings),
+		counted: &memo[ownedID, int64]{max: maxBindings, expires: func(v int64) int64 { return v }}}
 }
 
 // a2aValue is a stored binding.
@@ -154,11 +166,11 @@ func (s *A2ABindings) Bind(ctx context.Context, b domain.A2ABinding, now time.Ti
 			return old.binding(b.Ref, o), nil
 		case live:
 			// The owner's use renews it: the counts do not change.
-			err = s.b.reserveOwned(ctx, k, b.Agent, id, exp, t, 0, 0, s.shards)
+			err = s.count(ctx, k, ownedID{b.Agent, id}, exp, exp+int64(slack(s.ttl)), t, ports.A2ABindingLimits{})
 		default:
 			next.Created = b.Created
 			if next.Owner, err = sealOwner(k, bk, o); err == nil {
-				err = s.b.reserveOwned(ctx, k, b.Agent, id, exp, t, lim.PerAgent, lim.Max, s.shards)
+				err = s.count(ctx, k, ownedID{b.Agent, id}, exp, exp, t, lim)
 			}
 		}
 		if err != nil {
@@ -181,6 +193,27 @@ func (s *A2ABindings) Bind(ctx context.Context, b domain.A2ABinding, now time.Ti
 		}
 	}
 	return b, fmt.Errorf("flow store: %s: %d concurrent writes in a row", a2aWhat, maxRetries)
+}
+
+// count keeps the binding in its owner's index and in the store-wide one
+// until at least need, writing until want (bucketKV.reserveOwned). One this
+// replica knows to be counted that long costs no store operation.
+func (s *A2ABindings) count(ctx context.Context, k []byte, o ownedID, need, want, now int64, lim ports.A2ABindingLimits) error {
+	known := false
+	s.counted.with(now, func(m map[ownedID]int64, _ bool) { known = m[o] >= need })
+	if known {
+		return nil
+	}
+	held, err := s.b.reserveOwned(ctx, k, o.owner, o.id, need, want, now, lim.PerAgent, lim.Max, s.shards)
+	if err != nil {
+		return err
+	}
+	s.counted.with(now, func(m map[ownedID]int64, room bool) {
+		if _, had := m[o]; had || room {
+			m[o] = held
+		}
+	})
+	return nil
 }
 
 // Get implements ports.A2ABindingStore. During a key rotation it also reads

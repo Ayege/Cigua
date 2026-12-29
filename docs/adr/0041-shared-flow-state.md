@@ -317,7 +317,14 @@ and a failed record of untrusted content blocks the content.
    more with three. A swap on a remembered value would also overwrite, unread,
    another replica's record if a stream that lost data gave it the same
    sequence number, which the read detects today.
-5. **Measured** on separate nodes: [operations](../operations.md#load-baseline).
+5. **A2A renewals.** An owner's use of a binding wrote the binding and both
+   counted indexes, and the owner's index is 160 KB at 10,000 bindings. The
+   indexes are now written one renewal slack (ttl/40, 36 minutes by default)
+   past the binding and left alone, by a replica that wrote them without
+   being read, until the binding outlives that (B482). An expired binding
+   that was renewed counts for at most one slack more; one never renewed
+   makes room when it expires.
+6. **Measured** on separate nodes: [operations](../operations.md#load-baseline).
    The store costs a quarter to two fifths of the throughput at 16 clients,
    on a guard node that is CPU bound either way. Memory stays the default:
    the chart does not ship a NATS server, so `jetstream` cannot be what a

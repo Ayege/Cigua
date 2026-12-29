@@ -601,6 +601,69 @@ func TestA2ACreationTimeIsShared(t *testing.T) {
 	}
 }
 
+// An owner that keeps using a binding renews it, and the counted indexes,
+// which hold one entry per binding of the owner, are not rewritten at every
+// use: they are written one renewal slack ahead. A renewed binding still
+// counts until it expires, and makes room one slack later at the latest.
+func TestA2ARenewalWritesTheIndexOncePerSlack(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	s := a2aReplica(t, bucket, Keys{Current: key1}, 3)
+	other := a2aReplica(t, bucket, Keys{Current: key1}, 3)
+	lim := ports.A2ABindingLimits{Max: 3, PerAgent: 1}
+	bind := func(s *A2ABindings, id string, at time.Time) error {
+		_, err := s.Bind(ctx, domain.A2ABinding{Ref: domain.A2ARef{Kind: domain.A2ATask, ID: id}, Agent: "a", Created: at, ExpiresAt: at.Add(a2aTTL)}, at, lim)
+		return err
+	}
+	stream, err := s.b.js.Stream(ctx, "KV_"+bucket+"-a2a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes := func() uint64 {
+		t.Helper()
+		info, err := stream.Info(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.State.LastSeq
+	}
+	if err := bind(s, "task", t0); err != nil {
+		t.Fatal(err)
+	}
+	before := writes()
+	var last time.Time
+	for i := 1; i <= 10; i++ {
+		last = t0.Add(time.Duration(i) * time.Minute)
+		r := s
+		if i%2 == 0 {
+			r = other // a replica that has not counted it reads, and writes nothing
+		}
+		if err := bind(r, "task", last); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Ten writes of the binding, and one of each index.
+	if got := writes() - before; got != 12 {
+		t.Errorf("10 renewals within one slack made %d writes, want 12", got)
+	}
+	// Past the slack the indexes are written again.
+	later := last.Add(slack(a2aTTL) + time.Minute)
+	before = writes()
+	if err := bind(s, "task", later); err != nil {
+		t.Fatal(err)
+	}
+	if got := writes() - before; got != 3 {
+		t.Errorf("a renewal past the slack made %d writes, want 3", got)
+	}
+	exp := later.Add(a2aTTL)
+	if err := bind(other, "second", exp.Add(-time.Second)); !errors.Is(err, ports.ErrLimit) {
+		t.Errorf("a renewed binding that is still live must count: %v", err)
+	}
+	if err := bind(other, "second", exp.Add(slack(a2aTTL)+time.Second)); err != nil {
+		t.Errorf("an expired binding did not make room: %v", err)
+	}
+}
+
 // One session under load: an agent that sends no session id has one, and
 // every request it makes records into it. All records are kept and none
 // fails, and a replica writes the key once for the records that waited on
