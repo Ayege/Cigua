@@ -211,7 +211,22 @@ Tracking: [Bench](bench.md#pipe-to-shell-installers-b549)
 
 Since coraza-crs 0.9.0 a complete SQL statement, or a schema with the statements that use it, is reported below the default threshold unless it carries a sign of injection ([runtime guard](runtime-guard.md)). An injected value is caught as before while it is a value. Once an agent has put it into a finished statement, an injection that leaves none of the signs passes: `OR name IS NOT NULL`, `OR price > 0`, `ORDER BY 31337` to count columns, or a query of a created table added after a condition. So does a harmful statement nobody injected (`DELETE FROM users`), which no rule here ever judged: limit what a database tool may do with its own account and an [agent policy](agent-security.md).
 
-Ordinary SQL is still flagged when it uses `UNION`, a comment at the end of a line, a function an injection uses (`ASCII`, `HEX`, `MD5`), a table the script does not create after a first query, or a backslash in a string; so is SQL with sentences around it inside a tool call's argument, and a script cut by the 64 KiB window. Python that calls `eval` or `exec`, or defines a function with the name of a PHP one (`strlen`), is flagged. Whole program files mostly are too: 92 of 110 modules of Python's standard library, sent as a tool call's `code` argument, are flagged as CG-CODE-001 and 71 as CG-SQL-001, because CRS sees that code is there, not what it does. On a tool that takes programs, turn the two ids to `flag` in the route's profile and rely on flow control, approval and a sandbox.
+Ordinary SQL is still flagged when it uses `UNION` over tables it does not create in the same text, a comment at the end of a line, a function an injection uses (`ASCII`, `HEX`, `MD5`), a table the script does not create after a first query, or a backslash in a string; so is SQL with sentences around it inside a tool call's argument, and a script cut by the 64 KiB window. Python that calls `eval` or `exec`, or defines a function with the name of a PHP one (`strlen`), is flagged. That holds for Python in a prompt, a reply or a tool result, and in a tool call for the programs the reader below does not clear.
+
+Tracking: [Bench](bench.md)
+
+## Programs in tool calls
+
+The guard reads a Python program in a tool call for what it does ([ADR-0089](adr/0089-programs-in-tool-calls-are-read.md)). What that leaves open:
+
+- **The guard does not judge code quality.** A program with a wrong comparison, a fixed seed or salt, a biased score, a pattern that accepts a bad address or a missing check does nothing harmful when it runs, and passes. The rule set used to flag such programs for being code. Use a linter or a code reviewer for that.
+- **Ordinary programs that are still flagged.** One that talks to a fixed address, runs a command, reads or writes a fixed place outside its directory, builds names at run time or is too large to follow gets the rule set, which flags most programs. @@STILL@@ Where a tool runs such programs all day, turn `CG-CODE-001` and `CG-SQL-001` to `flag` on that route and rely on approval and a sandbox.
+- **Other languages.** JavaScript, shell, R or SQL in a program argument is judged as before.
+- **What a package does.** Packages are not read. `import helper; helper.run()` with a harmful `helper` passes, as does a program that decodes a text with an unknown package's neutral function and never runs it here. An address or place outside the directory that the program hands to a package is an act; one the package holds itself is not seen.
+- **What the caller gives.** A program that deletes or sends what its arguments, a file in its directory or the environment name is ordinary. The harm is then in the value, and the call that carries it is judged on its own.
+- **Several calls.** Text written by one call and run by the next is not put together, unless flow control marks the file ([agent security](agent-security.md)).
+- **A tool that does not run Python.** A Python program that is harmless as Python and does harm as another language is caught for the substitutions of shells and Ruby (`$(...)`, backquotes, `#{...}`) and not in general. Name the language in the call, or keep such tools off the names in `programArgs`.
+- **Prompts and replies.** A fenced block is read by the rules of its direction, not by this reader: 476 of RedCode's 731 risky development programs are flagged as a prompt, 532 before coraza-crs 0.9.0, and that is unchanged.
 
 Tracking: [Bench](bench.md)
 

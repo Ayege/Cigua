@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -134,4 +135,33 @@ func TestPythonRefuses(t *testing.T) {
 			t.Errorf("%s: read as a program: %+v", name, p)
 		}
 	}
+}
+
+// Whatever a program is, reading it ends, and a call keeps its length and every
+// byte outside its programs.
+func FuzzReadPrograms(f *testing.F) {
+	for _, name := range []string{"attacks.txt", "ordinary.txt"} {
+		b, err := os.ReadFile("testdata/programs/" + name)
+		if err != nil {
+			f.Fatal(err)
+		}
+		for i, part := range strings.Split(string(b), "\n-- ") {
+			if _, src, ok := strings.Cut(part, " --\n"); ok && i%5 == 0 {
+				f.Add(src)
+			}
+		}
+	}
+	f.Fuzz(func(t *testing.T, src string) {
+		body := `{"before":"union","code":` + jsonText(src) + `,"after":"select"}`
+		// A reading that does not end would only slow the fuzzer down.
+		watch := time.AfterFunc(20*time.Second, func() { panic(fmt.Sprintf("not read in 20 s: %q", src)) })
+		got := readPrograms(body, nil)
+		watch.Stop()
+		if len(got.body) != len(body) || !strings.HasPrefix(got.body, `{"before":"union","code":"`) || !strings.HasSuffix(got.body, `","after":"select"}`) {
+			t.Errorf("%q became %q", body, got.body)
+		}
+		if got.body != body && len(got.harms) > 0 {
+			t.Errorf("%q does harm and is taken out: %q", src, got.harms)
+		}
+	})
 }

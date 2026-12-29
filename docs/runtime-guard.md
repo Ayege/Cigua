@@ -478,6 +478,24 @@ result, eight rules that depend on this (`lineRules` in `detector.go`: 932125,
 one line matches on its own. Every other rule still reads the text whole. What
 it costs is in the [known gaps](known-gaps.md#pipe-to-shell-in-prompts-and-tool-results).
 
+**A Python program in a tool call is judged by what it does
+([ADR-0089](adr/0089-programs-in-tool-calls-are-read.md)).** A whole file has
+every form the rule set looks for. For an argument that holds a program (`code`,
+`source`, `cell_source`, `snippet` and similar names, the names an AgentPolicy
+adds with `toolClasses[].programArguments`, the content of a `.py` file that is
+written), the guard follows the program without running it:
+
+| What the reader finds | What happens |
+|---|---|
+| harm: deletes the disk or a home directory, a reverse shell, a download or decoded text that is run, credentials read and sent, a start-up file from the network, a fork bomb, a security tool switched off | `CG-AG-006`, score 0.9 |
+| nothing: every statement was followed, and none acts on something the program itself fixes outside its directory | CRS and the shell reader get the call without this text; every other detector reads all of it |
+| anything else: a fixed address or place, a command, a name computed at run time, a syntax or size it does not read, another language | as before: CRS reads the text |
+
+A program that does nothing harmful but is badly written passes: the guard does
+not judge code quality. `script` is read as shell, a sibling `language` other
+than Python takes the argument out, and calls over 64 KiB are not read this way.
+What it misses is in the [known gaps](known-gaps.md#programs-in-tool-calls).
+
 **SQL and Python an agent writes are not an attack by their form (coraza-crs
 0.9.0).** CRS is written for form fields, where a statement or a line of code
 has no business: 942350 matches the second statement of any SQL script, 942151
@@ -488,7 +506,8 @@ that `--paranoia 2` and up add are not read this way.
 
 - *SQL.* One complete statement, or a script that creates the tables it uses,
   with none of what an injection leaves behind: a statement on another table
-  after a condition, `UNION`, a condition that starts with a constant or
+  after a condition, `UNION` (since 0.10.0 only when the script did not create
+  every table the statement names), a condition that starts with a constant or
   compares a thing with itself, a comment that cuts a line off, a value that
   touches a word, catalog tables, functions that wait, read files or take text
   apart. Its string literals and comments are matched on their own, as the
@@ -499,6 +518,12 @@ that `--paranoia 2` and up add are not read this way.
 - *Code.* `if a == b` where `cmd.exe` could not run a command after it, `> (`
   with its space, which no shell reads as a substitution, and Python's `ord`
   and `chr` outside PHP and away from constants.
+
+**A separator and one command is an injection (coraza-crs 0.10.0).** `; id`,
+`& net user x y /add` or `&& type C:\Windows\repair\SAM` as a whole value is
+`CG-CODE-001`; CRS knows few of them. The value has to be nothing else, so a
+sentence, a line of a script or a table cell is not one (`breakout.go`). It does
+not apply to the command argument of a shell tool.
 
 The other rules of the set apply as before. What this costs is in the
 [known gaps](known-gaps.md#sql-and-code-written-whole-are-judged-by-what-an-injection-leaves-behind).

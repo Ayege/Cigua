@@ -79,5 +79,10 @@ The engine, stdlib only (ADR-0003).
   redirections and `tee` count too (`app/shellwrites.go`, read with
   `launch.go`'s tokenizer), and a written path matches its `file://`,
   relative and absolute spellings (`app/flowfiles.go`, B244).
+  `app/toolprogram.go` finds the program arguments of a tool call
+  (`ToolClass.ProgramArguments` adds names) and `app/pyprogram*.go` reads a
+  Python program for what it does, without running it: lexer, parser, values,
+  evaluation, then the rules for files, calls and built-in functions. Its own
+  attack and ordinary programs are in `app/testdata/programs` (ADR-0089).
 
 The stdlib-only rule is enforced by `hack/arch-lint` and depguard.
