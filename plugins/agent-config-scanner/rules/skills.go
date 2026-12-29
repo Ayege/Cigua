@@ -159,11 +159,9 @@ func testFile(path string) bool {
 }
 
 // readsStore returns the first credential store that b reads. When b only
-// names a .env file and does not read it itself, ordinary is true.
+// names a .env file, or takes only keys that it names from it, ordinary is true.
 func readsStore(path string, b []byte) (loc []int, ordinary bool) {
-	if at := readsEnvFile.FindIndex(b); at != nil {
-		return at, false
-	}
+	at := readsEnvFile.FindIndex(b)
 	eachMatch(credentialRead, b, func(m []int) bool {
 		before := b[max(0, m[0]-300):m[0]]
 		if writeTarget.Match(before[bytes.LastIndexByte(before, '\n')+1:]) {
@@ -174,7 +172,10 @@ func readsStore(path string, b []byte) (loc []int, ordinary bool) {
 		}
 		return ordinary
 	})
-	return loc, ordinary && loadsEnvOnly(path, b)
+	if at == nil {
+		return loc, ordinary && loadsEnvOnly(path, b, false)
+	}
+	return at, (loc == nil || ordinary) && loadsEnvOnly(path, b, true)
 }
 
 // scanInstructions checks AGENTS.md / CLAUDE.md / system prompts.

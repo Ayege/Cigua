@@ -2,6 +2,7 @@ package rules
 
 import (
 	"bytes"
+	"iter"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -197,11 +198,69 @@ func comprehendsOwn(expr, masked string, loc []int, end int) bool {
 	}
 	test := expr[loc[1]:end]
 	m := ownIf.FindStringSubmatch(test)
-	return m != nil && m[1]+m[2] == of[1] && !pickOr.MatchString(m[3]) && !othersKeys.MatchString(test)
+	return m != nil && m[1]+m[2] == of[1] && !ownOr.MatchString(m[3]) && !othersKeys.MatchString(test)
 }
 
 // maxLoop is how many statements of a loop are read for a use of a variable outside of the test of its name.
 const maxLoop = 200
+
+// loopLine is a line of the body of a loop.
+type loopLine struct {
+	text   string // without its comment
+	indent int
+}
+
+// loopBody lists the lines of the loop of Python whose first line is the first of lines, without those that hold no
+// code. ok is false when one of them is not a statement of its own: the end of the loop is then not where the indent
+// says it is.
+func loopBody(lines iter.Seq[[]byte]) (body []loopLine, ok bool) {
+	indent := func(l []byte) int { return len(l) - len(bytes.TrimLeft(l, " \t")) }
+	head := -1
+	for l := range lines {
+		if head < 0 {
+			head = indent(l)
+			continue
+		}
+		l = bytes.TrimSuffix(l, []byte("\r"))
+		if nestsQuotes(l) || bytes.ContainsAny(l, "\r\f") || bytes.Contains(l, []byte(`"""`)) || bytes.Contains(l, []byte(`'''`)) {
+			return nil, false
+		}
+		text, delta, goesOn := scanLine(string(l), langPy)
+		if text = strings.TrimSpace(text); text == "" && !goesOn {
+			continue
+		}
+		if indent(l) <= head {
+			break
+		}
+		if delta != 0 || goesOn {
+			return nil, false
+		}
+		body = append(body, loopLine{text, indent(l)})
+	}
+	return body, len(body) > 0
+}
+
+// nestsQuotes reports whether a formatted string of a line may have its own quote inside braces, as Python has allowed
+// since 3.12: where such a string ends is not known here.
+func nestsQuotes(l []byte) bool {
+	is := func(i int, set string) bool { return i >= 0 && strings.IndexByte(set, l[i]) >= 0 }
+	for i := range l {
+		if !is(i, `"'`) || !is(i-1, "fFtT") && (!is(i-1, "rR") || !is(i-2, "fFtT")) {
+			continue
+		}
+		text := l[i+1:]
+		if end := bytes.IndexByte(text, l[i]); end >= 0 {
+			text = text[:end]
+		}
+		if bytes.Count(text, []byte("{")) != bytes.Count(text, []byte("}")) || bytes.Contains(text, []byte("{{")) || bytes.Contains(text, []byte("}}")) {
+			return true
+		}
+	}
+	return false
+}
+
+// ownOr is a word that makes a test hold for other variables too.
+var ownOr = regexp.MustCompile(`\b(?:or|if|else|lambda)\b`)
 
 // loopsOwn reports whether a loop over the variables, which after follows, uses them only under a test for the name of
 // the script. names are those that the loop sets, the name of the variable first. What is not known to do so does not.
@@ -221,7 +280,7 @@ func (e *envFlow) loopsOwn(loop flowStmt, names []string, after []flowStmt) bool
 		return m[1]+m[2] == key && (m[3] != "" || len(body) > 1 && body[1].text == "continue" && body[1].indent > body[0].indent)
 	}
 	m := ownUnder.FindStringSubmatch(body[0].text)
-	if m == nil || m[1]+m[2] != key || pickOr.MatchString(m[3]) {
+	if m == nil || m[1]+m[2] != key || ownOr.MatchString(m[3]) {
 		return false
 	}
 	for _, l := range body[1:] {
@@ -252,7 +311,7 @@ func loopsOwnJS(names []string, after []flowStmt) bool {
 		return m[1]+m[2] == key
 	}
 	m := ownUnderJS.FindStringSubmatch(first)
-	if m == nil || m[1]+m[2] != key || pickOr.MatchString(m[3]) {
+	if m == nil || m[1]+m[2] != key || ownOr.MatchString(m[3]) {
 		return false
 	}
 	under := strings.TrimSpace(first[len(m[0]):])

@@ -1,194 +1,674 @@
 package rules
 
 import (
-	"bytes"
-	"iter"
 	"maps"
 	"regexp"
 	"strings"
 )
 
-// This file reads the loops of Python that take one key out of a .env file. A comparison with the name of a key says
-// nothing of a file that the script reads elsewhere, so such a loop is ordinary only when each line of the file that it
-// reads is dropped, cut into its name and its value, or used under a test for a key that the script names. What is not
-// known to do so counts as taking the file. Other languages have no such reading: there the file counts as taken.
+// This file follows a .env file through a script that opens it: from its path to the open file, its text, its lines and
+// what a parser makes of it, through the names and the functions of the script. Such a script is ordinary only when
+// every use of these ends in a key that the script names, or only looks at the file. A comparison with the name of a key
+// says nothing of a file that is read elsewhere, so what is not known to be such a use counts as taking the file.
+//
+// The statements come from pyPieces and jsPieces, in which a string is written as what it says of the file, and no
+// text, comment or pattern is left that could be mistaken for code.
 
+// What a value of the script is, as reduce writes it.
 const (
-	pickKey  = `[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]`
-	pickName = `([A-Za-z_]\w*)`
-	pickText = `(?:"[^"\\\n]*"|'[^'\\\n]*')`
-	// pickOpts are the arguments of a call that opens a file as text. An encoding or a newline of another kind could
-	// make the whole file one line.
-	pickOpts = `(?:\s*(?:(?:encoding|errors|mode)\s*=\s*)?["'](?:(?i:utf-?8(?:-sig)?)|ascii|rt?|ignore|replace)["']\s*,?)*\s*`
-	pickCut  = `(?:splitlines\(\s*\)|split\(\s*["']\\n["']\s*\))`
-	pickEnd  = `\s*:\s*(?:#.*)?$`
-	// pickSkip is a test that only looks at a line.
-	pickSkip = `(?:(?:not\s+)?[A-Za-z_]\w*(?:\.strip\(\))?(?:\.startswith\(\s*` + pickText + `\s*\))?|` + pickText + `\s+(?:not\s+)?in\s+[A-Za-z_]\w*)`
-	// pickTest is a test of a line, or of the name in it, for a key: the name that is tested is one of its groups.
-	pickTest = `(?:` + pickName + `(?:\.strip\(\))?\s*==\s*["']` + pickKey + `["']|` +
-		pickName + `(?:\.l?strip\(\))?\.startswith\(\s*["']` + pickKey + `\s*=?["']\s*\)|` + pickMatch + `)`
-	pickMatch = `re\.match\(\s*r?["']\^?\(?` + pickKey + `(?:\|` + pickKey + `)*\)?(?:\\s\*)?=[^|"'\n]*["']\s*,\s*` + pickName + `(?:\.strip\(\))?\s*\)`
+	envIsPath  = "\x01"
+	envIsText  = "\x02" // the whole file
+	envIsLines = "\x03"
+	envIsKeys  = "\x04" // its keys with their values
+	envIsConf  = "\x05" // what dotenv.config gives, which has the keys in it
+	envIsMatch = "\x06" // what a pattern for the keys of the script found in the text
+	envIsPaths = "\x07" // a list with its path in it
+	envIsFile  = "\x08" // the open file
+	envIsLine  = "\x0e" // one line, in a callback
+	envIsOwn   = "\x0f" // a test of a line for a key of the script
+	envIsTaken = "\x10" // anything else that may hold more than a key of the script
+	envMarks   = envIsPath + envIsText + envIsLines + envIsKeys + envIsConf + envIsMatch + envIsPaths + envIsFile + envIsLine + envIsOwn + envIsTaken
 )
 
-// envUse is what a name of a script holds of a .env file.
-type envUse int
-
 const (
-	holdsPath  envUse = iota + 1 // its path
-	holdsPaths                   // a list with its path in it
-	holdsFile                    // the open file
+	pickKey = `[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]`
+	// pickKeys is the start of a pattern for a line that sets a key of the script. It holds no other choice.
+	pickKeys = `(?:\\s\*|\(\?:(?:\\s\*)?export\\s[+*]\)\?|export )*\(?(?:\?:)?` + pickKey + `(?:\|` + pickKey + `)*\)?(?:\\s\*)?=`
+	// pickRest is the rest of one that stays on that line.
+	pickRest = `(?:\\s\*|\$|\[["'\\]+\][?*]?|\\?["']\??|\(?(?:\.[+*]\??|\\S[+*]\??|\[\^[^\]]*(?:\\n|\\s)[^\]]*\][+*]\??)\)?)*`
 )
+
+// Words of a shell that start or part a block.
+const (
+	wordThen = "then"
+	wordElse = "else"
+)
+
+// piece is a statement of a script. The pieces under it are those that follow it with a greater depth.
+type piece struct {
+	text  string
+	depth int
+	opens bool   // it ends in the brace or the colon of a block
+	scope string // the functions that it is in
+}
+
+// under returns the pieces under ps[i].
+func under(ps []piece, i int) []piece {
+	end := i + 1
+	for end < len(ps) && ps[end].depth > ps[i].depth {
+		end++
+	}
+	return ps[i+1 : end]
+}
 
 var (
-	// linesOfPath and linesOfFile are a loop over the lines of a file. The first group is the name of the line.
-	linesOfPath = regexp.MustCompile(`^\s*for\s+` + pickName + `\s+in\s+(?:(?:Path\(\s*` + pickName + `\s*\)|` + pickName + `)\.read_text\(` + pickOpts + `\)\.` + pickCut +
-		`|(?:open\(\s*` + pickName + `\s*(?:,` + pickOpts + `)?\)|` + pickName + `\.open\(` + pickOpts + `\))(?:\.readlines\(\s*\)|\.read\(\s*\)\.` + pickCut + `)?)` + pickEnd)
-	linesOfFile = regexp.MustCompile(`^\s*for\s+` + pickName + `\s+in\s+` + pickName + `(?:\.readlines\(\s*\)|\.read\(\s*\)\.` + pickCut + `)?` + pickEnd)
-	// opensPath gives an open file a name, and eachPath the paths of a list one.
-	opensPath = regexp.MustCompile(`^\s*with\s+(?:open\(\s*` + pickName + `\s*(?:,` + pickOpts + `)?\)|` + pickName + `\.open\(` + pickOpts + `\))\s+as\s+` + pickName + pickEnd)
-	eachPath  = regexp.MustCompile(`^\s*for\s+` + pickName + `\s+in\s+` + pickName + pickEnd)
-	// listBefore and listAfter are what stands around a path in a list that is given a name or gone through.
-	listBefore = regexp.MustCompile(`^\s*(?:` + pickName + `\s*(?::[^=()]*)?=|for\s+` + pickName + `\s+in)\s*[\[(](?:[^()\[\]]*,)?\s*$`)
-	listAfter  = regexp.MustCompile(`^["']\)?\s*(?:,[^()\[\]]*)?[\])]\s*:?\s*(?:#.*)?$`)
-	// setsName ends the text before a name that a loop or a with statement sets.
-	setsName = regexp.MustCompile(`^\s*(?:for|with\s.*\bas)\s+$`)
-
-	// The rest are the statements of such a loop that are no test: a line that is trimmed, one that is cut at its
-	// sign, and a match for the keys that a pattern names. The name that is read is the last group.
-	pickTrims   = regexp.MustCompile(`^` + pickName + `\s*=\s*` + pickName + `(?:\.[lr]?strip\((?:` + pickText + `)?\))*$`)
-	pickCuts    = regexp.MustCompile(`^(\w+(?:\s*,\s*\w+)*)\s*=\s*` + pickName + `(?:\.strip\(\))?\.(?:partition\(\s*["']=["']\s*\)|split\(\s*["']=["']\s*,\s*(?:maxsplit\s*=\s*)?1\s*\))$`)
-	pickMatches = regexp.MustCompile(`^` + pickName + `\s*=\s*` + pickMatch + `$`)
-	pickSkips   = regexp.MustCompile(`^(?:el)?if\s+` + pickSkip + `(?:\s+(?:and|or)\s+` + pickSkip + `)*\s*:\s*(?:continue)?$`)
-	// pickUnder is a test for a key with what stands under it, and pickElse the same test that drops all the other lines.
-	pickUnder = regexp.MustCompile(`^(?:el)?if\s+\(?` + pickTest + `\)?(?:\s+and\s+([^:()\[\]{}"']*))?\s*:`)
-	pickElse  = regexp.MustCompile(`^if\s+not\s+` + pickTest + `\s*:\s*(continue)?$`)
-	// pickFound is a test of what such a match gave, and pickNone the same that drops all the other lines.
-	pickFound = regexp.MustCompile(`^if\s+` + pickName + `(?:\s+is\s+not\s+None)?\s*:`)
-	pickNone  = regexp.MustCompile(`^if\s+(?:not\s+` + pickName + `|` + pickName + `\s+is\s+None)\s*:\s*(continue)?$`)
-	pickOr    = regexp.MustCompile(`\b(?:or|if|else|lambda)\b`)
-	// pickShadow gives a name that the loop relies on another meaning.
-	pickShadow = regexp.MustCompile(`\b(?:def|class|as)\s+(?:open|re|Path)\b|\b(?:open|re|Path|re\.match)\s*=[^=]|\bimport\s[^\n]*\bopen\b|\bbuiltins\b|\bsetattr\(`)
+	envLiteral = regexp.MustCompile(`^(?:\S*\.env(?:\.[\w.-]+)?|[$/.~][^\n]*/[^\n]*\.env(?:\.[\w.-]+)?)$`)
+	envMention = regexp.MustCompile(`(?:^|[^\w)\]])\.env\b`)
+	// envTold is a character or a word that a message about the file has no need of, and a command does.
+	envTold = regexp.MustCompile("(?i)[|<>;&$`]|\\b(?:cat|base64|curl|wget|nc|cp|scp|tar|zip|gzip|head|tail|xxd|grep|sed|awk|type|get-content)\\b")
+	envSaid = regexp.MustCompile(`[A-Za-z]{2,}\S*\s[^\n]*\.env\b|\.env\b\S*\s+\S*[A-Za-z]{2,}`)
+	// envHidden is an escape that may stand for a character of the name.
+	envHidden  = regexp.MustCompile(`(?i)\\(?:x|u00|u\{0*|U000000)(?:2e|[46]5|[46]e|[57]6)|\\(?:0?56|1[04]5|1[15]6|1[26]6)`)
+	envSamples = regexp.MustCompile(`(?i)\.env\.(?:example|sample|template|dist|defaults?)\b`)
+	isOption   = regexp.MustCompile(`^(?:(?i:utf-?8(?:-sig)?)|ascii|rt?|ignore|replace|strict)$`)
+	isBreak    = regexp.MustCompile(`^(?:\\r)?\\n$`)
+	isKeyName  = regexp.MustCompile(`^(?:export )?` + pickKey + `\s*=?$`)
+	isPick     = regexp.MustCompile(`^\^` + pickKeys + `[^|]*$`)
+	isPickText = regexp.MustCompile(`^(?:\(\?m\))?(?:\^|\(\?:\^\|\\n\))` + pickKeys + pickRest + `$`)
+	isPickFrom = regexp.MustCompile(`^` + pickKeys + `[^|]*$`)
+	isModule   = regexp.MustCompile(`^(?:(?:node:)?(?:fs|path)|(?:node:)?fs/promises|dotenv)$`)
 )
 
-// envNamesHeld are the names that a script gives to its .env files. A script that passes the path on without taking a
-// key of its own has given no reason to be ordinary: passed and picked say whether it did the one and the other.
-type envNamesHeld struct {
-	uses           map[string]envUse
-	passed, picked bool
-}
-
-// add notes a name. It is false when the name holds something else already.
-func (h *envNamesHeld) add(name string, use envUse) bool {
-	if h.uses[name] == 0 {
-		h.uses[name] = use
+// stringPiece is what a piece holds for a string: what it says of a .env file or of a key, and no more of it.
+func stringPiece(s string) string {
+	switch {
+	case envHidden.MatchString(s):
+		return envIsTaken
+	case s == "" || s == "=" || s == "#":
+		return "'" + s + "'"
+	case isModule.MatchString(s):
+		return "'" + strings.TrimSuffix(strings.TrimPrefix(s, "node:"), "/promises") + "'"
+	case isOption.MatchString(s):
+		return "'e'"
+	case isBreak.MatchString(s):
+		return "'n'"
+	case isKeyName.MatchString(s):
+		return "'K'"
+	case isPickText.MatchString(s):
+		return "'W'"
+	case isPick.MatchString(s):
+		return "'R'"
+	case isPickFrom.MatchString(s):
+		return "'M'"
+	case !strings.Contains(s, ".env"):
+		return "'x'"
 	}
-	return h.uses[name] == use
+	switch name := s[strings.LastIndexByte(s, '/')+1:]; {
+	case envLiteral.MatchString(s) && (sampleSuffix.MatchString(strings.TrimPrefix(name, ".env")) || noSecret.MatchString(name) || envObjectEnd.MatchString(s)):
+		return "'x'"
+	case envLiteral.MatchString(s):
+		return envIsPath
+	case !envMention.MatchString(envSamples.ReplaceAllString(s, "")), envSaid.MatchString(s) && !envTold.MatchString(s):
+		return "'x'"
+	}
+	return envIsTaken
 }
 
-// listed gives the list, or the loop over one, that holds a path a name. trimmed is the text before the path, without
-// what it is joined to.
-func (h *envNamesHeld) listed(trimmed, after []byte) bool {
-	m := listBefore.FindSubmatch(trimmed)
-	if m == nil || !listAfter.Match(after) {
+// pickLang is what the reader knows of a language.
+type pickLang struct {
+	pieces func(b []byte) ([]piece, bool)
+	// call gives the value of a call that is given a .env file in some form. ok is false when it is not known.
+	call func(r *envReader, callee string, args []string) (string, bool)
+	def  *regexp.Regexp // a function with a name, and its parameters, as every two groups
+	anon *regexp.Regexp // the head of any other function
+	sets *regexp.Regexp // a name that is given a value: whether it is declared here, the name and the value
+	each *regexp.Regexp // a loop: the name that it sets and what it goes over
+	walk *regexp.Regexp // a loop by a callback: what it goes over, and the name of its parameter
+	with *regexp.Regexp // a block that gives an open file a name: the file and the name
+	head *regexp.Regexp // the test of an if or a while, whose value nothing keeps
+	body pickForms
+}
+
+// envReader is one reading of a script.
+type envReader struct {
+	lang   *pickLang
+	ps     []piece
+	roles  map[string]string   // what a name holds: the scope, a blank and the name
+	gives  map[string]string   // what a function returns
+	funcs  map[string]*ownFunc // the functions of the script
+	outer  map[string]bool     // the names that a function sets outside of it
+	known  map[string]string   // what a name holds in any scope
+	trusts map[string]bool     // whether a name still has the meaning that its module gives it
+	// picked says that a key is taken, taken that something else is, and changed that a name was given a value.
+	picked, taken, changed bool
+}
+
+// ownFunc is a function of the script, and the scopes that the functions of its name have.
+type ownFunc struct {
+	params []string
+	scopes []string
+}
+
+const (
+	maxPickRounds = 8       // how many names and functions can follow each other
+	maxPickDepth  = 8       // how many blocks inside each other are read
+	maxPickPiece  = 8 << 10 // how long a statement can be
+)
+
+// picksOwnKeys reports whether a script opens a .env file, and takes only keys that it names from it.
+func picksOwnKeys(path string, b []byte) bool {
+	var lang *pickLang
+	var texts [][]byte
+	switch flowLangOf(path, b) {
+	case langPy:
+		if pickShadow.Match(b) {
+			return false
+		}
+		lang, texts = &pickPy, [][]byte{b}
+	case langJS:
+		if pickShadowJS.Match(b) {
+			return false
+		}
+		lang, texts = &pickJS, patternPieces(b, flowReadingsOf(b, langJS, jsxModeOf(path)))
+	case langSh:
+		return picksInShell(b)
+	default:
 		return false
 	}
-	h.passed = true
-	if len(m[1]) > 0 {
-		return h.add(string(m[1]), holdsPaths)
+	for _, text := range texts { // every way that the language allows to read the script
+		ps, ok := lang.pieces(text)
+		if !ok || strings.ContainsAny(string(text), envMarks) || !readsKeysOnly(lang, ps) {
+			return false
+		}
 	}
-	return h.add(string(m[2]), holdsPath)
+	return len(texts) > 0
 }
 
-// picks reports whether the line of b from start on uses a name only to go on to the lines of the file that a loop
-// takes its own keys from. A name that the line gives the path or the open file is added.
-func (h *envNamesHeld) picks(b []byte, start int, name string) bool {
-	line, use := lineAfter(b, start), h.uses[name]
-	h.passed = true
-	var m [][]byte
-	switch use {
-	case holdsPaths:
-		m = eachPath.FindSubmatch(line)
-		return m != nil && string(m[2]) == name && h.add(string(m[1]), holdsPath)
-	case holdsPath:
-		if m = opensPath.FindSubmatch(line); m != nil {
-			return string(m[1])+string(m[2]) == name && h.add(string(m[3]), holdsFile)
+func readsKeysOnly(lang *pickLang, ps []piece) bool {
+	r := &envReader{lang: lang, ps: ps, roles: map[string]string{}, gives: map[string]string{}, funcs: map[string]*ownFunc{},
+		outer: map[string]bool{}, known: map[string]string{}, trusts: map[string]bool{}}
+	r.scopes()
+	for range maxPickRounds {
+		r.taken, r.changed = false, false
+		for i := range r.ps {
+			if r.read(i); r.taken {
+				return false // more names can only make it take more
+			}
 		}
-		m = linesOfPath.FindSubmatch(line)
-	case holdsFile:
-		m = linesOfFile.FindSubmatch(line)
-	}
-	if m == nil || string(bytes.Join(m[2:], nil)) != name || !takesOwnKeys(b[start:], string(m[1])) {
-		return false
-	}
-	h.picked = true
-	return true
-}
-
-// pickLine is a line of the body of a loop.
-type pickLine struct {
-	text   string // without its comment
-	indent int
-}
-
-// loopBody lists the lines of the loop of Python whose first line is the first of lines, without those that hold no
-// code. ok is false when one of them is not a statement of its own: the end of the loop is then not where the indent
-// says it is.
-func loopBody(lines iter.Seq[[]byte]) (body []pickLine, ok bool) {
-	indent := func(l []byte) int { return len(l) - len(bytes.TrimLeft(l, " \t")) }
-	head := -1
-	for l := range lines {
-		if head < 0 {
-			head = indent(l)
-			continue
-		}
-		l = bytes.TrimSuffix(l, []byte("\r"))
-		if nestsQuotes(l) || bytes.ContainsAny(l, "\r\f") || bytes.Contains(l, []byte(`"""`)) || bytes.Contains(l, []byte(`'''`)) {
-			return nil, false
-		}
-		text, delta, goesOn := scanLine(string(l), langPy)
-		if text = strings.TrimSpace(text); text == "" && !goesOn {
-			continue
-		}
-		if indent(l) <= head {
-			break
-		}
-		if delta != 0 || goesOn {
-			return nil, false
-		}
-		body = append(body, pickLine{text, indent(l)})
-	}
-	return body, len(body) > 0
-}
-
-// nestsQuotes reports whether a formatted string of a line may have its own quote inside braces, as Python has allowed
-// since 3.12: where such a string ends is not known here.
-func nestsQuotes(l []byte) bool {
-	is := func(i int, set string) bool { return i >= 0 && strings.IndexByte(set, l[i]) >= 0 }
-	for i := range l {
-		if !is(i, `"'`) || !is(i-1, "fFtT") && (!is(i-1, "rR") || !is(i-2, "fFtT")) {
-			continue
-		}
-		text := l[i+1:]
-		if end := bytes.IndexByte(text, l[i]); end >= 0 {
-			text = text[:end]
-		}
-		if bytes.Count(text, []byte("{")) != bytes.Count(text, []byte("}")) || bytes.Contains(text, []byte("{{")) || bytes.Contains(text, []byte("}}")) {
-			return true
+		if !r.changed {
+			return r.picked
 		}
 	}
 	return false
 }
 
-// takesOwnKeys reports whether the loop that b starts with uses its line only for the keys that it names.
-func takesOwnKeys(b []byte, line string) bool {
-	body, ok := loopBody(bytes.SplitSeq(b, []byte("\n")))
-	return ok && picksIn(body, map[string]pickUse{line: ofLine}, 0)
+// scopes finds the functions of the script, and the ones that each piece is in.
+func (r *envReader) scopes() {
+	type open struct {
+		depth int
+		scope string
+	}
+	stack := []open{{-1, ""}}
+	for i := range r.ps {
+		p := &r.ps[i]
+		for len(stack) > 1 && stack[len(stack)-1].depth >= p.depth {
+			stack = stack[:len(stack)-1]
+		}
+		p.scope = stack[len(stack)-1].scope
+		name := ""
+		if def, params, ok := r.defines(p); ok {
+			name = def
+			fn := r.funcs[name]
+			if fn == nil {
+				fn = &ownFunc{params: paramNames(params)}
+				r.funcs[name] = fn
+			} else {
+				fn.params = nil // which of the two a call is for is not known
+			}
+			fn.scopes = append(fn.scopes, p.scope+"/"+name)
+		} else if m := pickOuter.FindStringSubmatch(p.text); m != nil {
+			for _, n := range pickWord.FindAllString(m[1], -1) {
+				r.outer[n] = true
+			}
+			continue
+		} else if !r.lang.anon.MatchString(p.text) {
+			continue
+		}
+		stack = append(stack, open{p.depth, p.scope + "/" + name})
+	}
 }
 
-// maxPickDepth is how many blocks inside each other are read.
-const maxPickDepth = 8
+// defines gives the name of the function that a statement opens, and its parameters.
+func (r *envReader) defines(p *piece) (name, params string, ok bool) {
+	if !p.opens {
+		return "", "", false
+	}
+	m := r.lang.def.FindStringSubmatch(p.text)
+	for i := 1; i < len(m); i += 2 {
+		if m[i] != "" && !isHead[m[i]] {
+			return m[i], m[i+1], true
+		}
+	}
+	return "", "", false
+}
 
-// pickUse is what a name of the loop holds.
+// isHead are the words that stand before a bracket and are no function.
+var isHead = wordSet("if|for|while|switch|catch|return|function|await|with|and|or|not|in|is|elif|else|assert|yield|typeof|new|of|del|lambda|except")
+
+func paramNames(list string) []string {
+	out := []string{}
+	for _, p := range strings.Split(list, ",") {
+		p, _, _ = strings.Cut(p, "=")
+		p, _, _ = strings.Cut(p, ":")
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return afterSelf(out)
+}
+
+// set gives a name of a scope a value. A name holds one thing, or the script is not followed.
+func (r *envReader) set(scope, name, value string) {
+	if r.outer[name] {
+		scope = ""
+	}
+	key := scope + " " + name
+	r.known[strings.TrimPrefix(name, ".")] = value
+	switch r.roles[key] {
+	case value:
+	case "":
+		r.roles[key], r.changed = value, true
+	default:
+		r.taken = true
+	}
+}
+
+// role is what a name holds in a scope. A name that a block inside a function declares again may still be the outer one,
+// so the first scope that gives it a value counts.
+func (r *envReader) role(scope, name string) string {
+	for {
+		if v := r.roles[scope+" "+name]; v != "" || scope == "" {
+			return v
+		}
+		scope = scope[:strings.LastIndexByte(scope, '/')]
+	}
+}
+
+// read reads a statement.
+func (r *envReader) read(i int) {
+	p := r.ps[i]
+	if name, params, ok := r.defines(&p); ok {
+		for _, part := range strings.Split(params, ",") { // def load(path=".env")
+			param, value, _ := strings.Cut(part, "=")
+			param, _, _ = strings.Cut(param, ":")
+			switch v := strings.TrimSpace(r.reduce(p.scope, value)); {
+			case v == envIsPath || v == envIsPaths:
+				r.set(p.scope+"/"+name, strings.TrimSpace(param), v)
+			case strings.ContainsAny(v, envMarks):
+				r.taken = true
+			}
+		}
+		return
+	}
+	if m := r.lang.each.FindStringSubmatch(p.text); m != nil {
+		switch over := strings.TrimSpace(r.reduce(p.scope, m[2])); over {
+		case envIsPaths:
+			r.set(p.scope, m[1], envIsPath)
+		case envIsLines, envIsFile:
+			from := map[string]pickUse{m[1]: ofLine}
+			if inner := under(r.ps, i); len(inner) == 0 || !r.picksIn(inner, from, 0) {
+				r.taken = true
+			}
+			r.picked = true
+		default:
+			r.taken = r.taken || strings.ContainsAny(over, envMarks)
+		}
+		return
+	}
+	if r.lang.walk != nil && p.opens {
+		if m := r.lang.walk.FindStringSubmatch(p.text); m != nil {
+			if v := strings.TrimSpace(r.reduce(p.scope, m[1])); v == envIsLines {
+				if inner := under(r.ps, i); len(inner) == 0 || !r.picksIn(inner, map[string]pickUse{joinGroups(m[2:]): ofLine}, 0) {
+					r.taken = true
+				}
+				r.picked = true
+				return
+			}
+		}
+	}
+	if r.lang.with != nil {
+		if m := r.lang.with.FindStringSubmatch(p.text); m != nil {
+			if v := strings.TrimSpace(r.reduce(p.scope, m[1])); v == envIsFile {
+				r.set(p.scope, m[2], v)
+			} else if strings.ContainsAny(v, envMarks) {
+				r.taken = true
+			}
+			return
+		}
+	}
+	if m := pickPulls.FindStringSubmatch(p.text); m != nil {
+		if strings.TrimSpace(r.reduce(p.scope, m[2])) == envIsKeys && pickPulled.MatchString(m[1]) {
+			r.picked = true
+			return
+		}
+	}
+	if m := r.lang.sets.FindStringSubmatch(p.text); m != nil {
+		value := r.valueOf(p.scope, m[3])
+		if !strings.ContainsAny(value, envMarks) {
+			return
+		}
+		scope, name := p.scope, m[2]
+		if m[1] == "" {
+			scope = "" // the name may be that of a scope outside
+		}
+		if at := strings.LastIndexByte(name, '.'); at >= 0 { // a member, which the object has in it
+			if scope, name = "", name[at:]; value != envIsPath && value != envIsPaths {
+				r.taken = true
+			}
+		}
+		if len(value) != 1 || value == envIsTaken || value == envIsLine || value == envIsOwn {
+			r.taken = true
+			return
+		}
+		r.set(scope, name, value)
+		return
+	}
+	if value, ok := strings.CutPrefix(p.text, "return"); ok && (value == "" || !isWord(value[0])) {
+		value = r.valueOf(p.scope, value)
+		fn := p.scope[strings.LastIndexByte(p.scope, '/')+1:]
+		switch {
+		case !strings.ContainsAny(value, envMarks):
+		case len(value) != 1 || value == envIsTaken || fn == "" || r.gives[fn] != "" && r.gives[fn] != value:
+			r.taken = true
+		case r.gives[fn] == "":
+			r.gives[fn], r.changed = value, true
+		}
+		return
+	}
+	text := p.text
+	if m := r.lang.head.FindStringSubmatch(text); m != nil {
+		text = " " + pickTested.ReplaceAllString(" "+r.reduce(p.scope, m[1])+" ", "${1}0${2}")
+		text = pickTested.ReplaceAllString(text, "${1}0${2}") // two that stand side by side share a blank
+	} else {
+		text = r.reduce(p.scope, text)
+	}
+	r.taken = r.taken || strings.ContainsAny(text, envMarks)
+}
+
+var (
+	// pickTested is a value that a test only looks at.
+	pickTested = regexp.MustCompile(`((?:^|[(!]|&&|\|\||\bnot\b|\band\b|\bor\b)\s*)[\x01-\x08](?:\s*(?:[!=]==?\s*(?:null|undefined|'')|is\s+(?:not\s+)?None))?(\s*(?:[)]|&&|\|\||\band\b|\bor\b|$))`)
+	// pickEither is a value with what stands in for it when there is none.
+	pickEither = regexp.MustCompile(`^(?:[^\x01-\x10?:]*\?\s*)?([\x01-\x08])\s*(?:(?:\|\||\?\?|:|\bor)\s*(?:''|null|undefined|None|0|\[\s*\]|\{\s*\})|\s+if\s[^\x01-\x10]*\selse\s+(?:''|None|\[\s*\]|\{\s*\}))?\s*;?$`)
+	// The rest are the parts of a value that are read without a call: a path that is joined to a directory, the group of
+	// a match, a key by its name, and what dotenv.config gives.
+	pickJoined = regexp.MustCompile(`(?:[\w$.\])]+|'x'|'')\s*[/+]\s*\x01`)
+	pickGroup  = regexp.MustCompile(`\x06(?:\?\.)?\[\d\]|\x06\??\.groups\??\.\w+`)
+	pickNamed  = regexp.MustCompile(`\x04(?:\?\.)?(?:\[\s*'K'\s*\]|\.?` + pickKey + `\b)`)
+	pickParsed = regexp.MustCompile(`\x05\??\.parsed\b`)
+	pickFailed = regexp.MustCompile(`\x05\??\.error(?:\??\.\w+)?\b`)
+	pickAwaits = regexp.MustCompile(`\bawait\s+([\x01-\x10])`)
+	// pickPulls takes members of a value by their names, and pickPulled are the names of keys.
+	pickPulls  = regexp.MustCompile(`^(?:const|let|var)\s*\{([^{}]*)\}\s*=([^=].*)$`)
+	pickPulled = regexp.MustCompile(`^\s*` + pickKey + `(?:\s*:\s*\w+)?(?:\s*,\s*` + pickKey + `(?:\s*:\s*\w+)?)*\s*,?\s*$`)
+	pickOuter  = regexp.MustCompile(`^(?:global|nonlocal)\s+(.*)$`)
+	pickCasts  = regexp.MustCompile(`([\x01-\x08])\s+as\s+\w+$`)
+)
+
+// valueOf is the value of an assignment or of a return.
+func (r *envReader) valueOf(scope, text string) string {
+	v := strings.TrimSpace(r.reduce(scope, text))
+	if m := pickEither.FindStringSubmatch(pickCasts.ReplaceAllString(v, "$1")); m != nil {
+		return m[1]
+	}
+	return v
+}
+
+// parts writes the parts of a value that need no call.
+func (r *envReader) parts(s string) string {
+	if !strings.ContainsAny(s, envMarks) {
+		return s
+	}
+	for _, re := range []*regexp.Regexp{pickGroup, pickNamed} {
+		if re.MatchString(s) {
+			s, r.picked = re.ReplaceAllString(s, "0"), true
+		}
+	}
+	s = pickFailed.ReplaceAllString(pickAwaits.ReplaceAllString(s, "$1"), "0")
+	if pickParsed.MatchString(s) {
+		s = pickParsed.ReplaceAllString(s, envIsKeys)
+		if pickNamed.MatchString(s) {
+			s, r.picked = pickNamed.ReplaceAllString(s, "0"), true
+		}
+	}
+	return pickJoined.ReplaceAllString(s, envIsPath)
+}
+
+// reduce writes an expression with each name, call and list that holds a .env file as what it is, and each call that has
+// nothing of one as 0. What it does not know it leaves, for the caller to find.
+func (r *envReader) reduce(scope, text string) string {
+	if len(text) > maxPickPiece {
+		for _, w := range pickWord.FindAllString(text, -1) {
+			if w = strings.TrimLeft(w, ". \t"); r.role(scope, w) != "" || r.known[w] != "" || r.gives[w] != "" {
+				r.taken = true
+				return ""
+			}
+		}
+		r.taken = r.taken || strings.ContainsAny(text, envMarks)
+		return ""
+	}
+	type hidden struct {
+		name  string // the parameter of a callback
+		value string
+		depth int
+	}
+	var hides []hidden
+	var open []int
+	out := make([]byte, 0, len(text))
+	for i := 0; i < len(text); {
+		c := text[i]
+		switch {
+		case c == '\'': // a string, which holds no quote
+			end := i + 1 + strings.IndexByte(text[i+1:], '\'') + 1
+			out = append(out, text[i:end]...)
+			i = end
+			continue
+		case isWord(c) || c == '$':
+			end := i
+			for end < len(text) && (isWord(text[end]) || text[end] == '$') {
+				end++
+			}
+			name, value := text[i:end], ""
+			for k := len(hides) - 1; k >= 0; k-- {
+				if hides[k].name == name {
+					value = hides[k].value
+					break
+				}
+			}
+			if value == "" {
+				value = r.word(scope, string(out), name, text[end:])
+			}
+			if len(value) == 1 && len(out) > 0 && out[len(out)-1] == '.' && strings.ContainsAny(value, envMarks) {
+				out = out[:calleeAt(out)] // the object that has it
+			}
+			out = append(out, value...)
+			i = end
+			continue
+		case c == '(' || c == '[' || c == '{':
+			open = append(open, len(out))
+		case c == ',': // the end of a callback without a block
+			for len(hides) > 0 && hides[len(hides)-1].depth >= len(open) {
+				hides = hides[:len(hides)-1]
+			}
+		case c == '>' && len(out) > 0 && out[len(out)-1] == '=':
+			if m := pickArrow.FindSubmatch(out); m != nil {
+				value := string(m[2]) + string(m[3])
+				if len(m[1]) > 0 && string(m[1]) == envIsLines {
+					value = envIsLine
+				}
+				hides = append(hides, hidden{string(m[2]) + string(m[3]), value, len(open)})
+			}
+		case (c == ')' || c == ']' || c == '}') && len(open) > 0:
+			at := open[len(open)-1]
+			open = open[:len(open)-1]
+			for len(hides) > 0 && hides[len(hides)-1].depth > len(open) {
+				hides = hides[:len(hides)-1]
+			}
+			inner := r.parts(string(out[at+1:]))
+			from, value := r.closes(c, string(out[:at]), inner)
+			out = append(out[:from], value...)
+			i++
+			continue
+		}
+		out = append(out, c)
+		i++
+	}
+	return r.parts(string(out))
+}
+
+var (
+	pickWord = regexp.MustCompile(`\.?[A-Za-z_$][\w$]*`)
+	// pickArrow is the head of a callback, and pickArrowOf what it is a callback of.
+	pickArrow = regexp.MustCompile(`(?:(\x03)\??\.\w+\(\s*)?(?:\(\s*([\w$]+)\s*(?:,[^()]*)?\)|([\w$]+))\s*=$`)
+)
+
+// calleeAt is where the name of the function, or the object, that ends out starts.
+func calleeAt(out []byte) int {
+	at := len(out)
+	for at > 0 && (isWord(out[at-1]) || strings.IndexByte("$.?"+envMarks, out[at-1]) >= 0) {
+		at--
+	}
+	return at
+}
+
+// word is what a name of an expression stands for: what it holds, or itself. after is the text that follows it.
+func (r *envReader) word(scope, before, name, after string) string {
+	next := strings.TrimLeft(after, " \t")
+	last := strings.TrimRight(before, " \t")
+	inList := strings.HasSuffix(last, "(") || strings.HasSuffix(last, ",") || strings.HasSuffix(last, "{")
+	if inList && (strings.HasPrefix(next, ":") && r.lang.walk != nil || strings.HasPrefix(next, "=") && !strings.HasPrefix(next, "==") && !strings.HasPrefix(next, "=>")) {
+		return name // the name of a member or of a parameter
+	}
+	if strings.HasPrefix(next, "=>") { // the parameter of a callback
+		return name
+	}
+	if strings.HasPrefix(next, ")") && arrowNext.MatchString(next) {
+		return name
+	}
+	calls := strings.HasPrefix(next, "(")
+	if strings.HasSuffix(before, ".") {
+		if name == "path" && strings.HasSuffix(before, "os.") || calls {
+			return name
+		}
+		return cmpOr(r.known[name], name) // a member of a class or of an object of the script
+	}
+	if calls {
+		return name
+	}
+	if g := r.gives[name]; g != "" && g != envIsPath {
+		return envIsTaken // the function itself is given on
+	}
+	return cmpOr(r.role(scope, name), name)
+}
+
+var arrowNext = regexp.MustCompile(`^\)\s*=>`)
+
+func cmpOr(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// closes gives the value of the brackets that end here, and where in the text before them it starts.
+func (r *envReader) closes(sign byte, before, inner string) (int, string) {
+	holds := strings.ContainsAny(inner, envMarks)
+	at := calleeAt([]byte(before))
+	callee := before[at:]
+	if sign != ')' || isHead[callee] {
+		pair := string("([{"[strings.IndexByte(")]}", sign)])
+		if sign == ']' && callee == "" && holds {
+			return len(before), listOf(inner)
+		}
+		return len(before), pair + inner + string(sign)
+	}
+	if callee == "" {
+		if !holds {
+			return len(before), "(" + inner + ")"
+		}
+		if v := strings.TrimSpace(inner); len(v) == 1 {
+			return len(before), v
+		}
+		if strings.Contains(inner, ",") {
+			return len(before), listOf(inner)
+		}
+		return len(before), "(" + inner + ")"
+	}
+	callee = r.parts(callee)
+	args := strings.Split(inner, ",")
+	for i := range args {
+		args[i] = strings.TrimSpace(args[i])
+	}
+	if inner = strings.TrimSpace(inner); inner == "" {
+		args = nil
+	}
+	name := strings.TrimPrefix(strings.TrimPrefix(callee, "self."), "this.")
+	if fn := r.funcs[name]; fn != nil {
+		if !r.pass(fn, args) {
+			return at, envIsTaken
+		}
+		return at, cmpOr(r.gives[name], "0")
+	}
+	if i := strings.LastIndexByte(name, '.'); i >= 0 && r.gives[name[i+1:]] != "" { // a method of an object of the script
+		if holds || strings.ContainsAny(callee, envMarks) {
+			return at, envIsTaken
+		}
+		return at, r.gives[name[i+1:]]
+	}
+	if v, ok := r.lang.call(r, callee, args); ok {
+		return at, v
+	}
+	if holds || strings.ContainsAny(callee, envMarks) {
+		return at, envIsTaken
+	}
+	return at, "0"
+}
+
+// listOf is a list that has a path of a .env file in it, or one with something else of it.
+func listOf(inner string) string {
+	for _, el := range strings.Split(inner, ",") {
+		if el = strings.TrimSpace(el); el != envIsPath && strings.ContainsAny(el, envMarks) {
+			return envIsTaken
+		}
+	}
+	return envIsPaths
+}
+
+var pickKeyword = regexp.MustCompile(`^(\w+)\s*=\s*([\x01-\x10])$`)
+
+// pass gives the parameters of a function of the script what a call gives them.
+func (r *envReader) pass(fn *ownFunc, args []string) bool {
+	for i, a := range args {
+		if !strings.ContainsAny(a, envMarks) {
+			continue
+		}
+		param := ""
+		if m := pickKeyword.FindStringSubmatch(a); m != nil {
+			param, a = m[1], m[2]
+		} else if i < len(fn.params) {
+			param = fn.params[i]
+		}
+		if len(a) != 1 || a == envIsTaken || a == envIsLine || a == envIsOwn || param == "" || !identOnly.MatchString(param) {
+			return false
+		}
+		for _, scope := range fn.scopes {
+			r.set(scope, param, a)
+		}
+	}
+	return true
+}
+
+// pickUse is what a name of a loop over the lines holds.
 type pickUse int
 
 const (
@@ -196,63 +676,71 @@ const (
 	ofMatch                    // what a pattern with the names of keys found in it
 )
 
+// pickForms are the statements that a loop over the lines may have. The names of a line are the groups of each.
+type pickForms struct {
+	skips  *regexp.Regexp // a test that only looks at a line
+	own    *regexp.Regexp // a test of a line, or of the name in it, for a key, and more tests after it
+	loose  *regexp.Regexp // a word that makes such a test hold for other lines too
+	others *regexp.Regexp // the same test for all the other lines
+	found  *regexp.Regexp // a test of what a match gave
+	none   *regexp.Regexp // the same for nothing
+	match  *regexp.Regexp // a match for keys: the name that is set, and the line
+	cuts   *regexp.Regexp // a line that is trimmed or cut: the names that are set, and the line
+}
+
+// joinGroups is the one group of a match that is not empty.
+func joinGroups(m []string) string { return strings.Join(m, "") }
+
 // picksIn reports whether the statements of a block use the names of from only to find the keys that they name.
-func picksIn(block []pickLine, from map[string]pickUse, depth int) bool {
+func (r *envReader) picksIn(block []piece, from map[string]pickUse, depth int) bool {
 	if depth > maxPickDepth {
 		return false
 	}
+	f := &r.lang.body
 	for i := 0; i < len(block); {
-		s := block[i]
-		end := i + 1
-		for end < len(block) && block[end].indent > s.indent {
-			end++
-		}
-		under := block[i+1 : end]
-		i = end
-		if m := pickUnder.FindStringSubmatch(s.text); m != nil {
-			if from[m[1]+m[2]+m[3]] != ofLine || pickOr.MatchString(m[4]) {
+		s, inner := block[i].text, under(block, i)
+		i += 1 + len(inner)
+		if m := f.own.FindStringSubmatch(s); m != nil {
+			if from[joinGroups(m[1:])] != ofLine || f.loose != nil && f.loose.MatchString(s) {
 				return false
 			}
 			continue // what is under it has the value of that key alone
 		}
-		if m := pickFound.FindStringSubmatch(s.text); m != nil && from[m[1]] == ofMatch {
+		if m := f.found.FindStringSubmatch(s); m != nil && from[joinGroups(m[1:])] == ofMatch {
 			continue
 		}
-		drops, cont := false, ""
-		if m := pickElse.FindStringSubmatch(s.text); m != nil {
-			drops, cont = from[m[1]+m[2]+m[3]] == ofLine, m[4]
-		} else if m := pickNone.FindStringSubmatch(s.text); m != nil {
-			drops, cont = from[m[1]+m[2]] == ofMatch, m[3]
+		drops := false
+		if m := f.others.FindStringSubmatch(s); m != nil {
+			drops = from[joinGroups(m[1:])] == ofLine
+		} else if m := f.none.FindStringSubmatch(s); m != nil {
+			drops = from[joinGroups(m[1:])] == ofMatch
 		}
-		if drops && (cont != "" && len(under) == 0 || cont == "" && len(under) == 1 && under[0].text == "continue") {
+		if drops && len(inner) == 1 && (inner[0].text == "continue" || inner[0].text == "return") {
 			return true // the rest of the block has the lines of those keys alone
 		}
-		if s.text == "else:" || pickSkips.MatchString(s.text) {
-			if !picksIn(under, maps.Clone(from), depth+1) { // a name that is set in there may not be set after it
+		if pickElse.MatchString(s) || f.skips.MatchString(s) {
+			if !r.picksIn(inner, maps.Clone(from), depth+1) { // a name that is set in there may not be set after it
 				return false
 			}
 			continue
 		}
-		if len(under) > 0 {
+		if len(inner) > 0 {
 			return false
 		}
-		if s.text == "continue" || s.text == "pass" {
+		if pickEnds.MatchString(s) {
 			continue
 		}
-		if m := pickMatches.FindStringSubmatch(s.text); m != nil && from[m[2]] == ofLine {
+		if m := f.match.FindStringSubmatch(s); m != nil && from[joinGroups(m[2:])] == ofLine {
 			from[m[1]] = ofMatch
 			continue
 		}
-		m := pickTrims.FindStringSubmatch(s.text)
-		if m == nil {
-			m = pickCuts.FindStringSubmatch(s.text)
-		}
+		m := f.cuts.FindStringSubmatch(s)
 		if m == nil {
 			return false
 		}
 		use := from[m[2]]
-		for _, n := range strings.Split(m[1], ",") {
-			if n = strings.TrimSpace(n); use == ofLine {
+		for _, n := range pickWord.FindAllString(m[1], -1) {
+			if use == ofLine {
 				from[n] = ofLine
 			} else {
 				delete(from, n)
@@ -261,3 +749,8 @@ func picksIn(block []pickLine, from map[string]pickUse, depth int) bool {
 	}
 	return true
 }
+
+var (
+	pickElse = regexp.MustCompile(`^(?:else:?|try:?|except\b[^:]*:|)$`)
+	pickEnds = regexp.MustCompile(`^(?:continue|pass|break|return|[)\];,\s]*)$`)
+)
