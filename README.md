@@ -279,7 +279,8 @@ not been opened.
 - **Before:** the B669 freeze (`a340ddc9`) for the skill rows, and main as
   of `efb9a5f2` for the tool-call rows.
 - **Now:** main at `b4d67f01`, measured on 2026-12-23, with the Coraza plugin
-  0.7.0 for the ordinary commands (44 were blocked at `b4d67f01` itself).
+  0.7.0 for the ordinary commands (44 were blocked at `b4d67f01` itself). The
+  skill rows are the same with the scanner frozen on 2026-12-28.
 - **The 23 ordinary commands still blocked:** 15 by the command rules, by
   design, and 8 by Coraza's SQL injection, request forgery and script rules,
   which stay for tools that are not a shell.

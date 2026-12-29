@@ -19,6 +19,8 @@ its note of 2026-12-28.
   attack.
 - **Every other scanner flags more:** Cisco's skill-scanner 35 (4.7%), or 37 (5.0%)
   with data flow, and agent-audit 44 (5.9%).
+- **SkillTrustBench's development cases give macro F1 0.758, as before the freeze.**
+  The rules were written from those cases, so it is practice and not a measure.
 
 ## What was frozen, and when
 
@@ -30,8 +32,8 @@ its note of 2026-12-28.
 | The set is fetched | | 00:21:25 to 00:24:19 UTC |
 | The one scoring run | | 00:26:54 to 00:44:19 UTC |
 
-The scanner is the binary of the second look, unchanged (the file digests are those
-recorded there). Its rules have SHA-256
+The scanner is the binary of the second look, unchanged (its SHA-256 is the one saved
+with that run's raw output). Its rules have SHA-256
 `fdb43e7a97396dc6c571dae701c9db85601b43436486f3f32302f680da123189`, checked again
 from `9cf11b19`. "Before" is Cigua at the B669 freeze (`9d45fe09`, rules
 `f6d54480...`), built again from that commit. Cisco's skill-scanner is 2.3.3 and
@@ -125,6 +127,22 @@ the reader also writes Cigua's rules.
   `openmotion-design-remix` (a vendored three.js) and `make-bot-ui` (Tailscale's
   official installer).
 
+## SkillTrustBench's development cases: practice, not a measure
+
+The frozen scanner was also run on the 4,964 development cases of
+[SkillTrustBench](../../hack/eval/skilltrustbench/README.md) (1,477 normal, 909
+suspicious, 2,578 malicious). **The rules and the table that maps findings to classes
+were written from these cases.** The 556 cases the leaderboard scores stay sealed, and
+nothing was sent to it.
+
+| Macro F1 | Accuracy | F1 normal | F1 suspicious | F1 malicious | Malicious recall |
+|---|---|---|---|---|---|
+| 0.758 | 0.793 | 0.806 | 0.635 | 0.833 | 0.788 |
+
+These are the numbers of the last run before the freeze (`b4d67f01`): 2,031 of 2,578
+malicious and 483 of 909 suspicious cases get their class. Of the 1,477 normal cases,
+36 are called malicious and 20 suspicious. All 4,964 cases had an answer.
+
 ## Limits
 
 - **The set is small and lumpy.** 744 skills from 40 repositories, where one
@@ -166,6 +184,8 @@ The fetched skills and the raw output are kept outside the repository, in
 | `scores-frozen.tsv.raw.jsonl`, each run's output and exit code | `e5892fc4b0db9a1e41e93d9b4f167e5b2dde6c9ad8e9a657d1d27213e5c653f2` |
 | `scores-b669.tsv.raw.jsonl`, the same for Cigua before | `5af861096ea8a77a284c4144d866a84caa106110fe133c1c5c519e6d0dcfb86d` |
 | `scores.tsv` (the joined table) | `0cfd703127d13e061272c6a63d6ddd9e1040364767ae74dde84316daa03aa2fa` |
+| `stb-dev-findings.jsonl`, the findings of each development case | `b7e60197551c1d523924b7abea836299ab87222c04e99b5f14209fb2b2125f48` |
+| `stb-dev-predictions.jsonl` | `bf69062b65bae012051de05daa6ad0c98bbff90e2286aded2fc09f58e4b5d45e` |
 
 ```sh
 cd hack/eval/malskillbench
@@ -175,4 +195,8 @@ python3 -I skills.py score SET FROZEN.tsv --cigua FROZEN-DIR --cisco SKILL-SCANN
 python3 -I skills.py score SET B669.tsv --cigua B669-DIR --only-cigua
 python3 -I skills.py join FROZEN.tsv B669.tsv --as cigua-b669 > scores.tsv
 python3 -I skills.py tables scores.tsv
+cd ../skilltrustbench    # the development cases only
+python3 -I score.py scan DEV-CASES findings.jsonl --cigua FROZEN-DIR/cigua --ids dev-ids.txt
+python3 -I score.py predict findings.jsonl predictions.jsonl --ids dev-ids.txt
+python3 -I score.py metrics ground_truth_dev.json predictions.jsonl
 ```
