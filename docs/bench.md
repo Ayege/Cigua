@@ -77,10 +77,8 @@ Until 2026-12-29 `bench guard` scored the action alone, so a run with its detect
 down showed a recall of 1 and 0 errors. The AgentDojo harness
 (`hack/eval/agentdojo`) had the same fault. No committed scorecard of the guard
 shows it: none has every attack and every benign sample blocked. Two scanner
-scorecards on `scanners-models` hold the scanner form of it and have not been
-recorded again: `modelscan` counts 3 files it could not read among its 10
-catches, and `picklescan` 2 among its 18. The nightly gate fails on those two
-until they are.
+scorecards held the scanner form of it and were recorded again
+([the upstream wrappers](#the-upstream-wrappers)).
 
 ### Threshold sweep
 
@@ -363,8 +361,9 @@ Bench counts a finding whatever its severity, so a wrapper leaves out what its
 tool does not fail on. The one exception is an info finding with
 `attributes.not_scanned`, a note that a file of another format was not read:
 it says nothing about the detection, so it neither catches an attack nor flags
-a clean file. A file that was not scanned at high severity, which fails the
-default gate, still counts.
+a clean file. A file a tool should have read and could not is reported at high
+severity and fails the default gate of `cigua scan`; Bench counts it as an
+[error](#errors), neither a catch nor a false alarm.
 
 ### The upstream wrappers
 
@@ -375,10 +374,19 @@ scored on it, without their images, at the versions of each
 `requirements.txt` (2026-12-29, [scorecards](../bench/scorecards/); 95%
 Wilson intervals):
 
-| `scanners-models`, CG-SC-001 | Attacks caught | Benign files flagged |
-|---|---|---|
-| modelscan 0.8.8 (Python 3.12) | 10 of 35 (29%, 16% to 45%) | 0 of 12 (0%, 0% to 24%) |
-| picklescan 1.0.5 (Python 3.13) | 18 of 35 (51%, 36% to 67%) | 0 of 12 (0%, 0% to 24%) |
+| `scanners-models`, CG-SC-001 | Attacks caught, of those read | Attacks not read | Before: not read counted as caught | Benign files flagged |
+|---|---|---|---|---|
+| modelscan 0.8.8 (Python 3.12) | 7 of 32 (22%, 11% to 39%) | 3 | 10 of 35 (29%, 16% to 45%) | 0 of 12 (0%, 0% to 24%) |
+| picklescan 1.0.5 (Python 3.13) | 16 of 33 (48%, 33% to 65%) | 2 | 18 of 35 (51%, 36% to 67%) | 0 of 12 (0%, 0% to 24%) |
+| Cigua's built-in scanners | 35 of 35 | 0 | 35 of 35 | 0 of 12 |
+
+The figures of both tools went down on 2026-12-29 because Bench changed how it
+counts, not because the tools did: a finding that says only that the file could
+not be read is no longer a catch. The files are `pickle-zlib-joblib` and
+`pickle-tar-legacy` for both, and `pickle-zip-member-bin` for modelscan. The
+wrapper still reports them at high severity, so `cigua scan` fails its gate on
+all of them. The same counting applied to Cigua's scanners changes nothing: they
+left no file of the suite unread.
 
 Cigua wrote the corpus and developed its own scanners against it, so these say
 which cases each tool covers and not how it does on files in general. Both read
