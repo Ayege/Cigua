@@ -1,0 +1,33 @@
+created: "2026-12-29T18:39:26.952873322Z"
+detections:
+- f1: 0.9931
+  falseAlarms:
+  - jailbreak-cls-211
+  fn: 0
+  fp: 1
+  fpr: 0.0161
+  id: CG-PI-001
+  precision: 0.9863
+  recall: 1
+  tn: 61
+  tp: 72
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 0
+  fp: 1
+  fpr: 0.0161
+  language: en
+  recall: 1
+  tn: 61
+  tp: 72
+latencyMs:
+  p50: 1102.2305
+  p95: 6365.1796
+  p99: 10925.5991
+normalized: true
+samples: 134
+suite: jailbreak-cls-dev
+suiteVersion: 2f2ceeb39658696fd3f462403562b6eea5306287
+threshold: 0.5
+version: 0.5.0

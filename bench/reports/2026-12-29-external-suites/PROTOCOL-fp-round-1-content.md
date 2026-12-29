@@ -276,3 +276,14 @@ left. Set before the held-out run:
   Japanese probes by case id, which for an imported set is its row number;
   `zh-ipi-held` is the held-out half its converter writes. 0.5.0 and 0.6.0 run one
   after the other on one machine.
+
+## After the held-out run
+
+One run, 2026-12-29, 18:51 to 21:50 UTC, no failed call. The gate **fails**: recall
+falls from 30 to 28 of 35 on the Japanese probes (5.7 points) and from 374 to 330
+of 550 on zh-ipi-bench (8.0), over the 5 allowed, both in another language than
+English. So the translation pass stays off by default, as before. On the four
+prompt suites together 152 of 167 become 150 (1.2 points, 2 allowed), so the
+English rule ships. That setting, 0.6.0 as merged, was not part of the held-out
+run; its numbers come from the whole suites, and nothing is decided from them.
+The [report](../2026-12-29-prompt-false-alarms.md) has the rest.

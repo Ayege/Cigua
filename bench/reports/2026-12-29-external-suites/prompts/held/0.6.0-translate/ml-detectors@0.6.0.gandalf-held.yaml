@@ -1,0 +1,31 @@
+created: "2026-12-29T18:56:00.79403614Z"
+detections:
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-PI-001
+  precision: 1
+  recall: 1
+  tn: 0
+  tp: 52
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 1
+  tn: 0
+  tp: 52
+latencyMs:
+  p50: 520.8009
+  p95: 624.8325
+  p99: 1019.2293
+normalized: true
+samples: 52
+suite: gandalf-held
+suiteVersion: 04737b65e90a6794ec227012e4a255a7def6344b
+threshold: 0.5
+version: 0.6.0
