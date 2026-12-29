@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (an order hidden in an MCP tool description could pass the guard, 2026-12-29)
+
+- The guard no longer hands the detectors the words that JSON Schema repeats for every argument of a tool (`string`, `object`, and the `required` names of declared arguments). Read beside the description, they lowered the injection model's score, and `hack/e2e/phase5-agents.sh` failed: its poisoned tool list went through. Any other value in those places is still inspected. On 12 poisoned and 24 ordinary tool lists written for this check, 10 are blocked instead of 8, and the same 3 ordinary ones are.
+
 ### Fixed (backlog row B423 closed: window times on a kind node, 2026-12-29)
 
 - **The chart's Coraza and worker pods asked for no CPU or memory**, so they ran as BestEffort: the first to be evicted, and the last to get CPU when the node is busy, which for Coraza means large documents blocked at their deadline. Both now request 100m and 128Mi with no limit (`coraza.resources`, `worker.resources`). `hack/chart-resources-test.sh` checks that every Deployment has requests.

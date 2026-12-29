@@ -1039,6 +1039,20 @@ type walkOpts struct {
 	// origin is set below assistant history (domain.OriginModel) and inside
 	// tool definitions (domain.OriginDefinition).
 	origin string
+	// schema is set inside the JSON Schema of a tool definition, where the
+	// type names (schemaTypes) are not text.
+	schema bool
+}
+
+// schemaKeys hold the JSON Schema of a tool's arguments or result.
+var schemaKeys = map[string]bool{"inputSchema": true, "input_schema": true, "parameters": true, "outputSchema": true}
+
+// schemaTypes are the values JSON Schema gives the keyword type. A tool
+// definition repeats them for every argument; read as text beside the
+// description, they lower a classifier's score for an instruction hidden in it.
+// Any other value of type is inspected.
+var schemaTypes = map[string]bool{
+	"string": true, "number": true, "integer": true, "boolean": true, "object": true, "array": true, "null": true,
 }
 
 // walk adds a segment for every unclaimed string under v.
@@ -1104,6 +1118,9 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 			o.authored = o.authored || hasRole
 		}
 		p.origin = o.origin
+		if o.schema {
+			p.claimRequired(t)
+		}
 		keys := make([]string, 0, len(t))
 		for k := range t {
 			keys = append(keys, k)
@@ -1115,11 +1132,12 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				co := o
 				co.media, co.mediaType, co.mediaKind = media && (o.media || k == "source"), mediaType, mediaKind
 				co.strict = o.strict || o.result
+				co.schema = o.schema || schemaKeys[k]
 				p.walkIn(t[k], dir, role, co, k)
 				continue
 			}
 			c := claim{ptr, k}
-			if p.isClaimed(c) || (!o.strict && isConstant(k, s)) {
+			if p.isClaimed(c) || (!o.strict && isConstant(k, s)) || (o.schema && k == "type" && schemaTypes[s]) {
 				continue
 			}
 			p.claimSlot(c)
@@ -1155,11 +1173,24 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				continue
 			}
 			c := claim{ptr, strconv.Itoa(i)}
-			if p.isClaimed(c) {
+			if p.isClaimed(c) || (o.schema && parentKey == "type" && schemaTypes[s]) {
 				continue
 			}
 			p.claimSlot(c)
 			p.leaf(s, dir, role, func(v string) { t[i] = v })
+		}
+	}
+}
+
+// claimRequired leaves out the entries of a schema's required list that repeat
+// the name of one of its properties: like the type names, they are not text. An
+// entry that names no property is inspected.
+func (p *parsed) claimRequired(schema map[string]any) {
+	names, _ := schema["required"].([]any)
+	props := obj(schema["properties"])
+	for i, n := range names {
+		if s, ok := str(n); ok && props[s] != nil {
+			p.claimSlot(claim{ptrOf(names), strconv.Itoa(i)})
 		}
 	}
 }

@@ -18,6 +18,10 @@ below decide the direction and role of a string. Any other string (a new
 field, an unknown role, a new block type) is inspected as untrusted content
 in the direction of the message.
 
+Not read as text: a provider's own constants (`"type": "text"`), and in the
+schema of a tool's arguments the seven JSON Schema type names and the
+`required` names of declared arguments. Any other value there is.
+
 | Format | Request | Response |
 |---|---|---|
 | OpenAI Chat Completions | `system`/`developer` → PROMPT (role=system); `tool`/`function` → TOOL_RESULT; `tools[]` definitions → TOOL_RESULT; user, assistant history and any other role → PROMPT | text, `reasoning_content`, `refusal` → RESPONSE; `tool_calls` and legacy `function_call` → TOOL_CALL (+ AgentPolicy) |
