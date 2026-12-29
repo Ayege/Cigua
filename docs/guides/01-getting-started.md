@@ -400,7 +400,7 @@ things. `cigua coverage` lists every detection id and says how it is covered:
 The last lines summarize the result:
 
 ```text
-3 deterministic, 10 covered, 10 below target, 26 not covered. Nothing is shown as protected without evidence (ADR-0018).
+3 deterministic, 10 covered, 10 below target, 27 not covered. Nothing is shown as protected without evidence (ADR-0018).
 ```
 
 With no configuration, many ids are `not-covered`. Most of them are runtime
@@ -412,13 +412,13 @@ difference:
 ./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml
 ```
 
-![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 7 deterministic, 10 covered, 7 below target, 17 not covered](../assets/guides/01-coverage.png)
+![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 7 deterministic, 10 covered, 7 below target, 18 not covered](../assets/guides/01-coverage.png)
 
 Nothing runs the two plugins of that file here, so their ids read as
 configured only:
 
 ```text
-7 deterministic, 10 covered, 7 below target, 17 not covered. Nothing is shown as protected without evidence (ADR-0018).
+7 deterministic, 10 covered, 7 below target, 18 not covered. Nothing is shown as protected without evidence (ADR-0018).
 8 more are configured only: a plugin that is not known to answer is no coverage (pass --probe to ask the Detector plugins).
 ```
 

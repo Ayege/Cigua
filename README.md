@@ -18,7 +18,7 @@ and model files before they are installed or deployed.
 
 <br>
 
-<img src="docs/assets/scan.png" alt="cigua ci on examples/vulnerable-agent-repo: 23 findings and RESULT: FAIL" width="900">
+<img src="docs/assets/scan.png" alt="cigua ci on examples/vulnerable-agent-repo: 22 findings and RESULT: FAIL" width="900">
 
 <sub>Real output: <code>cigua ci</code> on <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a>.</sub>
 
