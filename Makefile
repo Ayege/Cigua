@@ -239,6 +239,7 @@ fuzz:
 	$(GO) test ./adapters/outbound/registries/ -run '^$$' -fuzz '^FuzzZstdLayer$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/events/ -run '^$$' -fuzz '^FuzzReceive$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/indicators/ -run '^$$' -fuzz '^FuzzParseFeed$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./plugins/cloud-guardrails/lang/ -run '^$$' -fuzz '^FuzzRead$$' -fuzztime $(FUZZTIME)
 
 # Every fuzz target must run in `make fuzz` (SEC-03): fails on one that does not.
 fuzz-gate:
