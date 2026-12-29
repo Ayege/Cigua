@@ -250,7 +250,7 @@ plugins:
     scorecard: unscored
     media: [audio/*, video/webm, video/mp4]
     detections: [CG-PI-004, CG-DLP-003]
-    note: PyAV bundles FFmpeg libraries under LGPL-2.1; they run only in the isolated decode worker, dynamically linked. Needs an ADR-0014 note on the LGPL component before publication.
+    note: The image builds an audio-only FFmpeg (LGPL-2.1-or-later, dynamically linked, used only in the isolated decode worker) and PyAV against it, with no GPL codec (ADR-0014, amendment of 2026-12-28). Publishing it needs an offer of the FFmpeg source.
     status: unpublished
     tier: community  # G14: ML transcription without a Bench scorecard yet (multimodal suite not gated)
     owner: cigua-maintainers
