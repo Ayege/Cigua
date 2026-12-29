@@ -78,6 +78,30 @@ unseen data, the gap is written into [known gaps](known-gaps.md) as a limit of
 rules, and the work moves on.
 
 Every round is free and local: no paid model, no rented machine, no upload.
+The one exception is the judge budget below.
+
+## The judge budget: 10 USD
+
+On 2026-12-28 the maintainer approved up to 10 USD for the opt-in Claude skill
+judge (`--judge claude`, ADR-0077), to be spent only after the backlog is
+finished. Rules cannot read what an instruction means, so the judge is spent
+where rules are weakest and nowhere else.
+
+- **What it measures:** the judge on top of the frozen rules, on the
+  behaviours that exist only as instructions and on the same number of safe
+  skills, so that the catch rate and the false-alarm rate both have a number.
+- **When:** after round 4, on the rules frozen then, so the judge is measured
+  on what the rules still miss. If round 4 is not needed, after the last
+  skill round.
+- **How the money is kept:** the protocol section fixes the model, the prompt
+  and the sample before the first call. A trial of 20 skills gives the cost
+  for each skill; the sample is then sized to end under 9 USD, and the run
+  stops at 10 USD whatever is left.
+- **Which skills:** a random sample of the development half, picked by hash.
+  The held-out half and SkillTrustBench's sealed cases are not sent.
+- **What is published:** the judge's numbers beside the rules alone, as a
+  separate column that is never credited to the default scan, with what was
+  spent.
 
 ## Test data: the first thing to settle
 
@@ -106,7 +130,7 @@ mechanism together.
 | 1 | Split attacks; credential theft | Follow a value across files: a script that `SKILL.md` tells the agent to run is read as part of that instruction, and a secret read in one file and sent in another is one flow |
 | 2 | Persistence, malware delivery, remote code execution, ransomware | Behaviour rules as in B684, written from the disagreements with Cisco and agent-audit on the development half |
 | 3 | Wild skills | Rules for what the wild skills of the development half do after the lure: what is fetched, where it runs, what it reads. Scored on the wild set collected in round 1 |
-| 4 | Instruction-only attacks, if B688 left the number near one in ten | A second pass of the flow reading of B688. If two rounds do not move it, this is the limit of rules, and the opt-in judge is the documented answer |
+| 4 | Instruction-only attacks, if B688 left the number near one in ten | A second pass of the flow reading of B688. If two rounds do not move it, this is the limit of rules, and the opt-in judge, measured with the budget above, is the documented answer |
 | 5 | Model-file false alarms, if still above 1% | The file kinds that still fail: TorchScript archives first (16 of 20 after round 4), then joblib and Keras names. Scored on new safe files and a new set of malicious repositories, with "files read" counted for each scanner |
 
 Rounds 1 to 4 touch the skill rules and run one at a time. Round 5 touches
@@ -119,7 +143,7 @@ other files and can run beside any of them.
 | Start each round | That round | Not started |
 | The collection rule for a wild set | A real catch rate in rounds 1 and 3 | Second-look scores, reported as such |
 | Open SkillTrustBench's sealed 556 | The leaderboard number | Stays sealed |
-| Any paid run (the Claude skill judge on instruction-only attacks) | A number above the limit of rules in round 4 | Not run |
+| Any paid run beyond the 10 USD approved for the Claude skill judge | More judge runs, other paid models, rented machines | Not run |
 | Submit a result to an outside board | Publication there | Not submitted |
 
 ## When it is done

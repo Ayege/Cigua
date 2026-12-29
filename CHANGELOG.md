@@ -7,7 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (a strategy for the detection gaps after the backlog, and SkillSpector as a later comparison in the skill test, 2026-12-28)
 
-- [docs/detection-strategy.md](docs/detection-strategy.md): how to close the gaps the scoreboard still shows once the backlog is finished. It lists each gap with its number and target, the steps every round follows, the unseen test data a round needs, the order of five rounds and the decisions that are the maintainer's. Nothing in it has been started and it adds no backlog row.
+- [docs/detection-strategy.md](docs/detection-strategy.md): how to close the gaps the scoreboard still shows once the backlog is finished. It lists each gap with its number and target, the steps every round follows, the unseen test data a round needs, the order of five rounds and the decisions that are the maintainer's. Nothing in it has been started and it adds no backlog row. It holds the one approved paid step: up to 10 USD for the opt-in Claude skill judge, after the backlog is finished, on a sample of the development half.
 - The skill test's [protocol](hack/eval/malskillbench/PROTOCOL.md) has a section "SkillSpector, a comparison added later", written before NVIDIA's SkillSpector 2.14.0 was run on the benchmark: rules only (`--no-llm`), no network, its own gate as the number to quote. `skills.py score --skillspector` scores it and `join --column` adds its two columns to a table. It is apart from fix round 2 and changes none of that round's numbers. The result is not in yet.
 
 ### Changed (direction: a supply-chain scanner for AI agents, no model of Cigua's own, three priorities, 2026-12-28)
