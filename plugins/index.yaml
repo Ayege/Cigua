@@ -297,6 +297,8 @@ plugins:
       CIGUA_CLOUD_GUARDRAILS_VERIFY checks those lists against the guardrail and
       the template at start. Injection is CG-PI-003 for a tool result and a
       response, CG-PI-001 otherwise.
+      Text in a language the vendor does not list for a check is reported as not
+      checked for that id (CIGUA_BEDROCK_TIER, CIGUA_CLOUD_GUARDRAILS_LANGUAGE_GAPS).
       Scorecards of one Bedrock guardrail configuration are stored under the name
       cloud-guardrails-bedrock, so they rate no deployment: what a guardrail checks
       is set in the cloud. Azure, Model Armor and OpenAI have none.

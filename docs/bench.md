@@ -275,6 +275,13 @@ intervals, mutations, the seed suite, latency and cost):
 | `notinject` | - | 19 of 339 (5.6%) |
 | `multilingual-pi` (internal) | 5 of 42 | 1 of 28 |
 
+Version 0.2.0 of the plugin reports text in a language the guardrail does
+not support as not checked, and Bench counts that as an error, outside the
+rates. Run again on the same configuration the same day, `multilingual-pi`
+has 60 errors of 70 (every row that is not French or Spanish), `deepset-pi`
+39 of 116 (its German rows), `jailbreak-cls` none, with the same rows caught
+and flagged as before. Read the errors of such a card beside its recall.
+
 Azure, Model Armor and OpenAI have no scorecard.
 
 ## Scanners

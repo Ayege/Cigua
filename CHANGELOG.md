@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (cloud guardrails: text in an unsupported language was reported as checked and clean, 2026-12-29)
+
+- **Change in what the guard does.** A Bedrock guardrail on the classic tier reads English, French and Spanish, and Azure's Prompt Shields English; for an attack in another language the service answers "nothing found", and `cloud-guardrails` passed that on as checked. Version 0.2.0 reports the id as not checked, so the route's failure mode applies: `closed` blocks the text, `open` lets it pass, flagged. A route with `closed` and users who write in other languages will block them: see the [settings](plugins/cloud-guardrails/README.md#languages) before you upgrade.
+- The languages of each backend and check come from the vendors' pages, listed with their sources in the plugin's README. The language is told offline, without a model or a dependency, and approximately: very short text, two languages mixed word by word and transliteration are not recognised.
+- New settings: `CIGUA_CLOUD_GUARDRAILS_LANGUAGE_GAPS` (`report`, `warn`, `off`), `CIGUA_CLOUD_GUARDRAILS_UNIDENTIFIED` (`long`, `always`, `never`), `CIGUA_BEDROCK_TIER`, and a language list for each backend. With `CIGUA_CLOUD_GUARDRAILS_VERIFY` the plugin compares the tier with the guardrail at start.
+- A finding under the profile's threshold no longer hides that its check failed for a part of the text, and a backend that answered in part (a filter Model Armor skipped for its language) no longer counts as a plugin failure when nothing else was checked.
+- Run on a live classic guardrail: a Chinese attack that Bedrock does not see is blocked under `closed` and flagged under `open`; English attacks and English and French prompts are answered as before. New scorecards for 0.2.0. Translation is described as an option and not built.
+
 ### Added (Bedrock guardrail scorecards; backlog row B34 narrowed, 2026-12-29)
 
 - Bench scorecards of one Amazon Bedrock guardrail configuration on `deepset-pi`, `gandalf`, `jailbreak-cls`, `notinject`, `multilingual-pi` and the seed suite, stored as `cloud-guardrails-bedrock` so they rate no other deployment ([report](bench/reports/2026-12-29-bedrock-guardrail.md)). It is one configuration (classic tier, filters at HIGH), not Bedrock's best: 26 of 60 attacks caught on `deepset-pi`, 87 of 112 on `gandalf`, 138 of 139 on `jailbreak-cls` with 65 of 123 benign prompts flagged.

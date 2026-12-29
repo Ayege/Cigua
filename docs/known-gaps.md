@@ -36,7 +36,9 @@ Tracking: [Bench](bench.md)
 
 The injection classifiers flag 36% of benign non-English prompts. The opt-in translation pass (`CIGUA_TRANSLATE=1`) cuts that to 4% at the same recall, at about 0.7 s more per flagged prompt on CPU (0.3 s with the CTranslate2 int8 model). A mistranslation can hide an attack.
 
-Tracking: [ADR-0032](adr/0032-translation-pass.md)
+**Cloud guardrails read fewer languages.** A Bedrock guardrail on the classic tier checks English, French and Spanish, and Azure's Prompt Shields English. The `cloud-guardrails` plugin (0.2.0) reports text in another language as not checked, so the route's failure mode decides: `closed` blocks your users who write in it, `open` lets it pass, flagged. It does not check that text, and it does not translate it. It tells the language from the words and letters, so an attacker who writes one to three words, mixes two languages word by word or writes Russian in Latin letters can still have a text counted as checked ([languages](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#languages)). The guard applies the failure mode even when another plugin, such as `ml-detectors`, did check the text.
+
+Tracking: [ADR-0032](adr/0032-translation-pass.md), [threat T319](threat-model.md)
 
 ## Windowed streaming is opt-in
 

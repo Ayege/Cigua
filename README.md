@@ -414,8 +414,12 @@ It ships without:
 - **The previews below as release artifacts.** You build them from source,
   and some of their checks still wait on an end-to-end run on a cluster.
 - **Live vendor runs.** SIEM pipelines, cloud guardrails and cloud posture are
-  tested against fakes. One Bedrock guardrail was run once, for its
+  tested against fakes. One Bedrock guardrail was run, for its
   [scorecard](bench/reports/2026-12-29-bedrock-guardrail.md).
+- **Languages of cloud guardrails.** They check few languages (a classic
+  Bedrock guardrail English, French and Spanish). Text in another one is
+  reported as not checked, so your failure mode decides; it is
+  [not translated](plugins/cloud-guardrails/README.md#languages).
 - **An external review.** No audit, OpenSSF Scorecard or second maintainer
   yet.
 
