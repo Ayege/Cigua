@@ -7,7 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (a new logo, 2026-12-29)
 
-- The logo is now a cream palmchat on a royal-palm frond in a palm-green square, with the wordmark drawn as outlines in Plus Jakarta Sans. It replaces the shield with a gradient. The files keep their names (`docs/assets/logo.svg`, `logo-dark.svg`, `docs/assets/brand/mark.svg` and the console's `static/logo.svg`, `logo-dark.svg`, `mark.svg`), so the README and the console show it without other changes. `docs/brand.md` has the new rules. The console's pages are not restyled yet.
+- The logo is now one arching royal-palm frond with a small palmchat perched on it, in royal palm on light backgrounds and cream on dark ones, beside the word "cigua" in lowercase, drawn as outlines in Fraunces SemiBold. It replaces the shield with a gradient. The files keep their names (`docs/assets/logo.svg`, `logo-dark.svg`, `docs/assets/brand/mark.svg` and the console's `static/logo.svg`, `logo-dark.svg`, `mark.svg`), so the README and the console show it without other changes. `docs/brand.md` has the new rules. The console's pages are not restyled yet.
 
 ### Changed (the cosign pins of Kyverno and SPIRE at the first release, 2026-12-29)
 

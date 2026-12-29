@@ -18,25 +18,28 @@ sharp.
 | [`assets/logo-dark.svg`](assets/logo-dark.svg) | Dark backgrounds (dark-mode GitHub, slides) |
 | [`assets/brand/mark.svg`](assets/brand/mark.svg) | The mark alone: avatars, favicons, stickers |
 
-The mark is a palmchat perched on a royal-palm frond, in a soft square. The
-bird is one flat shape in plumage cream; the streaks of its breast are cut
-out of it and show the square behind. The square is royal palm on light
-backgrounds; on dark backgrounds the colors swap (a cream square, a palm
-bird). There is no gradient and no shield: the logo follows the Palm canopy
+The mark is one arching royal-palm frond with a small palmchat perched
+where the frond starts to bend. Frond and bird are one flat shape in one
+color: royal palm on light backgrounds, plumage cream on dark ones. There is
+no gradient, no outline and no shield. The logo follows the Palm canopy
 direction chosen for the console, where a palm-green frame holds a bright
 cream work area.
 
-The wordmark is Plus Jakarta Sans Bold (SIL Open Font License), drawn as
-outlines, so the logo needs no font where it is shown.
-- Keep clear space of at least half the square's width on every side.
-- Minimum size: 24 px tall on screen, 10 mm in print. Under 48 px use the
-  flat version below, which has a plain stem with no leaflets.
-- Never recolor the bird red, orange or yellow, and never set the square in
-  the success green: palm green is not a status color.
+The wordmark is "cigua" in lowercase, set in Fraunces SemiBold with soft
+corners (SIL Open Font License) and drawn as outlines, so the logo needs no
+font where it is shown.
 
-The console uses the flat version at 28 px
-(`adapters/inbound/console/static/logo.svg`, `logo-dark.svg` and `mark.svg`
-for the favicon). Use the full logo everywhere else.
+- Keep clear space of at least half the mark's width on every side.
+- Minimum size: 24 px tall on screen, 10 mm in print.
+- One color only. For merchandise the mark also works in ink, and in cream on
+  a royal-palm square or circle.
+- Never recolor the mark red, orange or yellow, and never set it in the
+  success green: palm green is not a status color.
+
+The console uses the logo at 28 px
+(`adapters/inbound/console/static/logo.svg` and `logo-dark.svg`), and
+`mark.svg`, the cream frond on a royal-palm square, as the favicon. Use the
+full logo everywhere else.
 
 ## Summary
 
