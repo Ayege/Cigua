@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (model files: false alarms of round 5, before round 6 is frozen, 2026-12-28)
+
+- **A chat template that Jinja provably refuses is a warning (medium), no longer a failure (high).** Jinja parses a whole template before it renders any of it, so nothing in such a template runs. Three exact forms count: `$` outside strings, an expression that starts with `.` (Ollama's Go templates), and a name right after a string (`'the user's text'`). Everything else the reader cannot parse still fails, and so does a refused template with an escape name written in it. Compared with Jinja 2.11.3, 3.0.3 and 3.1.6 on 118,899 random templates: none that the rule calls refused was accepted.
+- **`TABLE[key]` right after `{% if key in TABLE %}` is read as one of the table's values** (B682), when the template sets the table once, at its top level, to a dict literal.
+- **34 image transforms of torchvision and `InterpolationMode` are on the safe list**, by exact name, read in the source of five releases. `Lambda` stays off it.
+- On the files behind round 5's false alarms, 5 go from high to medium, 2 pass, and 1 template with lookups in a table that may change still fails. Those files are seen, so this is not a measurement.
+
 ### Changed (model files, round 5 scored once: the two safe strata, 2026-12-28)
 
 - `bench/reports/2026-12-28-fresh-model-files-round-5.md` and its data: Cigua flags 12 of 1,094 new safe files (1.1%, 0.6 to 1.9; picklescan 6, modelscan 5), no lower than rounds 2 and 3 (p = 0.86) and the same 12 as the scanner of round 4; 9 of 1,091 (0.8%) without 3 test attacks. On 318 files drawn by kind (not a rate) 20 are flagged, 15 of them proofs of concept. B686 holds: no file is flagged for a class of the pinned releases and 17 pass that the scanner of round 4 flags. B685 is not measured (no new TorchScript archive under 10 MB) and B689 was not exercised (no file names one of its functions), so the three rows stay open, with these facts in them. The malicious stratum was not run. The scanner is unchanged.

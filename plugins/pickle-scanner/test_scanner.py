@@ -5929,5 +5929,31 @@ class TemplateTableTest(unittest.TestCase):
         self.assertEqual(file("m.gguf", two), ["high"])
 
 
+
+class TorchvisionTransformsTest(unittest.TestCase):
+    """The image transforms that a saved classifier keeps, by exact name."""
+
+    M = "torchvision.transforms.transforms"
+
+    def severities(self, *names, call=b""):
+        data = b"\x80\x02" + b"".join(b"c" + m.encode() + b"\n" + n.encode() + b"\n" + (call or b"0") for m, n in names) + b"N."
+        return [f["severity"] for f in scanner.findings_for("m.pt", data) if f["severity"] != "info"]
+
+    def test_the_transforms_pass(self):
+        self.assertEqual(self.severities((self.M, "Compose"), (self.M, "Resize"), (self.M, "ToTensor"), (self.M, "Normalize"),
+                                         ("torchvision.transforms.functional", "InterpolationMode")), [])
+        # Compose() made and its state set, as protocol 2 writes it
+        self.assertEqual(self.severities((self.M, "Compose"), call=b")\x81}b0"), [])
+
+    def test_what_is_not_listed_still_fails(self):
+        for m, n in ((self.M, "Lambda"), (self.M, "os"), (self.M, "Compose.__call__"), (self.M, "torch.load"),
+                     ("torchvision.transforms.functional", "to_tensor"), ("torchvision.transforms", "os"),
+                     ("torchvision.datasets.utils", "download_url"), ("torchvision.datasets.folder", "pil_loader")):
+            self.assertTrue({"high", "critical"} & set(self.severities((m, n))), (m, n))
+
+    def test_an_attack_beside_the_transforms_is_found(self):
+        self.assertIn("critical", self.severities((self.M, "Compose"), ("posix", "system")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -180,6 +180,16 @@ SAFE_EXACT = {
     # (`generate.py check` refuses one)
     "tensorflow.python.keras.metrics.CategoricalAccuracy", "tensorflow.python.keras.metrics.Mean",
 }
+# The image transforms of torchvision, which a classifier keeps with its weights (Ultralytics does). Read by hand in the
+# source of 0.15.2, 0.18.1, 0.20.1, 0.23.0 and 0.29.2: each is defined in all five, none has a hook that a load runs of
+# its own (__reduce__, __setstate__, __new__, __setattr__), and the constructors only check and store what they are given.
+# `Lambda` is left out, as it holds a function, and so are `RandomTransforms`, the bare base, and torchvision.transforms.v2.
+SAFE_EXACT |= {"torchvision.transforms.functional.InterpolationMode"} | {"torchvision.transforms.transforms." + n for n in (
+    "CenterCrop ColorJitter Compose ConvertImageDtype ElasticTransform FiveCrop GaussianBlur Grayscale "
+    "LinearTransformation Normalize PILToTensor Pad RandomAdjustSharpness RandomAffine RandomApply RandomAutocontrast "
+    "RandomChoice RandomCrop RandomEqualize RandomErasing RandomGrayscale RandomHorizontalFlip RandomInvert RandomOrder "
+    "RandomPerspective RandomPosterize RandomResizedCrop RandomRotation RandomSolarize RandomVerticalFlip Resize TenCrop "
+    "ToPILImage ToTensor").split()}
 # BEGIN GENERATED SAFE CLASSES (hack/safelist/generate.py)
 # Classes of scikit-learn and Keras by the module and name a pickle gives them, from the releases
 #   scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
