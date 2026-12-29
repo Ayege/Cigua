@@ -53,9 +53,10 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 
 	t.Run("a value keeps the source it was first seen in, and a mark says where it was", func(t *testing.T) {
 		s := mk(10, 10)
+		const second = "call_2"
 		first := domain.ContentSource{Kind: domain.SourceToolResult, Tool: "fetch_page", CallID: "call_1", Time: t0}
-		later := domain.ContentSource{Kind: domain.SourceToolResult, Tool: "read_mail", CallID: "call_2", Time: t0.Add(time.Minute)}
-		mark := domain.ContentSource{Kind: domain.SourceToolResult, CallID: "call_2", Finding: "CG-PI-003", Time: t0.Add(time.Minute)}
+		later := domain.ContentSource{Kind: domain.SourceToolResult, Tool: "read_mail", CallID: second, Time: t0.Add(time.Minute)}
+		mark := domain.ContentSource{Kind: domain.SourceToolResult, CallID: second, Finding: "CG-PI-003", Time: t0.Add(time.Minute)}
 		record := func(l domain.ProvenanceLabel, src domain.ContentSource, hs ...domain.ValueHash) {
 			t.Helper()
 			r := domain.ProvenanceRecord{Label: l, Values: hs, Sources: []domain.SourcedValues{{Source: src, Values: hs}}}
@@ -71,13 +72,13 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 		if got := v.Sources[h(1)]; got.CallID != "call_1" || got.Order != 1 || !got.Time.Equal(t0) {
 			t.Fatalf("source of 1 = %+v", got)
 		}
-		if got := v.Sources[h(2)]; got.CallID != "call_2" || got.Order != 2 {
+		if got := v.Sources[h(2)]; got.CallID != second || got.Order != 2 {
 			t.Fatalf("source of 2 = %+v", got)
 		}
 		if _, ok := v.Sources[h(3)]; ok {
 			t.Fatal("a value never seen has a source")
 		}
-		if len(v.Flagged) != 1 || v.Flagged[0].Finding != "CG-PI-003" || v.Flagged[0].CallID != "call_2" {
+		if len(v.Flagged) != 1 || v.Flagged[0].Finding != "CG-PI-003" || v.Flagged[0].CallID != second {
 			t.Fatalf("flagged = %+v", v.Flagged)
 		}
 		if got := look(t, s, domain.ProvenanceKey{Agent: a.Agent, Session: "other"}, t0, h(1)); len(got.Sources) != 0 || len(got.Flagged) != 0 {

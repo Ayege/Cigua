@@ -35,6 +35,9 @@ type Format string
 // keyFunctionCall is the OpenAI function-call key and Responses item type.
 const keyFunctionCall = "function_call"
 
+// keyToolUse holds a Bedrock Converse tool call.
+const keyToolUse = "toolUse"
+
 // keyDocument is a document block type (Anthropic, Bedrock Converse) and
 // a Cohere citation source's type and field.
 const keyDocument = "document"
@@ -521,7 +524,7 @@ var protocolKeys = func() map[string]string {
 	}
 	for _, k := range []string{"params", "name", "arguments", "input", "args", "result", "error",
 		"messages", "message", "content", "contents", "parts", "text", "tools", "tool_calls",
-		"function", keyFunctionCall, "functionCall", "toolUse", "custom", "output", "choices",
+		roleFunction, keyFunctionCall, "functionCall", keyToolUse, "custom", "output", "choices",
 		"delta", "system", "prompt", "instructions", "action", "operation", "candidates"} {
 		add(k)
 	}
@@ -1343,7 +1346,7 @@ func (p *parsed) findCalls(v any) {
 			return
 		}
 		handled := map[string]bool{}
-		for _, k := range []string{"function", keyFunctionCall, "functionCall", "toolUse", "custom"} {
+		for _, k := range []string{roleFunction, keyFunctionCall, "functionCall", keyToolUse, "custom"} {
 			fn := obj(t[k])
 			name, ok := str(fn["name"])
 			if !ok || name == "" {
@@ -2440,7 +2443,7 @@ func (s *stream) event(ev any) {
 	// contentBlockStart; its input arrives as string fragments in
 	// contentBlockDelta, both keyed by contentBlockIndex.
 	if cbs := obj(m["contentBlockStart"]); cbs != nil {
-		if tu := obj(obj(cbs["start"])["toolUse"]); tu != nil {
+		if tu := obj(obj(cbs["start"])[keyToolUse]); tu != nil {
 			sc := s.call("bedrock/" + strconv.Itoa(intOf(cbs["contentBlockIndex"])))
 			sc.name, _ = str(tu["name"])
 			p.skipTree(cbs["start"])
@@ -2450,7 +2453,7 @@ func (s *stream) event(ev any) {
 		d := obj(cbd["delta"])
 		// The block key is built only for a tool use or reasoning delta, not
 		// for each text delta.
-		if tu, rc := obj(d["toolUse"]), obj(d["reasoningContent"]); tu != nil || rc != nil {
+		if tu, rc := obj(d[keyToolUse]), obj(d["reasoningContent"]); tu != nil || rc != nil {
 			block := "bedrock/" + strconv.Itoa(intOf(cbd["contentBlockIndex"]))
 			if in, ok := str(tu["input"]); ok {
 				s.call(block).args.WriteString(in)

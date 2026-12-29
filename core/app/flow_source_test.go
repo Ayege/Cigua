@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,5 +94,25 @@ func TestHeldApprovalKeepsWhyAndMasksSensitiveArguments(t *testing.T) {
 	}
 	if ok, _, _ := approvals.Consume(context.Background(), call); !ok {
 		t.Fatal("the approved call was not covered")
+	}
+}
+
+// What cannot be told apart is all masked.
+func TestSensitiveArguments(t *testing.T) {
+	args := map[string]any{"card": "4111", "note": "hello", "n": map[string]any{"deep": "4111"}}
+	for name, c := range map[string]struct {
+		found []string
+		all   bool
+		want  []string
+	}{
+		"nothing found":      {},
+		"held by two":        {found: []string{"4111"}, want: []string{"card", "n"}},
+		"held as no value":   {found: []string{"9999"}, want: []string{}},
+		"a finding anywhere": {all: true},
+	} {
+		names, all := sensitiveArgs(domain.ToolCall{Arguments: args, Sensitive: c.found, SensitiveAll: c.all})
+		if wantAll := c.all || name == "held as no value"; all != wantAll || !slices.Equal(names, c.want) {
+			t.Errorf("%s: %v %v", name, names, all)
+		}
 	}
 }

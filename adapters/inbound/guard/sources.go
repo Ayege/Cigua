@@ -29,7 +29,7 @@ func resultOf(t map[string]any, parentKey string) (ref callRef, ok bool) {
 		ref.id, _ = str(t["id"])
 	case parentKey == "toolResult":
 		ref.id, _ = str(t["toolUseId"])
-	case role == "tool" || role == "function":
+	case role == "tool" || role == roleFunction:
 		ref.tool, _ = str(t["name"])
 		ref.id, _ = str(t["tool_call_id"])
 	case resultType(ty):
@@ -57,7 +57,7 @@ func callNames(v any, parentKey string, out map[string]string) {
 		name, _ := str(t["name"])
 		var id string
 		switch ty, _ := str(t["type"]); {
-		case parentKey == "toolUse":
+		case parentKey == keyToolUse:
 			id, _ = str(t["toolUseId"])
 		case ty == "function_call" || ty == "custom_tool_call":
 			id, _ = str(t["call_id"])

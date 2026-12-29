@@ -10,7 +10,7 @@ import (
 
 func TestApprovalKeepsWhyItWasHeld(t *testing.T) {
 	held := &domain.HoldDetail{
-		Event: domain.DecisionEvent{Kind: domain.KindToolCall, Action: domain.ActionRequireApproval, Control: domain.ControlFlow, ToolClass: domain.ClassEgress},
+		Event:     domain.DecisionEvent{Kind: domain.KindToolCall, Action: domain.ActionRequireApproval, Control: domain.ControlFlow, ToolClass: domain.ClassEgress},
 		Arguments: []domain.ArgSource{{Name: "to", Sources: []domain.ContentSource{{Kind: domain.SourceToolResult, Tool: "fetch", CallID: "c1", Order: 1}}}},
 		Sensitive: []string{"card"},
 	}

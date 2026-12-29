@@ -703,7 +703,11 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 				hidden = append(hidden, domain.Span{Start: off, End: off + len(seg.text)})
 			}
 			if d == domain.DirectionToolResult {
-				sources = addSource(sources, off, off+len(seg.text), seg.result, server)
+				ref := seg.result
+				if proto != domain.ProtocolLLMChat {
+					ref = callRef{} // the server or peer wrote every field of it
+				}
+				sources = addSource(sources, off, off+len(seg.text), ref, server)
 			}
 			off += len(seg.text)
 		}

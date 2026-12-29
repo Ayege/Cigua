@@ -10,14 +10,14 @@ import (
 
 func heldApproval() domain.Approval {
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	name := "to‮</script>" + strings.Repeat("x", 500)
+	name := "to\u202e</script>" + strings.Repeat("x", 500)
 	src := domain.ContentSource{Kind: domain.SourceToolResult, Tool: "fetch\x1b_page", CallID: "call_1", Time: at, Order: 2}
 	mark := src
 	mark.Finding, mark.Detector = "CG-PI-003", "guard-model"
 	return domain.Approval{Arguments: map[string]any{"card": "4111111111111111"}, Held: &domain.HoldDetail{
 		Event: domain.DecisionEvent{Kind: domain.KindToolCall, Action: domain.ActionRequireApproval, Control: domain.ControlFlow,
 			ToolClass: domain.ClassEgress, FlowMode: domain.FlowApprove, Destinations: []string{"4111111111111111"},
-			Reasons: []string{"sends data to 4111111111111111‮"}},
+			Reasons: []string{"sends data to 4111111111111111\u202e"}},
 		Arguments: []domain.ArgSource{{Name: name, Sources: []domain.ContentSource{src}}},
 		Flagged:   []domain.ContentSource{mark}, Sensitive: []string{"card"},
 	}}
@@ -37,7 +37,7 @@ func TestHoldSaysWhereValuesCameFromAsSafeText(t *testing.T) {
 			t.Errorf("missing %q in\n%s", want, all)
 		}
 	}
-	for _, bad := range []string{"4111111111111111", "‮", "\x1b", strings.Repeat("x", 100)} {
+	for _, bad := range []string{"4111111111111111", "\u202e", "\x1b", strings.Repeat("x", 100)} {
 		if strings.Contains(all, bad) {
 			t.Errorf("shows %q in\n%s", bad, all)
 		}
