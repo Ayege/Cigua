@@ -949,10 +949,11 @@ func (p *pyParser) binary(level int) *pyExpr {
 }
 
 func (p *pyParser) unary() *pyExpr {
-	pos, sign := p.cur().pos, ""
+	pos := p.cur().pos
+	var signs strings.Builder
 	for {
 		if t := p.cur(); t.kind == pyOp && (t.s == "-" || t.s == "+" || t.s == "~") {
-			sign += t.s
+			signs.WriteString(t.s)
 			p.i++
 			continue
 		}
@@ -967,7 +968,7 @@ func (p *pyParser) unary() *pyExpr {
 		e = &pyExpr{op: xBin, s: "**", pos: pos, a: e, b: p.unary()}
 		p.depth--
 	}
-	if sign != "" {
+	if sign := signs.String(); sign != "" {
 		return &pyExpr{op: xUnary, s: sign, pos: pos, a: e}
 	}
 	return e

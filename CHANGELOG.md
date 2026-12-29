@@ -13,6 +13,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `hack/eval/malskillbench/PROTOCOL-skillhub.md` fixes how SkillHub (2,396 skills from 118 repositories, published with the Skill2Env paper, arXiv 2612.31936) is scanned once after the fix round 4 freeze: seen repositories and contents are removed first, every flagged skill is read and classed, and the rate is quoted as a lower bound because the set leaves out skills that need an account or a key.
 
+### Fixed (Python programs in tool calls: reading time, 2026-12-29)
+
+- A long row of signs (`x = -----…1`) took time in the square of its length to parse, up to 0.6 s for 60,000 of them. Now 14 ms.
+- `TestPythonBounds` no longer depends on seconds of the clock, which failed on a busy machine. It compares the processor time of two lengths of each shape of program and checks that the work stays within the reader's budget.
+
 ### Changed (a Python program in a tool call is judged by what it does; coraza-crs 0.10.0, 2026-12-29)
 
 - **The web-attack rules blocked ordinary Python files for being code** (292 of 327 files of packages nobody here had read). The guard now follows a program argument (`code`, `source`, `cell_source` and similar, or a `.py` file that is written) without running it. Harm is `CG-AG-006`; a program followed to its end that does nothing to explain is left out of what those rules see; everything else is judged as before. On the same files 90 are still blocked, against a target of 5% ([ADR-0089](docs/adr/0089-programs-in-tool-calls-are-read.md), [report](bench/reports/2026-12-29-external-suites.md#round-2-programs-in-tool-calls-and-coraza-crs-0100)).
