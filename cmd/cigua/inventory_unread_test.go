@@ -151,8 +151,8 @@ func TestBOMSaysThatASourceFailed(t *testing.T) {
 		t.Errorf("the BOM holds a local path:\n%s", stdout)
 	}
 
-	_, stdout, _ = runCLISplit(t, "bom", "--path", filepath.Join(root, "mistyped"), "--intel-dir", intel)
-	if !strings.Contains(stdout, `"source filesystem failed, so its list may be short"`) {
-		t.Errorf("the BOM of a path that does not exist makes no statement:\n%s", stdout)
+	code, stdout, stderr = runCLISplit(t, "bom", "--path", filepath.Join(root, "mistyped"), "--intel-dir", intel)
+	if code == 0 || stdout != "" || !strings.Contains(stderr, "mistyped") {
+		t.Errorf("a path that does not exist gives no BOM and an error: exit %d, %q, %s", code, stdout, stderr)
 	}
 }

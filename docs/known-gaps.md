@@ -77,6 +77,7 @@ Still passing the gate after the last fix round of 2026-12-23 (each is the same 
 - a long string of which only the last 128 bytes are read where a name that holds it is written into a command, so an interpreter before them is lost;
 - a file that a splatted hash table of PowerShell names only in `-ArgumentList`, a name made at run time by anything but joined strings, and a value kept in a data structure and read back by a function the reader does not follow;
 - a file with a document extension (html, htm, csv, pdf, txt, json, md, log, xml, png, jpg) that `Start-Process` or `Invoke-Item` opens by its name, so a downloaded `.html` page with a script in it passes, while a document whose name is kept in a variable (`$doc = "$env:TEMP\guide.pdf"`, then `Start-Process $doc`) is still reported as a run;
+- in JavaScript, a value that one `function` puts in a name it does not declare and another `function` runs (`function get() { c = atob(p) }`, `function go() { eval(c) }`): what a function sets is taken for its own; between the methods of a class it is followed;
 - a `postinstall` script of a `package.json` that pipes a download into a shell, which is medium.
 
 On 2026-12-28 a scan of the 15 skills installed on a developer's machine reported four of them as high, all by mistake; the four causes are fixed. Those skills are now seen data, so how often a new safe skill is reported after the fix is not measured.
