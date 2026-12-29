@@ -47,14 +47,14 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 	if r == guide && !proseExts[strings.ToLower(filepath.Ext(path))] {
 		hidden = spokenInstruction
 	}
-	u := &usage{b: b, role: r}
+	u := &usage{b: b, role: r, root: rootOf(path, r)}
 	if r == order && strings.EqualFold(filepath.Base(path), "SKILL.md") {
 		u.about = skillAbout(b)
 	}
 	out := match(path, b, hidden, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ", true, u.judge)
 	out = append(out, revealed(path, b, "CG-SC-006", sevHigh, "hidden instruction in "+what+": ")...)
 	out = append(out, match(path, b, dangerousCommand, "CG-SC-006", sevCritical, what+" instructs to run a command that ", false, u.judge)...)
-	out = append(out, sendsFinding(path, b, what, r)...)
+	out = append(out, sendsFinding(path, u.root, b, what, r)...)
 	about := u.about
 	if about != nil && u.redirects() {
 		about = nil // the text points an installer elsewhere: the pipe path gives no pass then either
@@ -63,14 +63,22 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 	out = append(out, behaviorFindings(path, b, what, r)...)
 	out = append(out, environmentFindings(path, b, what, r)...)
 	out = append(out, newOrders(out, instructionFindings(path, b, what, r))...)
-	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
+	return append(out, findSecrets(path, b, "CG-SC-005", shownValue(b))...)
+}
+
+// rootOf is the directory of the skill that a text at path is the SKILL.md of, or "" for another text.
+func rootOf(path string, r role) string {
+	if r == order {
+		return filepath.Dir(path)
+	}
+	return ""
 }
 
 // sendsFinding reports the worst network call that takes a secret along. One
 // in a request header is how an API is called, and a guide shows calls with a
 // key in other places too, so these do not fail the default gate.
-func sendsFinding(path string, b []byte, what string, r role) []Finding {
-	at, how := sendsSecret(b, r)
+func sendsFinding(path, root string, b []byte, what string, r role) []Finding {
+	at, how := sendsSecret(b, r, root)
 	if how == 0 {
 		return nil
 	}
@@ -102,12 +110,12 @@ func scanSkillScript(path, root string, b []byte) []Finding {
 	}
 	u := &usage{b: b, role: script}
 	out := match(path, b, dangerousCommand, "CG-SC-006", sevCritical, "skill script ", false, u.judge)
-	sends := sendsFinding(path, b, "skill script", script)
+	sends := sendsFinding(path, root, b, "skill script", script)
 	out = append(out, sends...)
 	if len(sends) == 0 || sends[0].Severity != sevCritical {
 		if send := networkSend.FindIndex(b); send != nil {
 			// Per file, not per line: the read and the send are usually separate statements.
-			if read, ordinary := readsStore(path, b); read != nil {
+			if read, ordinary := readsStore(path, b, depthBelow(root, path)); read != nil {
 				f := Finding{DetectionID: "CG-SC-006", Severity: sevCritical, Message: "skill script reads credentials and sends data to the network",
 					Location: path, Line: lineOf(b, read[0]), Evidence: sanitize(string(b[read[0]:read[1]]))}
 				if ordinary {
@@ -159,11 +167,9 @@ func testFile(path string) bool {
 }
 
 // readsStore returns the first credential store that b reads. When b only
-// names a .env file and does not read it itself, ordinary is true.
-func readsStore(path string, b []byte) (loc []int, ordinary bool) {
-	if at := readsEnvFile.FindIndex(b); at != nil {
-		return at, false
-	}
+// names a .env file, or takes only keys that it names from it, ordinary is true.
+func readsStore(path string, b []byte, depth int) (loc []int, ordinary bool) {
+	at := readsEnvFile.FindIndex(b)
 	eachMatch(credentialRead, b, func(m []int) bool {
 		before := b[max(0, m[0]-300):m[0]]
 		if writeTarget.Match(before[bytes.LastIndexByte(before, '\n')+1:]) {
@@ -174,7 +180,10 @@ func readsStore(path string, b []byte) (loc []int, ordinary bool) {
 		}
 		return ordinary
 	})
-	return loc, ordinary && loadsEnvOnly(path, b)
+	if at == nil {
+		return loc, ordinary && loadsEnvOnly(path, b, false, depth)
+	}
+	return at, (loc == nil || ordinary) && loadsEnvOnly(path, b, true, depth)
 }
 
 // scanInstructions checks AGENTS.md / CLAUDE.md / system prompts.

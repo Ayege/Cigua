@@ -58,7 +58,7 @@ func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, 
 			if why := p.unread[part.Index]; why != "" && ex.Unserved {
 				reason += "; its markup was not read either: " + why
 			}
-			v := domain.Verdict{RequestID: m.RequestID, Action: act, Profile: prof.Name, Reasons: []string{reason}}
+			v := domain.Verdict{RequestID: m.RequestID, Action: act, Profile: prof.Name, Reasons: []string{reason}, Uninspected: true}
 			e.observe(m.Route, proto, part.Direction, v)
 			e.record(ctx, m, proto, part.Direction, v)
 			out.Verdicts = append(out.Verdicts, v)

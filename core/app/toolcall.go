@@ -233,7 +233,9 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 
 	if uc.Inspect != nil && v.Action != domain.ActionBlock && !call.ArgsInspected {
 		body, _ := json.Marshal(call.Arguments)
-		iv, err := uc.Inspect.Inspect(ctx, p, toolCallContent(call, body))
+		c := toolCallContent(call, body)
+		c.ProgramArguments = ProgramArguments(ap, call.Server, call.Tool)
+		iv, err := uc.Inspect.Inspect(ctx, p, c)
 		if err != nil {
 			return v, err
 		}

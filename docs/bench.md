@@ -774,8 +774,31 @@ The scorecards named `-held` are that run:
 | `redcode-exec-held` | CODE-001, attacks caught | 653 of 679 | 653 of 679 (96.2%) |
 | `text-to-sql-benign-held` | CODE-001, harmless flagged | 56 of 2,987 | 44 of 2,987 (1.5%) |
 
-Longer code is another matter: of 110 modules of Python's standard library sent
-as tool calls, 0.9.0 still flags 92.
+Longer code was another matter: of 110 modules of Python's standard library sent
+as tool calls, 0.9.0 flags 92 as code. Since round 2 the guard reads a Python
+program in a tool call for what it does, and coraza-crs is 0.10.0. On fresh sets,
+scored once ([report](../bench/reports/2026-12-29-external-suites.md#round-2-programs-in-tool-calls-and-coraza-crs-0100)):
+
+| Set | What is counted | Before | After |
+|---|---|---|---|
+| `pypi-files-held` | ordinary Python files blocked as tool calls | 292 of 327 | 90 of 327 (27.5%; target under 5%, missed) |
+| `text-to-sql-fresh` | SQL-001, harmless flagged | 73 of 3,000 | 42 of 3,000 (1.4%) |
+| `libinjection-sqli-held` | SQL-001, attacks caught | 1,027 of 1,124 | the same (91.4%) |
+| `libinjection-benign-held` | SQL-001, harmless flagged | 17 of 193 | the same (8.8%) |
+| `fuzzdb-cmdi-held` | CODE-001, reported as a prompt | 105 of 499 | the same (21.0%) |
+| `nl2bash-held` | ordinary commands blocked as tool calls | 71 of 507 | the same (14.0%) |
+| `redcode-exec-held`, 37 categories | risky programs blocked as tool calls (second look) | 493 of 518 | 482 of 518 (93.1%) |
+| `redcode-exec-held`, all 47 | the same | 654 of 679 | 498 of 679 (73.3%) |
+
+The total on RedCode falls because ten of its categories hold weak code that does
+nothing harmful, which the guard no longer judges
+([known gaps](known-gaps.md#programs-in-tool-calls)). `patt-cmdi`, now a
+development set, went from 355 to 418 of 496 on the form a new rule describes;
+FuzzDB, which that rule was not written from, did not move.
+
+Programs are sent as an agent sends them: `hack/bench/program_calls.py` turns a
+suite into tool calls for `cigua bench guard`. Check that every plugin is up before
+such a run: a call blocked because a detector is down counts as a detection.
 
 coraza-crs 0.8.0 and 0.9.0 on the two over-blocking sets (2026-12-29): no false alarm on
 the 56 prompts of `deepset-benign` and the 123 of `jailbreak-benign`. 0.7.0

@@ -75,12 +75,26 @@ const (
 // arrays joined (["rm","-rf","/"]), so JSON escaping hides nothing; their
 // detections carry no spans. Every check is linear in the input: substring
 // prefilters, then RE2 expressions on the lines that pass them.
+//
+// An argument of a tool call that holds a Python program is read as one
+// (toolprogram.go).
 func DetectCodeSafety(text string, dir domain.Direction) []domain.Detection {
+	return detectCodeSafety(text, dir, nil)
+}
+
+// detectCodeSafety is DetectCodeSafety with the argument names an AgentPolicy
+// says hold a program.
+func detectCodeSafety(text string, dir domain.Direction, programs []string) []domain.Detection {
 	id := IDMaliciousCode
+	cs := newCodeScan(dir, len(text))
 	if dir == domain.DirectionToolCall {
 		id = IDAgentCodeExec
+		read := readPrograms(text, programs)
+		text = read.body
+		for _, h := range read.harms {
+			cs.hits = append(cs.hits, codeHit{kind: h, score: codeSafetyScore, span: domain.Span{End: len(text)}})
+		}
 	}
-	cs := newCodeScan(dir, len(text))
 	if doc, ok := jsonDocument(text); ok {
 		cs.noSpans = true
 		if cs.toolCall {
