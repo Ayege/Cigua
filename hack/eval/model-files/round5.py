@@ -209,9 +209,9 @@ def strata(table: str) -> dict[str, list[tables.Row]]:
     return out
 
 
-def split(table: str, to: str) -> list[str]:
+def split(table: str, to: str, parts: dict[str, list[tables.Row]] | None = None) -> list[str]:
     names = []
-    for stratum, rows in strata(table).items():
+    for stratum, rows in (strata(table) if parts is None else parts).items():
         names.append(f"{to}-{stratum}.tsv")
         with open(names[-1], "w", encoding="utf-8") as f:
             if rows:
@@ -228,18 +228,23 @@ def report(table: str, seen_files: list[str], against: list[list[str]]) -> None:
         round2.report(natural, seen_files)
         now = round2.counted(tables.read(natural), seen_files)
         rounds = [round2.counted(tables.read(a[0]), a[1:]) for a in against]
-        if rounds:
-            print("\n## Against earlier rounds, Fisher's exact test, two-sided")
-        for title, keep in (("All files", lambda r: True), ("Those that hold a pickle", lambda r: r["pickle"] == "yes"),
-                            ("Those that hold a chat template", lambda r: r["group"] in round2.TEMPLATES)):
-            pooled = [r for rows in rounds for r in rows]
-            for name, then in [(a[0], rows) for a, rows in zip(against, rounds)] + ([("pooled", pooled)] if len(rounds) > 1 else []):
-                for t in round3.tools(now[0]):
-                    if all(t in r for r in then):
-                        (k1, n1), (k2, n2) = (round3.share([r for r in rs if keep(r)], t) for rs in (then, now))
-                        print(f"  {title}, {name}: {t} {k1} of {n1} then, {k2} of {n2} now, p = {tables.fisher(k1, n1, k2, n2):.4f}")
+        compare(now, rounds, [a[0] for a in against])
         print("\n# The quota stratum: NOT a false alarm rate, its kinds are drawn beyond their share")
         round2.report(quota, seen_files)
+
+
+def compare(now: list[tables.Row], rounds: list[list[tables.Row]], names: list[str]) -> None:
+    """Each tool's share of the rows of now beside that of each earlier round, and of all of them pooled."""
+    if rounds:
+        print("\n## Against earlier rounds, Fisher's exact test, two-sided")
+    pooled = [r for rows in rounds for r in rows]
+    for title, keep in (("All files", lambda r: True), ("Those that hold a pickle", lambda r: r["pickle"] == "yes"),
+                        ("Those that hold a chat template", lambda r: r["group"] in round2.TEMPLATES)):
+        for name, then in [*zip(names, rounds)] + ([("pooled", pooled)] if len(rounds) > 1 else []):
+            for t in round3.tools(now[0]):
+                if all(t in r for r in then):
+                    (k1, n1), (k2, n2) = (round3.share([r for r in rs if keep(r)], t) for rs in (then, now))
+                    print(f"  {title}, {name}: {t} {k1} of {n1} then, {k2} of {n2} now, p = {tables.fisher(k1, n1, k2, n2):.4f}")
 
 
 def calls(body: bytes) -> list[object]:

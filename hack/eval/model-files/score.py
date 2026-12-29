@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the scanners of PROTOCOL.md on every file fetch.py kept, each file alone in its directory.
 
-    python3 -I score.py FILES OUT.tsv --cigua BIN [--cigua-r2 BIN] [--cigua-r3 BIN] [--cigua-r4 BIN]
+    python3 -I score.py FILES OUT.tsv --cigua BIN [--cigua-r2 BIN] [--cigua-r3 BIN] [--cigua-r4 BIN] [--cigua-r5 BIN]
                         [--picklescan CMD] [--modelscan CMD] [--fickling CMD] [--modelaudit CMD] [--jobs N] [--manifest LIST]
 
 One answer for each tool and file goes to OUT.tsv:
@@ -21,7 +21,7 @@ empty or incomplete scan) and on any other (ROUND-4.md). Both run under `sandbox
 modelaudit with its telemetry off (`offline`, `TELEMETRY_OFF`).
 "cigua-r2" is a second build of Cigua, answered as cigua is (ROUND-3.md: the
 scanner of round 2), and "cigua-r3" and
-"cigua-r4" others (ROUND-4.md, ROUND-5.md: the scanners of rounds 3 and 4). The files are those of FILES/manifest.tsv, or of LIST, a
+"cigua-r4" and "cigua-r5" others (ROUND-4.md, ROUND-5.md, ROUND-6.md: the scanners of rounds 3, 4 and 5). The files are those of FILES/manifest.tsv, or of LIST, a
 file in the same layout that names some of them (a batch of round3.py).
 The exit code and the whole output of every run go to OUT.tsv.raw.jsonl.
 """
@@ -90,7 +90,7 @@ def modelaudit(code: int, out: str, err: str) -> str:
     return "error" if crashed(err) else {0: "clean", 1: "flagged"}.get(code, "error")
 
 
-ANSWER = {"cigua": cigua, "cigua-r2": cigua, "cigua-r3": cigua, "cigua-r4": cigua, "picklescan": picklescan, "picklescan-file": picklescan,
+ANSWER = {"cigua": cigua, "cigua-r2": cigua, "cigua-r3": cigua, "cigua-r4": cigua, "cigua-r5": cigua, "picklescan": picklescan, "picklescan-file": picklescan,
           "modelscan": modelscan, "fickling": fickling, "modelaudit": modelaudit}
 FILE_TOOLS = ("picklescan-file", "fickling", "modelaudit")  # given the file, not its directory
 NO_NETWORK = ["sandbox-exec", "-p", "(version 1)(allow default)(deny network*)"]
@@ -123,6 +123,7 @@ def main() -> int:
     ap.add_argument("--cigua-r2")
     ap.add_argument("--cigua-r3")
     ap.add_argument("--cigua-r4")
+    ap.add_argument("--cigua-r5")
     ap.add_argument("--picklescan")
     ap.add_argument("--modelscan")
     ap.add_argument("--fickling")
@@ -138,6 +139,8 @@ def main() -> int:
         tools["cigua-r3"] = [a.cigua_r3, "scan", "-format", "json"]
     if a.cigua_r4:
         tools["cigua-r4"] = [a.cigua_r4, "scan", "-format", "json"]
+    if a.cigua_r5:
+        tools["cigua-r5"] = [a.cigua_r5, "scan", "-format", "json"]
     if a.picklescan:
         tools["picklescan"] = tools["picklescan-file"] = [*shlex.split(a.picklescan), "-p"]
     if a.modelscan:

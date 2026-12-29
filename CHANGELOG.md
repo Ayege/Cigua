@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (model files, round 6: the rules and the script, before the freeze, 2026-12-28)
+
+- `hack/eval/model-files/ROUND-6.md` fixes the sixth round in advance, each part with its own number: a natural draw of safe files from new ranks (the false alarm rate), TorchScript archives up to 300 MB (B685), scikit-learn files that name one of 12 functions (B689), the 28 malicious repositories that round 1 left out for size, and a check that no attack of round 1 is lost (B686). It says how many files are too few to call a fix held, how a template that Jinja refuses is counted, and a rule for hand reading. Nothing is fetched or scored yet.
+- `hack/eval/model-files/round6.py` (with tests) runs it: at most 3 GB of files on the disk, a stop below 5 GB free, one malicious repository at a time, and a written reading of each flagged file. `score.py --cigua-r5` adds the scanner of round 5 as a column, and `tools-round6.txt` pins the Jinja that checks the refused templates.
+- The report of round 5 gains a table of the files each scanner read, by kind: picklescan gives a verdict on 504 of 1,094 files, modelscan on 464, Cigua on 995 to 1,091. No earlier number is changed.
+
 ### Changed (model files: false alarms of round 5, before round 6 is frozen, 2026-12-28)
 
 - **A chat template that Jinja provably refuses is a warning (medium), no longer a failure (high).** Jinja parses a whole template before it renders any of it, so nothing in such a template runs. Three exact forms count: `$` outside strings, an expression that starts with `.` (Ollama's Go templates), and a name right after a string (`'the user's text'`). Everything else the reader cannot parse still fails, and so does a refused template with an escape name written in it. Compared with Jinja 2.11.3, 3.0.3 and 3.1.6 on 118,899 random templates: none that the rule calls refused was accepted.

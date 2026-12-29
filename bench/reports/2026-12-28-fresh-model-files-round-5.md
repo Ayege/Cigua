@@ -182,6 +182,53 @@ the finding was not about its imports or a word in a vocabulary. The rest,
 and the GGUF files, were read by class of finding and not file by file, as in
 round 4. **This is less than ROUND-5.md asks for** (every flagged file read).
 
+## Files read by each scanner
+
+*Added after the report was first written, from the same answers. No number
+above is changed.* A scanner that cannot read a file cannot raise a false
+alarm on it, so each rate stands here beside the files behind it. Contents are
+counted once, as above.
+
+| Natural stratum, of 1,094 | Verdict | Not supported | Error | Flagged, of all | Flagged, of the files with a verdict |
+|---|---|---|---|---|---|
+| Cigua | 1,091 | see below | 3 | 12 (1.1%) | 12 of 1,091 (1.1%, 0.6 to 1.9) |
+| picklescan, directory | 504 | 481 | 109 | 6 (0.5%) | 6 of 504 (1.2%, 0.5 to 2.6) |
+| picklescan, file | 538 | 2 | 554 | 6 (0.5%) | 6 of 538 (1.1%, 0.5 to 2.4) |
+| modelscan | 464 | 547 | 83 | 5 (0.5%) | 5 of 464 (1.1%, 0.5 to 2.5) |
+| fickling | 227 | 0 | 867 | 225 (20.6%) | 225 of 227 (99.1%) |
+| ModelAudit | 1,087 | 0 | 7 | 673 (61.5%) | 673 of 1,087 (61.9%) |
+
+On the files each tool gives a verdict on, Cigua, picklescan and modelscan
+flag about the same share. Those are not the same files, so this is no
+comparison on one set.
+
+**Cigua's 1,091 is an upper limit.** Cigua answers "clean" for a file that no
+scanner of its own reads, and names the file in a low finding (`CG-SC-011`):
+96 of the 1,094 here (81 files with a pickle's extension and other contents,
+13 TensorFlow Lite, 2 `.bin` files that name Keras) and 9 of the 318 of the quota stratum. Without
+them it gave a verdict on 995 files and flagged 12 (1.2%).
+
+By kind, as verdict / not supported / error (`picklescan` is given the
+directory):
+
+| Kind, files | Cigua | picklescan | modelscan | fickling | ModelAudit |
+|---|---|---|---|---|---|
+| **Natural:** pickle, 643 | 640 / 0 / 3 | 504 / 33 / 106 | 462 / 99 / 82 | 70 / 0 / 573 | 641 / 0 / 2 |
+| template, 194 | 194 / 0 / 0 | 0 / 194 / 0 | 0 / 194 / 0 | 0 / 0 / 194 | 194 / 0 / 0 |
+| template with a table, 6 | 6 / 0 / 0 | 0 / 6 / 0 | 0 / 6 / 0 | 0 / 0 / 6 | 6 / 0 / 0 |
+| GGUF, 150 | 150 / 0 / 0 | 0 / 150 / 0 | 0 / 150 / 0 | 150 / 0 / 0 | 150 / 0 / 0 |
+| Keras, 7 | 7 / 0 / 0 | 0 / 4 / 3 | 0 / 6 / 1 | 5 / 0 / 2 | 7 / 0 / 0 |
+| other formats, 94 | 94 / 0 / 0 | 0 / 94 / 0 | 2 / 92 / 0 | 2 / 0 / 92 | 89 / 0 / 5 |
+| **Quota:** joblib, 93 | 93 / 0 / 0 | 21 / 0 / 72 | 17 / 0 / 76 | 80 / 0 / 13 | 61 / 0 / 32 |
+| Keras, 98 | 98 / 0 / 0 | 17 / 80 / 1 | 92 / 4 / 2 | 25 / 0 / 73 | 97 / 0 / 1 |
+| pickle, 47 | 47 / 0 / 0 | 40 / 3 / 4 | 39 / 3 / 5 | 4 / 0 / 43 | 47 / 0 / 0 |
+| GGUF, 30 | 30 / 0 / 0 | 0 / 30 / 0 | 0 / 30 / 0 | 30 / 0 / 0 | 30 / 0 / 0 |
+| template, 30 | 30 / 0 / 0 | 0 / 30 / 0 | 0 / 30 / 0 | 0 / 0 / 30 | 29 / 0 / 1 |
+| other formats, 20 | 20 / 0 / 0 | 0 / 20 / 0 | 1 / 19 / 0 | 0 / 0 / 20 | 19 / 0 / 1 |
+
+The full table, with each tool's flagged share by kind, is `files-read.txt`
+in the data.
+
 ## Hugging Face's own verdict
 
 The Hub scans public files with its own scanners and gives each file one
@@ -284,7 +331,8 @@ In [2026-12-28-fresh-model-files-round-5](2026-12-28-fresh-model-files-round-5/)
 `safe-natural.tsv` and `safe-quota.tsv` (source, revision, path, SHA-256 and
 every tool's answer), `flagged.tsv` (every flagged content with its cause),
 `skipped.tsv` (every candidate left out, with the reason), `ranks.tsv` (the
-rank of each repository in its list), `tables.txt`, and for the Hub
+rank of each repository in its list), `tables.txt`, `files-read.txt` (the files
+each tool read, by kind), and for the Hub
 `safe-hf.tsv` (every row) and `tables-same.txt` (the tables on the rows with an answer). The files are not in the repository; the
 revision and SHA-256 of each are. The tools' full output is not kept.
 
@@ -297,5 +345,8 @@ R4=../../../bench/reports/2026-12-22-fresh-model-files-round-4
 R5=../../../bench/reports/2026-12-28-fresh-model-files-round-5
 python3 -I round2.py tables $R5/safe-natural.tsv seen.sha256 $R1/safe.tsv $R2/safe.tsv $R3/safe.tsv $R4/safe.tsv
 python3 -I round2.py tables $R5/safe-quota.tsv seen.sha256 $R1/safe.tsv $R2/safe.tsv $R3/safe.tsv $R4/safe.tsv
+for t in natural quota; do
+  python3 -I round6.py read $R5/safe-$t.tsv seen.sha256 $R1/safe.tsv $R2/safe.tsv $R3/safe.tsv $R4/safe.tsv
+done  # files-read.txt
 python3 -I round5.py tables $R5/safe-hf.tsv seen.sha256 $R1/safe.tsv $R2/safe.tsv $R3/safe.tsv $R4/safe.tsv
 ```

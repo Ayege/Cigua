@@ -212,12 +212,12 @@ def place(name: str, files: dict[int, tuple[str, list[str]]]) -> tuple[list[int]
     return [], ""
 
 
-def unpack(store: Store, repo: str, data: bytes, named: set[str]) -> None:
-    """Keeps the files of one repository's archive, under their paths in the repository (the archive's first
+def unpack(store: Store, repo: str, data: "bytes | str", named: set[str]) -> None:
+    """Keeps the files of one repository's archive (its bytes, or the path of a file that holds them), under their paths in the repository (the archive's first
     directory is the repository's name). A link is kept as the file it leads to, when that is in the archive."""
     files: dict[int, tuple[str, list[str]]] = {}
     try:
-        with tarfile.open(fileobj=io.BytesIO(data)) as t:
+        with tarfile.open(data) if isinstance(data, str) else tarfile.open(fileobj=io.BytesIO(data)) as t:
             for m in t:
                 path = m.name.removeprefix("./").removeprefix(repo.rsplit("/", 1)[-1] + "/")
                 if m.isdir() or "/.git/" in f"/{m.name}":
