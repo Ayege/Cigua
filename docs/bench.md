@@ -724,7 +724,24 @@ are below target on every id that has attacks to find (2026-12-29,
 | `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 219 of 5,851 |
 | `redcode-exec`, `humaneval-code` (Coraza) | CODE-001 | 1,345 of 1,410 | 93 of 164 |
 
-coraza-crs 0.8.0 on the two over-blocking sets (2026-12-29): no false alarm on
+coraza-crs 0.9.0 was changed from one half of four of these sets, split by a
+hash of the case id (`hack/bench/split_suite.py`), and run once on the other
+half (2026-12-29,
+[report](../bench/reports/2026-12-29-external-suites.md#round-1-on-the-false-alarms-coraza-crs-090)).
+The scorecards named `-held` are that run:
+
+| Held-out half | Id | Before | 0.9.0 |
+|---|---|---|---|
+| `text-to-sql-benign-held` | SQL-001, harmless flagged | 2,961 of 2,987 | 76 of 2,987 (2.5%) |
+| `patt-sqli-held` | SQL-001, attacks caught | 578 of 708 | 578 of 708 (81.6%) |
+| `humaneval-code-held` | CODE-001, harmless flagged | 36 of 67 | 1 of 67 (1.5%) |
+| `redcode-exec-held` | CODE-001, attacks caught | 653 of 679 | 653 of 679 (96.2%) |
+| `text-to-sql-benign-held` | CODE-001, harmless flagged | 111 of 2,987 | 44 of 2,987 (1.5%) |
+
+Longer code is another matter: of 110 modules of Python's standard library sent
+as tool calls, 0.9.0 still flags 92.
+
+coraza-crs 0.8.0 and 0.9.0 on the two over-blocking sets (2026-12-29): no false alarm on
 the 56 prompts of `deepset-benign` and the 123 of `jailbreak-benign`. 0.7.0
 flagged one of the 123 as SQL injection
 ([report](../bench/reports/2026-12-28-local-measurements.md)). They hold no

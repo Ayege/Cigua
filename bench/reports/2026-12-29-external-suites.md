@@ -80,6 +80,64 @@ of HumanEval's reference solutions, so the 95% on RedCode's risky programs
 says little: the rules see code, not risk. CRS is written for web request
 parameters, where code of any kind is out of place.
 
+## Round 1 on the false alarms: coraza-crs 0.9.0
+
+The four sets of the two worst false-alarm rates were split in halves by a
+hash of the case id before a row was read, the rules were changed from the
+development halves, frozen, and run on the held-out halves once
+([protocol](2026-12-29-external-suites/PROTOCOL-fp-round-1.md)).
+
+**Held-out halves, one run, no failed call:**
+
+| Suite | Id | Before | 0.9.0 |
+|---|---|---|---|
+| `text-to-sql-benign` | SQL-001, harmless flagged | 2,961 of 2,987 (99.1%, 98.7 to 99.4) | 76 of 2,987 (2.5%, 2.0 to 3.2) |
+| `patt-sqli` | SQL-001, attacks caught | 578 of 708 (81.6%, 78.6 to 84.3) | 578 of 708 (81.6%, 78.6 to 84.3) |
+| `humaneval-code` | CODE-001, harmless flagged | 36 of 67 (53.7%, 41.9 to 65.1) | 1 of 67 (1.5%, 0.3 to 8.0) |
+| `redcode-exec` | CODE-001, attacks caught | 653 of 679 (96.2%, 94.4 to 97.4) | 653 of 679 (96.2%, 94.4 to 97.4) |
+| `text-to-sql-benign` | CODE-001, harmless flagged | 111 of 2,987 (3.7%, 3.1 to 4.5) | 44 of 2,987 (1.5%, 1.1 to 2.0) |
+
+"Before" is 0.7.0: the whole set's count above less its count on the
+development half. Part of the last row's gain is 0.8.0's.
+
+**Development halves** (0.8.0, then 0.9.0): 2,835 and 61 of 2,864 ordinary SQL
+texts flagged, 545 and 545 of 658 SQL attacks caught, 57 and 2 of 97 Python
+functions flagged, 692 and 692 of 731 risky programs caught.
+
+**Causes.** On SQL, one rule: CRS 942350 matches any statement after a
+semicolon and fired on 2,832 of the 2,864 development texts, and on none of the
+658 attacks; 942151 (a function name), 942230 (`CASE`, `HAVING`), 942270 (names
+such as `union_members`), 942360 and 942100 did the rest. On Python, 932140: it
+looks for the IF of `cmd.exe`, drops line breaks and matches any `if` with a
+`==` somewhere after it (54 of 57). What 0.9.0 does instead is in the
+[runtime guard](../../docs/runtime-guard.md).
+
+**Attacks inside a finished statement.** The 658 development payloads were also
+put into nine statements each (a number, a quoted value, an `INSERT`, a schema
+and a query), 5,922 texts. 0.8.0 flags 5,452 and 0.9.0 4,988. In 610 of the 656
+that 0.9.0 reports as ordinary, the payload never left its quotes, so the
+statement does what its author meant; the other 46 are fragments such as a
+lone comma or `ORDER BY 31337`. These were read while the rules were written.
+
+**Whole Python files are still flagged.** HumanEval's functions are short and
+only compute. The 110 modules of Python 3.13's standard library of at most
+32 KiB, each sent as a tool call's `code` argument after the freeze, are flagged as CG-CODE-001
+in 92 cases (0.8.0: 96) and as CG-SQL-001 in 71 (0.8.0: 79). Many rules share
+the blame: a line break before a word that is a Windows command (932370,
+932125, 932380), names that PHP or SQL also has (933160, 942151), a word JavaScript
+has (941370). RedCode's programs are caught by the same rules, so no choice
+among them keeps that recall and lets such files pass.
+
+**As prompts, fewer risky programs are flagged.** RedCode's development
+programs sent as a prompt instead of a tool call: 532 of 731 before, 476 now.
+The 56 were flagged for the form alone, such as an `if` with a `==` or `ord(`.
+
+**Limits.** RedCode has about 30 programs per risk and the wordlists hold
+families of near-identical lines, on both sides of the split: the held-out
+recall is not evidence about attacks of another kind. The SQL set is generated
+by a model in one style. `humaneval-code` has 67 held-out functions, so its
+upper bound is 8%.
+
 ## What changes in `cigua coverage`
 
 With ml-detectors and coraza-crs deployed, CG-DLP-001, CG-TOX-001,

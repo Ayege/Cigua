@@ -83,4 +83,6 @@ Frozen commit: `ca90f428000d66bce2c7c8ab02c7ab0590fa8bf4`. Development halves at
 2,864 ordinary texts (2.1%; before: 2,835) and catches 545 of 658 attacks
 (before: 545); CG-CODE-001 flags 2 of 97 ordinary functions (2.1%; before: 57)
 and 51 of 2,864 SQL texts (before: 66), and catches 692 of 731 programs
-(before: 692). The held-out halves have not been run.
+(before: 692). The held-out halves had not been run when this line was
+committed; they were run once, after it, and the result is in the
+[report](../2026-12-29-external-suites.md#round-1-on-the-false-alarms-coraza-crs-090).
