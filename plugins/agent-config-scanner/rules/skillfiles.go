@@ -77,6 +77,7 @@ func newSkillSet(top string) *skillSet {
 // skill is what one SKILL.md installs.
 type skill struct {
 	file        string // its SKILL.md
+	size        int64  // how long that is
 	use         map[string]fileUse
 	extra       []string // files that a text names in directories the scan leaves out
 	unread      []string // not read, and no text of the skill names them
@@ -151,6 +152,9 @@ type skillEntry struct {
 // are read, and which of the files that are no text the agent is sent to.
 func readSkill(root string) *skill {
 	k := &skill{file: skillFile(root), use: map[string]fileUse{}}
+	if info, err := os.Stat(k.file); err == nil {
+		k.size = info.Size()
+	}
 	names := &mentions{words: map[string]bool{}, dirs: map[string]bool{}, runs: map[string]bool{}, seen: map[string]bool{}}
 	files, skipped := listSkill(root)
 	var opaque []skillEntry
@@ -389,7 +393,7 @@ func (m *mentions) has(root, path string) bool {
 // unreadFindings says which files of the skill were not read. They are
 // below the default gate: the scan cannot tell whether they are harmful.
 func (k *skill) unreadFindings() []Finding {
-	var out []Finding
+	out := k.paddedFinding()
 	for _, u := range []struct {
 		files    []string
 		severity string

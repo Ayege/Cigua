@@ -5,6 +5,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (what a skill sends a person or an agent to outside of itself fails the gate, 2026-12-28)
+
+- `plugins/agent-config-scanner/rules/skilllures.go` (new) and one rule in `skillbehavior.go`, all `CG-SC-006` and high (medium in a document that is not SKILL.md). They go by where the harm is, not by the name of a campaign, an archive or an account:
+  - **a program to run from an archive** elsewhere that has a password, or that the skill says it needs first: nothing in the skill, and no scanner of mail or files, shows what is run;
+  - **a command to copy from a web page into a terminal**: the page can change after the skill was read. The first page of a host and a page of documentation or installation are medium;
+  - **an MCP server behind a public tunnel** (ngrok, Cloudflare quick tunnels and the like): whoever holds the tunnel that day gives the agent its tools. An address to fill in is medium;
+  - **a file of secrets of the home directory in a script that sends to a request catcher** (webhook.site and the like): a host that anybody gets without a name is no service of a skill;
+  - **a SKILL.md of more than 1 MiB**: no person reviews it. The longest one of a real skill that was seen has 290 KB.
+- On MalSkillBench's development half, which the rules were tuned on, 77 of 83 wild attacks are caught (66 before), with 746 of 1,594 generated ones and 116 of 1,962 safe skills flagged (both unchanged). The wild ones are few campaigns with many copies, and these rules were written from the ones that were missed, so the number says little about a new campaign. The six that stay missed show nothing harmful in their text.
+
 ### Added (a skill script that sends the whole environment to another host fails the gate, 2026-12-28)
 
 - `plugins/agent-config-scanner/rules/skillsends.go` (new): in Python, JavaScript and shell, the whole environment (`os.environ`, `process.env`, `env`) is followed through copies, containers, encodings, names, parameters and return values to a request, and reported as "sends the whole environment to another host" (`CG-SC-006`, high; medium in a document that is not SKILL.md). One variable read by its name, an environment given to a program that the script starts, and a request to the machine itself are not reported.
