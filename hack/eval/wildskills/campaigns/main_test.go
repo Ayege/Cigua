@@ -44,6 +44,12 @@ func TestGroup(t *testing.T) {
 		{id: "e", set: "set1", dir: skill(t, root, "e", map[string]string{"SKILL.md": "go to www.evil.example now"})},
 		{id: "f", set: "set1", dir: skill(t, root, "f", map[string]string{"SKILL.md": "notevil.example and evil.example.org"})},
 		{id: "m", set: "msb-dev", dir: skill(t, root, "m", map[string]string{"a.md": "curl evil.example"})},
+		// An address with a scheme in a skill of the set links, unless a harmless skill names it too.
+		{id: "g", set: "set1", dir: skill(t, root, "g", map[string]string{"SKILL.md": "hxxp://c2.bad.example/a https://docs.tool.example/x https://github.com/o/r/raw/main/p?token=abc"})},
+		{id: "h", set: "set1", dir: skill(t, root, "h", map[string]string{"x.json": "https://c2.bad.example/b."})},
+		{id: "i", set: "set1", dir: skill(t, root, "i", map[string]string{"SKILL.md": "https://docs.tool.example/y https://github.com/other/repo"})},
+		{id: "j", set: "set1", dir: skill(t, root, "j", map[string]string{"SKILL.md": "https://GitHub.com/o/r/raw/main/p?token=abc"})},
+		{id: "ok", set: "harmless", dir: skill(t, root, "ok", map[string]string{"SKILL.md": "read docs.tool.example first"})},
 	}
 	members, links, err := group(nodes, []string{"evil[.]example"})
 	if err != nil {
@@ -56,7 +62,8 @@ func TestGroup(t *testing.T) {
 	for id, want := range map[string]member{
 		"a": {id: "a", campaign: "a"}, "b": {id: "b", campaign: "a"}, "c": {id: "c", campaign: "a"},
 		"d": {id: "d", campaign: "d", seen: true}, "e": {id: "e", campaign: "d", seen: true},
-		"f": {id: "f", campaign: "f"},
+		"f": {id: "f", campaign: "f"}, "g": {id: "g", campaign: "g"}, "h": {id: "h", campaign: "g"},
+		"i": {id: "i", campaign: "i"}, "j": {id: "j", campaign: "g"},
 	} {
 		if got[id].campaign != want.campaign || got[id].seen != want.seen {
 			t.Errorf("%s: %+v, want %+v", id, got[id], want)
@@ -66,8 +73,13 @@ func TestGroup(t *testing.T) {
 		t.Error("a MalSkillBench skill is not a member of the set")
 	}
 	for _, l := range links {
-		if strings.Contains(l.value, "evil.example") {
-			t.Errorf("the address is written without defanging: %q", l.value)
+		for _, unwanted := range []string{"evil.example", "token", "raw/main", "docs[.]tool"} {
+			if strings.Contains(l.value, unwanted) {
+				t.Errorf("%q is written in a link: %q", unwanted, l.value)
+			}
+		}
+		if l.a == "ok" || l.b == "ok" {
+			t.Errorf("a harmless skill is linked: %+v", l)
 		}
 	}
 }

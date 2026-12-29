@@ -3,20 +3,25 @@
 //
 //	go run ./hack/eval/wildskills/campaigns NODES.tsv ADDRESSES.txt MEMBERS.tsv LINKS.tsv
 //
-// NODES has one line for each skill: id, set (set1, or msb-dev for a malicious
-// skill of MalSkillBench's development half), publisher and folder, with a
-// header. ADDRESSES holds one address of a campaign a line, as the hand check
-// records it, defanged or not. Skills are read and nothing of them is run; only
-// ids, the kind of each link and defanged addresses are written.
+// NODES has one line for each skill: id, set (set1; msb-dev, a malicious skill
+// of MalSkillBench's development half; or harmless), publisher and folder, with
+// a header. ADDRESSES holds one address a line that the hand check recorded,
+// defanged or not. The other candidates are the addresses written with a scheme
+// in a skill of the set, and one that a harmless skill names links nothing.
+// Skills are read and nothing of them is run or printed: only ids, the kind of
+// each link, defanged hosts and hashes of full addresses are written.
 package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -95,19 +100,85 @@ func names(text, value string) bool {
 	}
 }
 
-func defang(s string) string { return strings.ReplaceAll(s, ".", "[.]") }
+var (
+	written = regexp.MustCompile("h(?:tt|xx)ps?://[^\\s\"'<>()\\[\\]{}|\\\\^`]+")
+	dotted  = regexp.MustCompile(`[a-z0-9_-]+(?:\.[a-z0-9_-]+)+`)
+)
+
+// schemeAddresses are the addresses written with a scheme in lower-case text,
+// as a feed would hold them; one that a feed may not hold is left out, so a
+// shared platform counts by a full address only.
+func schemeAddresses(text string) []string {
+	var out []string
+	for _, a := range written.FindAllString(text, -1) {
+		_, v, err := app.NormalizeIndicatorAddress(strings.TrimRight(a, ".,;:!?*`"))
+		if err != nil {
+			continue
+		}
+		if i := strings.IndexAny(v, "/?"); i >= 0 {
+			if _, host, err := app.NormalizeIndicatorAddress(v[:i]); err == nil {
+				v = host // the campaign's own host links, whatever the path
+			}
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// shared is how an address is written out: a host defanged, and of a full
+// address the host and a hash, since a path or query may hold a key.
+func shared(v string) string {
+	host := v
+	if i := strings.IndexAny(v, "/?"); i >= 0 {
+		host = fmt.Sprintf("%s#%.12x", v[:i], sha256.Sum256([]byte(v)))
+	}
+	return strings.ReplaceAll(host, ".", "[.]")
+}
+
+// candidates are the recorded addresses and those of the set's skills, without
+// those that a harmless skill names.
+func candidates(nodes []node, all []texts, recorded []string) []string {
+	found := map[string]bool{}
+	for _, v := range recorded {
+		found[v] = true
+	}
+	for i, n := range nodes {
+		if n.set != "set1" {
+			continue
+		}
+		for _, t := range all[i].all {
+			for _, v := range schemeAddresses(t) {
+				found[v] = true
+			}
+		}
+	}
+	for i, n := range nodes {
+		if n.set != "harmless" {
+			continue
+		}
+		for _, t := range all[i].all {
+			for _, v := range schemeAddresses(t) {
+				delete(found, v)
+			}
+			for _, h := range dotted.FindAllString(t, -1) {
+				delete(found, strings.TrimPrefix(h, "www."))
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(found))
+}
 
 // group links the skills and returns those of the set with their campaign,
 // named after its first member of the set, and every link between two skills of
 // which one is of the set. A campaign with a member of another set is seen.
 func group(nodes []node, addresses []string) ([]member, []link, error) {
-	values := make([]string, 0, len(addresses))
+	recorded := make([]string, 0, len(addresses))
 	for _, a := range addresses {
 		_, v, err := app.NormalizeIndicatorAddress(a)
 		if err != nil {
 			return nil, nil, err
 		}
-		values = append(values, v)
+		recorded = append(recorded, v)
 	}
 	all := make([]texts, len(nodes))
 	for i, n := range nodes {
@@ -116,8 +187,12 @@ func group(nodes []node, addresses []string) ([]member, []link, error) {
 			return nil, nil, fmt.Errorf("%s: %w", n.id, err)
 		}
 	}
+	values := candidates(nodes, all, recorded)
 	has := make([][]string, len(nodes))
 	for i := range nodes {
+		if nodes[i].set == "harmless" {
+			continue
+		}
 		for _, v := range values {
 			if slices.ContainsFunc(all[i].all, func(t string) bool { return names(t, v) }) {
 				has[i] = append(has[i], v)
@@ -138,7 +213,7 @@ func group(nodes []node, addresses []string) ([]member, []link, error) {
 	for i := range nodes {
 		for j := i + 1; j < len(nodes); j++ {
 			// Two skills of another set link a campaign only through one of this set.
-			if nodes[i].set != "set1" && nodes[j].set != "set1" {
+			if nodes[i].set != "set1" && nodes[j].set != "set1" || nodes[i].set == "harmless" || nodes[j].set == "harmless" {
 				continue
 			}
 			add := func(kind, value string) {
@@ -155,7 +230,7 @@ func group(nodes []node, addresses []string) ([]member, []link, error) {
 			}
 			for _, v := range has[i] {
 				if slices.Contains(has[j], v) {
-					add("address", defang(v))
+					add("address", shared(v))
 				}
 			}
 		}
@@ -163,7 +238,7 @@ func group(nodes []node, addresses []string) ([]member, []link, error) {
 	first, seen := map[int]string{}, map[int]bool{}
 	for i, n := range nodes {
 		r := find(i)
-		if n.set != "set1" {
+		if n.set == "msb-dev" {
 			seen[r] = true
 		} else if first[r] == "" || n.id < first[r] {
 			first[r] = n.id
