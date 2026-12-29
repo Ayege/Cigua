@@ -166,7 +166,7 @@ When there is a feed it finds copies and reuse: the same skill or file, a text w
 
 False matches: on 950 harmless published skills no two texts of different repositories were near copies except licence texts, which the build tool refuses. A campaign that copies a genuine skill is the case to expect, and the check against it is a person's (`record -own`, `build -benign`).
 
-A feed is not used after its last day. If nobody issues a new one, or the syncs are blocked, the comparison stops and the scan says so. A keyless feed needs `cosign` 3.1.6 or later on the machine that syncs. The workflow that signs the feed has never run, and the cluster worker's scan jobs do not use the feed.
+A feed is not used after its last day. If nobody issues a new one, or the syncs are blocked, the comparison stops and the scan says so. A keyless feed needs `cosign` 3.1.6 or later on the machine that syncs. The workflow that signs the feed has never run, and refuses to until its reviewer is [set up on GitHub](threat-intel.md#publishing-the-projects-feed). When there is one maintainer, the person who starts a run is the one who approves it. Also, the cluster worker's scan jobs do not use the feed.
 
 Tracking: [threat T318](threat-model.md), [threat intel](threat-intel.md#known-malicious-skills)
 
