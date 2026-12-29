@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (fix round 3 of the skill check: a third look at MalSkillBench's held-out half and new published skills, 2026-12-29)
+
+- [bench/reports/2026-12-29-malskillbench-round-3.md](bench/reports/2026-12-29-malskillbench-round-3.md): the skill check frozen at `b45109de` (rules SHA-256 `373b62e4...a473f`) and scored one time. **971 of 1,620 generated malicious skills caught (59.9%, against 47.2%)**; Cisco's skill-scanner 49.8%, agent-audit 55.5%, SkillSpector's high findings 64.0%. **Attacks written only as instructions: 237 of 472 (50%), against 43.** Wild skills 61 of 110 (56 before; Cisco 69). Harm in code did not move (589 of 975). Safe skills flagged 127 of 1,952 (6.5%, against 6.2%).
+- **This is a third look, and weaker than the first two:** the half was scored twice before, the rules were written from the other half of a benchmark made by one generator, and this round has a note written before its scoring but no section written before its rules, and no audit before its freeze.
+- **New published skills:** 23 of 540 from 40 repositories fail the gate (4.3%), so B667's aim of 1 in 100 is missed; Cisco's skill-scanner flags 77 to 96, agent-audit 129, SkillSpector 110. Of the 23, 17 are false alarms and 6 are right about a harmless skill (`published/cigua-flags.json`).
+- `hack/eval/malskillbench/PROTOCOL.md` has the section "Fix round 3" with the freeze note, and `published-search-2.json` is the search list the new set was picked from. The README, `docs/index.md`, `docs/scanner-results.md`, `docs/known-gaps.md`, the roadmap, the backlog (B667 and B683 restated) and the detection strategy carry the numbers.
+
 ### Fixed (the tests of the skill rules ran out of time in CI, 2026-12-29)
 
 - `make test` and `make test-changed` give a package 20 minutes instead of Go's default of 10. Under the race detector on four cores the tests of the skill rules took longer than 10 minutes after the new rules, so `make ci` failed with every test passing. Three of those tests that measure no time run their cases side by side. No test was removed or made smaller.

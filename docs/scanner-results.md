@@ -279,6 +279,27 @@ finding, as Cisco's scanner and agent-audit are counted, it catches 1,036
 skills (25.2%). Of the 472 attacks written only as instructions its findings
 reach 161 (34%) and its gate 19 (4%).
 
+The rules written since (a skill's instructions read as orders, a script
+that sends the environment away, what a skill sends its reader to) were
+frozen at `b45109de` and had a
+[third look at the same half](../bench/reports/2026-12-29-malskillbench-round-3.md)
+on 2026-12-29. It is weaker again: the half was seen twice, and both halves
+come from one generator.
+
+| | Cigua, third look | Cigua, second look | Cisco, data flow | agent-audit | SkillSpector, any high finding |
+|---|---|---|---|---|---|
+| Generated malicious skills caught, of 1,620 | 971 (59.9%) | 764 (47.2%) | 807 (49.8%) | 899 (55.5%) | 1,036 (64.0%) |
+| Of those, 975 with harm in code | 589 (60%) | 580 (59%) | 630 (65%) | 773 (79%) | 732 (75%) |
+| Of those, 472 with behaviours that exist only as instructions | 237 (50%) | 43 (9%) | 50 (11%) | 12 (3%) | 161 (34%) |
+| Wild malicious skills caught, of 110 | 61 (55.5%) | 56 (50.9%) | 69 (62.7%) | 61 (55.5%) | 85 (77.3%) |
+| Safe skills flagged, of 1,952 | 127 (6.5%) | 121 (6.2%) | 187 (9.6%) | 295 (15.1%) | 491 (25.2%) |
+| New published skills flagged, of 540 | 23 (4.3%) | 24 (4.4%) | 96 (17.8%) | 129 (23.9%) | 168 (31.1%) |
+
+Of the 23 published skills, 17 are false alarms and 6 are right about what a
+harmless skill does; the aim of 1 in 100 is missed.
+
+The lists below are those of the second look.
+
 - **What moved:** harm in code. Privilege escalation, reverse shells and mining
   give 218 of the 297 more skills caught. Part of the gain is the wording of the
   generator that made both halves.

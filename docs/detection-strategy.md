@@ -21,6 +21,13 @@ that a round in flight has closed drops out of this strategy.
 
 ## Where the scanner is behind (2026-12-28)
 
+**Update, 2026-12-29:** the frozen round of that day
+([report](../bench/reports/2026-12-29-malskillbench-round-3.md)) closed the
+row on instruction-only attacks (237 of 472, the highest of the rule-based
+scanners) and moved wild skills to 61 of 110 and credential theft to 76 of
+147. The other rows stand as written. Safe skills flagged is 127 of 1,952
+(6.5%), and 23 of 540 new published skills fail the gate.
+
 From the [second look at MalSkillBench's held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
 and the [model-file rounds](scanner-results.md).
 
