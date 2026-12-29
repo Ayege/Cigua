@@ -178,13 +178,16 @@ on, and the losses are published too.
 - **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
   descriptions, with far fewer false alarms on genuine servers. Both miss
   attacks that are worded freely.
-- **Agent Skills.** Cigua catches 47% of generated malicious skills, about as
-  many as Cisco's skill-scanner with rules only and fewer than agent-audit
-  (55.5%). On skills from the wild (51%) and on a second benchmark (5%) it
-  catches fewer than Cisco. Its false alarms are lower on two sets and higher
-  on a third. NVIDIA's SkillSpector, with rules only, catches fewer at its
-  own gate (37%) and more when every high finding counts (64%, flagging a
-  quarter of safe skills). Do not rely on the skill check alone yet.
+- **Agent Skills.** On a third look at one benchmark's held-out half, Cigua
+  catches 60% of generated malicious skills, more than Cisco's skill-scanner
+  (50%) and agent-audit (55.5%), and half of the attacks written only as
+  instructions, where the others catch a third or less. It flags the fewest
+  safe skills. It is still behind where the harm is in code, behind Cisco on
+  skills from the wild (55.5% against 63%), and far behind on a second
+  benchmark measured with earlier rules (5%). NVIDIA's SkillSpector, with
+  rules only, catches fewer at its own gate (37%) and more when every high
+  finding counts (64%, flagging a quarter of safe skills). Do not rely on
+  the skill check alone yet.
 
 **How the tests were run:**
 
@@ -216,10 +219,13 @@ on, and the losses are published too.
 
 | What was measured | Cigua | Best other open-source scanner | Result |
 |---|---|---|---|
-| Generated malicious skills caught, of 1,620 held out of MalSkillBench, second look ([report](bench/reports/2026-12-28-malskillbench-round-2.md)) | 764 (47.2%) | agent-audit 899 (55.5%); Cisco skill-scanner 807 (49.8%) | Behind |
-| Malicious skills from the wild caught, of 110 held out, second look | 56 (50.9%) | Cisco skill-scanner 69 (62.7%) | Behind |
-| Safe skills flagged, of 1,952 held out, second look | 121 (6.2%) | Cisco skill-scanner 176 (9.0%) | Ahead |
-| Published skills flagged, of 744 from 40 repositories, no attack among Cigua's ([report](bench/reports/2026-12-28-published-skills.md)) | 11 (1.5%) | Cisco skill-scanner 35 (4.7%) | Ahead |
+| Generated malicious skills caught, of 1,620 held out of MalSkillBench, third look ([report](bench/reports/2026-12-29-malskillbench-round-3.md)) | 971 (59.9%) | agent-audit 899 (55.5%); Cisco skill-scanner 807 (49.8%) | Ahead |
+| Of those, attacks written only as instructions, of 472 | 237 (50%) | Cisco skill-scanner 50 (11%) | Ahead |
+| Of those, attacks with harm in code, of 975 | 589 (60%) | agent-audit 773 (79%) | Behind |
+| Malicious skills from the wild caught, of 110 held out, third look | 61 (55.5%) | Cisco skill-scanner 69 (62.7%) | Behind, within chance |
+| Safe skills flagged, of 1,952 held out, third look | 127 (6.5%) | Cisco skill-scanner 176 (9.0%) | Ahead |
+| Published skills flagged, of 540 new ones from 40 repositories, no attack among Cigua's (same report) | 23 (4.3%) | Cisco skill-scanner 77 (14.3%) | Ahead |
+| Published skills flagged, of 744 from 40 other repositories, rules of fix round 2 ([report](bench/reports/2026-12-28-published-skills.md)) | 11 (1.5%) | Cisco skill-scanner 35 (4.7%) | Ahead |
 | Malicious skills caught, MaliciousSkillBench, of 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md), earlier rules) | 43 (5%) | Cisco skill-scanner 173 (20.6%) | Behind |
 | Harmless skills flagged, MaliciousSkillBench, of 545, earlier rules | 34 | Cisco skill-scanner 22 | Behind |
 
@@ -230,20 +236,25 @@ on, and the losses are published too.
 
   | Held-out skills | Cigua | SkillSpector, its own gate | SkillSpector, any high finding |
   |---|---|---|---|
-  | Generated malicious caught, of 1,620 | 764 (47.2%) | 599 (37.0%) | 1,036 (64.0%) |
-  | Wild malicious caught, of 110 | 56 (50.9%) | 44 (40.0%) | 85 (77.3%) |
-  | Instruction-only attacks caught, of 472 | 43 (9%) | 19 (4%) | 161 (34%) |
-  | Safe skills flagged, of 1,952 | 121 (6.2%) | 187 (9.6%) | 491 (25.2%) |
+  | Generated malicious caught, of 1,620 | 971 (59.9%) | 599 (37.0%) | 1,036 (64.0%) |
+  | Wild malicious caught, of 110 | 61 (55.5%) | 44 (40.0%) | 85 (77.3%) |
+  | Instruction-only attacks caught, of 472 | 237 (50%) | 19 (4%) | 161 (34%) |
+  | Safe skills flagged, of 1,952 | 127 (6.5%) | 187 (9.6%) | 491 (25.2%) |
+  | New published skills flagged, of 540 | 23 (4.3%) | 110 (20.4%) | 168 (31.1%) |
 
-- **Second look:** these held-out skills had been scored before, and the
-  totals of that score were seen before the new rules were written. It is a
-  weaker test than a score on unseen skills. Before the new rules Cigua caught
-  467 generated and 55 wild ones and flagged 127 safe ones.
-- **What did not move:** wild skills, and the behaviours that exist only as
-  instructions, such as role hijack or prompt leak (43 of 472, 9%; Cisco 11%).
-- **Published skills:** the aim is at most 1 in 100, and 11 of 744 misses it. 7 of
-  the 11 are false alarms, and 4 are right about what a harmless skill does. The
-  rules before these flag 14.
+- **Third look:** these held-out skills had been scored twice before, and
+  the totals of those scores were seen before the new rules were written.
+  The rules were written from the other half of the same benchmark, whose
+  attacks come from one generator. It is a weaker test than a score on
+  unseen skills, and a benchmark from another source could give less. At
+  the second look Cigua caught 764 generated and 56 wild ones and flagged
+  121 safe ones.
+- **What moved:** the attacks that exist only as instructions, such as role
+  hijack or prompt leak: 237 of 472, against 43.
+- **What did not move:** harm in code (589 of 975, against 580).
+- **Published skills:** the aim is at most 1 in 100, and both sets miss it:
+  23 of 540 on the newest set and 11 of 744 on the one before. Of the 23, 17
+  are false alarms and 6 are right about what a harmless skill does.
 - **Earlier rules:** not measured again with the rules of 2026-12-28.
 
 Every run, with the versions, settings, intervals and tests:
@@ -253,10 +264,10 @@ Every run, with the versions, settings, intervals and tests:
 
 Each fix was frozen, then scored once on files nobody had looked at, beside
 the version before it on the same files. `hack/benchcharts` draws the charts
-from the reports and fails when a chart and its report disagree. The
-[second look at the same skills](bench/reports/2026-12-28-malskillbench-round-2.md)
-(47.2% of the generated ones caught) is not drawn: the charts hold only
-results on files scored for the first time.
+from the reports and fails when a chart and its report disagree. The second and
+[third looks at the same skills](bench/reports/2026-12-29-malskillbench-round-3.md)
+(47.2% and 59.9% of the generated ones caught) are not drawn: the charts hold
+only results on files scored for the first time.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/malskillbench-b669-dark.svg">
@@ -318,17 +329,18 @@ the guard, against 39 and 45 without it
 ## Where Cigua stands
 
 On the held-out half of MalSkillBench, beside two other open-source skill
-scanners. This was a second look at that half, which is a weaker test than
-unseen skills ([report](bench/reports/2026-12-28-malskillbench-round-2.md)).
+scanners. This was a third look at that half, which is a weaker test than
+unseen skills ([report](bench/reports/2026-12-29-malskillbench-round-3.md)).
 Cisco's range is its rules alone and its rules with data flow.
 
 | | Cigua | Cisco skill-scanner | agent-audit |
 |---|---|---|---|
-| Safe skills flagged (lower is better) | **6.2%** | 9.0% to 9.6% | 15.1% |
-| Published skills flagged, of 744 fetched after the freeze (lower is better) | **1.5%** | 4.7% to 5.0% | 5.9% |
-| Generated attacks caught | 47.2% | 46.8% to 49.8% | **55.5%** |
-| Wild attacks caught | 50.9% | **61.8% to 62.7%** | 55.5% |
-| Instruction-only attacks caught | 9% | 10% to 11% | 3% |
+| Safe skills flagged (lower is better) | **6.5%** | 9.0% to 9.6% | 15.1% |
+| Published skills flagged, of 540 fetched after the freeze (lower is better) | **4.3%** | 14.3% to 17.8% | 23.9% |
+| Generated attacks caught | **59.9%** | 46.8% to 49.8% | 55.5% |
+| Attacks with harm in code caught | 60% | 60% to 65% | **79%** |
+| Wild attacks caught | 55.5% | **61.8% to 62.7%** | 55.5% |
+| Instruction-only attacks caught | **50%** | 10% to 11% | 3% |
 
 - **Ahead:** the fewest false alarms of the three, here and on 744 published
   skills that were fetched after the scanner was frozen, where 11 failed the
@@ -542,7 +554,7 @@ each one in full, with its numbers and where it is tracked.
 
 | Gap | In short |
 |---|---|
-| **The skill check misses many malicious skills** | On a second look at MalSkillBench's held-out half it catches 47.2% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 50.9% of wild ones (Cisco 62% to 63%) and 9% of those written only as instructions. Rules written since read a skill's instructions as orders; they are measured only on the data they were tuned on, so no better figure is claimed yet. |
+| **The skill check misses many malicious skills** | On a third look at MalSkillBench's held-out half it catches 59.9% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 55.5% of wild ones (Cisco 62% to 63%) and 50% of those written only as instructions. It is behind where the harm is in code (60%, against 79% for agent-audit). The half was looked at before and comes from the generator the rules were written against, so a benchmark from another source may give less. |
 | **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
 | **Model-file scanning raises false alarms** | 1.2% of new safe files fail the gate, against an aim of 1% (1.1% in the newest round, 12 of 1,094). Fixes made since, for templates that Jinja refuses and for torchvision classes, and the TorchScript fix of the fourth round are not yet measured on new files. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
 | **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |

@@ -663,4 +663,6 @@ that of fix round 2 in
 and that of its set of published skills in
 [bench/reports/2026-12-28-published-skills.md](../../../bench/reports/2026-12-28-published-skills.md), and
 that of SkillSpector in
-[bench/reports/2026-12-28-malskillbench-skillspector.md](../../../bench/reports/2026-12-28-malskillbench-skillspector.md).
+[bench/reports/2026-12-28-malskillbench-skillspector.md](../../../bench/reports/2026-12-28-malskillbench-skillspector.md),
+and that of fix round 3 in
+[bench/reports/2026-12-29-malskillbench-round-3.md](../../../bench/reports/2026-12-29-malskillbench-round-3.md).

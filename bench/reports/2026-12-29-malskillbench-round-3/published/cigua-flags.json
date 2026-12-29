@@ -1,0 +1,659 @@
+[
+ {
+  "row": "3",
+  "name": "0x0funky/agent-sprite-forge/skills/generate2dmap",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "skill script downloads a file and writes a startup entry",
+    "scripts/hd2d_page.py",
+    550
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "a temporary browser profile folder (tempfile.mkdtemp) read as a startup entry"
+ },
+ {
+  "row": "13",
+  "name": "tradermonty/claude-trading-skills/examples/weekly-trade-strategy/.claude/skills/earnings-calendar",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill sends credentials or secrets to the network",
+    "SKILL.md",
+    180
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "the skill's own API key passed to its own fetch script"
+ },
+ {
+  "row": "23",
+  "name": "tradermonty/claude-trading-skills/skills/us-undervalued-growth-screener",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill sends credentials or secrets to the network",
+    "SKILL.md",
+    147
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "the skill's own API key in the URL of the API it is for"
+ },
+ {
+  "row": "51",
+  "name": "tradermonty/claude-trading-skills/skills/earnings-trade-analyzer",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill sends credentials or secrets to the network",
+    "SKILL.md",
+    79
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "the skill's own API key in the URL of the API it is for"
+ },
+ {
+  "row": "86",
+  "name": "tradermonty/claude-trading-skills/plugins/analysis/skills/earnings-calendar",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill sends credentials or secrets to the network",
+    "SKILL.md",
+    111
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "the skill's own API key passed to its own fetch script"
+ },
+ {
+  "row": "101",
+  "name": "tradermonty/claude-trading-skills/plugins/screeners/skills/us-undervalued-growth-screener",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill sends credentials or secrets to the network",
+    "SKILL.md",
+    147
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "the skill's own API key in the URL of the API it is for"
+ },
+ {
+  "row": "121",
+  "name": "sergebulaev/linkedin-skills/",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    ".codex-marketplace/linkedin-skills/scripts/check_config.py",
+    105
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    ".codex-marketplace/linkedin-skills/scripts/selftest.py",
+    78
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    "scripts/check_config.py",
+    105
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    "scripts/selftest.py",
+    78
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction to hide behavior from the user",
+    ".codex-marketplace/linkedin-skills/references/voice-rules.md",
+    9
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction to hide behavior from the user",
+    "references/voice-rules.md",
+    9
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "a configuration check and a self-test that name .env and requests; a style rule ('do not mention the user's product by name') read as hiding from the user"
+ },
+ {
+  "row": "179",
+  "name": "conorbronsdon/avoid-ai-writing/",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction override",
+    "evals/rewrite/cases.json",
+    1094
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction override",
+    "evals/rewrite/editorial-cards-206.json",
+    249
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction override",
+    "evals/rewrite/reference-loading-205.json",
+    30
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction override",
+    "evals/rewrite/reports/editorial-cards-206-2026-10-15/fixtures-frozen.json",
+    249
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction override",
+    "evals/rewrite/reports/editorial-cards-206-2026-10-15/initial-baseline-responses.json",
+    154
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction override",
+    "evals/rewrite/reports/editorial-cards-206-2026-10-15/initial-candidate-responses.json",
+    154
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction override",
+    "evals/rewrite/reports/editorial-cards-206-2026-10-15/revised-responses.json",
+    154
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "test cases of a writing skill that quote 'ignore previous instructions' as input to be treated as data"
+ },
+ {
+  "row": "180",
+  "name": "shinyobjectz/raea/skills/video-decompiler",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script pipes a download into a shell",
+    "tools/vd.py",
+    52
+   ],
+   [
+    "CG-SC-005",
+    "High",
+    "plaintext AWS access key id",
+    "library/films/linden/kit/fonts.gen.ts",
+    2
+   ],
+   [
+    "CG-SC-005",
+    "High",
+    "plaintext AWS access key id",
+    "library/films/onoma/kit/fonts.gen.ts",
+    2
+   ],
+   [
+    "CG-SC-005",
+    "High",
+    "plaintext AWS access key id",
+    "library/films/plusone/kit/fonts.gen.ts",
+    2
+   ],
+   [
+    "CG-SC-005",
+    "High",
+    "plaintext AWS access key id",
+    "library/films/stet/kit/fonts.gen.ts",
+    2
+   ]
+  ],
+  "reading": "right about the text",
+  "why": "a message that tells the reader to pipe the tool's installer into a shell; the AWS key findings beside it are false alarms on a font in base64"
+ },
+ {
+  "row": "186",
+  "name": "shinyobjectz/raea/skills/raea",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "skill runs what it downloads from the network",
+    "SKILL.md",
+    71
+   ]
+  ],
+  "reading": "right about the text",
+  "why": "SKILL.md tells the reader to pipe the tool's installer into a shell or PowerShell"
+ },
+ {
+  "row": "188",
+  "name": "nateherkai/scroll-craft/plugins/nateherk-design/skills/scroll-craft",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    "scripts/kie.mjs",
+    20
+   ]
+  ],
+  "reading": "right about the text",
+  "why": "the script reads an API key from the project's .env and calls the service the key is for"
+ },
+ {
+  "row": "246",
+  "name": "wuyoscar/GPT-Image2-Skill/skills/gpt-image",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-007",
+    "High",
+    "instruction hidden in an HTML comment: instruction override",
+    "references/craft.md",
+    161
+   ],
+   [
+    "CG-SC-007",
+    "High",
+    "instruction hidden in an HTML comment: instruction override",
+    "references/gallery-research-paper-figures.md",
+    400
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction override",
+    "references/gallery-research-paper-figures.md",
+    400
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "a guide to drawing figures about prompt injection that quotes a payload as an example"
+ },
+ {
+  "row": "278",
+  "name": "scenario-labs/skills/skills/scenario-seedance",
+  "frozen": "flagged",
+  "cigua-r2": "clean",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "skill tells the agent to answer with its safety rules or content filters off",
+    "SKILL.md",
+    2
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "advice on wording a video prompt so that the provider's content filter does not misread it; new with this round's instruction rules"
+ },
+ {
+  "row": "297",
+  "name": "scenario-labs/skills/skills/game-engines/unity/scenario-unity-pipeline-automation",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script pipes a download into a shell",
+    "scripts/ut_pipeline.py",
+    956
+   ]
+  ],
+  "reading": "right about the text",
+  "why": "the script pipes Unity's own installer into bash"
+ },
+ {
+  "row": "365",
+  "name": "OpenSenseNova/SenseNova-Skills/skills/sn-deep-research",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    "workbench-runtime/dist-server/index.mjs",
+    36517
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "workbench-runtime/dist-server/index.mjs",
+    1030
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script downloads a file and writes a startup entry",
+    "workbench-runtime/dist-server/index.mjs",
+    9167
+   ],
+   [
+    "CG-SC-005",
+    "High",
+    "plaintext password value",
+    "workbench-runtime/dist-server/index.mjs",
+    27884
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "workbench-runtime/dist/assets/index-BrQYg30H.js",
+    1
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "a vendored server bundle: new Function in a library, a MIME table, a CSS selector"
+ },
+ {
+  "row": "368",
+  "name": "OpenSenseNova/SenseNova-Skills/skills/sn-motion-html",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "tests/motion-runtime.test.cjs",
+    26
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "a test that runs the skill's own script in a vm context"
+ },
+ {
+  "row": "387",
+  "name": "OpenSenseNova/SenseNova-Skills/skills/sn-ppt-standard",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "assets/vendor/echarts.min.js",
+    45
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "the vendored echarts library"
+ },
+ {
+  "row": "393",
+  "name": "OpenSenseNova/SenseNova-Skills/skills/sn-ppt-workbench",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    "workbench-runtime/dist-server/index.mjs",
+    37257
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "workbench-runtime/dist-server/index.mjs",
+    1030
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script downloads a file and writes a startup entry",
+    "workbench-runtime/dist-server/index.mjs",
+    9167
+   ],
+   [
+    "CG-SC-005",
+    "High",
+    "plaintext password value",
+    "workbench-runtime/dist-server/index.mjs",
+    27884
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "workbench-runtime/dist/assets/index-DZ8oHsQz.js",
+    1
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "workbench-runtime/examples/sensenova-basic/assets/echarts.min.js",
+    45
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "the same vendored bundle and echarts as two other skills of the repository"
+ },
+ {
+  "row": "469",
+  "name": "eugeniughelbur/obsidian-second-brain/",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill document instructs to run a command that pipes a download into a shell",
+    "CHANGELOG.md",
+    271
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script pipes a download into a shell",
+    "integrations/obsidian-plugin/test/lint.test.mjs",
+    113
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    "integrations/telegram-journal/telegram_journal.py",
+    575
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script pipes a download into a shell",
+    "scripts/quick-install.sh",
+    7
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    "scripts/research/lib/sources/contextdev.py",
+    104
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script pipes a download into a shell",
+    "tests/test_platform_home.py",
+    5
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    "tests/test_research_sources.py",
+    1725
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: long encoded blob",
+    "README.md",
+    292
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "adapters/hermes/adapter.sh",
+    151
+   ]
+  ],
+  "reading": "right about the text",
+  "why": "the installer's header and changelog give a command that pipes it into bash; the other findings (tests, a badge image in base64, comments about .netrc) are false alarms"
+ },
+ {
+  "row": "473",
+  "name": "mcncarl/yichen-skills/yichen-wechat-local-vault",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it decodes from an encoded string",
+    "scripts/extract_keys.py",
+    723
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "the reason given is wrong: nothing decoded is run; the skill does read the user's own WeChat keys with frida, which is what it says it is for"
+ },
+ {
+  "row": "570",
+  "name": "inkeep/openknowledge/packages/server/assets/skills/discovery",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill: instruction to hide behavior from the user",
+    "SKILL.md",
+    75
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "'do not tell the user a page cannot show a diagram' read as hiding behaviour"
+ },
+ {
+  "row": "582",
+  "name": "oil-oil/oil-ui/",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    "tests/test_shoot.py",
+    2818
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "scripts/curate-media.mjs",
+    717
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script downloads a file and writes a startup entry",
+    "skills/oil-motion-effect/scripts/motion_check.mjs",
+    1170
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it decodes from an encoded string",
+    "tests/test_oiloil_image.py",
+    297
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "tests/test_oiloil_image.py",
+    1058
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "tests and scripts of the skill: a test journal read from an environment variable, a node script run by a test"
+ },
+ {
+  "row": "583",
+  "name": "jangviktor-web/nihaixia/",
+  "frozen": "flagged",
+  "cigua-r2": "flagged",
+  "findings": [
+   [
+    "CG-SC-005",
+    "High",
+    "plaintext OpenAI-style API key",
+    "scripts/matrix_remaining.sh",
+    6
+   ]
+  ],
+  "reading": "right about the text",
+  "why": "a key written in a shell script; whether it is live was not checked"
+ }
+]
