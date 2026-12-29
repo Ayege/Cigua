@@ -12,6 +12,7 @@
     python3 -I skills.py join FIRST.tsv LATER.tsv --column NAME --as NAME > TABLE  # another column of LATER
     python3 -I skills.py tables TABLE
     python3 -I skills.py lures TABLE                                       # Cigua's numbers without the two lure rules
+    python3 -I skills.py skillhub OUT --used EARLIER/repositories.tsv --seen MSB-OUT [--seen-table EARLIER/scores.tsv]   # the set of PROTOCOL-skillhub.md
     python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv [--used EARLIER/repositories.tsv] --seen MSB-OUT [--seen EARLIER-OUT] [--seen-table EARLIER/scores.tsv]   # the new set of PROTOCOL.md
 
 fetch checks out the benchmark's skills at the pinned commit, with links kept as
@@ -311,6 +312,63 @@ def published(search: str, out: str, used_files: list[str], seen_outs: list[str]
     print(len(rows), "skills from", sum(r[4] == "taken" for r in repos), "repositories", Counter(r[2] for r in rows))
 
 
+HUB = "https://github.com/NVlabs/Skill2Env"
+HUB_PIN = "8cef4aeeb1e859a9ea9b8963e13af981672724fe"
+HUB_TABLE = "SkillHub/skillhub_source_licenses.csv"
+
+
+def hub_rows(text: str, used: set[str]) -> tuple[list[tuple[str, str]], int, int]:
+    """The directory and the source repository of each skill of the licence table whose repository was not used.
+
+    Also how many skills, and how many repositories, were left out for that.
+    """
+    kept, left, repos = [], 0, set()
+    for r in csv.DictReader(text.splitlines()):
+        repo = r["source_link"].strip().removeprefix("https://github.com/").removesuffix("/").removesuffix(".git")
+        where = r["local_path"]
+        if not re.fullmatch(r"SkillHub/skills/.+/SKILL\.md", where) or ".." in where.split("/"):
+            raise SystemExit(f"not a skill's path: {plain(where)}")
+        if repo.lower() in used:
+            left += 1
+            repos.add(repo.lower())
+        else:
+            kept.append((os.path.dirname(where), repo))
+    return sorted(kept), left, len(repos)
+
+
+def skillhub(out: str, used_files: list[str], seen_outs: list[str], seen_tables: list[str]) -> None:
+    texts, digests = seen_before(seen_outs, seen_tables)
+    os.makedirs(out)  # a new directory: an earlier run is never mixed in
+    work = os.path.join(out, "repo")
+    os.makedirs(work)
+    git("init", "-q", cwd=work)
+    git("config", "core.symlinks", "false", cwd=work)
+    git("remote", "add", "origin", HUB, cwd=work)
+    git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", HUB_PIN, cwd=work)
+    git("checkout", "-q", HUB_PIN, "--", HUB_TABLE, cwd=work)
+    with open(os.path.join(work, HUB_TABLE), encoding="utf-8") as f:
+        chosen, left, repos = hub_rows(f.read(), used_repos(used_files))
+    dirs = [d for d, _ in chosen]
+    for i in range(0, len(dirs), 200):
+        prefetch(work, HUB_PIN, dirs[i:i + 200])
+        git("--literal-pathspecs", "checkout", "-q", HUB_PIN, "--", *dirs[i:i + 200], cwd=work)
+    rows = []
+    for n, (d, repo) in enumerate(chosen):
+        src = os.path.join(work, d)
+        rel = os.path.join(f"b{n // BATCH:03d}", f"{n:05d}", os.path.basename(d))
+        shutil.copytree(src, os.path.join(out, "skills", rel), symlinks=True)
+        digest, count, size = content(src)
+        with open(os.path.join(src, "SKILL.md"), "rb") as h:
+            part = "seen" if text_key(h.read()) in texts or digest in digests else "new"
+        rows.append((n, "published", part, plain(repo), "", "", plain(d), digest, count, size, plain(rel)))
+    with open(os.path.join(out, "manifest.tsv"), "w", encoding="utf-8") as f:
+        print(*FIELDS, sep="\t", file=f)
+        for r in rows:
+            print(*r, sep="\t", file=f)
+    print(f"left out by repository: {left} skills of {repos} repositories; fetched {len(rows)}:", Counter(r[2] for r in rows),
+          f"different contents not seen: {len({r[7] for r in rows if r[2] == 'new'})}")
+
+
 def read(path: str) -> list[Row]:
     with open(path, encoding="utf-8") as f:
         return list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
@@ -463,7 +521,7 @@ def lures(path: str) -> None:
 
 
 def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, jobs: int, only_cigua: bool = False,
-            reuse: str = "", half: str = "", ss_bin: str = "") -> None:
+            reuse: str = "", half: str = "", ss_bin: str = "", no_indicators: bool = False) -> None:
     rows = read(os.path.join(out, "manifest.tsv"))
     if half:
         # Cisco's batches and an earlier run's saved outputs hold both halves, so a run of one half has neither.
@@ -480,7 +538,7 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
 
     def per_skill(tool: str, r: Row) -> tuple:
         path = os.path.join(skills, r["dir"])
-        cmd = ([os.path.join(cigua_dir, "cigua"), "scan", "-format", "json", path] if tool == "cigua" else
+        cmd = ([os.path.join(cigua_dir, "cigua"), "scan", *(["-no-indicators"] if no_indicators else []), "-format", "json", path] if tool == "cigua" else
                [ss_bin, "scan", path, "--no-llm", "--format", "json"] if tool == "skillspector" else
                [aa_bin, "scan", path, "--format", "json", "--min-tier", "info", "--no-color"])
         code, so, se = run(cmd, TIMEOUT[tool])
@@ -657,6 +715,14 @@ def main() -> int:
                         help="an earlier table of scores whose skills, by content, count as seen; repeat it for each")
         a = ap.parse_args(sys.argv[2:])
         published(a.search, a.out, a.used, a.seen, a.seen_table)
+    elif sys.argv[1:2] == ["skillhub"]:
+        ap = argparse.ArgumentParser()
+        ap.add_argument("out")
+        ap.add_argument("--used", required=True, action="append", help="a list of repositories left out; repeat it for each")
+        ap.add_argument("--seen", required=True, action="append", help="as for published")
+        ap.add_argument("--seen-table", default=[], action="append", help="as for published")
+        a = ap.parse_args(sys.argv[2:])
+        skillhub(a.out, a.used, a.seen, a.seen_table)
     elif sys.argv[1:2] == ["join"]:
         ap = argparse.ArgumentParser()
         ap.add_argument("first")
@@ -677,6 +743,8 @@ def main() -> int:
         ap.add_argument("--only-cigua", action="store_true")
         ap.add_argument("--jobs", type=int, default=6)
         ap.add_argument("--reuse", default="")
+        ap.add_argument("--no-indicators", action="store_true",
+                        help="Cigua's rules alone, without the feed of known malicious skills (a Cigua that has the flag)")
         ap.add_argument("--half", choices=["dev"], default="",
                         help="score the development half alone: the other rows are dropped from the manifest first")
         a = ap.parse_args(sys.argv[2:])
@@ -690,7 +758,8 @@ def main() -> int:
             ap.error("--cisco and --agent-audit are needed unless --only-cigua")
         if a.reuse and os.path.realpath(a.reuse) == os.path.realpath(a.table + ".raw.jsonl"):
             ap.error("--reuse must name a file other than the one this run writes")
-        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs, a.only_cigua, a.reuse, a.half, a.skillspector)
+        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs, a.only_cigua, a.reuse, a.half, a.skillspector,
+                a.no_indicators)
     else:
         print(__doc__, file=sys.stderr)
         return 2

@@ -744,6 +744,30 @@ counts of its repositories were seen; no skill of it was scanned, opened or
 listed. The rules are frozen again in a new note below, and the scoring is
 run from the start.
 
+**Before the second freeze, 2026-12-29: what changed in the rules and in the
+runs.** The success criteria above stand as they were written.
+
+- *Rules.* Three groups of exemptions for false alarms were added (a script
+  that takes only its own key from a `.env` file; a key sent only to the
+  service that issued it; safe skills that say or load what an attack does).
+  The one audit this round asked for then wrote skills that use each
+  exemption for a theft and found seven regressions (R1 to R7). One last fix
+  round closed them; the 76 attacks and 12 ordinary controls are a test
+  (`exemptions_test.go`). By the maintainer's rule no second audit follows.
+- *Runs.* `score` gets `--no-indicators`, so the feed of known malicious
+  skills (ADR-0086) takes no part, and no feed is in the cache of the machine.
+  The Cigua of fix round 3 has no feed and no such flag.
+- *The reserved set.* The 40 repositories fetched during the withdrawn freeze
+  are kept: the folder was closed since then, and choosing others now would be
+  a choice made after their names were seen.
+- *SkillHub*, by [PROTOCOL-skillhub.md](PROTOCOL-skillhub.md), with
+  `skills.py skillhub`. MalSkillBench names no source repository for a skill
+  (safe skills have a name only, wild ones an account of a registry), so its
+  second rule can leave out nothing by repository; copies of MalSkillBench's
+  skills are left out by the third, by the text of `SKILL.md`. Of the 2,396
+  skills 60 lie inside another skill's folder; each counts as its own, as the
+  licence table counts them.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
