@@ -164,18 +164,24 @@ is not published.
    information: names, email addresses, paths of a local machine, account
    identifiers and internal notes. The `.claude/` folder stays out of the
    repository.
-2. **Check the history.** List what the history holds that the tree no longer
+2. **Remove the notes about where a thing was tested.** Phrases such as
+   "tested on a laptop", "not tested on a cloud" and "tested against fakes"
+   leave the README, the docs site and the guides. Where such a phrase is the
+   only place a real limit is stated, the test is run so the phrase is no
+   longer true, or the limit is stated once, in [known gaps](known-gaps.md),
+   in plain terms of what a user can rely on.
+3. **Check the history.** List what the history holds that the tree no longer
    does. Removing it means rewriting history, which is not undone, so the
    maintainer decides it.
-3. **README and docs for a first release.** The README leads with what v0.1
+4. **README and docs for a first release.** The README leads with what v0.1
    does, the results with their dates, and the install that works on that day.
    Every number is checked against its report, every command is run, and
    every link is followed (`make docs-test`, `make docs-site`).
-4. **The GitHub About text.** One sentence on what Cigua scans and for whom,
+5. **The GitHub About text.** One sentence on what Cigua scans and for whom,
    with the topics, written to match the README's first lines.
-5. **A second check.** The whole of steps 1 to 4 is read again by someone who
+6. **A second check.** The whole of steps 1 to 5 is read again by someone who
    did not write it, from a fresh clone.
-6. **Prepare the official benchmark entry.** The scanner frozen, the entry
+7. **Prepare the official benchmark entry.** The scanner frozen, the entry
    built in the form the board asks for, and the steps to send it written
    down.
 
