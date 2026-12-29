@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"time"
 
@@ -62,13 +63,31 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	var principals []httpapi.Principal
+	var apiListener net.Listener
+	var ownPorts []string
 	if *apiListen != "" {
-		if principals, err = localPrincipals(env, *apiListen, *listen); err != nil {
+		if principals, err = localPrincipals(env, *apiListen, *listen); err == nil {
+			apiListener, err = (&net.ListenConfig{}).Listen(ctx, "tcp", *apiListen)
+		}
+		if err != nil {
 			fmt.Fprintln(env.Err, "--api-listen:", err)
 			return 2
 		}
+		defer func() { _ = apiListener.Close() }()
+		_, port, _ := net.SplitHostPort(apiListener.Addr().String())
+		if reachesLoopback(ctx, u, port) {
+			fmt.Fprintln(env.Err, "--api-listen: --upstream is this listener, so the proxy port would serve approvals")
+			return 2
+		}
+		ownPorts = []string{port}
 	}
-	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{StoreDir: *storeDir, ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain, IntelDir: *intelDir,
+	if *storeDir != "" {
+		if err := ownerOnlyDir(env, *storeDir); err != nil {
+			fmt.Fprintln(env.Err, "--store-dir:", err)
+			return 2
+		}
+	}
+	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{StoreDir: *storeDir, OwnPorts: ownPorts, ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile, RegressionFile: *retain, IntelDir: *intelDir,
 		RequireAgentPolicy: true, NoBuiltinDetectors: *noBuiltins, SessionKeysDir: *sessionKeys, MaxRequestBytes: *maxRequest, NoResponseInspection: *noResp,
 		DecisionLines: env.Err}) // a flagged request passes, so this is where its detections are seen
 	if err != nil {
@@ -77,13 +96,8 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	defer g.Close()
 	cli.Warn(env, g.Bundle.Warnings...)
-	if *apiListen != "" {
-		stop, err := serveLocalAPI(ctx, env, g, principals, *apiListen)
-		if err != nil {
-			fmt.Fprintln(env.Err, "--api-listen:", err)
-			return 2
-		}
-		defer stop()
+	if apiListener != nil {
+		defer serveLocalAPI(env, g, principals, apiListener)()
 	}
 	p := &proxy.Proxy{Engine: g.Engine, Upstream: u, IDs: sys.IDGen{}, Route: "local", Agent: *agent, InspectResponses: !*noResp}
 	srv := &http.Server{Addr: *listen, Handler: p.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
@@ -120,16 +134,35 @@ func localPrincipals(env *cli.Env, apiListen, listen string) ([]httpapi.Principa
 	return principals, httpapi.CheckPrincipals(principals)
 }
 
-// serveLocalAPI serves approvals, and the store's search when there is one.
-func serveLocalAPI(ctx context.Context, env *cli.Env, g *wiring.Guard, principals []httpapi.Principal, addr string) (func(), error) {
+// reachesLoopback reports whether u is the given port of this host.
+func reachesLoopback(ctx context.Context, u *url.URL, port string) bool {
+	if u.Port() != port {
+		return false
+	}
+	ips, err := net.DefaultResolver.LookupIPAddr(ctx, u.Hostname())
+	return err != nil || slices.ContainsFunc(ips, func(ip net.IPAddr) bool { return ip.IP.IsLoopback() || ip.IP.IsUnspecified() })
+}
+
+// ownerOnlyDir makes dir, for its owner alone, and warns when it already lets
+// others in.
+func ownerOnlyDir(env *cli.Env, dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	fi, err := os.Stat(dir)
+	if err == nil && fi.Mode().Perm()&0o077 != 0 {
+		cli.Warn(env, "--store-dir "+dir+" is open to other users of this host; chmod 700 it")
+	}
+	return err
+}
+
+// serveLocalAPI serves approvals on l, and the store's search when there is
+// one. It returns the function that stops it.
+func serveLocalAPI(env *cli.Env, g *wiring.Guard, principals []httpapi.Principal, l net.Listener) func() {
 	api := &httpapi.API{Engine: g.Engine, IDs: sys.IDGen{}, Principals: principals, Locked: true, ApprovalsOnly: true}
 	if g.Store != nil {
 		api.Query = &httpapi.QueryAPI{Findings: g.Store.Findings, Decisions: g.Store.Decisions, Catalog: catalog.Default(),
 			Views: catalog.Views(), Product: ocsf.Product{Name: "Cigua", Vendor: "Cigua", Version: env.Version}}
-	}
-	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
-	if err != nil {
-		return nil, err
 	}
 	srv := &http.Server{Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	go func() {
@@ -138,5 +171,5 @@ func serveLocalAPI(ctx context.Context, env *cli.Env, g *wiring.Guard, principal
 		}
 	}()
 	fmt.Fprintf(env.Out, "approvals on http://%s (cigua approvals list --api http://%s)\n", l.Addr(), l.Addr())
-	return func() { _ = srv.Close() }, nil
+	return func() { _ = srv.Close() }
 }

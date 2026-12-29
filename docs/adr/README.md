@@ -81,3 +81,4 @@ before it merges.
 | [0087](0087-tool-descriptions-by-rules-in-the-guard.md) | The guard reads live MCP tool definitions with the scan's own rules, beside the injection model | Accepted |
 | [0088](0088-injection-findings-restrict.md) | A prompt-injection finding restricts the session instead of blocking: the user's own prompt is trusted by default, a finding in other content holds the session's sensitive tool calls, and it blocks where nothing can hold them | Accepted |
 | [0089](0089-programs-in-tool-calls-are-read.md) | A Python program in a tool call is judged by what it does: harm is a finding, a program followed to its end without an act passes the web-attack rules by, and everything else keeps them | Accepted |
+| [0090](0090-approvals-on-the-local-guard.md) | The local guard decides held calls on a second loopback port: off by default, approver keys only, and a tool call that names the port is blocked | Accepted |

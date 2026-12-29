@@ -18,6 +18,20 @@ The chart's guard lists only the Coraza + CRS detector by default, so prompt inj
 
 Tracking: [runtime guard](runtime-guard.md#ml-detectors-in-the-chart)
 
+## One user on a developer's machine
+
+The local guard decides held calls on a loopback port, for whoever holds an
+approver key ([ADR-0090](adr/0090-approvals-on-the-local-guard.md)). When the
+guard, the approver and the agent run as one operating system user, the agent's
+process can reach the port and can usually read the guard's environment, so the
+separation rests on where the key lives. The guard blocks a tool call that
+names the port, and it does not see an address built at run time or a request
+made without a tool call. Run the agent as another user, or in a sandbox, when
+that matters. In a cluster the approver and the agent are apart by identity and
+network.
+
+Tracking: [threat model](threat-model.md), T325
+
 ## Prompt injection is below target
 
 ml-detectors runs two third-party models, ProtectAI's `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard` (version 0.5.0). It reaches F1 0.65 on deepset-pi (recall 0.48, no false alarm; that suite labels persona and off-task requests as attacks, which Cigua's convention does not) and 1.00 on gandalf, and flags 2 of 123 benign prompts on jailbreak-cls (FPR 0.016, target 0.01), so `cigua coverage` shows `below-target`. Cigua trains and ships no model of its own. Another model can be mounted ([ADR-0079](adr/0079-bring-your-own-detector.md)); the false alarms on short prompts are the third of the [priorities](roadmap.md#priorities-maintainer-2026-12-28).

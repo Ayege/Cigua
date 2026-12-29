@@ -11,7 +11,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   second loopback port, to approver and query keys only, and `--store-dir`
   keeps every decision, allowed ones included. Before, a call held on the
   local guard could not be approved
-  ([runtime guard](docs/runtime-guard.md#deciding-a-held-call-on-the-local-guard)).
+  ([runtime guard](docs/runtime-guard.md#deciding-a-held-call-on-the-local-guard),
+  [ADR-0090](docs/adr/0090-approvals-on-the-local-guard.md)).
+- With that listener, a tool call that names its port is blocked in every flow
+  mode, so that an agent does not approve its own held call through a tool.
+  The approver key is still what protects the approval: on one operating system
+  user that is weaker than a separate reviewer.
 
 ### Added (fix round 4 of the skill check is scored, 2026-12-29)
 

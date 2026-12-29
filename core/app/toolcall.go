@@ -38,6 +38,10 @@ type DecideToolCall struct {
 	// allowed once, otherwise a pending approval is requested. Nil: the
 	// verdict stays require_approval.
 	Approvals *ApproveToolCalls
+	// OwnPorts are the ports on which this process serves approvals. A tool
+	// call that names one is blocked in every flow mode, so that an agent
+	// does not decide its own held call through a tool.
+	OwnPorts []string
 	// OnDecided, if set, is told of every tool call decided. For metrics.
 	OnDecided func(ToolCallOutcome)
 }
@@ -214,6 +218,10 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 			f.Score = offPlanScore
 			v.Detections, v.Findings = append(v.Detections, d), append(v.Findings, f)
 		}
+	}
+	if uc.namesOwnListener(call.Arguments) {
+		v.Action, v.Control = domain.ActionBlock, domain.ControlPolicy
+		v.Reasons = append(v.Reasons, "the call names the guard's own approval listener")
 	}
 	if v.Action == domain.ActionBlock {
 		// A policy denial is a finding of its own (CG-AG-002 unauthorized

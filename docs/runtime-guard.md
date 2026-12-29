@@ -24,13 +24,23 @@ CIGUA_APPROVER_KEYS="me=$(openssl rand -hex 24)" \
 
 `cigua approvals list --api http://127.0.0.1:8788` then lists the held calls,
 and `approve` or `deny` decides one (key: `CIGUA_APPROVER_KEY`). The agent
-repeats its request and the approved call passes once. The listener scans
-nothing and takes no tool call, grant or quarantine. The guard does not start
-it without an approver key or on an address beyond this host. Keep the
-approver key out of the agent's environment: a process that reads it can
-approve its own calls. Without the flag, a held call on the local guard cannot
-be approved, so `approve` refuses what `strict` refuses. Without `--store-dir`
-the guard prints only the decisions that are not `allow`.
+repeats its request and the approved call passes once. Without the flag, a
+held call on the local guard cannot be approved, so `approve` refuses what
+`strict` refuses. Without `--store-dir` the guard prints only the decisions
+that are not `allow`; the store directory is created for its owner alone.
+
+The agent under the guard runs on the same host, so
+([ADR-0090](adr/0090-approvals-on-the-local-guard.md)):
+
+- the listener scans nothing and takes no tool call, grant or quarantine, and
+  the proxy port serves no approval route;
+- the guard does not start it without an approver key, on an address beyond
+  this host, or with `--upstream` pointing back at it; no flag takes a key;
+- a tool call that names the listener's port is blocked in every flow mode;
+- **the approver key is what stops an agent.** Keep it out of the agent's
+  environment and files: run the agent from another shell, and as another user
+  or in a sandbox when the agent may look for it. With one user this is weaker
+  than a separate reviewer ([known gaps](known-gaps.md#one-user-on-a-developers-machine)).
 
 ## Protocols
 
