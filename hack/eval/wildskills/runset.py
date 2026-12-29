@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Scores a set of PROTOCOL.md on the lab (stdlib and the scanners only).
 
+    python3 -I runset.py unpack DATASET/samples/ai-skills/malicious_intent OUT     # plain files, never executable
     python3 -I runset.py layout UNPACKED GATHERED.tsv OUT         # the scored skills, as skills.py lays them out
     python3 -I runset.py nodes UNPACKED GATHERED.tsv MSB-OUT NODES.tsv   # the input of campaigns/
     python3 -I runset.py tables MEMBERS.tsv TABLE...             # by campaign, unseen apart from seen
@@ -9,6 +10,10 @@
     python3 -I runset.py tables MEMBERS.tsv TABLE...             # by campaign, unseen apart from seen
     python3 -I runset.py run OUT TABLE --skillspector BIN                            # the same
     python3 -I runset.py findings TABLE.raw.jsonl OUT/manifest.tsv FINDINGS.tsv
+
+unpack writes each entry's archive (ZIP, password "infected", as the dataset
+documents) into OUT/ID as plain files of mode 600; a link is kept as a plain
+file holding its target, and a name that leaves the folder stops the run.
 
 nodes names every entry that no name leaves out (repeats too, since they link
 campaigns), MalSkillBench's malicious development half and its harmless skills.
@@ -29,11 +34,13 @@ and are not written.
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import os
 import shutil
 import subprocess
 import sys
+import zipfile
 from collections import defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +50,26 @@ import skills  # noqa: E402
 import tables as model_tables  # noqa: E402  (on the path skills.py adds)
 
 NET = "/sys/class/net"
+
+
+def unpack(source: str, out: str) -> None:
+    os.makedirs(out, mode=0o700)
+    for archive in sorted(glob.glob(os.path.join(source, "*", "*.zip"))):
+        base = os.path.join(out, os.path.basename(os.path.dirname(archive)))
+        os.mkdir(base, 0o700)  # two archives of one entry stop the run
+        with zipfile.ZipFile(archive) as z:
+            for i in z.infolist():
+                parts = [p for p in i.filename.split("/") if p not in ("", ".")]
+                if not parts or i.filename.startswith("/") or ".." in parts or "\\" in i.filename or "\0" in i.filename:
+                    raise SystemExit(f"unsafe name in {skills.plain(base)}")
+                dest = os.path.join(base, *parts)
+                if i.is_dir():
+                    os.makedirs(dest, mode=0o700, exist_ok=True)
+                    continue
+                os.makedirs(os.path.dirname(dest), mode=0o700, exist_ok=True)
+                fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                with os.fdopen(fd, "wb") as h:
+                    h.write(z.read(i, pwd=b"infected"))
 
 
 def layout(unpacked: str, gathered: str, out: str) -> None:
@@ -136,7 +163,7 @@ def findings(raw: str, manifest: str) -> list[tuple]:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name, args in (("layout", ("unpacked", "gathered", "out")), ("findings", ("raw", "manifest", "out"))):
+    for name, args in (("unpack", ("source", "out")), ("layout", ("unpacked", "gathered", "out")), ("findings", ("raw", "manifest", "out"))):
         p = sub.add_parser(name)
         for a in args:
             p.add_argument(a)
@@ -152,7 +179,9 @@ def main(argv: list[str]) -> int:
     p.add_argument("members")
     p.add_argument("table", nargs="+")
     a = ap.parse_args(argv)
-    if a.cmd == "nodes":
+    if a.cmd == "unpack":
+        unpack(a.source, a.out)
+    elif a.cmd == "nodes":
         nodes(a.unpacked, a.gathered, a.msb, a.out)
     elif a.cmd == "tables":
         for table in a.table:

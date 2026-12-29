@@ -2,8 +2,10 @@
 
 import json
 import os
+import stat
 import tempfile
 import unittest
+import zipfile
 
 import gather
 import runset
@@ -44,6 +46,25 @@ class RunSetTest(unittest.TestCase):
             write(raw, json.dumps({"tool": "cigua", "unit": "0", "stdout": json.dumps(finding) + "\ntext\n"}) + "\n")
             got = runset.findings(raw, manifest)
             self.assertEqual(got, [("entry", "CG-X", "Critical", "SKILL.md", 5)])
+
+    def test_unpack_stays_in_the_folder_and_sets_no_execute_bit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for n, (member, mode) in enumerate((("s/run.sh", 0o100755), ("s/link", 0o120777), ("../out", 0o100644))):
+                source, out = os.path.join(tmp, f"src{n}"), os.path.join(tmp, f"out{n}")
+                os.makedirs(os.path.join(source, "e"))
+                with zipfile.ZipFile(os.path.join(source, "e", "e.zip"), "w") as z:
+                    info = zipfile.ZipInfo(member)
+                    info.external_attr = mode << 16
+                    z.writestr(info, "/etc/passwd")
+                if member.startswith(".."):
+                    with self.assertRaises(SystemExit):
+                        runset.unpack(source, out)
+                    self.assertFalse(os.path.exists(os.path.join(out, "out")))
+                    continue
+                runset.unpack(source, out)
+                st = os.lstat(os.path.join(out, "e", member))
+                self.assertTrue(stat.S_ISREG(st.st_mode))
+                self.assertEqual(st.st_mode & 0o111, 0)
 
     def test_publisher_is_read_from_the_name(self) -> None:
         self.assertEqual(runset.publisher("openclaw-Hightower6eu-update"), "hightower6eu")
