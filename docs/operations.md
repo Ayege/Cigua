@@ -104,6 +104,14 @@ share one bound, unless a profile rule for `CG-MT-004` says otherwise
 sessions bucket drops its least recently written records instead of
 refusing writes (ADR-0041 amendment 7, B505).
 
+A NATS server that goes away without closing its connections (a pod deleted
+by force, a node that dies) is noticed by the guard's pings within about 6 s,
+and the guard connects to another; until then its operations fail closed. At
+start, a guard asks a cluster that has only just formed for its buckets for
+up to 60 s, and the chart's startup probe gives it 90 s.
+`hack/e2e/flow-nats.sh` runs two guards behind Envoy Gateway against three
+NATS servers and checks all of this (ADR-0041 amendment 10).
+
 
 guard replica. For a fleet-wide ceiling, also set Envoy Gateway global rate
 limiting on the route (a `BackendTrafficPolicy` with `rateLimit.global`). Or

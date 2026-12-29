@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a killed NATS server left guards refusing for minutes; two guards on a NATS cluster, backlog row B301 closed, 2026-12-29)
+
+- **A NATS server that went away without closing its connections left every guard connected to it refusing for minutes**: untrusted content blocked and sensitive calls held until the client library gave up on its two-minute pings (4 min 40 s measured, after one server pod was deleted by force). The guard now pings every 2 s and connects again, about 6 s after the server goes.
+- **Guards with the jetstream flow store restarted twice at install** on a new NATS cluster, when a bucket's creation took more than 5 s. They now ask again for up to 60 s, and the chart gives the guard a `startupProbe` of 90 s.
+- New `hack/e2e/flow-nats.sh` runs two guards behind Envoy Gateway with three NATS servers: a session tainted through one guard has its call held by the other, three kills of the stream leader allow nothing that should be held, no server means nothing allowed, and the taint survives a restart of the cluster. It passed on EKS 1.37 with three m7i-flex.large nodes and NATS 2.15.4. The mock LLM answers `#mail` with a `send_email` call.
+
 ### Fixed (the shared flow store under concurrent requests, backlog row B302 narrowed, 2026-12-29)
 
 - **Requests that record into one key no longer fail against each other.** With `guard.flowStore.backend: jetstream`, requests of one agent without a session id (or of one session) swapped the same key in turn, and one that lost 32 times in a row failed: at 16 clients 7 to 10% of records, at 64 clients 32 to 44%, each failing closed (untrusted content blocked). A replica now writes a key for one request at a time and applies all that wait in one write, and a lost swap waits before it tries again ([ADR-0041 amendment 9](docs/adr/0041-shared-flow-state.md#amendment-9-2026-12-29-a-key-is-written-once-for-the-changes-that-wait-on-it-b302)).

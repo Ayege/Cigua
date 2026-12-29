@@ -273,6 +273,9 @@ spec:
           readinessProbe: {grpc: {port: 9002}, periodSeconds: 5}
           {{- end }}
           livenessProbe: {httpGet: {path: /healthz, port: http}}
+          # The guard listens once it has its shared state; a NATS cluster
+          # that has only just formed takes a while to give it.
+          startupProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 2, failureThreshold: 45}
           volumeMounts:
             - {name: config, mountPath: /etc/cigua/config, readOnly: true}
             - {name: plugins, mountPath: /etc/cigua/plugins, readOnly: true}

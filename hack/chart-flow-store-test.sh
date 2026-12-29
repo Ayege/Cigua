@@ -40,5 +40,8 @@ for v in maxItems maxPerAgent; do
     check "reasoning $v=$n refused" '! o=$(helm template t "$C" --set guard.reasoning.'$v'='$n' 2>&1) && [[ $o == *"guard.reasoning.maxItems and guard.reasoning.maxPerAgent must be positive"* ]]'
   done
 done
+# A guard whose NATS cluster has only just formed asks it for the buckets for
+# up to 60 s before it listens; liveness must not kill it meanwhile.
+check "the guard has 90 s to start" '[[ $def == *"startupProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 2, failureThreshold: 45}"* ]]'
 [ $fail -eq 0 ] || { echo "==> chart flow store: FAIL"; exit 1; }
 echo "==> chart flow store: PASS"

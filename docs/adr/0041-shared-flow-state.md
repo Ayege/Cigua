@@ -108,7 +108,8 @@ B227), and session features the same day in a fourth, `<bucket>-sessions`
 (amendment 5 below, B24). Encrypted reasoning items joined on 2026-12-11 in
 a fifth, `<bucket>-reasoning`, with a counted index for their store-wide
 bound ([ADR-0049 amendment 2](0049-reasoning-items-bound-to-session.md#amendment-2-2026-12-11-items-in-the-shared-store-b227),
-B227). A two-replica e2e test against a NATS cluster is B301.
+B227). The two-replica test against a NATS cluster is
+`hack/e2e/flow-nats.sh` (amendment 10); it does not use A2A ids.
 
 ## Amendment 5 (2026-12-10): session features (B24)
 
@@ -329,3 +330,27 @@ and a failed record of untrusted content blocks the content.
    on a guard node that is CPU bound either way. Memory stays the default:
    the chart does not ship a NATS server, so `jetstream` cannot be what a
    default install runs.
+
+## Amendment 10 (2026-12-29): a silent server is left, and a new cluster is waited for (B301)
+
+`hack/e2e/flow-nats.sh` ran for the first time: two guards behind Envoy
+Gateway with a three-server NATS cluster on three nodes. Taint and hold
+worked across replicas, and every failure was a refusal. Two faults of
+availability showed, both in the adapter.
+
+1. **A killed server left its guards refusing for minutes.** The guard reaches
+   NATS through a Service address. A server pod deleted by force sends
+   nothing, so the connection stays open in the guard, and every operation on
+   it times out. The client library notices after unanswered pings, two
+   minutes apart by default: measured, 4 min 40 s of refused records on a
+   guard whose server was deleted. The guard now pings every 2 s and drops the
+   connection when two pings are unanswered.
+2. **Guards restarted twice at install.** On three new servers, no bucket's
+   first creation answered within the client's 5 s, and each timeout ended the
+   guard. A guard now asks again for up to 60 s while the cluster is not
+   ready (a timeout, no responder, or a 503 from JetStream), and the chart
+   gives it a startup probe of 90 s, past which liveness takes over as before.
+
+In the run that passed, 40 of 40 sessions split over the two guards through
+Envoy were held; during the three kills 175 were held and the content of 22
+was refused while a leader was being elected, and no call was allowed.
