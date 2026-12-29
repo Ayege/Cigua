@@ -15,7 +15,7 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; docker rm -f cigua-envoy >/dev/null 2>&1 || true; rm -rf "$WORK"; }
+cleanup() { for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done; docker rm -f cigua-envoy >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout waiting for $2 in $1"; tail -20 "$1"; exit 1; }
 

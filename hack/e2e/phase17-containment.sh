@@ -47,7 +47,7 @@ if [ -z "${SPIRE_PIN_VERIFIED:-}" ] && ! version_lt 0.31.1 "$SPIRE_CHART_VERSION
 fi
 PIDS=()
 cleanup() {
-  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
   docker rm -f cigua-envoy-p17 >/dev/null 2>&1 || true
   if [ -n "${KEEP_CLUSTER:-}" ]; then kind_kept; else kind_delete || true; fi
   rm -rf "$WORK"
