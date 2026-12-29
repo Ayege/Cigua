@@ -50,7 +50,7 @@ type rule struct {
 var rules = []rule{
 	{prefixes: []string{"docs/backlog.md", "hack/backlog/"}, cmd: []string{"make", "backlog-check"}},
 	{prefixes: []string{"policies/"}, cmd: []string{"make", "policy-test"}},
-	{prefixes: []string{"actions/", ".github/workflows/", "hack/release-check.sh", "hack/release-check-test.sh", "hack/release-image.sh", "hack/intel-workflow-test.sh", "hack/ci-changes.sh", "hack/ci-changes-test.sh", "hack/lib/", "hack/e2e-lib-test.sh", "hack/e2e/", "hack/compat-pins-test.sh"}, cmd: []string{"make", "actions-test"}},
+	{prefixes: []string{"actions/", ".github/workflows/", "hack/release-check.sh", "hack/release-check-test.sh", "hack/release-image.sh", "hack/intel-workflow-test.sh", "hack/skill-feed-workflow-test.sh", "hack/ci-changes.sh", "hack/ci-changes-test.sh", "hack/lib/", "hack/e2e-lib-test.sh", "hack/e2e/", "hack/compat-pins-test.sh"}, cmd: []string{"make", "actions-test"}},
 	{prefixes: []string{"go.mod", "deploy/helm/", "plugins/index.yaml", "hack/maturity-gate/"}, cmd: []string{"make", "maturity-gate"}},
 	{prefixes: []string{"cmd/", "api/", "catalog/", "contracts/", "deploy/helm/", "internal/wiring/", "adapters/inbound/", "hack/refgen/", "hack/sdkgen/", "docs/reference/", "sdk/"},
 		cmd: []string{"make", "reference-check", "sdk-check"}},

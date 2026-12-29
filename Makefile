@@ -110,6 +110,7 @@ actions-test:
 	sh actions/tests/scan_test.sh
 	sh hack/release-check-test.sh
 	sh hack/intel-workflow-test.sh
+	sh hack/skill-feed-workflow-test.sh
 	sh hack/ci-changes-test.sh
 	bash hack/e2e-lib-test.sh
 	sh hack/compat-pins-test.sh
