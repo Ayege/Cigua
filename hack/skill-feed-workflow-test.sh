@@ -27,8 +27,14 @@ name="it signs on main only"; check grep -qx "    if: github.ref == 'refs/heads/
 name="it is started by hand and by nothing else"
 if [ "$(awk '/^on:/ { on = 1; next } /^[a-z]/ { on = 0 } on && /^  [a-z]/' "$wf")" = "  workflow_dispatch:" ]; then ok "$name"; else ko "$name"; fi
 name="the workflow's token is read-only"; check [ "$(awk '/^permissions:/ { getline; print }' "$wf")" = "  contents: read" ]
-name="the job writes releases and signs, nothing else"
-if [ "$(awk '/^    permissions:/ { on = 1; next } on && /^      [a-z-]+:/ { print $1 $2; next } { on = 0 }' "$wf")" = "$(printf 'contents:write\nid-token:write')" ]; then ok "$name"; else ko "$name"; fi
+name="every job waits for the reviewer of skill-feed"
+if [ "$(grep -c '^    runs-on:' "$wf")" = 1 ] && [ "$(grep '^ *environment:' "$wf")" = "    environment: skill-feed" ]; then ok "$name"; else ko "$name"; fi
+name="  and refuses to run without one, before it builds or signs"
+if [ "$(step "Refuse to run without a reviewer" | tail -1)" = '        run: sh hack/skill-feed-protection.sh --job "$GITHUB_REPOSITORY"' ] &&
+  [ "$(line 'name: Refuse to run without a reviewer')" -lt "$(line 'name: Build the feed')" ] && [ "$(line 'name: Build the feed')" -lt "$(line 'name: Sign the feed')" ]; then ok "$name"; else ko "$name"; fi
+name="  with no condition on a step"; refuse grep -qE '^ {6,}(- )?if:' "$wf"
+name="the job writes releases, signs, reads its protection, nothing else"
+if [ "$(awk '/^    permissions:/ { on = 1; next } on && /^      [a-z-]+:/ { print $1 $2; next } { on = 0 }' "$wf")" = "$(printf 'contents:write\nid-token:write\nactions:read')" ]; then ok "$name"; else ko "$name"; fi
 name="cosign is the version a client asks for"
 check grep -q "cosign-release: v$(sed -n 's/^	MinCosign = "\(.*\)"$/\1/p' "$repo/adapters/outbound/indicators/verify.go")}" "$wf"
 name="no run script interpolates \${{ }}"
@@ -79,5 +85,64 @@ name="  not as the latest one"; check grep -q "release create skill-indicators .
 name="  and uploads the feed with its signature"; check grep -q "release upload skill-indicators skill-indicators.json skill-indicators.json.sigstore.json" "$work/gh.log"
 name="a later run"; HAS_RELEASE=1; export HAS_RELEASE; check publish
 name="  makes no second release"; refuse grep -q "release create" "$work/gh.log"
+
+echo "==> skill-feed-protection.sh"
+# gh answers from files and curl gives a token whose claims are $CLAIMS.
+cat >"$work/bin/gh" <<'STUB'
+#!/bin/sh
+echo "$@" >>"$GH_LOG"
+case "$2" in
+  repos/o/r) [ -n "${REPO_READABLE:-}" ] ;;
+  repos/o/r/environments/skill-feed)
+    [ -z "${GH_FAILS:-}" ] || { echo "gh: $GH_FAILS" >&2; exit 1; }
+    printf '%s' "$ANSWER" ;;
+  *) exit 9 ;;
+esac
+STUB
+cat >"$work/bin/curl" <<'STUB'
+#!/bin/sh
+grep -q '^Authorization: bearer secret-request-token$' || exit 9
+case "$*" in *secret-request-token*) exit 9 ;; esac
+[ -n "${CLAIMS:-}" ] || exit 22
+printf '{"value":"e30.%s.c2ln"}' "$(printf '%s' "$CLAIMS" | base64 | tr -d '=\n' | tr '/+' '_-')"
+STUB
+chmod +x "$work/bin/gh" "$work/bin/curl"
+# want NAME CODE TEXT ARGS...: the script's exit code and a text it prints.
+want() {
+  name=$1 code=$2 text=$3 got=0
+  shift 3
+  env PATH="$work/bin:$PATH" GH_LOG="$work/gh.log" sh "$repo/hack/skill-feed-protection.sh" "$@" >"$work/out" 2>&1 || got=$?
+  if [ "$got" = "$code" ] && grep -qF "$text" "$work/out"; then ok "$name"; else ko "$name: exit $got, $(cat "$work/out")"; fi
+}
+reviewers='{"type":"required_reviewers","prevent_self_review":false,"reviewers":[{"type":"User","reviewer":{"login":"someone"}}]}'
+branches='"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}'
+good="{\"name\":\"skill-feed\",\"can_admins_bypass\":false,$branches,\"protection_rules\":[{\"type\":\"branch_policy\"},$reviewers]}"
+export ANSWER GH_FAILS REPO_READABLE CLAIMS ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN
+GH_FAILS='' REPO_READABLE=1 CLAIMS='' ACTIONS_ID_TOKEN_REQUEST_URL='' ACTIONS_ID_TOKEN_REQUEST_TOKEN=''
+ANSWER=$good; want "a required reviewer is on" 0 "someone" o/r
+ANSWER="{\"name\":\"skill-feed\",\"can_admins_bypass\":false,\"deployment_branch_policy\":null,\"protection_rules\":[$reviewers]}"
+want "  a missing limit to main is said, and not refused" 0 "any branch" o/r
+ANSWER='{"name":"skill-feed","can_admins_bypass":false,"protection_rules":[]}'
+want "an environment that GitHub made by itself, with no rule" 1 "no required reviewer" o/r
+ANSWER='{"name":"skill-feed","can_admins_bypass":false,"protection_rules":[{"type":"wait_timer","wait_timer":5},{"type":"required_reviewers","reviewers":[]}]}'
+want "a rule that names nobody" 1 "no required reviewer" o/r
+ANSWER=$(printf '%s' "$good" | sed 's/"can_admins_bypass":false/"can_admins_bypass":true/'); want "administrators can bypass the reviewer" 1 "bypass" o/r
+ANSWER=$(printf '%s' "$good" | sed 's/"can_admins_bypass":false,//'); want "  or GitHub does not say" 1 "bypass" o/r
+ANSWER=$(printf '%s' "$good" | sed 's/"name":"skill-feed"/"name":"other"/'); want "the answer is of another environment" 2 "cannot tell" o/r
+for a in '' '[]' 'null' '<html>' '{"message":"moved"}'; do ANSWER=$a; want "an answer that is no environment: '$a'" 2 "cannot tell" o/r; done
+ANSWER=$good
+GH_FAILS='Not Found (HTTP 404)'; want "no environment" 1 "there is no environment skill-feed" o/r
+REPO_READABLE=''; want "  a repository that cannot be read" 2 "cannot tell" o/r
+REPO_READABLE=1 GH_FAILS='Resource not accessible by integration (HTTP 403)'; want "no permission to read it" 2 "cannot tell" o/r
+GH_FAILS=''
+for a in 'o' 'o/r/x' '../r' 'o/..' 'o/r?x=1' '-X/r' 'o/r r' '/r' 'o/'; do want "no repository: '$a'" 2 "usage" "$a"; done
+want "in a run that cannot ask for a token" 2 "id-token" --job o/r
+ACTIONS_ID_TOKEN_REQUEST_URL='https://token.example/?x=1' ACTIONS_ID_TOKEN_REQUEST_TOKEN=secret-request-token
+want "  or is not given one" 2 "cannot tell" --job o/r
+CLAIMS='{"repository":"o/r","ref":"refs/heads/main"}'; want "a run in no environment" 1 "runs in no environment" --job o/r
+CLAIMS='{"environment":"skill-feed-2","sub":"repo:o/r:environment:skill-feed"}'; want "a run in another environment" 1 "runs in the environment skill-feed-2" --job o/r
+CLAIMS='{"environment":"skill-feed","actor":"???>>>~~~"}'; want "a run in skill-feed" 0 "someone" --job o/r
+name="  its token is not printed"; refuse grep -qE 'e30|secret' "$work/out"
+ANSWER='{"name":"skill-feed","can_admins_bypass":false,"protection_rules":[]}'; want "  that has no reviewer" 1 "no required reviewer" --job o/r
 
 [ $fail = 0 ] && echo "==> skill-feed workflow: PASS" || { echo "==> skill-feed workflow: FAIL"; exit 1; }

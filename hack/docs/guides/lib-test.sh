@@ -40,12 +40,11 @@ OUT='CG-DLP-004  high      sensitive_data   Another title  [LLM02:2025]'
 fails "output lacks" shows "$md" '^CG-DLP-004 '
 fails "no line of" shows "$md" '^CG-XX-999 '
 
-step "a line found early in a long output"
-# grep -q stops at its match, and under pipefail a writer it leaves behind
-# fails the pipe: on Linux a line that is there was reported missing.
-OUT="$(echo 'deterministic      policy (AgentPolicy)'; seq 200000)"
-contains_ws "deterministic policy (AgentPolicy)"
-fails "output lacks" contains_ws "no such line"
+step "a match in the first line of a long output is found"
+OUT="CG-DLP-004  high  sensitive_data
+$(seq 1 200000)"
+contains_ws "CG-DLP-004 high sensitive_data"
+fails "output lacks" contains_ws "CG-DLP-004 low"
 
 step "one of several matching lines"
 OUT='6 deterministic, 10 covered, 6 below target, 13 not covered. Nothing is shown'
