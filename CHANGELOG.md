@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (backlog row B236 narrowed: what gateways send for the connection session source, 2026-12-29)
+
+- Checked on a live Envoy 1.40.2 and Envoy Gateway v1.10.1 ([ADR-0044 amendment 3](docs/adr/0044-session-identity.md#checked-against-live-gateways-2026-12-29)): the connection attributes reach ext_proc, but `xds.node`, which the design took the Envoy instance from, cannot be requested on Envoy Gateway and is 82 KB on every request on Envoy. The source stays unbuilt until that is decided.
+
 ### Added (backlog row B430 closed: Istio ambient with its NetworkPolicies and a waypoint, 2026-12-29)
 
 - `hack/e2e/components.sh istio` installs the chart with `networkPolicies.enabled` and `networkPolicies.ambient` in an ambient namespace, then puts a waypoint in front of a mock LLM with the guard as ext_proc: an SQL injection is blocked (CG-SQL-001), an ordinary request passes and, with no guard, the waypoint answers 500. It passed with Istio 1.31.5 and 1.32.1 on Kubernetes 1.37.0 (by hand; the `compat` job has not run it on a runner).

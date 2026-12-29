@@ -1416,7 +1416,8 @@ first of these that applies:
   A delegate the owner's policy lists (`spec.a2a.delegates`) uses them
   from any of its own sessions.
 - The gateway's downstream connection as a session source is designed and
-  not built ([ADR-0044 amendment 3](adr/0044-session-identity.md#amendment-3-2026-12-10-the-downstream-connection-designed-b236)).
+  not built: the design takes the Envoy instance from `xds.node`, which
+  Envoy Gateway does not let ext_proc ask for ([ADR-0044 amendment 3](adr/0044-session-identity.md#amendment-3-2026-12-10-the-downstream-connection-designed-b236)).
 - A sub-agent's parent session counts when the claim signs it (`act`, with
   the root session in `txn`), under `sessionSource: client`, or in a
   gateway or key session when the caller's identity was already recorded
