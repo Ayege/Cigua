@@ -188,6 +188,29 @@ class Answers(unittest.TestCase):
         self.assertEqual(skills.text_key(b"Run  THIS\n now"), skills.text_key(b"run this now"))
         self.assertNotEqual(skills.text_key(b"run this"), skills.text_key(b"run that"))
 
+    def test_seen_skills_come_from_earlier_outputs_by_text_and_earlier_tables_by_content(self):
+        with tempfile.TemporaryDirectory() as d:
+            for out, text in (("one", "Run this"), ("two", "Run that")):
+                os.makedirs(os.path.join(d, out, "skills", "b000", "00000", "x"))
+                with open(os.path.join(d, out, "skills", "b000", "00000", "x", "SKILL.md"), "w", encoding="utf-8") as f:
+                    f.write(text)
+            table = os.path.join(d, "scores.tsv")
+            with open(table, "w", encoding="utf-8") as f:
+                print("row\tcontent\tcigua", "0\tabc\tclean", sep="\n", file=f)
+            texts, digests = skills.seen_before([os.path.join(d, "one"), os.path.join(d, "two")], [table])
+            self.assertEqual(texts, {skills.text_key(b"run this"), skills.text_key(b"run that")})
+            self.assertEqual(digests, {"abc"})
+            with self.assertRaises(SystemExit):
+                skills.seen_before([os.path.join(d, "none")], [])
+
+    def test_skillhub_leaves_out_skills_of_used_repositories(self):
+        table = ("skill_group,skill_id,license,source_link,local_path\n"
+                 "a,a,MIT,https://github.com/O/One,SkillHub/skills/a/SKILL.md\n"
+                 "b,b,MIT,https://github.com/o/two,SkillHub/skills/g/b/SKILL.md\n")
+        self.assertEqual(skills.hub_rows(table, {"o/one"}), ([("SkillHub/skills/g/b", "o/two")], 1, 1))
+        with self.assertRaises(SystemExit):
+            skills.hub_rows(table.replace("skills/a/", "skills/../../a/"), set())
+
     def test_tables_of_published_skills_alone(self):
         rows = [dict(row(1, "published", "new", "a", cigua="flagged"), name="o/r/a"),
                 dict(row(2, "published", "seen", "b"), name="o/r/b"), dict(row(3, "published", "new", "a"), name="o/r/a2")]
@@ -202,7 +225,7 @@ class Answers(unittest.TestCase):
                 skills.report(path)
         text = out.getvalue()
         self.assertIn("## Published skills not seen before, each content once (flagged is a false alarm): 1", text)
-        self.assertIn("## Published skills whose SKILL.md is in MalSkillBench: 1", text)
+        self.assertIn("## Published skills seen before: 1", text)
         self.assertIn("new o/r/a b000/00001/skill-1 cigua", text)
 
 
@@ -379,8 +402,9 @@ class DevHalf(unittest.TestCase):
             with contextlib.ExitStack() as stack, contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
                 for p in patches:
                     stack.enter_context(p)
-                skills.scoring(out, table, "/fake", "", "", 2, only_cigua=True, half="dev")
+                skills.scoring(out, table, "/fake", "", "", 2, only_cigua=True, half="dev", no_indicators=True)
             self.assertTrue(touched)
+            self.assertEqual({tuple(c[1:-1]) for c in ran}, {("scan", "-no-indicators", "-format", "json")})
             self.assertEqual([p for p in touched if "held-" in p], [])
             self.assertEqual(sorted(c[-1].rsplit("/", 1)[1] for c in ran), ["dev-a", "dev-c", "dev-e"])
             got = skills.read(table)
