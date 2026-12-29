@@ -838,7 +838,8 @@ does not say.
 every later privileged or egress call of the session for approval, or refuses it
 under `flow.mode: strict`, whatever its arguments. The hit is `flagged_session`.
 Read and write calls and the conversation go on. The mark lasts 30 minutes from
-the last flagged content.
+the last flagged content. A call held this way names the finding and the content
+it was in ([why a call was held](console.md#why-a-call-was-held)).
 
 The settings cover the ids of the category `prompt_injection` (without
 `CG-PI-006`) and `CG-AG-001`, and only where the profile's `defaultAction` would

@@ -402,9 +402,10 @@ Three priorities, in this order. Each is work on rules, judged by one frozen
 round on data nobody tuned on
 ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)).
 
-The runtime guard has its own bar for the first release: approval cards that
-show which untrusted content a held call's arguments came from, two bypass
-tests, and a measurement on incidents that cause a real side effect without the
+The runtime guard has its own bar for the first release. Approval cards now
+show which untrusted content a held call's arguments came from
+([why a call was held](docs/console.md#why-a-call-was-held)); still open are two
+bypass tests, and a measurement on incidents that cause a real side effect without the
 guard, on the local reverse-proxy path first
 ([roadmap](docs/roadmap.md#release-bar-for-flow-control-in-the-first-release-2026-12-29)).
 
