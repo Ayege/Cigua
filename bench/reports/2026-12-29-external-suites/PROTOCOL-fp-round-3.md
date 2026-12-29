@@ -74,3 +74,12 @@ run in which a detector was down is no score and is run again unchanged.
 "Before": `d36fbc95654666a39b5102084f70f5ccaff2a492`.
 
 Frozen commit: `c433d2a0cb1cca027a28104380dd8c4c1540d446`.
+
+## Settled in the rehearsal on the development files, before the held-out files were fetched
+
+- "Before" and "after" run one after the other with one call at a time. A
+  detector that needs more than 3 s for a call blocks it, and the reader needs
+  2 to 3 s for the slowest file of `pypi-files-dev-2`, so two runs side by side
+  would add blocks that are the machine's.
+- A call that is blocked because time ran out counts as blocked. The files the
+  guard blocks and the reader alone finds harmless are counted and given.
