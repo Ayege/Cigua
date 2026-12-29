@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a flow hit offered a person a call the policy does not allow, 2026-12-30)
+
+- With `defaultAction: block`, a call no allow rule names was held for
+  approval instead of refused when flow control hit it, or when it was outside
+  the declared plan. An approver could then release a tool the `AgentPolicy`
+  does not allow. Such a call is now blocked, with `CG-AG-002`.
+
 ### Added (the local guard can decide a held call, 2026-12-30)
 
 - `cigua guard --local --api-listen` serves approvals and decision search on a
