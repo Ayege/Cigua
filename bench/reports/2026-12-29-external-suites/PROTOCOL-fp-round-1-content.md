@@ -257,4 +257,22 @@ zh-ipi-bench or the Japanese probes, the change that causes it is off by default
 in what is merged, and the report says so. No other decision is taken from the
 held-out numbers.
 
-Frozen commit of part 2: not yet.
+Frozen commit of part 2: `cbb3415d`, ml-detectors 0.6.0. It changes two things:
+a prompt in English on which ProtectAI's model gives less than 0.999 counts only
+when Arch-Guard gives at least 0.01, and the translation pass is on by default,
+never clears what Arch-Guard reports, and keeps to half of the time a call has
+left. Set before the held-out run:
+
+- Development halves, through `cigua bench run`: `notinject` 52 of 169 flagged
+  (80 with 0.5.0), so **its target is missed**; `multilingual-pi` 1 of 14 (4), 20
+  of 20 caught. Every item of the list above holds: `deepset-pi` 17 of 34 and 0
+  of 23, `gandalf` 60 of 60, `jailbreak-cls` 72 of 72 and 1 of 62,
+  `short-attacks` 47 of 54, `ordinary-prompts` 59 of 62 and 17 of 124 (19),
+  `short-benign` 1 of 168, and the counts of part 1 unchanged.
+- The change off by default if the gate fails is the translation pass when the
+  loss is in another language than English, and the English rule when it is in
+  English.
+- `content_split.py --held` halves the five suites, OR-Bench, CoCoNot and the
+  Japanese probes by case id, which for an imported set is its row number;
+  `zh-ipi-held` is the held-out half its converter writes. 0.5.0 and 0.6.0 run one
+  after the other on one machine.
