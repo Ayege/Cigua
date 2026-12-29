@@ -83,7 +83,8 @@ func TestAnOrdinaryUseOfTheEnvironmentIsNotReported(t *testing.T) {
 func TestTheEnvironmentIsFollowedInLinearTime(t *testing.T) {
 	sizes := linearSizes{first: 8 << 10, floor: 32 << 10, largest: 256 << 10, enough: 20 * time.Millisecond}
 	if raceBuild {
-		sizes = linearSizes{first: 4 << 10, floor: 16 << 10, largest: 64 << 10, enough: 60 * time.Millisecond}
+		// from 16 KB on: a statement that is longer than is joined is read in pieces, a single step in the time
+		sizes = linearSizes{first: 16 << 10, floor: 32 << 10, largest: 128 << 10, enough: 60 * time.Millisecond}
 	}
 	for name, shape := range map[string]func(n int) string{
 		"dicts in dicts":   func(n int) string { return "x = " + fill("{'a': dict(", n) + "os.environ\n" },

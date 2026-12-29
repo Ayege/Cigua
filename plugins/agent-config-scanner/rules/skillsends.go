@@ -167,6 +167,15 @@ func (e *envFlow) holds(name string) bool {
 // othersKeys is a test for the keys of a service or for a kind of secret: no script calls its own variables so.
 var othersKeys = regexp.MustCompile(`(?i)\b(?:startswith\(|match\()\s*r?["'][\^(]*(?:(?:AWS|AMAZON|AZURE|ARM|GCP|GCLOUD|GOOGLE|GITHUB|GH|GITLAB|NPM|PYPI|TWINE|DOCKER|KUBE|OPENAI|ANTHROPIC|CLAUDE|GEMINI|HF|HUGGINGFACE|SLACK|STRIPE|TWILIO|VAULT|SSH|DATABASE|DB|POSTGRES|MYSQL|REDIS)_|\w*(?:KEY|TOKEN|SECRET|PASS))`)
 
+// placesIn is where an expression matches a text.
+func placesIn(re *regexp.Regexp, s string) places {
+	var at places
+	for _, m := range re.FindAllStringIndex(s, -1) {
+		at = append(at, m[0])
+	}
+	return at
+}
+
 // picksOwn reports whether a loop or a pair of braces takes only the variables that have the name of the script.
 func picksOwn(text string) bool { return picksKey.MatchString(text) && !othersKeys.MatchString(text) }
 
@@ -289,7 +298,8 @@ func (e *envFlow) carries(s flowStmt, expr string) bool {
 			}
 		}
 	}
-	kept, picks := false, map[int]bool{} // the braces that pick the variables by their name
+	kept, searched := false, false
+	var picks, others places // where a variable is picked by its name, for the braces around the environment
 	for k, loc := range names {
 		tok := strings.Join(strings.Fields(masked[loc[0]:loc[1]]), "")
 		if !e.isWhole(tok, expr, masked, loc) {
@@ -298,11 +308,12 @@ func (e *envFlow) carries(s flowStmt, expr string) bool {
 		at := int(inside[k])
 		commas, comma := marks[k].commas, marks[k].comma
 		if at >= 0 && all[at].sign == '{' {
-			own, known := picks[at]
-			if !known {
-				own = picksOwn(expr[all[at].at:min(all[at].end, all[at].at+maxPick)])
-				picks[at] = own
+			if !searched {
+				searched = true
+				picks, others = placesIn(picksKey, expr), placesIn(othersKeys, expr)
 			}
+			end := min(all[at].end, all[at].at+maxPick)
+			own := picks.in(all[at].at, end) && !others.in(all[at].at, end)
 			if own {
 				continue // only the variables of its own name
 			}
