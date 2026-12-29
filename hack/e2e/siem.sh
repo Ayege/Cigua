@@ -18,12 +18,12 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
+CHECK_WIDTH=50
 WORK=$(mktemp -d)
 PIDS=()
 cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; [ -n "${CID:-}" ] && docker rm -f "$CID" >/dev/null 2>&1; [ -n "${MCID:-}" ] && docker rm -f "$MCID" >/dev/null 2>&1; [ -n "${KEEP:-}" ] && echo "kept $WORK" && return; rm -rf "$WORK"; }
 trap cleanup EXIT
-fail=0
-check() { if [ "$2" = "$3" ]; then printf '  PASS %-50s %s\n' "$1" "$3"; else printf '  FAIL %-50s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi; }
 wait_http() { for _ in $(seq 150); do curl -sf "$1" >/dev/null 2>&1 && return 0; sleep 0.2; done; echo "timeout: $1"; exit 1; }
 
 # Static: the receiver authenticates senders and every exporter queues on

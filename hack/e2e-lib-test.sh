@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for hack/lib/e2e.sh and the e2e scripts that use it, with stubs in
-# place of kind, kubectl, docker and go: nothing is built and no cluster is
-# made.
+# place of kind, kubectl, docker, go, helm, make and git: nothing is built
+# and no cluster is made.
 #   bash hack/e2e-lib-test.sh
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,23 +14,41 @@ t() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; failed=1; fi; 
 
 # The stubs record their arguments in $TMP/calls. `kind create cluster`
 # writes the kubeconfig it was given, unless KIND_CREATE_FAILS is set, as
-# for a cluster of that name that already exists.
+# for a cluster of that name that already exists; with --config=- it keeps
+# its standard input in $TMP/config. `kind get clusters` prints
+# KIND_CLUSTERS, and `kind export kubeconfig` writes the file it was given.
+# The other tools fail, except those named in STUB_OK; a git that succeeds
+# also writes the profile upgrade.sh reads from its base checkout.
 mkdir "$TMP/bin"
 cat >"$TMP/bin/kind" <<'EOF'
 #!/bin/sh
 echo "kind $*" >>"$CALLS"
-[ "$1" = create ] || exit 0
-[ -z "${KIND_CREATE_FAILS:-}" ] || exit 1
+case "$1 $2" in
+  "get clusters") [ -z "${KIND_CLUSTERS:-}" ] || echo "$KIND_CLUSTERS"; exit 0 ;;
+  "create cluster") [ -z "${KIND_CREATE_FAILS:-}" ] || exit 1 ;;
+  "export kubeconfig") ;;
+  *) exit 0 ;;
+esac
+case " $* " in *" --config=- "*) cat >"$STUB_DIR/config" ;; esac
 while [ $# -gt 0 ]; do
   if [ "$1" = --kubeconfig ]; then : >"$2"; fi
   shift
 done
 EOF
-for tool in kubectl docker go helm; do
-  printf '#!/bin/sh\necho "%s $*" >>"$CALLS"\nexit 1\n' "$tool" >"$TMP/bin/$tool"
+for tool in kubectl docker go helm make git; do
+  cat >"$TMP/bin/$tool" <<'EOF'
+#!/bin/sh
+tool=${0##*/}
+echo "$tool $*" >>"$CALLS"
+case " ${STUB_OK:-} " in *" $tool "*) ;; *) exit 1 ;; esac
+if [ "$tool $1 $2" = "git worktree add" ]; then
+  mkdir -p "$4/examples/profiles"
+  echo 'apiVersion: cigua.dev/v1beta1' >"$4/examples/profiles/default.yaml"
+fi
+EOF
 done
 chmod +x "$TMP/bin/"*
-export CALLS=$TMP/calls
+export CALLS=$TMP/calls STUB_DIR=$TMP
 
 # lib SCRIPT: runs SCRIPT in a new bash with the library sourced, the stubs
 # first in PATH and a fresh $WORK and $CALLS.
@@ -58,6 +76,9 @@ t "kind_cluster exports the kubeconfig in WORK" '[[ $out == "$TMP/work/kubeconfi
 t "kind_cluster creates CLUSTER with it" 'grep -qx "kind create cluster --name c1 --kubeconfig $TMP/work/kubeconfig --wait 120s" "$CALLS"'
 lib 'KIND_NODE_IMAGE="kindest/node:v1@sha256:ab"; kind_cluster'
 t "KIND_NODE_IMAGE picks the node image" 'grep -q -- "--image kindest/node:v1@sha256:ab --wait 120s\$" "$CALLS"'
+lib 'KIND_WAIT=180s; kind_cluster --config=- <<<"kind: Cluster"; [ -n "$KUBECONFIG" ]'
+t "KIND_WAIT and more create arguments reach kind" 'grep -q -- "--wait 180s --config=-\$" "$CALLS"'
+t "the cluster config on standard input reaches kind" 'grep -qx "kind: Cluster" "$TMP/config"'
 lib 'kind_cluster; kind_delete'
 t "kind_delete deletes the cluster it created" 'grep -qx "kind delete cluster --name c1 --kubeconfig $TMP/work/kubeconfig" "$CALLS"'
 KIND_CREATE_FAILS=1 lib 'trap kind_delete EXIT; kind_cluster' && rc=0 || rc=$?
@@ -65,27 +86,100 @@ t "a failed create keeps its status and deletes no cluster" '[ $rc -eq 1 ] && ! 
 lib 'kind_delete; echo done' >"$TMP/out"
 t "kind_delete without a create does nothing" '! grep -q . "$CALLS" && grep -qx done "$TMP/out"'
 
-# The converted scripts, run against the stubs until their first failing
-# step: they source the library, take their helpers from it, and their
-# cleanup leaves a cluster they did not create alone.
-for s in components.sh gateway-inputs.sh siem-k8s.sh; do
-  echo "==> hack/e2e/$s"
-  t "sources hack/lib/e2e.sh" 'grep -q "^\. \"\$ROOT/hack/lib/e2e.sh\"$" hack/e2e/$s'
-  t "defines no log, check or kind cluster of its own" '! grep -qE "^ *(log|check)\(\)|kind (create|delete) cluster" hack/e2e/$s'
+out=$(lib 'kind_use; echo "$KUBECONFIG"; kind_delete')
+t "kind_use exports a kubeconfig of its own in WORK" '[[ $out == "$TMP/work/kubeconfig.use" ]]'
+t "kind_use fetches the one of CLUSTER" 'grep -qx "kind export kubeconfig --name c1 --kubeconfig $TMP/work/kubeconfig.use" "$CALLS"'
+t "kind_delete leaves a cluster kind_use found" '! grep -q "kind delete" "$CALLS"'
+
+out=$(KIND_CLUSTERS=c1 lib 'kind_reuse --config=- <<<x; echo "$KUBECONFIG"; kind_delete')
+t "kind_reuse takes the cluster that is there" '[[ $out == *"$TMP/work/kubeconfig.use" ]] && ! grep -qE "kind (create|delete)" "$CALLS"'
+t "kind_reuse says it will not delete it" '[[ $out == *"cluster c1 is there already"* ]]'
+for other in c10 xc1 C1; do
+  KIND_CLUSTERS=$other lib 'kind_reuse'
+  t "kind_reuse of c1 creates it beside $other" 'grep -q "^kind create cluster --name c1 " "$CALLS"'
 done
-# run SCRIPT ARGS...: the script with the stubs; its output and status.
+KIND_CLUSTERS=cX1 lib 'CLUSTER=c.1; kind_reuse'
+t "kind_reuse compares names as text" 'grep -q "^kind create cluster --name c.1 " "$CALLS"'
+lib 'kind_reuse; kind_delete'
+t "kind_reuse creates a missing cluster, which kind_delete deletes" 'grep -q "^kind create cluster --name c1 " "$CALLS" && grep -q "^kind delete cluster --name c1 " "$CALLS"'
+
+out=$(lib 'kind_cluster; kind_kept')
+t "kind_kept says how to reach the cluster" '[[ $out == *"kind export kubeconfig --name c1"* ]]'
+out=$(KIND_CLUSTERS=c1 lib 'kind_use; kind_kept')
+t "kind_kept names a cluster that was there too" '[[ $out == *"kind export kubeconfig --name c1"* ]]'
+out=$(lib 'kind_kept; echo done')
+t "kind_kept without a cluster says nothing" '[[ $out == done ]]'
+
+# Every e2e script takes log, check and its kind cluster from the library.
+# These two run under sh inside a bare container, with no checkout to source
+# from, and keep a log of their own.
+in_container=" clean-install.sh install-snapshot-machine.sh "
+helpers=$(sed -n 's/^\([a-z_]*\)() .*/\1/p' hack/lib/e2e.sh | paste -sd'|' -)
+redefines() { grep -qE "^ *($helpers)\(\)" "$1"; }
+calls() { grep -qE "(^|[;&|]) *($helpers) " "$1"; }
+sources() { grep -qE '^ *\. "\$(ROOT|repo)/hack/lib/e2e\.sh"$' "$1"; }
+echo "==> hack/e2e"
+for f in hack/e2e/*.sh; do
+  s=${f##*/}
+  [[ $in_container == *" $s "* ]] && continue
+  t "$s redefines no helper of the library" '! redefines "$f"'
+  t "$s runs no kind create or delete of its own" '! grep -qE "kind (create|delete) cluster" "$f"'
+  if calls "$f"; then t "$s sources hack/lib/e2e.sh" 'sources "$f"'; fi
+done
+
+# run SCRIPT ARGS...: the script with the stubs, until its first failing
+# step; its output and status. The pinned versions are set so that no pin
+# deadline ends a run early.
+export KYVERNO_COSIGN=v3.1.6 SPIRE_PIN_VERIFIED=1
 run() {
   : >"$CALLS"
-  out=$(PATH="$TMP/bin:$PATH" KIND_CREATE_FAILS=1 CLUSTER=someone-elses bash "$@" 2>&1) && rc=0 || rc=$?
+  out=$(PATH="$TMP/bin:$PATH" bash "$@" 2>&1) && rc=0 || rc=$?
 }
-run hack/e2e/siem-k8s.sh
+export CLUSTER=someone-elses
+KIND_CREATE_FAILS=1 run hack/e2e/siem-k8s.sh
 t "siem-k8s.sh: a failed create exits 1 and deletes nothing" '[ $rc -eq 1 ] && grep -q "kind create cluster --name someone-elses" "$CALLS" && ! grep -q "kind delete" "$CALLS"'
 t "siem-k8s.sh: says which cluster it makes" '[[ $out == *"==> kind cluster someone-elses"* ]]'
-run hack/e2e/components.sh istio 1.0.0
+KIND_CREATE_FAILS=1 run hack/e2e/components.sh istio 1.0.0
 t "components.sh: a failed create exits 1 and deletes nothing" '[ $rc -eq 1 ] && grep -q "kind create cluster --name someone-elses" "$CALLS" && ! grep -q "kind delete" "$CALLS"'
 t "components.sh: logs through the library" '[[ $out == *"==> kind cluster someone-elses (default node image)"* ]]'
 run hack/e2e/gateway-inputs.sh
 t "gateway-inputs.sh: a failure before its cluster exists deletes no cluster" '[ $rc -ne 0 ] && ! grep -q "kind delete" "$CALLS"'
+
+# The scripts that may find their cluster there: each works through a
+# kubeconfig of its own and deletes only what it created.
+export CLUSTER=mine BASE_REF=HEAD STUB_OK="go docker make git"
+private='--kubeconfig [^ ]*/kubeconfig'
+for s in phase3-admission.sh upgrade.sh scanner-jobs.sh campaign-argo.sh operator-optional.sh; do
+  echo "==> hack/e2e/$s"
+  run "hack/e2e/$s"
+  t "creates its cluster with a kubeconfig of its own" 'grep -qE "^kind create cluster --name mine $private " "$CALLS"'
+  t "deletes it at the end, through that file" '[ $rc -ne 0 ] && grep -qE "^kind delete cluster --name mine $private\$" "$CALLS"'
+  KIND_CREATE_FAILS=1 run "hack/e2e/$s"
+  t "a failed create exits 1 and deletes nothing" '[ $rc -eq 1 ] && ! grep -q "^kind delete" "$CALLS"'
+done
+for s in phase3-admission.sh upgrade.sh; do
+  echo "==> hack/e2e/$s, the cluster is there"
+  KIND_CLUSTERS=mine run "hack/e2e/$s"
+  t "takes it and leaves it" 'grep -qE "^kind export kubeconfig --name mine $private\.use\$" "$CALLS" && ! grep -qE "^kind (create|delete)" "$CALLS"'
+done
+rm -f "$TMP/config"
+run hack/e2e/phase3-admission.sh --keep
+t "phase3 --keep deletes nothing and says how to reach the cluster" '! grep -q "^kind delete" "$CALLS" && [[ $out == *"kind export kubeconfig --name mine"* ]]'
+t "phase3 gives kind its registry config" 'grep -q "^containerdConfigPatches:" "$TMP/config"'
+KEEP=1 run hack/e2e/upgrade.sh
+t "upgrade.sh KEEP=1 deletes nothing and says how to reach the cluster" '! grep -q "^kind delete" "$CALLS" && [[ $out == *"kind export kubeconfig --name mine"* ]]'
+unset STUB_OK
+
+# These run against a cluster an earlier script kept: they fetch its
+# kubeconfig and never work in the current context.
+for s in state-shared.sh phase7-posture.sh phase8-helm.sh; do
+  echo "==> hack/e2e/$s"
+  KIND_CLUSTERS=mine run "hack/e2e/$s"
+  t "works through a kubeconfig of its own" '[ $rc -ne 0 ] && grep -qE "^kind export kubeconfig --name mine $private\.use\$" "$CALLS"'
+  t "creates and deletes no cluster" '! grep -qE "^kind (create|delete)" "$CALLS"'
+done
+CTX=elsewhere run hack/e2e/phase7-posture.sh
+t "phase7: a CTX of the caller's own is used as it is" '! grep -q "^kind" "$CALLS"'
 
 [ $failed -eq 0 ] || { echo "==> e2e helpers: FAIL"; exit 1; }
 echo "==> e2e helpers: PASS"

@@ -58,6 +58,7 @@ set -eu
 fail=0
 ok() { printf '  PASS %s\n' "$1"; }
 ko() { printf '  FAIL %s\n' "$1"; fail=1; }
+# Its own log: this runs under sh in a bare container, with no hack/lib there.
 log() { printf '\n==> %s\n' "$*"; }
 get() {
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \

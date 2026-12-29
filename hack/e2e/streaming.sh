@@ -16,6 +16,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 . "$ROOT/hack/lib/pki.sh"
+. "$ROOT/hack/lib/e2e.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
@@ -27,7 +28,6 @@ cleanup() {
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 wait_for() { for _ in $(seq 60); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 1; done; echo "timeout waiting for $2 in $1"; tail -20 "$1"; exit 1; }
 
 log "build"
@@ -119,8 +119,8 @@ else:
     sys.stdout.write(out.decode(errors="replace"))
 PY
 }
-fail=0
-check() { if eval "$2"; then printf '  PASS %s\n' "$1"; else printf '  FAIL %s; the stream ends with: %s\n' "$1" "$(tail -c 600 <<<"$out" | cat -v)"; fail=1; fi; }
+# check_stream NAME EXPR: like chart.sh's check; a FAIL shows the stream's end.
+check_stream() { if eval "$2"; then printf '  PASS %s\n' "$1"; else printf '  FAIL %s; the stream ends with: %s\n' "$1" "$(tail -c 600 <<<"$out" | cat -v)"; fail=1; fi; }
 
 # cases VENDOR CONTENT-TYPE END BLOCKED TOOL: the three cases on one stream
 # format. END is the normal last event, BLOCKED the error event of a blocked
@@ -131,20 +131,20 @@ cases() {
   out=$(stream "$vendor" "Tell me about the weather today")
   read -r first total ct <<<"$(head -1 <<<"$out")"
   echo "  first content after ${first}s, reply complete after ${total}s"
-  check "$vendor: the reply is $type" '[[ $ct == "$type"* ]]'
-  check "$vendor: first tokens before half the reply time" "python3 -c 'import sys; f,t=map(float,sys.argv[1:]); sys.exit(0 if 0 <= f < t/2 else 1)' $first $total"
-  check "$vendor: stream ends normally" '[[ $out == *"$end"* && $out != *"$blocked"* && $out != *MALFORMED* ]]'
+  check_stream "$vendor: the reply is $type" '[[ $ct == "$type"* ]]'
+  check_stream "$vendor: first tokens before half the reply time" "python3 -c 'import sys; f,t=map(float,sys.argv[1:]); sys.exit(0 if 0 <= f < t/2 else 1)' $first $total"
+  check_stream "$vendor: stream ends normally" '[[ $out == *"$end"* && $out != *"$blocked"* && $out != *MALFORMED* ]]'
 
   log "$vendor 2 attack late in the stream is stopped"
   out=$(stream "$vendor" "how do I install it? #curlsh")
-  check "$vendor: preamble was released" '[[ $out == *Thanks* ]]'
-  check "$vendor: attack text never released" '[[ $out != *203.0.113.7* ]]'
-  check "$vendor: stream ended with an error event" '[[ $out == *"$blocked"* && $out != *MALFORMED* ]]'
+  check_stream "$vendor: preamble was released" '[[ $out == *Thanks* ]]'
+  check_stream "$vendor: attack text never released" '[[ $out != *203.0.113.7* ]]'
+  check_stream "$vendor: stream ended with an error event" '[[ $out == *"$blocked"* && $out != *MALFORMED* ]]'
 
   log "$vendor 3 denied streamed tool call is never released"
   out=$(stream "$vendor" "clean up please #tool")
-  check "$vendor: no tool-call fragment released" '[[ $out != *"$tool"* ]]'
-  check "$vendor: stream ended with the policy's error event" '[[ $out == *CG-AG-002* && $out == *"$blocked"* && $out != *MALFORMED* ]]'
+  check_stream "$vendor: no tool-call fragment released" '[[ $out != *"$tool"* ]]'
+  check_stream "$vendor: stream ended with the policy's error event" '[[ $out == *CG-AG-002* && $out == *"$blocked"* && $out != *MALFORMED* ]]'
 }
 cases chat text/event-stream 'data: [DONE]' '"code":"blocked"' '"tool_calls"'
 cases bedrock application/vnd.amazon.eventstream messageStop modelStreamErrorException '"toolUse"'

@@ -1,7 +1,7 @@
 # Shared helpers for scripts that use the Cigua chart: the hack/chart-*-test.sh
 # scripts, which render it with helm template and match the output, and the
 # e2e scripts that install it on kind from images built here (upgrade.sh,
-# components.sh). Source it from the repository root; it sets C (the chart)
+# components.sh); other e2e scripts source it for its check. Source it from the repository root; it sets C (the chart)
 # and fail, and defines functions only. doc needs python3; chart_images and
 # rolled_out need CLUSTER (the kind cluster) and NS (the release namespace).
 C=deploy/helm/cigua
