@@ -97,6 +97,20 @@ published its image yet: until one does, build
 `plugins/ml-detectors/Dockerfile` from the repository root, push it to your
 registry and set `mlDetectors.image.repository` and `mlDetectors.image.tag`.
 
+**A public-facing chatbot must choose `untrusted`.** The chart's default profile
+trusts the people who write the prompts: a prompt injection or jailbreak in the
+user's own prompt is flagged and passes. That fits an assistant for your own
+staff. If strangers use the application, install with
+
+```sh
+--set defaultProfile.spec.injection.userPrompts=untrusted
+```
+
+and such a prompt blocks. The install notes repeat this until you set it. With a
+SecurityProfile of your own, set `spec.injection.userPrompts` there
+([who wrote the text](runtime-guard.md#prompt-injection-who-wrote-the-text)). It
+needs a detector for prompt injection, see above.
+
 The guard's NetworkPolicy admits ext_proc only from the Envoy Gateway
 namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
 (Envoy Gateway's Gateway namespace mode, another gateway), name them:

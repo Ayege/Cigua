@@ -162,6 +162,44 @@ func TestInjectionFindingByChannel(t *testing.T) {
 	}
 }
 
+// The settings lower what a model reports about a trusted user's prompt, never
+// what a rule decides. No built-in rule reports an injection in a prompt; if one
+// did, or if the profile names an action, that action stands.
+func TestARuleOnAUsersPromptKeepsItsAction(t *testing.T) {
+	uc := &InspectContent{Catalog: testCatalog(t)}
+	builtins := &BuiltinDetectors{ToolOrder: func(string) string { return "" }, Packages: &PackageGuard{}}
+	for _, r := range builtins.Detectors() {
+		if directionsInclude(r.Directions, domain.DirectionPrompt) && slices.ContainsFunc(r.Detections, uc.isInjection) {
+			t.Errorf("%s reports %v on prompts: injectionRules must keep its action", r.Name, r.Detections)
+		}
+	}
+	if uc.isInjection(IDHTMLUnchecked) {
+		t.Errorf("%s is the guard's own rule with its own setting", IDHTMLUnchecked)
+	}
+	for _, act := range []domain.Action{domain.ActionRequireApproval, domain.ActionBlock} {
+		named := func(p *domain.Profile) {
+			p.Injection.UserPrompts = domain.UserPromptsTrusted
+			p.Detections["CG-PI-001"] = domain.DetectionRule{Enabled: true, Action: act, ActionSet: true, Threshold: 0.5}
+		}
+		byDefault := func(p *domain.Profile) { p.DefaultAction = act }
+		for name, c := range map[string]injectionCase{
+			"an action the profile names, a model's finding":      {profile: named},
+			"an action the profile names, a built-in rule's":      {profile: named, rule: true},
+			"the default action, a built-in rule's finding":       {profile: byDefault, rule: true},
+			"the default action, a model's finding, only flagged": {profile: byDefault},
+		} {
+			c.ids, c.content = []domain.DetectionID{"CG-PI-001"}, domain.Content{Direction: domain.DirectionPrompt}
+			want := act
+			if name == "the default action, a model's finding, only flagged" {
+				want = domain.ActionFlag
+			}
+			if v, _, _ := runInjection(t, c); v.Action != want {
+				t.Errorf("%s: %v, want %v (reasons %q)", name, v.Action, want, v.Reasons)
+			}
+		}
+	}
+}
+
 // A verdict that blocks because no call could be held says what is missing.
 func TestInjectionVerdictSaysWhyItBlocks(t *testing.T) {
 	v, _, _ := runInjection(t, injectionCase{ids: []domain.DetectionID{"CG-PI-001"},

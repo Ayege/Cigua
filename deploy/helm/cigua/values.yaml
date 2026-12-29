@@ -620,14 +620,16 @@ defaultProfile:
     # only detectors Cigua admits decide, and the ids only a refused one
     # checks take the failure mode.
     detectors: {source: any}
-    # What a prompt-injection finding does depends on who wrote the text
-    # (ADR-0088). SET userPrompts: untrusted WHEN STRANGERS USE THE
-    # APPLICATION (a public chatbot): by default a finding in the user's own
-    # prompt is only flagged, and the guard warns until this is set.
-    # A finding in a tool result, a page or a document holds the session's
-    # privileged and egress calls, or blocks when no AgentPolicy can hold one;
-    # untrustedContent: block always blocks.
-    # injection: {userPrompts: trusted, untrustedContent: restrict}
+    injection:
+      # Who writes the prompts (ADR-0088). trusted: people you know, such as
+      # your own staff; a prompt injection or jailbreak in their prompt is only
+      # flagged. untrusted: strangers, such as the users of a public chatbot;
+      # it blocks. SET untrusted FOR A PUBLIC-FACING APPLICATION.
+      userPrompts: trusted
+      # A finding in a tool result, a page or a document. restrict: holds the
+      # session's privileged and egress calls, or blocks when no AgentPolicy
+      # can hold one. block: always blocks.
+      untrustedContent: restrict
     detections:
       - {id: CG-DLP-001, action: redact, threshold: "0.6"}
 

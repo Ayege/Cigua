@@ -820,7 +820,9 @@ spec:
 **Set `userPrompts: untrusted` when strangers use the application**, such as a
 public chatbot. There the user is the adversary: jailbreaks, attempts to read the
 system prompt. The default is right only for an assistant whose users you trust,
-and the guard cannot tell which one it protects. It warns at start when a profile
+and the guard cannot tell which one it protects. The chart and `cigua init` write
+`trusted` into the profile with both values explained, and the chart's install
+notes warn until you choose `untrusted`. The guard warns at start when a profile
 does not say.
 
 | Text | Default | With the stricter setting |

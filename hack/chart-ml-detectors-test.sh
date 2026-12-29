@@ -22,6 +22,10 @@ prof() { doc SecurityProfile default "$@" | sed -n 's/^  detectorTimeoutMs: //p'
 check "the default profile waits longer while it is on" '[[ $(prof) == 1000 && $(prof "${on[@]}") == 20000 ]]'
 check "the limit can be set, and a higher one of the profile wins" '[[ $(prof "${on[@]}" --set mlDetectors.detectorTimeoutMs=5000) == 5000 && $(prof "${on[@]}" --set defaultProfile.spec.detectorTimeoutMs=25000) == 25000 ]]'
 check "the notes say what passes the limit, unless PROMPT is closed" '[[ $(notes "${on[@]}") == *"waits 20000 ms for a detector"* && $(notes "${on[@]}" --set defaultProfile.spec.failureModes.PROMPT=closed)$(notes) != *"ms for a detector"* ]]'
+prompts() { doc SecurityProfile default "$@" | sed -n 's/^    userPrompts: //p'; }
+check "the default profile says who writes the prompts" '[[ $(prompts) == trusted && $(prompts --set defaultProfile.spec.injection.userPrompts=untrusted) == untrusted ]]'
+U=defaultProfile.spec.injection.userPrompts
+check "the notes tell a public application to choose untrusted, until it does" '[[ $(notes) == *"$U=untrusted"* && $(notes --set $U=null) == *"$U=untrusted"* && $(notes --set $U=untrusted) != *"$U"* && $(notes --set defaultProfile.create=false) == *"injection.userPrompts"* && $(notes --set guard.enabled=false) != *"userPrompts"* ]]'
 check "no warning with a detector of your own" '[[ $(notes --set-json "guard.detectors=[{\"name\":\"mine\",\"endpoint\":\"mine:1\"}]") != *"nothing in this install detects"* ]]'
 d=$(doc Deployment cigua-ml-detectors "${on[@]}")
 p=$(doc ConfigMap cigua-guard-plugins "${on[@]}")

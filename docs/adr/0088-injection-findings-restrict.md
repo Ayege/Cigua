@@ -70,8 +70,11 @@ spec:
 - `untrustedContent: block` gives the old behaviour for content from elsewhere.
 
 **The default is wrong for a public chatbot.** The guard cannot tell which one
-it protects, so the guide for an LLM app, the runtime-guard document, the chart
-values and the README say so where a reader sets the guard up.
+it protects, so the guide for an LLM app, the runtime-guard document, the install
+guide and the README say so where a reader sets the guard up. No install runs on
+an unset value: the chart's default profile and the one `cigua init` writes both
+state `userPrompts: trusted` with the two values explained, and the chart's
+install notes warn until it is `untrusted`.
 
 The settings only replace an action the profile takes by default. **A rule that
 names an action keeps it** (`{id: CG-PI-001, action: block}`), and a default
