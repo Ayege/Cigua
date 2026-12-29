@@ -38,7 +38,7 @@ CONFIGS=${CONFIGS:-"rr ring maglev metadata perroute"}
 SESSIONS=10
 PER_SESSION=20
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
+cleanup() { for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
 trap cleanup EXIT
 
 log "envoy: $("$ENVOY_BIN" --version | grep -o '[0-9.]*/Distribution' | head -1)"

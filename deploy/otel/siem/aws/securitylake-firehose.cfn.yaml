@@ -9,8 +9,9 @@
 # Deploy in the account and Region of the Security Lake bucket, after
 # registering the custom source (README.md). The Glue table here is only the
 # schema Firehose converts with; Security Lake's own crawler creates the table
-# you query. Its columns are the fields Cigua emits for an OCSF Detection
-# Finding (adapters/present/ocsf/ocsf.go), nothing more.
+# you query. Its columns are the fields of the OCSF 1.3 Detection Finding the
+# collector writes (adapters/present/ocsf/ocsf.go, written down to 1.3 by
+# securitylake-firehose.yaml), nothing more.
 #
 # Not deployed or linted by the Cigua project (no AWS account, no cfn-lint in
 # this repository's CI): review it, and check the first delivery (README.md).
@@ -68,7 +69,7 @@ Resources:
           SerdeInfo:
             SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
           Columns:
-            # OCSF 2004 Detection Finding, as Cigua emits it.
+            # OCSF 1.3 Detection Finding (2004), as the collector writes it.
             - {Name: class_uid, Type: int}
             - {Name: class_name, Type: string}
             - {Name: category_uid, Type: int}
@@ -83,9 +84,9 @@ Resources:
             - {Name: time, Type: bigint, Comment: milliseconds since the Unix epoch}
             - {Name: message, Type: string}
             - Name: metadata
-              Type: "struct<version:string,uid:string,product:struct<name:string,vendor_name:string,version:string>>"
+              Type: "struct<version:string,uid:string,profiles:array<string>,product:struct<name:string,vendor_name:string,version:string>>"
             - Name: finding_info
-              Type: "struct<uid:string,title:string,desc:string,types:array<string>,analytic:struct<uid:string,name:string,type_id:int,type:string>,product:struct<name:string,vendor_name:string,version:string>>"
+              Type: "struct<uid:string,title:string,desc:string,types:array<string>,analytic:struct<uid:string,name:string,type_id:int,type:string>>"
             - Name: resources
               Type: "array<struct<name:string,type:string,uid:string>>"
             - {Name: action_id, Type: int}

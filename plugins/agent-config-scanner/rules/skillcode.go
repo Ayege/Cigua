@@ -238,6 +238,7 @@ func (f *flow) scan(masked, raw string) exprInfo {
 			continue
 		}
 		switch {
+		case f.lang == langJS && keyOfFunction(masked, loc[0], loc[1]): // {fetch: () => null} is a function of the text
 		case f.isSource(c) || f.fetchesAddress(c, raw, masked, loc[1]):
 			info.from = max(info.from, fromNetwork)
 		case flowDecoders[last] || (strings.HasSuffix(c, "codecs.decode")):
@@ -265,6 +266,18 @@ func (f *flow) scan(masked, raw string) exprInfo {
 		}
 	}
 	return info
+}
+
+// writtenFunction is a colon and the start of a function that is written there.
+var writtenFunction = regexp.MustCompile(`^\s*:\s*(?:async\b\s*)?(?:function\b|\([^()]*\)\s*=>)`)
+
+// keyOfFunction reports whether the name at masked[from:to] is the key of an
+// object under which a function is written: the name then stands for that
+// function and not for the one of the language. A key with any other value is
+// not passed over, since {fetch: get} also gives the function another name.
+func keyOfFunction(masked string, from, to int) bool {
+	before := strings.TrimRight(masked[:from], " \t\n")
+	return (strings.HasSuffix(before, "{") || strings.HasSuffix(before, ",")) && writtenFunction.MatchString(masked[to:min(len(masked), to+longReach)])
 }
 
 // givenAsCallback reports whether the name at masked[from:to] is an argument
@@ -475,7 +488,7 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	if f.readsFile {
 		f.readsFrom = f.pathIn(expr, masked)
 	}
-	if d := f.top(); d != nil && strings.HasPrefix(strings.TrimSpace(expr), "return") && info.from > fromNothing {
+	if d := f.top(); d != nil && strings.HasPrefix(strings.TrimSpace(expr), "return") && info.from > fromNothing && (f.lang != langPy || !returnsTruth(masked)) {
 		if f.srcFn[d.name] < info.from {
 			f.srcFn[d.name], f.changed = info.from, true
 		}
@@ -583,6 +596,46 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 			}
 		}
 	}
+}
+
+var (
+	truthJoins = regexp.MustCompile(`\b(?:and|or)\b`)
+	comparison = regexp.MustCompile(`==|!=|<=?|>=?|\b(?:in|is)\b`)
+	// otherValue is a word or a sign that makes the value of an expression something else than that of its comparison.
+	otherValue = regexp.MustCompile(`\b(?:if|else|lambda|for|yield|await)\b|:=|<<|>>|,|->`)
+)
+
+// returnsTruth reports whether a return statement of Python, with its strings
+// masked, gives back True or False and nothing of the values it looks at: each
+// value that and and or join is a comparison or a negation. "a == b and c" gives
+// back c, so one that is neither makes it false.
+func returnsTruth(masked string) bool {
+	e := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(masked), "return"))
+	for strings.HasPrefix(e, "(") && bracketEnd(e, 0) == len(e) {
+		e = strings.TrimSpace(e[1 : len(e)-1])
+	}
+	outer := []byte(e) // e with what is in brackets blanked
+	depth := 0
+	for i, c := range outer {
+		if c == ')' || c == ']' || c == '}' {
+			depth--
+		}
+		if depth > 0 {
+			outer[i] = ' '
+		}
+		if c == '(' || c == '[' || c == '{' {
+			depth++
+		}
+	}
+	if depth != 0 || otherValue.Match(outer) {
+		return false
+	}
+	for _, part := range truthJoins.Split(string(outer), -1) {
+		if part = strings.TrimSpace(part); !strings.HasPrefix(part, "not ") && !comparison.MatchString(part) {
+			return false
+		}
+	}
+	return true
 }
 
 // markLong marks the names of an assignment that is longer than a long statement. The name is marked by the whole

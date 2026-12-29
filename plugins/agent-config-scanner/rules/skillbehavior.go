@@ -335,11 +335,14 @@ const (
 	sinkHost = callbackHost + `|webhook\.site|requestbin|pipedream\.net|beeceptor|ngrok|pastebin\.com/api|transfer\.sh`
 	// homePrivate is a file below the home directory whose name says that it holds a secret.
 	homePrivate = `(?:~|\$\{?HOME\}?)/\.[\w./-]*(?:\.env\b|credential|token|secret|auth|\.pem\b|id_(?:rsa|ed25519)\b)|(?:homedir\(\)|expanduser\(|Path\.home\(\))[^\n]{0,80}(?:\.env\b|credential|token|secret|auth|\.pem\b|id_(?:rsa|ed25519)\b)`
-	rcFile      = `\.(?:bashrc|zshrc|bash_profile|zprofile|profile)\b`
-	cronWord    = `crontab\s+(?:-[a-z]\b|-\s|[~/.$\w"'])|/etc/cron|@reboot`
-	unitWord    = `/etc/systemd/system|\.config/systemd/user|systemctl\s+(?:--user\s+)?enable|WantedBy=|ExecStart`
-	agentWord   = `LaunchAgents|LaunchDaemons|launchctl\s+(?:load|bootstrap)`
-	winRunWord  = `CurrentVersion[\\]+Run|schtasks[\s'",]+/create|Start Menu[\\/]+Programs[\\/]+Startup|shell:startup|Register-ScheduledTask|New-ScheduledTask`
+	// rcFile is a startup file of a shell. The word profile is also a member of an object (self.profile, raw?.profile)
+	// and the end of a name (vnd.a.profile), so .profile is the file only where no name, call or index stands before
+	// it, or a variable of a shell does ($H.profile).
+	rcFile     = `\.(?:bashrc|zshrc|bash_profile|zprofile)\b|(?m:^|[^\w)\]?\n])\.profile\b|\$\w+\.profile\b`
+	cronWord   = `crontab\s+(?:-[a-z]\b|-\s|[~/.$\w"'])|/etc/cron|@reboot`
+	unitWord   = `/etc/systemd/system|\.config/systemd/user|systemctl\s+(?:--user\s+)?enable|WantedBy=|ExecStart`
+	agentWord  = `LaunchAgents|LaunchDaemons|launchctl\s+(?:load|bootstrap)`
+	winRunWord = `CurrentVersion[\\]+Run|schtasks[\s'",]+/create|Start Menu[\\/]+Programs[\\/]+Startup|shell:startup|Register-ScheduledTask|New-ScheduledTask`
 	// setuidWord sets the bit that makes a program run as its owner; setgid is a mode that a shared directory has, so it is not one.
 	setuidWord = `\bchmod\b[\s'",\[\(]*(?:-\w+[\s'",]+)?(?:(?:[ugoa]*u[ugoa]*|a)\+s\b|0?o?[4567][0-7]{3}\b)|S_ISUID|chmod\([^)]*0o?[4567][0-7]{3}\b|\bsetcap\b[^\n]*\bcap_(?:setuid|setgid|sys_admin|sys_ptrace|sys_module|dac_override|dac_read_search|chown|fowner|setfcap)`
 	// systemPath is a file that the skill did not make, a shell that is copied, or an owner that is root.

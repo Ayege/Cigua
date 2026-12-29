@@ -123,6 +123,9 @@ type segment struct {
 	// grouping: domain.OriginModel for assistant history in a request,
 	// domain.OriginDefinition for tool definitions.
 	origin string
+	// answer marks text of the result member of one JSON-RPC reply, not of
+	// an error, a batch or a message the server started.
+	answer bool
 }
 
 // toolCall is a tool invocation found in traffic.
@@ -177,6 +180,9 @@ type parsed struct {
 	skip    map[uintptr]bool // containers already turned into one segment
 	// origin is the origin of the strings being walked (walkOpts.origin).
 	origin string
+	// answer is set while the result of one JSON-RPC reply is walked
+	// (segment.answer).
+	answer bool
 	// argsErr is set when a call's arguments string repeats a key or nests
 	// too deeply (ambiguousArgs): the message is refused.
 	argsErr error
@@ -673,7 +679,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 	}
 	b, mt, isBlob := decodeBlob(s, mediaType != "")
 	if !isBlob {
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin})
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin, answer: p.answer})
 		return
 	}
 	if mt == "" || mt[0] == ';' {
@@ -685,7 +691,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 		// one whose bytes are neither text nor a format a sniffer knows, is
 		// inspected as written too. The guard cannot tell text from
 		// payload there, so nothing is written back.
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin})
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin, answer: p.answer})
 	}
 }
 
@@ -1762,7 +1768,9 @@ func (p *parsed) responseDoc(doc any) {
 		}
 		// Results, errors and server-to-client requests (sampling,
 		// elicitation) are all content the agent will read.
+		p.answer = !isBatch && root["method"] == nil && root["error"] == nil && root["result"] != nil
 		p.walk(doc, dir, "", walkOpts{strict: true})
+		p.answer = false
 		return
 	}
 	p.addReasoning(doc)
@@ -1780,6 +1788,33 @@ func (p *parsed) responseDoc(doc any) {
 	}
 	p.hostedResults(doc)
 	p.walkRoot(doc, domain.DirectionResponse, "", walkOpts{strict: strictFormat(p.format)})
+}
+
+// listingMethods are the MCP requests a client makes before any tool runs, whose
+// answer is what the server says of itself: the handshake of either protocol
+// generation, its tool list, and a ping. The lists of prompts and resources are
+// not here: their names and descriptions can come from other people's content.
+var listingMethods = map[string]bool{"initialize": true, "server/discover": true, "tools/list": true, "ping": true}
+
+// mcpListing reports a request that is one message with one of listingMethods.
+// The request decides, never the shape of the reply: a server could give the
+// result of a tool call the shape of a handshake.
+func mcpListing(doc any) bool {
+	method, _ := str(obj(doc)["method"])
+	return listingMethods[method]
+}
+
+// answersDefine makes the answer to a listing request a definition for flow
+// control: a tool call that reuses a value of it is still held, but it does not
+// mark the session as having read untrusted content. Every MCP client starts
+// with these requests, so otherwise no session would be clean. An error, a
+// notification or a request in the same reply keeps its label.
+func (p *parsed) answersDefine() {
+	for i := range p.segments {
+		if s := &p.segments[i]; s.answer && s.dir == domain.DirectionToolResult && s.source == "" && s.ofPart == 0 {
+			s.origin = domain.OriginDefinition
+		}
+	}
 }
 
 // hostedResultFields are the fields that hold what a tool returned, by the

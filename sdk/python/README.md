@@ -59,6 +59,12 @@ fails the call. `max_input_bytes` on the class declares the largest content
 the detector answers within its deadline (B226; 0: the guard's 64 KiB
 window): a timeout on larger content does not degrade the plugin.
 
+Stop when nobody waits. gRPC does not stop a Python handler at the guard's
+deadline, so a `detect` that works in steps (windows, several models) calls
+`cigua_sdk.check_caller()` before each: it raises `CallerGone` once the guard
+gave up, and the SDK ends the call. Without it one long text keeps the plugin
+busy while the calls behind it time out.
+
 A call carries at most a 64 KiB window of content (up to four times that
 in the normalized copy) and at most 64 KiB of `req.grounding_context`: the
 head of a longer context, with `req.attributes["grounding_truncated"]`

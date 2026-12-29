@@ -186,6 +186,8 @@ done
 # macOS's own bash is 3.2, where an empty array is unbound under set -u.
 out=$(PATH="$TMP/bin:$PATH" KIND_CLUSTERS=mine /bin/bash hack/e2e/state-shared.sh 2>&1) || true
 t "state-shared: an early failure still finishes its cleanup" '[[ $out == *"kept cluster mine"* ]]'
+bare=$(grep -lE 'for [a-z]+ in "\$\{(PIDS|PF)\[@\]\}"' hack/e2e/*.sh || true)
+t "no cleanup loops over an array that may be empty" '[ -z "$bare" ]'
 CTX=elsewhere run hack/e2e/phase7-posture.sh
 t "phase7: a CTX of the caller's own is used as it is" '! grep -q "^kind" "$CALLS"'
 

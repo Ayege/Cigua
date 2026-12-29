@@ -142,6 +142,10 @@ type Meta struct {
 	// the encrypted reasoning items of the reply are bound to it, not to the
 	// dated name a reply may give. Empty: the reply's model.
 	Model string
+	// Listing says that the request asked an MCP server only for what it says
+	// of itself (Outcome.Listing of the request): the reply is a definition
+	// for flow control, not content the session read.
+	Listing bool
 }
 
 // Outcome is the decision for one message.
@@ -163,6 +167,10 @@ type Outcome struct {
 	// Conversation is the request's conversation fingerprint (ADR-0036):
 	// pass it as Meta.Conversation when inspecting the response.
 	Conversation string
+	// Listing reports an MCP request whose reply holds the server's own
+	// definitions (mcpListing): pass it as Meta.Listing when inspecting the
+	// response.
+	Listing bool
 	// ApprovalIDs are pending approvals a human must decide (require_approval).
 	ApprovalIDs []string
 	// Decoded reports that the body arrived Content-Encoded and was decoded
@@ -312,6 +320,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		}
 	}
 	out.Model, out.Stream = p.model, p.stream
+	out.Listing = f == FormatMCP && mcpListing(p.doc)
 	prof := rt.Profile
 	if e.Budget != nil && !e.Budget.Allow(m.Route) {
 		ref := e.refuseLimit(m, f, "token budget exceeded", "token_budget")
@@ -530,6 +539,9 @@ func (e *Engine) inspectReply(ctx context.Context, m Meta, rt Route, reqFormat F
 	e.recordUsage(m.Route, p)
 	prof := rt.Profile
 	m.Conversation = e.replyConversation(ctx, m, prof, p, &out)
+	if m.Listing {
+		p.answersDefine()
+	}
 	e.extractParts(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	e.inspect(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	if out.Action != domain.ActionBlock {
@@ -984,15 +996,47 @@ func detectionIDs(vs []domain.Verdict) []string {
 	return ids
 }
 
+// heldBecause names in brackets what held a message: the detections whose own
+// action holds, not those that were only flagged beside them, or a detector that
+// failed under the failure mode closed. An agent shows this line and little
+// else, so the wrong id sends its user to the wrong rule.
+func heldBecause(out *Outcome) string {
+	var held []domain.Verdict
+	failed := false
+	for _, v := range out.Verdicts {
+		if v.Action != domain.ActionBlock && v.Action != domain.ActionRequireApproval {
+			continue
+		}
+		failed = failed || slices.ContainsFunc(v.Reasons, func(r string) bool { return strings.HasPrefix(r, "detector(s) failed with failure mode closed") })
+		v.Findings = slices.DeleteFunc(slices.Clone(v.Findings), func(f domain.Finding) bool {
+			// A finding carries the action of the whole verdict; the policy's
+			// reasons (policies/rego/cigua/runtime.rego) give each id's own.
+			fired := string(f.DetectionID) + " fired (action "
+			return slices.Contains(v.Reasons, fired+"flag)") || slices.Contains(v.Reasons, fired+"redact)")
+		})
+		held = append(held, v)
+	}
+	ids := detectionIDs(held)
+	switch {
+	case len(ids) > 0:
+	case failed:
+		return " (a detector failed or did not answer in time)"
+	default:
+		ids = detectionIDs(out.Verdicts)
+	}
+	if len(ids) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(ids, ", ") + ")"
+}
+
 func blockReply(p *parsed, out *Outcome) (int, []byte) {
 	ids := detectionIDs(out.Verdicts)
 	msg := "Blocked by Cigua security policy"
 	if out.Action == domain.ActionRequireApproval {
 		msg = "Cigua: this action requires human approval"
 	}
-	if len(ids) > 0 {
-		msg += " (" + strings.Join(ids, ", ") + ")"
-	}
+	msg += heldBecause(out)
 	reqID := ""
 	if len(out.Verdicts) > 0 {
 		reqID = out.Verdicts[0].RequestID

@@ -14,6 +14,7 @@ import (
 // round-trips every field Event writes.
 func Decode(b []byte) (domain.Finding, error) {
 	var ev struct {
+		Class      int    `json:"class_uid"`
 		Time       int64  `json:"time"`
 		Message    string `json:"message"`
 		SeverityID int    `json:"severity_id"`
@@ -77,6 +78,11 @@ func Decode(b []byte) (domain.Finding, error) {
 	}
 	if f.Remediation == "" && len(ev.Vulns) > 0 {
 		f.Remediation = ev.Vulns[0].Remediation.Desc
+	}
+	// A Vulnerability Finding's excerpt is Cigua's own attribute (Event).
+	if s, ok := ev.Unmapped.Cigua["evidence"].(string); ok && ev.Class == ClassVulnerabilityFinding {
+		f.Evidence = s
+		delete(ev.Unmapped.Cigua, "evidence")
 	}
 	for k, v := range ev.Unmapped.Cigua {
 		switch k {
