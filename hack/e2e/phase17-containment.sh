@@ -45,10 +45,11 @@ SPIRE_CRDS_CHART_VERSION=${SPIRE_CRDS_CHART_VERSION:-0.6.1}
 if [ -z "${SPIRE_PIN_VERIFIED:-}" ] && ! version_lt 0.31.1 "$SPIRE_CHART_VERSION"; then
   pin_deadline_fail 20270131 "SPIRE chart $SPIRE_CHART_VERSION (0.31.1 or older) vendors cosign below v3.1.6; raise SPIRE_CHART_VERSION or set SPIRE_PIN_VERIFIED=1 after checking (B176)"
 fi
+ENVOY_NAME=${ENVOY_NAME:-cigua-envoy-p17}
 PIDS=()
 cleanup() {
   for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
-  docker rm -f cigua-envoy-p17 >/dev/null 2>&1 || true
+  docker rm -f "$ENVOY_NAME" >/dev/null 2>&1 || true
   if [ -n "${KEEP_CLUSTER:-}" ]; then kind_kept; else kind_delete || true; fi
   rm -rf "$WORK"
 }
@@ -260,7 +261,7 @@ http.server.HTTPServer(("0.0.0.0",8099),H).serve_forever()' >"$WORK/upstream.log
     -svid-cert "$P/guard.crt" -svid-key "$P/guard.key" -svid-bundle "$P/ca.crt" -gateway-id "$GATEWAY_ID" -credential-route chat=api.upstream.example \
     >"$WORK/guard-broker.log" 2>&1 & PIDS+=($!)
   for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard-broker.log" && break; sleep 0.5; done
-  docker run -d --name cigua-envoy-p17 --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10017:10000 \
+  docker run -d --name "$ENVOY_NAME" --add-host=host.docker.internal:host-gateway -p 127.0.0.1:10017:10000 \
     -v "$ROOT/deploy/envoy/envoy-extproc.yaml:/etc/envoy/envoy.yaml:ro" -v "$WORK/pki:/etc/envoy/cigua-tls:ro" "${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}" >/dev/null
   for _ in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:10017/ && break; sleep 1; done
   reply=$(curl -s -H 'content-type: application/json' -H 'authorization: Bearer agent-held-key' \

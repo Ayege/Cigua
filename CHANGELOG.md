@@ -11,6 +11,34 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **B685 closed:** none of 24 new TorchScript archives with the type tag is flagged for it. **B686 closed:** the fix held in round 5 and no known attack is lost. **B689 stays open:** a file made with an older scikit-learn is still flagged. B682 stays open for a decision: none of 350 new templates is flagged.
 - 3 of the 37 TorchScript archives are flagged for two other faults of the scanner, listed in the [known gaps](docs/known-gaps.md).
 
+### Changed (backlog row B236 narrowed: what gateways send for the connection session source, 2026-12-29)
+
+- Checked on a live Envoy 1.40.2 and Envoy Gateway v1.10.1 ([ADR-0044 amendment 3](docs/adr/0044-session-identity.md#checked-against-live-gateways-2026-12-29)): the connection attributes reach ext_proc, but `xds.node`, which the design took the Envoy instance from, cannot be requested on Envoy Gateway and is 82 KB on every request on Envoy. The source stays unbuilt until that is decided.
+
+### Added (backlog row B430 closed: Istio ambient with its NetworkPolicies and a waypoint, 2026-12-29)
+
+- `hack/e2e/components.sh istio` installs the chart with `networkPolicies.enabled` and `networkPolicies.ambient` in an ambient namespace, then puts a waypoint in front of a mock LLM with the guard as ext_proc: an SQL injection is blocked (CG-SQL-001), an ordinary request passes and, with no guard, the waypoint answers 500. It passed with Istio 1.31.5 and 1.32.1 on Kubernetes 1.37.0 (by hand; the `compat` job has not run it on a runner).
+- [Runtime guard](docs/runtime-guard.md#other-gateways-aaif) says what an `EnvoyFilter` on a waypoint needs (the `main_internal` listener and `google_grpc`), and that the waypoint reaches the guard in plain gRPC. Production support for Istio ambient moves from unsupported to Preview.
+
+### Added (backlog row B279 closed: the calibration loop runs end to end on a cluster, 2026-12-29)
+
+- `hack/e2e/calibration.sh` runs the Phase 12 exit criterion on kind: a sentence the guard blocks is reported as a false positive, two people accept it, `cigua bench calibrate` raises the profile's threshold to 0.75 where the labelled suite alone asks for 0.60, the sentence passes and the attacks stay blocked, and the exported case runs as a Job of the chart's Bench CronJob. It runs nightly in a `calibration` job (15 checks passed on an Ubuntu host with 4 CPUs; the workflow itself has not run on a GitHub runner yet). The detector is the test fixture `hack/gradeddetector`, so the run proves the loop, not a shipped detector.
+
+### Fixed (threshold sweeps counted a score equal to the threshold as a miss, 2026-12-29)
+
+- **`cigua bench run --sweep` could recommend a threshold that does not do what it measured.** Seven of its points were a little above the decimal they are reported as (12 x 0.05 is above 0.6), so a detector that answers exactly 0.15, 0.3, 0.35, 0.6, 0.7, 0.85 or 0.95 counted as below the threshold, while the guard at that threshold in a profile counts it as a hit. A benign text at such a score was reported as passing and was still blocked; `cigua bench calibrate` could propose that threshold. The points are now the decimals themselves. Re-run a sweep before relying on a threshold calibrated from one of these seven points.
+- With `defaultProfile.create=false` the guard pods wait for a SecurityProfile named as `guard.defaultProfile`; the chart's values and the [values reference](docs/reference/helm-values.md) now say so.
+
+### Changed (backlog row B290 narrowed: three more e2e suites run nightly, 2026-12-29)
+
+- `e2e.yml` runs `hack/e2e/streaming.sh` in the `local` job, `hack/e2e/state-shared.sh` at the end of the `cluster` job and `hack/e2e/phase17-containment.sh` in a new `containment` job. All three passed on an Ubuntu host with 4 CPUs (Intel i5-6500TE, 7.6 GB); the changed workflow itself has not run on a GitHub runner yet. Only the media suite (`phase15-multimodal.sh`) still runs by hand.
+- `state-shared.sh` failed after `phase8-helm.sh` on the same cluster, the order the `cluster` job uses: the chart's operator ClusterRole is cluster-wide, so Helm refused a second release. It now uninstalls the release `phase8-helm.sh` left (told by its local image settings, and no other release) and, when it passes, removes its own release and namespace. It was also not executable; `hack/e2e-lib-test.sh` now checks that every e2e script is.
+- `streaming.sh` and `phase17-containment.sh` take `ENVOY_NAME` for their Envoy container, so two runs on one Docker host do not remove each other's.
+
+### Added (backlog row B371 closed: the SIEM NetworkPolicy on a second network plugin, 2026-12-29)
+
+- `hack/e2e/siem-k8s.sh` takes `CNI=calico` (Calico v3.33.1 in place of kindnet) and checks the policy's egress rules too: a pod under the policy resolves a name and reaches port 443, not another port. The nightly `siem-k8s` job runs both plugins. All 11 checks passed with each on a kind node (Kubernetes 1.37.0, i5-6500TE). Cilium was not run.
+
 ### Fixed (the console refused every decision made in a browser, backlog row B39, 2026-12-29)
 
 - The console sent `Referrer-Policy: no-referrer`, so a browser posted its forms with `Origin: null` and the Origin check refused them: approve, deny and hiding the setup strip all answered "Request refused". It now sends `same-origin` ([ADR-0025](docs/adr/0025-built-in-console.md), amendment). Cross-site posts are refused as before.

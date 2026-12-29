@@ -121,7 +121,7 @@ policies admit 15008 only from the peers they already admit (the broker's:
 the guard and `metricsFrom`), and so does the guard's when
 `guard.networkPolicy.scanAPIFrom` is set. Without it the Scan API is open to
 any peer, so the guard's admits 15008 from any peer, and any meshed pod
-reaches its metrics (9090) and ext_proc (9002) through it. ztunnel's mTLS authenticates the caller's mesh identity but authorizes
+reaches its metrics (9090) and ext_proc (9002) through it (seen on a kind cluster with Istio 1.32.1 on 2026-12-29: a meshed pod that is no gateway got an answer from 9002, and none from a Coraza plugin's port). ztunnel's mTLS authenticates the caller's mesh identity but authorizes
 nothing, so in ambient mode set `scanAPIFrom`, or add an Istio
 AuthorizationPolicy that admits only the scraper on 9090; and serve ext_proc
 with `guard.extprocTLS` or admit only the gateway on 9002 in that

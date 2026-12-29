@@ -1446,7 +1446,8 @@ first of these that applies:
   A delegate the owner's policy lists (`spec.a2a.delegates`) uses them
   from any of its own sessions.
 - The gateway's downstream connection as a session source is designed and
-  not built ([ADR-0044 amendment 3](adr/0044-session-identity.md#amendment-3-2026-12-10-the-downstream-connection-designed-b236)).
+  not built: the design takes the Envoy instance from `xds.node`, which
+  Envoy Gateway does not let ext_proc ask for ([ADR-0044 amendment 3](adr/0044-session-identity.md#amendment-3-2026-12-10-the-downstream-connection-designed-b236)).
 - A sub-agent's parent session counts when the claim signs it (`act`, with
   the root session in `txn`), under `sessionSource: client`, or in a
   gateway or key session when the caller's identity was already recorded
@@ -1503,10 +1504,28 @@ set themselves.
   **agentgateway** speak the standard Envoy `ext_proc` protocol: point their
   external-processing configuration at `cigua-guard:9002` with buffered
   request/response bodies. Not yet exercised in CI (open item).
-- **Istio ambient**: attach the guard to a waypoint with an ext_proc filter;
-  not yet exercised in CI (open item). The `compat` workflow only runs the
-  chart in an ambient namespace
-  ([compatibility](compatibility.md#supported-versions)).
+- **Istio ambient**: a waypoint calls the guard through an `EnvoyFilter`.
+  `hack/e2e/components.sh istio` runs it (1.31.5 and 1.32.1, 2026-12-29):
+  a prompt with an SQL injection is blocked at the waypoint, an ordinary one
+  passes, and with no guard the waypoint answers 500. The filter in that
+  script is the one to start from. What it needs:
+  - `targetRefs` naming the waypoint `Gateway`, and a match on the listener
+    `main_internal`. Without the listener name the filter also lands on the
+    listener that ends the HBONE CONNECT, and requests are reset.
+  - `grpc_service.google_grpc` with the guard's Service address: a waypoint
+    takes no cluster that an `EnvoyFilter` adds, and `envoy_grpc` then fails
+    every request with "Cluster not available".
+  - `failure_mode_allow: false`, buffered bodies, and in the chart
+    `guard.networkPolicy.extprocFrom` naming the waypoint's pods.
+  - The connection from the waypoint to the guard is plain gRPC, not HBONE
+    (ztunnel records no mesh identity for it), so the guard does content
+    inspection only and trusts no header from it. Under
+    `networkPolicies.ambient` see [install](install.md) for who else
+    reaches port 9002.
+  - `EnvoyFilter` patches Envoy's configuration directly, which Istio warns
+    may break on an upgrade: run the script against the version you move to.
+    Not run: a route-specific profile, a streamed reply, and ext_proc with
+    `guard.extprocTLS` from a waypoint.
 
 ## Try it
 
