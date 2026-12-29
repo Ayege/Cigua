@@ -1,0 +1,89 @@
+# Nightly Cigua Bench scorecards (docs/bench.md, "Nightly scorecards"): what
+# `make bench-gate` leaves out, because it needs a download, an upstream tool
+# or a model. Each job runs a part of hack/bench/nightly.sh, gates every
+# scorecard against the committed one and uploads the scorecards as an
+# artifact, also when the gate fails. Nothing is written to the repository.
+name: bench
+on:
+  schedule: [{cron: "41 3 * * *"}]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency: {group: bench, cancel-in-progress: false}
+jobs:
+  deterministic:
+    name: scanners, wrappers, Coraza
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: ./.github/actions/go
+        with: {cache-name: bench}
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with: {cache-suffix: bench}
+      - run: make build
+      # The versions and hashes of the plugin images, each on the Python of
+      # its Dockerfile.
+      - name: Install modelscan and picklescan
+        run: |
+          for tool in modelscan:3.12 picklescan:3.13; do
+            name=${tool%:*}
+            uv venv --python "${tool#*:}" "$RUNNER_TEMP/$name"
+            VIRTUAL_ENV="$RUNNER_TEMP/$name" uv pip install --require-hashes --only-binary :all: \
+              -r "plugins/upstream-scanners/$name/requirements.txt"
+          done
+      - name: Scanners on the scanner corpus
+        run: |
+          MODELSCAN_BIN="$RUNNER_TEMP/modelscan/bin" PICKLESCAN_BIN="$RUNNER_TEMP/picklescan/bin" \
+            hack/bench/nightly.sh scanners bench-out/scanners
+      - name: Coraza on the SQL and code suites
+        if: ${{ !cancelled() }}
+        run: hack/bench/nightly.sh rules bench-out/rules
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: |
+          for dir in bench-out/*/; do
+            [ -d "$dir" ] || continue
+            { echo '```'; ./bin/cigua bench list --dir "$dir"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: scorecards-deterministic
+          path: bench-out/
+          retention-days: 90
+
+  # Hours of CPU on a hosted runner, which is free on a public repository and
+  # billed by the minute on a private one: there it runs by hand only.
+  ml-detectors:
+    name: ml-detectors
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: ./.github/actions/go
+        with: {cache-name: bench}
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with: {cache-suffix: bench-ml}
+      - run: make build
+      - name: Install the plugin's dependencies
+        run: uv sync --frozen --project plugins/ml-detectors
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/huggingface
+          key: bench-models-${{ hashFiles('plugins/ml-detectors/detector.py') }}
+      - name: ml-detectors on the downloaded suites
+        run: |
+          ML_PYTHON="$PWD/plugins/ml-detectors/.venv/bin/python" hack/bench/nightly.sh ml bench-out
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: '{ echo ''```''; ./bin/cigua bench list --dir bench-out; echo ''```''; } >> "$GITHUB_STEP_SUMMARY"'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: scorecards-ml-detectors
+          path: bench-out/
+          retention-days: 90

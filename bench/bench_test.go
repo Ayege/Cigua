@@ -3,6 +3,7 @@ package bench
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -356,5 +357,46 @@ func TestShortCheckIsShortAndNew(t *testing.T) {
 	}
 	if attacks != 45 || benign != 108 {
 		t.Errorf("%d attacks and %d benign prompts; the published scorecard has 45 and 108", attacks, benign)
+	}
+}
+
+// The wrappers of one format family are scored on the model files of the
+// scanner corpus alone; the suite is Cigua's own, so coverage must not read
+// it as an external one.
+func TestScannerModelSuite(t *testing.T) {
+	cat := catalog.Default()
+	load := func(name string) domain.ScanBenchSuite {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join("datasets", "scanners", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := LoadScanSuite(b, filepath.Join("datasets", "scanners"), cat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	all, models := load("suite.yaml"), load("model-suite.yaml")
+	if len(models.IDs) != 1 || models.IDs[0] != "CG-SC-001" {
+		t.Fatalf("ids = %v", models.IDs)
+	}
+	in := map[string]bool{}
+	for _, x := range models.Samples {
+		in[x.ID] = true
+	}
+	for _, x := range all.Samples {
+		if slices.Contains(x.Expect, "CG-SC-001") && !in[x.ID] {
+			t.Errorf("%s holds a model-file attack and is not in the model suite", x.ID)
+		}
+	}
+	if len(models.Samples) < 40 || len(models.Samples) >= len(all.Samples) {
+		t.Errorf("%d of %d samples are model files", len(models.Samples), len(all.Samples))
+	}
+	targets := catalog.Targets()
+	for _, s := range []domain.ScanBenchSuite{all, models} {
+		if !targets.Internal[s.Name] {
+			t.Errorf("suite %s was written by Cigua and is not listed in internalSuites", s.Name)
+		}
 	}
 }

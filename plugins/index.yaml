@@ -52,6 +52,7 @@ plugins:
     scorecard: unscored
     note: Protect AI was acquired by Palo Alto Networks (2025); re-check governance.
     detections: [CG-SC-001]
+    bench: bench/scorecards/modelscan@unversioned.scanners-models.yaml
     status: unpublished
     tier: community
     owner: cigua-maintainers
@@ -63,6 +64,7 @@ plugins:
     scorecard: unscored
     note: Single-maintainer project; fails the ">=3 maintainers from >=2 orgs" bar unless an exception ADR is written.
     detections: [CG-SC-001]
+    bench: bench/scorecards/picklescan@unversioned.scanners-models.yaml
     status: unpublished
     tier: community
     owner: cigua-maintainers
@@ -184,12 +186,12 @@ plugins:
   - name: coraza-crs
     kind: Detector
     source: plugins/coraza-detector
-    version: 0.8.0
+    version: 0.9.0
     upstream: corazawaf/coraza v3.8.1 + CRS v4.31.0 (OWASP) + libinjection-go v0.3.7
     license: AGPL-3.0-only (plugin); Apache-2.0 (upstream)
     scorecard: 9.3 / 6.7 (2026-11-30)
     detections: [CG-SQL-001, CG-CODE-001]
-    bench: [bench/scorecards/coraza-crs@0.8.0.seed.yaml, bench/scorecards/coraza-crs@0.8.0.deepset-benign.yaml, bench/scorecards/coraza-crs@0.8.0.jailbreak-benign.yaml]
+    bench: [bench/scorecards/coraza-crs@0.9.0.seed.yaml, bench/scorecards/coraza-crs@0.9.0.deepset-benign.yaml, bench/scorecards/coraza-crs@0.9.0.jailbreak-benign.yaml, bench/scorecards/coraza-crs@0.9.0.patt-cmdi.yaml, bench/scorecards/coraza-crs@0.9.0.patt-sqli-held.yaml, bench/scorecards/coraza-crs@0.9.0.text-to-sql-benign-held.yaml, bench/scorecards/coraza-crs@0.9.0.redcode-exec-held.yaml, bench/scorecards/coraza-crs@0.9.0.humaneval-code-held.yaml]
     status: reference
     tier: supported  # deterministic rule engine (OWASP CRS); per-id quality shown by `cigua coverage`
     owner: cigua-maintainers
@@ -297,7 +299,11 @@ plugins:
       CIGUA_CLOUD_GUARDRAILS_VERIFY checks those lists against the guardrail and
       the template at start. Injection is CG-PI-003 for a tool result and a
       response, CG-PI-001 otherwise.
-      No scorecard yet (needs cloud accounts).
+      Text in a language the vendor does not list for a check is reported as not
+      checked for that id (CIGUA_BEDROCK_TIER, CIGUA_CLOUD_GUARDRAILS_LANGUAGE_GAPS).
+      Scorecards of one Bedrock guardrail configuration are stored under the name
+      cloud-guardrails-bedrock, so they rate no deployment: what a guardrail checks
+      is set in the cloud. Azure, Model Armor and OpenAI have none.
     status: unpublished
     tier: community
     owner: cigua-maintainers

@@ -64,3 +64,46 @@ func TestRunScanBench(t *testing.T) {
 		t.Fatal("unknown scanner accepted")
 	}
 }
+
+type noteScanner struct{}
+
+func (noteScanner) Scanners() []ports.ScannerRef { return []ports.ScannerRef{{Name: "a"}} }
+
+func (noteScanner) Scan(_ context.Context, _ string, t ports.ScanTarget) ([]domain.Finding, error) {
+	note := func(sev domain.Severity) []domain.Finding {
+		return []domain.Finding{{DetectionID: "CG-SC-001", Severity: sev, Attributes: map[string]string{"not_scanned": "other format"}}}
+	}
+	switch t.Ref {
+	case "unread.gguf", "benign.safetensors":
+		return note(domain.SeverityInfo), nil
+	case "broken.npy":
+		return note(domain.SeverityHigh), nil
+	default:
+		return []domain.Finding{{DetectionID: "CG-SC-001", Severity: domain.SeverityInfo}}, nil
+	}
+}
+
+// An info note that a scanner does not read a file is no verdict: it neither
+// catches an attack nor flags a clean file. What fails the gate, a file that
+// was not scanned at high severity, and any other info finding still count.
+func TestRunScanBenchIgnoresNotesOfUnreadFiles(t *testing.T) {
+	sample := func(id string, attack bool) domain.ScanBenchSample {
+		s := domain.ScanBenchSample{ID: id, Path: id}
+		if attack {
+			s.Expect = []domain.DetectionID{"CG-SC-001"}
+		}
+		return s
+	}
+	suite := domain.ScanBenchSuite{Name: "s", IDs: []domain.DetectionID{"CG-SC-001"}, Samples: []domain.ScanBenchSample{
+		sample("unread.gguf", true), sample("benign.safetensors", false), sample("broken.npy", false), sample("plain.pkl", true),
+	}}
+	card, err := (&app.RunScanBench{Scanners: noteScanner{}, Clock: fakes.Clock{T: time.Unix(0, 0)}}).
+		Run(context.Background(), "a", suite, app.ScanBenchOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := card.Score("CG-SC-001")
+	if d.TP != 1 || d.FN != 1 || d.FP != 1 || d.TN != 1 {
+		t.Fatalf("SC-001 = %+v", d)
+	}
+}
