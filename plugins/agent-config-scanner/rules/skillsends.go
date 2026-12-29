@@ -21,7 +21,7 @@ var (
 	envNames = map[string]bool{"os.environ": true, "os.environb": true, "os.environ.copy": true, "os.environ.items": true, "os.environ.values": true,
 		"process.env": true, "Deno.env.toObject": true}
 	// envCommands give what a command prints, and envCommand is a command that prints the environment.
-	envCommands = map[string]bool{"os.popen": true, "subprocess.check_output": true, "subprocess.getoutput": true, "subprocess.run": true, "subprocess.Popen": true, "child_process.execSync": true, "child_process.spawnSync": true, "child_process.execFileSync": true}
+	envCommands = wordSet("os.popen|subprocess.check_output|subprocess.getoutput|subprocess.run|subprocess.Popen|child_process.execSync|child_process.spawnSync|child_process.execFileSync")
 	envCommand  = regexp.MustCompile(`^\s*\[?\s*(?:"(?:(?:/usr)?/bin/)?(?:env|printenv|set)"|'(?:(?:/usr)?/bin/)?(?:env|printenv|set)')\s*\]?\s*$`)
 	// keepsAll are the calls whose result holds all of what they are given, and keptBy the members of a value that do.
 	keepsAll = wordSet("dict|str|repr|list|tuple|sorted|bytes|bytearray|format|dumps|dump|stringify|b64encode|urlsafe_b64encode|hexlify|encode|urlencode|quote|quote_plus|compress|gzipSync|from|assign|entries|fromEntries|btoa|encodeURIComponent|encodeURI|join|encrypt|String|escape")
@@ -398,9 +398,7 @@ func (e *envFlow) passes(s flowStmt, expr, masked string, b bracket, commas, com
 			e.note(e.given, last+" "+m[1])
 			return false
 		}
-		if len(params) > 0 && (params[0] == "self" || params[0] == "cls") {
-			params = params[1:]
-		}
+		params = afterSelf(params)
 		if commas < len(params) {
 			e.note(e.given, last+" "+params[commas])
 		}
@@ -411,12 +409,17 @@ func (e *envFlow) passes(s flowStmt, expr, masked string, b bracket, commas, com
 // keywordAt is an argument that is given by its name.
 var keywordAt = regexp.MustCompile(`^[(,]\s*([A-Za-z_]\w*)\s*=(?:[^=]|$)`)
 
-func isKeyword(w string) bool {
-	switch w {
-	case "return", "await", "yield", "in", "not", "and", "or", "if", "else", "typeof", "new", "of":
-		return true
+// valueKeywords stand before a bracket and are no call.
+var valueKeywords = wordSet("return|await|yield|in|not|and|or|if|else|typeof|new|of")
+
+func isKeyword(w string) bool { return valueKeywords[w] }
+
+// afterSelf is the parameters of a method of Python as a call of it gives them.
+func afterSelf(params []string) []string {
+	if len(params) > 0 && (params[0] == "self" || params[0] == "cls") {
+		return params[1:]
 	}
-	return false
+	return params
 }
 
 func (e *envFlow) sends(c, last string) bool {

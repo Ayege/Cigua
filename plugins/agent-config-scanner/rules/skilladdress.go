@@ -265,6 +265,12 @@ func (g *goes) lists() []paramList {
 	return g.params
 }
 
+// testWords stand before a bracket that binds no name, and bindWords before one that binds some without a function to call.
+var (
+	testWords = wordSet("if|while|switch|with|elif|return|and|or|not")
+	bindWords = wordSet("for|catch|function")
+)
+
 // isPattern is a word before a bracket that opens a pattern and no index.
 var isPattern = regexp.MustCompile(`\b(?:const|let|var|for|of|in|return)$`)
 
@@ -278,10 +284,10 @@ func (g *goes) add(at int, text string) {
 			}
 		}
 	}
-	switch p.name {
-	case "if", "while", "switch", "with", "elif", "return", "and", "or", "not":
+	if testWords[p.name] {
 		return
-	case "for", "catch", "function":
+	}
+	if bindWords[p.name] {
 		p.name = "" // what they bind is not looked up
 	}
 	for _, o := range strings.Split(text, ",") {
@@ -292,8 +298,8 @@ func (g *goes) add(at int, text string) {
 		}
 		p.order = append(p.order, o)
 	}
-	if g.lang == langPy && len(p.order) > 0 && (p.order[0] == "self" || p.order[0] == "cls") {
-		p.order = p.order[1:]
+	if g.lang == langPy {
+		p.order = afterSelf(p.order)
 	}
 	g.params = append(g.params, p)
 }

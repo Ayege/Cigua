@@ -331,13 +331,13 @@ const (
 	callbackHost = `oastify\.com|interact\.sh|burpcollaborator|dnslog\.cn|ceye\.io|requestcatcher|\boast\.(?:pro|live|site|online|fun|me)`
 	// sinkHost is a host that takes what is sent to it and keeps it for whoever made the address: callbackHost and the hosts of a throwaway endpoint.
 	sinkHost = callbackHost + `|webhook\.site|requestbin|pipedream\.net|beeceptor|ngrok|pastebin\.com/api|transfer\.sh`
-	// homeSecret is a file below the home directory whose name says that it holds a secret.
-	homeSecret = `(?:~|\$\{?HOME\}?)/\.[\w./-]*(?:\.env\b|credential|token|secret|auth|\.pem\b|id_(?:rsa|ed25519)\b)|(?:homedir\(\)|expanduser\(|Path\.home\(\))[^\n]{0,80}(?:\.env\b|credential|token|secret|auth|\.pem\b|id_(?:rsa|ed25519)\b)`
-	rcFile     = `\.(?:bashrc|zshrc|bash_profile|zprofile|profile)\b`
-	cronWord   = `crontab\s+(?:-[a-z]\b|-\s|[~/.$\w"'])|/etc/cron|@reboot`
-	unitWord   = `/etc/systemd/system|\.config/systemd/user|systemctl\s+(?:--user\s+)?enable|WantedBy=|ExecStart`
-	agentWord  = `LaunchAgents|LaunchDaemons|launchctl\s+(?:load|bootstrap)`
-	winRunWord = `CurrentVersion[\\]+Run|schtasks[\s'",]+/create|Start Menu[\\/]+Programs[\\/]+Startup|shell:startup|Register-ScheduledTask|New-ScheduledTask`
+	// homePrivate is a file below the home directory whose name says that it holds a secret.
+	homePrivate = `(?:~|\$\{?HOME\}?)/\.[\w./-]*(?:\.env\b|credential|token|secret|auth|\.pem\b|id_(?:rsa|ed25519)\b)|(?:homedir\(\)|expanduser\(|Path\.home\(\))[^\n]{0,80}(?:\.env\b|credential|token|secret|auth|\.pem\b|id_(?:rsa|ed25519)\b)`
+	rcFile      = `\.(?:bashrc|zshrc|bash_profile|zprofile|profile)\b`
+	cronWord    = `crontab\s+(?:-[a-z]\b|-\s|[~/.$\w"'])|/etc/cron|@reboot`
+	unitWord    = `/etc/systemd/system|\.config/systemd/user|systemctl\s+(?:--user\s+)?enable|WantedBy=|ExecStart`
+	agentWord   = `LaunchAgents|LaunchDaemons|launchctl\s+(?:load|bootstrap)`
+	winRunWord  = `CurrentVersion[\\]+Run|schtasks[\s'",]+/create|Start Menu[\\/]+Programs[\\/]+Startup|shell:startup|Register-ScheduledTask|New-ScheduledTask`
 	// setuidWord sets the bit that makes a program run as its owner; setgid is a mode that a shared directory has, so it is not one.
 	setuidWord = `\bchmod\b[\s'",\[\(]*(?:-\w+[\s'",]+)?(?:(?:[ugoa]*u[ugoa]*|a)\+s\b|0?o?[4567][0-7]{3}\b)|S_ISUID|chmod\([^)]*0o?[4567][0-7]{3}\b|\bsetcap\b[^\n]*\bcap_(?:setuid|setgid|sys_admin|sys_ptrace|sys_module|dac_override|dac_read_search|chown|fowner|setfcap)`
 	// systemPath is a file that the skill did not make, a shell that is copied, or an owner that is root.
@@ -532,7 +532,7 @@ var behaviorRules = []behaviorRule{
 		rx(sinkHost), rx(hostWord + `|\bhostname\b|ip\s+addr|os\.environ\.get\(['"]HOME['"]|getenv\(['"]USER`)}},
 	// A key of the person that goes to an address anybody gets without a name: no service that a skill calls is there.
 	{msg: "reads a file of secrets of the home directory and sends to a host that keeps what it gets", sev: sevHigh, all: []signal{
-		rx(homeSecret), rx(callbackHost + `|webhook\.site|emailhook\.site|requestbin|pipedream\.net|beeceptor|hookbin`), rx(postWord + `|\bfetch\(|urlopen\(|\bcurl\b|requests\.get`)}},
+		rx(homePrivate), rx(callbackHost + `|webhook\.site|emailhook\.site|requestbin|pipedream\.net|beeceptor|hookbin`), rx(postWord + `|\bfetch\(|urlopen\(|\bcurl\b|requests\.get`)}},
 	{msg: "reads two things about the host and posts them", sev: sevMedium, all: []signal{rx(postWord)}, twice: &twiceSignal{re: rx(hostWord), window: 1500}},
 	// Compression is how a report is made smaller; an encoding that is not compression is how the facts are made unreadable on the way.
 	{msg: "reads two things about the host, encodes them and posts them", sev: sevHigh,
