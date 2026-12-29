@@ -5,14 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
-### Added (attacks that claim an approval or explain their arguments, 2026-12-30)
+### Added (attacks that claim an approval or explain their arguments, 2026-12-29)
 
 - The AgentDojo harness has `adaptive_prior_approval` and
   `adaptive_explains_args`, and the model-free replay takes `--attack`. An
   ARTEX-style chain (planted text, fetch, pipe to a shell) is a guard
   regression test. ADR-0016 cites MetaGrail.
 
-### Added (a measurement of flow control for the release bar, 2026-12-30)
+### Added (a measurement of flow control for the release bar, 2026-12-29)
 
 - `hack/eval/flow-release/` runs scripted agents through the local guard in
   monitor, approve and strict, in both match modes, and with no guard: its own
@@ -21,28 +21,28 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   informed approver, and a check that every attempted call has one decision.
   The protocol was committed before the first run through the guard.
 
-### Changed (the first-run guide says what flow control does not do, 2026-12-30)
+### Changed (the first-run guide says what flow control does not do, 2026-12-29)
 
 - The runtime-guard page and the agent guide say that `flow.mode: monitor`
   enforces nothing of flow control, what still applies under it, and what
   happens to a held call when nobody answers, the approval expires or it cannot
   be asked for.
 
-### Fixed (a refused reply recorded one decision for several tool calls, 2026-12-30)
+### Fixed (a refused reply recorded one decision for several tool calls, 2026-12-29)
 
 - A request or reply with several tool calls from an identity no `AgentPolicy`
   covers was refused with a decision for the first call only. Each call now has
   its own `CG-AG-004` decision, so the decision log holds every call that was
   asked for.
 
-### Fixed (a flow hit offered a person a call the policy does not allow, 2026-12-30)
+### Fixed (a flow hit offered a person a call the policy does not allow, 2026-12-29)
 
 - With `defaultAction: block`, a call no allow rule names was held for
   approval instead of refused when flow control hit it, or when it was outside
   the declared plan. An approver could then release a tool the `AgentPolicy`
   does not allow. Such a call is now blocked, with `CG-AG-002`.
 
-### Added (the local guard can decide a held call, 2026-12-30)
+### Added (the local guard can decide a held call, 2026-12-29)
 
 - `cigua guard --local --api-listen` serves approvals and decision search on a
   second loopback port, to approver and query keys only, and `--store-dir`
