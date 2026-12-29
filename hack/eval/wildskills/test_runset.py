@@ -86,9 +86,12 @@ class RunSetTest(unittest.TestCase):
 
     def test_a_network_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            os.mkdir(os.path.join(tmp, "lo"))
+            write(os.path.join(tmp, "lo", "flags"), "0x9\n")
+            write(os.path.join(tmp, "tunl0", "flags"), "0x80\n")
             self.assertTrue(runset.isolated(tmp))
-            os.mkdir(os.path.join(tmp, "eth0"))
+            write(os.path.join(tmp, "eth0", "flags"), "0x1003\n")
+            self.assertFalse(runset.isolated(tmp))
+            os.remove(os.path.join(tmp, "eth0", "flags"))
             self.assertFalse(runset.isolated(tmp))
             self.assertFalse(runset.isolated(os.path.join(tmp, "absent")))
 

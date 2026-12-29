@@ -25,8 +25,8 @@ each with a Wilson 95% interval (of an average, the sum of the shares stands
 for the count, so it is approximate).
 
 run is skills.py's scoring, with one job, Cigua without the indicator feed,
-and no sandbox of its own: it refuses to start when the machine has a network
-interface besides the loopback. findings keeps of Cigua's answers the entry,
+and no sandbox of its own: it refuses to start when an interface
+besides the loopback is up. findings keeps of Cigua's answers the entry,
 rule, severity, file and line. Messages and evidence are text of the samples
 and are not written.
 """
@@ -132,7 +132,15 @@ def summary(members: str, table: str) -> list[str]:
 
 
 def isolated(interfaces: str = NET) -> bool:
-    return os.path.isdir(interfaces) and set(os.listdir(interfaces)) <= {"lo"}
+    """No interface but the loopback is up: a kernel may give an empty namespace tunnel devices that are down."""
+    try:
+        for name in os.listdir(interfaces):
+            with open(os.path.join(interfaces, name, "flags"), encoding="ascii") as f:
+                if name != "lo" and int(f.read(), 16) & 1:
+                    return False
+    except (OSError, ValueError):
+        return False
+    return True
 
 
 def plain_run(cmd: list[str], timeout: int) -> tuple[int, str, str]:
