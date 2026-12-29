@@ -768,6 +768,19 @@ runs.** The success criteria above stand as they were written.
   skills 60 lie inside another skill's folder; each counts as its own, as the
   licence table counts them.
 
+> Frozen: commit `b5c44b882bbeaf20fd6b43006f6d324f78a22db4`, on 2026-12-29. The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `314658233ca29c913efe1e904ab7f29aa80ad346e488415b7d7475c7da2cde85`.
+> The scanner is `cigua 0.0.0-dev (commit b5c44b88...)`, built with `make build` at that
+> commit; the commit that adds this note changes this file and no code. The development
+> half gave, with the same rules at commit `62cacc8b`, 1,045 of 1,594 generated and 77 of 83
+> wild attacks caught, 666 of the 939 with harm in code, and 55 of 1,962 safe skills flagged,
+> with no error; of the published skills of fix round 3, 12 of the 540 not seen before are
+> flagged (12 of 543 with the 3 that are in MalSkillBench). These are tuned numbers. They were not
+> measured again after `62cacc8b`: the rules are the same, and what changed since in the rest of
+> the scanner is the indicator feed, which is off here, and the pickle scanner's reading of
+> model files. `go vet` and the tests of the rules pass.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
