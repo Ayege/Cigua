@@ -257,6 +257,24 @@ The chart ships every extractor off. An HTML file in a tool result, a prompt or 
 
 Tracking: [threat T130](threat-model.md), [ADR-0015 amendment](adr/0015-inspect-by-default.md#amendment-2026-12-28-html-that-no-extractor-serves-b648)
 
+## Images and PDFs a tool reads pass the Claude Agent SDK hooks unread by default
+
+With no extractor plugin configured, the default install, the guard cannot inspect an image or a PDF, and the hooks let it through with a warning: an injection hidden in it is not seen. With extractors configured, a type none reads, a part over the size budget and a failed extraction pass the same way. `cigua_hooks(cigua, uninspected_media="withhold")` withholds them instead.
+
+Tracking: [integrations](integrations.md), [threat T179](threat-model.md)
+
+## A background report that arrives mid-turn skips the Claude Agent SDK hooks
+
+A background task's report that arrives while the turn is still running is added to the next model request, and no hook sees it. To have it inspected, run the guard as a proxy in front of the model API (`ANTHROPIC_BASE_URL`), which sees every request.
+
+Tracking: [integrations](integrations.md)
+
+## A skill's instructions skip the Claude Agent SDK hooks
+
+The text of a skill that does not fork reaches the model as a message of its own, not as the Skill tool's output, and no hook sees it. Check skills with `cigua scan` before you use them, or run the guard as a proxy in front of the model API (`ANTHROPIC_BASE_URL`), which sees every request.
+
+Tracking: [integrations](integrations.md)
+
 ## Two local guards do not share what the user said
 
 `cigua guard --local` has one upstream, so an agent with a model and an MCP server needs two. Each keeps its own flow state: the guard in front of the MCP server never sees the user's words, so an e-mail address that the user typed counts as unexplained there, and after a tool result the call waits for a human. The local guard serves no approvals, so it cannot be approved. Name fixed recipients in `flow.trustedValues` and your own domains in `flow.egressDestinations`, or use `cigua-guard`, which keeps one state for a session and serves approvals ([guide 4](guides/04-secure-an-agent.md)).

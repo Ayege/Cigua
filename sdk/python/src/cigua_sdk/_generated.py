@@ -572,6 +572,8 @@ class Verdict(_VerdictRequired, total=False):
     # The text to use instead, on a redact verdict.
     redacted: str
     request_id: str
+    # Set on the verdict of an image, audio clip or file that nothing could inspect (no extractor, a type none reads, over the budget, a failed extraction): the profile's multimodal policy decided, not a detector.
+    uninspected: bool
 
 
 class View(TypedDict):
