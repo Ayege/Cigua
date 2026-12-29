@@ -434,7 +434,7 @@ The scanners' own limits are in [known gaps](#known-gaps).
 |---|---|
 | [Runtime guard](docs/runtime-guard.md) | Inspects LLM and tool traffic as a proxy, behind Envoy Gateway or through an API. Detectors are plugins |
 | [Agent flow control](docs/agent-security.md) | Rules on which data may reach which tool call, with tool allowlists, approvals and a kill switch |
-| [Web console](docs/console.md) | Approvals, findings, coverage and evidence in a browser (`cigua ui`) |
+| [Web console](docs/console.md) | Approvals, findings, coverage and evidence in a browser (`cigua ui`), light by default with a dark theme |
 | [Operator and Helm chart](docs/install.md#on-kubernetes) | Kubernetes install, custom resources and admission policies |
 | [Red teaming](docs/red-teaming.md) | Attack campaigns against an LLM or agent endpoint, with a risk score and a pull-request gate |
 | [Inventory and posture](docs/inventory-posture.md) | Lists the AI assets in code, clusters and clouds, and checks them against rules |

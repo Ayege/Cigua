@@ -73,7 +73,10 @@ class H(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
     def log_message(self, *a): pass
-http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()' "$2" "$cookie" "$1" >"$WORK/proxy-$1.log" 2>&1 &
+# A page asks for its style sheet, font and some twenty icons at once; the
+# default backlog of 5 refuses some of them and the image misses icons.
+class S(http.server.ThreadingHTTPServer): request_queue_size = 128
+S(("127.0.0.1", port), H).serve_forever()' "$2" "$cookie" "$1" >"$WORK/proxy-$1.log" 2>&1 &
   PIDS+=($!)
   wait_port "127.0.0.1:$1"
 }

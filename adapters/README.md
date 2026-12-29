@@ -19,7 +19,7 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   whole and streamed, which it reads for `app.ReasoningBindings`, ADR-0049),
   k8s reconcilers (the guard config holds SecurityProfiles, GatewayPolicies,
   AgentPolicies, AgentQuarantines and ResponsePlaybooks), and the
-  web console (`console/`: server-rendered pages, no JavaScript, filters and
+  web console (`console/`: server-rendered pages, no JavaScript, one embedded font (ADR-0088), filters and
   CSV/JSON downloads on every list; ADR-0025,
   ADR-0033; coverage rated with each profile's `spec.detectors.source`, as
   `cigua coverage` rates it, ADR-0079).

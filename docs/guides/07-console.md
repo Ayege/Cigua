@@ -186,7 +186,7 @@ The guard did not run the call. It is waiting for a person.
 Open **Approvals** in the console. Held calls are a queue, the one that
 expires first on top. Each shows the time left, the tool, the agent (its
 full SPIFFE id is under **Technical details**), the tool's class, and the
-**exact arguments**. **Why was this held?** opens the guard's reasons.
+**exact arguments**. **Why was this held?** lists the guard's reasons.
 
 ![Approvals page: a held refund on billing from bot-1 with 59 minutes left, amount 42 and order A-1001, a reason field and Approve once and Deny buttons](../assets/guides/07-approvals.png)
 

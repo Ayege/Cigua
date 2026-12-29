@@ -20,7 +20,7 @@
         <span>{{if .Privileged}}<span class="status t-warn">Privileged tool</span>{{else}}<span class="tag">{{classLabel .Class}}</span>{{end}}</span>
         <span>Requested {{template "ago" .Created}}</span>
       </div>
-      <details class="why"><summary>Why was this held?</summary>{{with .Why}}<ul class="why-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="quiet">The guard recorded no reason for this call.</p>{{end}}</details>
+      <div class="why"><h4 class="args-h" id="why-{{.ID}}">Why was this held?</h4>{{with .Why}}<ul class="why-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="quiet">The guard recorded no reason for this call.</p>{{end}}</div>
       <h4 class="args-h" id="args-{{.ID}}">Exact arguments</h4>
       <pre aria-labelledby="args-{{.ID}}" tabindex="0">{{json .Arguments}}</pre>
       {{if $u.Approver}}

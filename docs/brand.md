@@ -41,6 +41,26 @@ The console uses the logo at 28 px
 `mark.svg`, the cream frond on a royal-palm square, as the favicon. Use the
 full logo everywhere else.
 
+## Console
+
+The built-in console uses the Palm canopy look
+([ADR-0088](adr/0088-console-palm-canopy-look-and-one-embedded-font.md)).
+
+- **Frame and work area.** The navigation is royal palm (`#1B4A2D` to
+  `#2A6540`) with cream text. The work area is paper (`#FAF7F0`) under a wash
+  of plumage cream at the top, with white panels.
+- **Night.** The dark theme is the same place at night: page `#123524`,
+  panels `#1A4530`, navigation `#081A11` to `#0C2418`. It is not gray-black.
+- **Motif.** One: the shadow of a frond at the top right of each page.
+- **Type.** Plus Jakarta Sans, embedded (23 KB, SIL Open Font License), with
+  system fonts behind it. Sizes 13, 15, 18, 26 and 40 px. Monospace only for
+  ids, commands and arguments.
+- **Status.** The color is on the icon; the word stays in the text color.
+  Palm green is the frame and never a status. Success green appears only with
+  its check mark. Rule-based is Caribe teal with its own icon. Not measured is
+  a pattern of slanted streaks, after the streaks of the palmchat's breast.
+- **Shape.** 8 px for controls, 14 px for panels.
+
 ## Summary
 
 | Role | Light | Dark | Rationale |

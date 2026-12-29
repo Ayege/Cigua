@@ -19,7 +19,7 @@ How to read it:
 | Rule | Consequence for design |
 |---|---|
 | One action only: approve or deny a held tool call | Every other change is a CLI command shown on the page (a "command card"). No edit forms, no delete buttons |
-| No JavaScript; CSP `default-src 'none'`, no inline style | Filters, sorting and paging are links and GET forms. No modals, toasts, live updates, client validation or spinners. Disclosure uses `<details>`. Charts use fixed CSS height classes |
+| No JavaScript; CSP `default-src 'none'`, no inline style; the one font is the console's own (`font-src 'self'`, ADR-0088) | Filters, sorting and paging are links and GET forms. No modals, toasts, live updates, client validation or spinners. Disclosure uses `<details>`. Charts use fixed CSS height classes |
 | Server-rendered, data cached 15 seconds | There is no in-page loading state (section 4.2). The header says when data was read |
 | Every source is optional | A missing source is a setup card, never an error |
 | Coverage honesty (ADR-0018) | A detection id is never green without a scorecard. "Not measured" is its own state |
@@ -185,13 +185,14 @@ a placeholder; anything outside a small safe set is single-quoted.
 | Element | Spec |
 |---|---|
 | Time | Relative text ("5m ago", "in 20m"), exact UTC on hover and in `<time datetime>` |
-| Severity badge | Word plus ordinal mark: critical ▮▮▮▮, high ▮▮▮, medium ▮▮, low ▮, informational |
-| Status badge | Word plus icon: ✓ pass, ▲ warning, ✕ fail, ℹ info, – not measured |
+| Severity badge | Icon, word and color; the color is on the icon and the word stays in the text color |
+| Status badge | Icon, word and color, the color on the icon: green check for a measured pass, teal rule mark for Rule-based (never green), amber for a warning, red cross for a failure, gray streaks for not measured |
 | Action badge | `allow`, `block`, `redact`, `hold`, `flag` |
 | Id | Monospace, selects in one click, long values shortened with the full value in `title` |
 | Empty cell | Left blank, or a word ("None", "Not measured"); never "–" |
 | Empty state | One sentence and at most one action ("No waiting call matches these filters." [Clear all filters]). Good news is one quiet line with a pass mark |
-| Meter | A bar split by tone (pass, warning, fail, not measured), with its numbers in words beside it |
+| Meter | A thin bar split by tone (pass, rule-based, warning, fail, not measured), with its numbers in words beside it. Not measured is drawn as slanted streaks, never as a solid gray that could read as a value |
+| Look | Palm canopy (ADR-0088): royal-palm navigation, cream work area, white panels; the dark theme is the same place at night. One motif, the shadow of a frond at the top of the page. Plus Jakarta Sans in five sizes (13, 15, 18, 26, 40 px), tabular figures, no uppercase labels |
 | Pill | Small label for server, kind, protocol, role |
 
 ### 4.7 Global search
@@ -382,7 +383,7 @@ red-team risk with no gated campaign is left out rather than shown as 0.
 | **Entry** | Overview, alert link, nav |
 | **Exit** | Agent timeline, decision log |
 | **Layout** | Sub line "N calls wait for a person. The next expires in 8m." Banner when a call expires within 5 minutes, linking to it. Filter bar: views (All waiting, Expiring within 1 hour, Privileged tools, Decided by me) and filters (agent, tool, tool class; for decisions, status and decided by). "Waiting for a decision": a queue of cards, least time left first. "Recent decisions" table: Status, Tool, Agent, Decided by, Reason, When |
-| **Approval card** | Left: time left, large ("8m", "left to decide"), or "Expired". Right: tool "on SERVER", then agent by name (link to timeline; full SPIFFE id in the title and under Technical details), the tool's class ("Reads data", "Changes data", "Sends data out", "Not classified", or the amber "Privileged tool") and "Requested 2m ago". "Why was this held?" (`<details>`). "Exact arguments" as preformatted JSON, focusable and scrollable. Decision form. "Technical details": approval id, agent id, session, arguments digest, exact expiry |
+| **Approval card** | Left: time left, large ("8m", "left to decide"), or "Expired". Right: tool "on SERVER", then agent by name (link to timeline; full SPIFFE id in the title and under Technical details), the tool's class ("Reads data", "Changes data", "Sends data out", "Not classified", or the amber "Privileged tool") and "Requested 2m ago". "Why was this held?" with the guard's reasons, shown without a click. "Exact arguments" as preformatted JSON, focusable and scrollable. Decision form. "Technical details": approval id, agent id, session, arguments digest, exact expiry |
 | **Why held** | The guard's reasons. When it joined several (`; `), each is a line of a list. With none: "The guard recorded no reason for this call." An approval carries only this reason text, not the flow facts of its decision (B311) |
 | **Primary CTA** | "Approve once" ("Review and approve" for a privileged tool) |
 | **Secondary CTA** | "Deny" (equal size, visually distinct, never adjacent without a gap) |

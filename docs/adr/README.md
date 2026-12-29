@@ -79,3 +79,4 @@ before it merges.
 | [0085](0085-skill-instructions-read-as-orders.md) | The instructions of a skill are read as orders, by rules: classes of words, a finding only for a combination, no model | Proposed (built 2026-12-28) |
 | [0086](0086-skill-indicator-feed.md) | A signed, offline feed of indicators for known malicious skills (content digests, near copies, addresses), matched in the core; it catches copies and reuse, not new campaigns | Proposed (not built) |
 | [0087](0087-tool-descriptions-by-rules-in-the-guard.md) | The guard reads live MCP tool definitions with the scan's own rules, beside the injection model | Accepted |
+| [0088](0088-console-palm-canopy-look-and-one-embedded-font.md) | The console's Palm canopy look: a palm-green frame and a cream work area, status color on the icon, rule-based never green, a pattern for not measured, and one embedded font allowed by `font-src 'self'` | Accepted |

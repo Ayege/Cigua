@@ -5,9 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the console's look is Palm canopy, 2026-12-29)
+
+- The built-in console has a new look ([ADR-0088](docs/adr/0088-console-palm-canopy-look-and-one-embedded-font.md)): royal-palm navigation around a cream work area with white panels, light by default, and a palm-night dark theme chosen by the system setting. The top of each page carries the shadow of a frond.
+- Text is set in Plus Jakarta Sans, embedded in the binary (23 KB, SIL Open Font License). The console's Content-Security-Policy gains `font-src 'self'`; nothing else in it changes. Sizes are 13, 15, 18, 26 and 40 px, with no text under 13 px and no uppercase labels.
+- A severity or status now colors its icon only; the word stays in the text color.
+- "Rule-based" is teal with its own icon on every page and in the Overview's coverage meter. It was the same green as "Meets target", which alone is measured.
+- "Not measured" is drawn as slanted streaks in meters and legends, so it cannot be read as zero.
+- On Approvals, "Why was this held?" shows the guard's reasons on the card without a click.
+- The Overview's setup strip stays on one line down to 1280 px, and the role tooltip no longer widens the page on small screens.
+- Not changed yet: the Overview's and Findings' structure, and the layout of the older pages (Coverage, Supply chain, Compliance), which take the new colors and type only.
+
 ### Changed (a new logo, 2026-12-29)
 
-- The logo is now one arching royal-palm frond with a small palmchat perched on it, in royal palm on light backgrounds and cream on dark ones, beside the word "cigua" in lowercase, drawn as outlines in Fraunces SemiBold. It replaces the shield with a gradient. The files keep their names (`docs/assets/logo.svg`, `logo-dark.svg`, `docs/assets/brand/mark.svg` and the console's `static/logo.svg`, `logo-dark.svg`, `mark.svg`), so the README and the console show it without other changes. `docs/brand.md` has the new rules. The console's pages are not restyled yet.
+- The logo is now one arching royal-palm frond with a small palmchat perched on it, in royal palm on light backgrounds and cream on dark ones, beside the word "cigua" in lowercase, drawn as outlines in Fraunces SemiBold. It replaces the shield with a gradient. The files keep their names (`docs/assets/logo.svg`, `logo-dark.svg`, `docs/assets/brand/mark.svg` and the console's `static/logo.svg`, `logo-dark.svg`, `mark.svg`), so the README and the console show it without other changes. `docs/brand.md` has the new rules.
 
 ### Changed (the cosign pins of Kyverno and SPIRE at the first release, 2026-12-29)
 

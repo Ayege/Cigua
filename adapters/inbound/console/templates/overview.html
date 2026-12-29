@@ -67,11 +67,11 @@
       <a class="big" href="/detectors?status=meets+target,deterministic">{{$o.Covered}}<span class="unit">of {{len $c.Rows}}</span></a>
       <p class="score-note">detections meet target or are rule-based</p>
       {{if $.Snap.DefaultProfile.NotHeld}}{{template "guard-profile" $.Snap.DefaultProfile}}{{end}}
-      {{template "meter" (list (print $o.Covered " of " (len $c.Rows) " detections covered") (segs (len $c.Rows) (index $c.Counts "meets target") "ok" (index $c.Counts "deterministic") "ok" (index $c.Counts "below target") "warn" (index $c.Counts "not measured") "off"))}}
+      {{template "meter" (list (print $o.Covered " of " (len $c.Rows) " detections covered") (segs (len $c.Rows) (index $c.Counts "meets target") "ok" (index $c.Counts "deterministic") "rule" (index $c.Counts "below target") "warn" (index $c.Counts "not measured") "off"))}}
     </div>
     <ul class="legend stack">
       <li><span class="key k-ok" aria-hidden="true"></span><a href="/detectors?status=meets+target">Meets target</a><span class="n">{{index $c.Counts "meets target"}}</span></li>
-      <li><span class="key k-ok" aria-hidden="true"></span><a href="/detectors?status=deterministic">Rule-based</a><span class="n">{{index $c.Counts "deterministic"}}</span></li>
+      <li><span class="key k-rule" aria-hidden="true"></span><a href="/detectors?status=deterministic">Rule-based</a><span class="n">{{index $c.Counts "deterministic"}}</span></li>
       <li><span class="key k-warn" aria-hidden="true"></span><a href="/detectors?status=below+target">Below target</a><span class="n">{{index $c.Counts "below target"}}</span></li>
       <li><span class="key k-off" aria-hidden="true"></span><a href="/detectors?status=not+measured">Not measured</a><span class="n">{{index $c.Counts "not measured"}}</span></li>
     </ul>

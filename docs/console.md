@@ -14,9 +14,9 @@ Its only action is approving or denying a held tool call. The
 [Backstage plugin](../console/backstage-plugin-cigua) is a second front end
 with the same tabs.
 
-![Overview (dark mode)](assets/console-overview.png)
+![Overview (light mode)](assets/console-overview-light.png)
 
-The console follows the system's light or dark setting and uses the [Cigua color system](brand.md).
+The console's look is Palm canopy ([ADR-0088](adr/0088-console-palm-canopy-look-and-one-embedded-font.md)): a royal-palm navigation around a bright cream work area, in the [Cigua color system](brand.md). It follows the system's light or dark setting; the dark theme is the same place at night. A status colors its icon and its word stays text. Green means measured and passing; "Rule-based" is teal, and "Not measured" is drawn as slanted streaks so it never reads as zero.
 
 Navigation is grouped by job: **Respond** (Approvals, Findings, Alerts,
 Activity, Tool calls, Access control), **Protect** (Agents, Inventory,
@@ -27,7 +27,7 @@ Approvals shows how many calls wait, and Findings the critical or high
 findings of the last 24 hours. The header shows the mode and your role
 ("Local · Approver"); its tooltip says what the role can do.
 
-![Overview (light mode)](assets/console-overview-light.png)
+![Overview (dark mode)](assets/console-overview.png)
 
 ## Run it locally
 
@@ -359,7 +359,7 @@ sign-in.
 | Authorization | Only users in `--approver-groups` can decide approvals (local mode: the local user). Every signed-in user can read every page |
 | API tokens | Read-only and accepted on `/api/v1/` only (coverage, routes, supply chain, threat intel, tool calls, plugins, benchmarks, attack library). They cannot open pages, search records or decide |
 | CSRF | A per-user HMAC token on every POST, plus an Origin check |
-| XSS | `html/template` escaping; CSP `default-src 'none'` with no inline script or style |
+| XSS | `html/template` escaping; CSP `default-src 'none'` with no inline script or style; styles, images and the one font come from the console only |
 | Spoofed messages | The message after a decision is a signed, per-user, one-time cookie; nothing is read from the URL. Download links keep only known filter parameters |
 | Copied commands | Values put into a command (agent id, detection id, record or suppression id) are limited to printable ASCII, never start with `-`, and are single-quoted unless they are in a small safe set; otherwise the placeholder stays (T174) |
 | Downloads | Same sign-in as the pages (API tokens cannot download). Approval arguments, probe prompts and credentials are never exported; CSV cells are neutralized against formula injection; at most 10,000 rows |

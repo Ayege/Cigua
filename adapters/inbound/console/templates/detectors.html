@@ -3,7 +3,7 @@
 {{template "guard-profile" .Snap.DefaultProfile}}
 <section class="kpis small" aria-label="Coverage counts">
   <div class="kpi"><div class="k">Meets target</div><div class="v good"><a href="{{qset $c.Query "status" "meets target" "page" ""}}">{{index $c.Counts "meets target"}}</a></div></div>
-  <div class="kpi"><div class="k">Rule-based</div><div class="v good"><a href="{{qset $c.Query "status" "deterministic" "page" ""}}">{{index $c.Counts "deterministic"}}</a></div></div>
+  <div class="kpi"><div class="k">Rule-based</div><div class="v rulec"><a href="{{qset $c.Query "status" "deterministic" "page" ""}}">{{index $c.Counts "deterministic"}}</a></div></div>
   <div class="kpi"><div class="k">Below target</div><div class="v warnc"><a href="{{qset $c.Query "status" "below target" "page" ""}}">{{index $c.Counts "below target"}}</a></div></div>
   <div class="kpi"><div class="k">Not measured</div><div class="v muted"><a href="{{qset $c.Query "status" "not measured" "page" ""}}">{{index $c.Counts "not measured"}}</a></div></div>
 </section>

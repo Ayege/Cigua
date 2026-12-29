@@ -130,7 +130,12 @@ func TestApprovalReasonsAsAList(t *testing.T) {
 	}
 	d.approvals[0].Reason = "tool billing/refund requires approval"
 	b = do(h, "GET", "/approvals", nil, cookie).Body.String()
-	if !strings.Contains(b, `<summary>Why was this held?</summary><ul class="why-list"><li>tool billing/refund requires approval</li></ul>`) {
+	if !strings.Contains(b, `Why was this held?</h4><ul class="why-list"><li>tool billing/refund requires approval</li></ul>`) {
 		t.Fatal("a single reason is one line of the list")
+	}
+	// The reason is the first thing an approver needs, so it is on the card
+	// and not behind a click.
+	if strings.Contains(b, `<details class="why">`) {
+		t.Fatal("the reasons must show without opening anything")
 	}
 }

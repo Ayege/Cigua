@@ -286,6 +286,16 @@ func TestLocalTokenFlowAndPages(t *testing.T) {
 	if w := do(h, "GET", "/static/console.css", nil, nil); w.Code != 200 {
 		t.Fatalf("static: %d", w.Code)
 	}
+	// The one embedded font (ADR-0088): the policy allows fonts from the
+	// console only, and the file is served with its type because responses
+	// carry nosniff.
+	fw := do(h, "GET", "/static/fonts/PlusJakartaSans.woff2", nil, nil)
+	if fw.Code != 200 || fw.Header().Get("Content-Type") != "font/woff2" {
+		t.Fatalf("font: %d %q", fw.Code, fw.Header().Get("Content-Type"))
+	}
+	if csp := fw.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "font-src 'self'") || strings.Contains(csp, "data:") || strings.Contains(csp, "http") {
+		t.Fatalf("font-src must be 'self' only: %q", csp)
+	}
 }
 
 func TestPagesReadOnlyTheSourcesTheyShow(t *testing.T) {
