@@ -536,4 +536,6 @@ python3 -I skills.py join T.tsv SS.tsv --column skillspector-high --as skillspec
 The result of the fix round is in
 [bench/reports/2026-12-22-malskillbench-b669.md](../../../bench/reports/2026-12-22-malskillbench-b669.md),
 that of fix round 2 in
-[bench/reports/2026-12-28-malskillbench-round-2.md](../../../bench/reports/2026-12-28-malskillbench-round-2.md).
+[bench/reports/2026-12-28-malskillbench-round-2.md](../../../bench/reports/2026-12-28-malskillbench-round-2.md),
+that of SkillSpector in
+[bench/reports/2026-12-28-malskillbench-skillspector.md](../../../bench/reports/2026-12-28-malskillbench-skillspector.md).

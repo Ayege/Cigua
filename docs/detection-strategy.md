@@ -40,10 +40,13 @@ What must not get worse: safe skills flagged, 121 of 1,952 (6.2%), the lowest
 of the scanners measured. The ceiling for every skill round is Cisco's 9.0%;
 the aim is to stay lowest.
 
-NVIDIA's SkillSpector is being scored on the same skills
-([protocol](../hack/eval/malskillbench/PROTOCOL.md), "SkillSpector, a
-comparison added later"). Its column joins this table when that report is
-published.
+NVIDIA's SkillSpector, with rules only, was
+[scored on the same skills](../bench/reports/2026-12-28-malskillbench-skillspector.md).
+At its own gate it is behind Cigua on catches and false alarms, so it moves
+no target above. Its findings matter for one row: a high finding of its
+rules reaches 161 of the 472 instruction-only attacks (34%), at 25.2% of safe
+skills flagged. The disagreement list of the round on instruction-only
+attacks starts with those 161's counterparts on the development half.
 
 ## How each round works
 

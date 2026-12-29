@@ -231,6 +231,17 @@ weaker test than a score on unseen skills. Of the same skills:
 | Wild malicious skills caught, of 110 | 56 (50.9%) | 55 (50.0%) | 68 (61.8%) | 69 (62.7%) | 61 (55.5%) |
 | Safe skills flagged, of 1,952 | 121 (6.2%) | 127 (6.5%) | 176 (9.0%) | 187 (9.6%) | 295 (15.1%) |
 
+NVIDIA's SkillSpector 2.14.0 was
+[scored later on the same skills](../bench/reports/2026-12-28-malskillbench-skillspector.md),
+with rules only (`--no-llm`, which it calls less accurate than its default
+with a model). At its own gate (`DO_NOT_INSTALL`) it catches 599 generated
+attacks (37.0%) and 44 wild ones (40.0%) and flags 187 safe skills (9.6%):
+fewer caught than Cigua and more false alarms. Counting any high or critical
+finding, as Cisco's scanner and agent-audit are counted, it catches 1,036
+(64.0%) and 85 (77.3%), the most of any scanner here, and flags 491 safe
+skills (25.2%). Of the 472 attacks written only as instructions its findings
+reach 161 (34%) and its gate 19 (4%).
+
 - **What moved:** harm in code. Privilege escalation, reverse shells and mining
   give 218 of the 297 more skills caught. Part of the gain is the wording of the
   generator that made both halves.

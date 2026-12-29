@@ -166,7 +166,9 @@ on, and the losses are published too.
   many as Cisco's skill-scanner with rules only and fewer than agent-audit
   (55.5%). On skills from the wild (51%) and on a second benchmark (5%) it
   catches fewer than Cisco. Its false alarms are lower on two sets and higher
-  on a third. Do not rely on the skill check alone yet.
+  on a third. NVIDIA's SkillSpector, with rules only, catches fewer at its
+  own gate (37%) and more when every high finding counts (64%, flagging a
+  quarter of safe skills). Do not rely on the skill check alone yet.
 
 **How the tests were run:**
 
@@ -204,6 +206,18 @@ on, and the losses are published too.
 | Published skills flagged, of 1,171 new ones, none malicious ([report](bench/reports/2026-12-22-malskillbench-b669.md), earlier rules) | 59 (5.0%) | agent-audit 103 (8.8%) | Ahead |
 | Malicious skills caught, MaliciousSkillBench, of 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md), earlier rules) | 43 (5%) | Cisco skill-scanner 173 (20.6%) | Behind |
 | Harmless skills flagged, MaliciousSkillBench, of 545, earlier rules | 34 | Cisco skill-scanner 22 | Behind |
+
+- **NVIDIA's SkillSpector** is not in the "best other scanner" column: it was
+  [scored later](bench/reports/2026-12-28-malskillbench-skillspector.md) on
+  the same held-out skills, with rules only (`--no-llm`), which it calls its
+  less accurate mode. Its result depends on where the line is drawn:
+
+  | Held-out skills | Cigua | SkillSpector, its own gate | SkillSpector, any high finding |
+  |---|---|---|---|
+  | Generated malicious caught, of 1,620 | 764 (47.2%) | 599 (37.0%) | 1,036 (64.0%) |
+  | Wild malicious caught, of 110 | 56 (50.9%) | 44 (40.0%) | 85 (77.3%) |
+  | Instruction-only attacks caught, of 472 | 43 (9%) | 19 (4%) | 161 (34%) |
+  | Safe skills flagged, of 1,952 | 121 (6.2%) | 187 (9.6%) | 491 (25.2%) |
 
 - **Second look:** these held-out skills had been scored before, and the
   totals of that score were seen before the new rules were written. It is a
