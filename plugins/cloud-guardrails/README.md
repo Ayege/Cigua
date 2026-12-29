@@ -148,6 +148,18 @@ time; a backend that is still running counts as failed (table above). Cloud
 round trips often take 100 ms or more: raise the profile's `detectorTimeoutMs`
 above the 200 ms default for routes that use this plugin.
 
+## Scorecards
+
+One Bedrock guardrail configuration was scored with `cigua bench run` on
+2026-12-29
+([report](../../bench/reports/2026-12-29-bedrock-guardrail.md)). The cards are
+stored under the detector name `cloud-guardrails-bedrock`, not
+`cloud-guardrails`: what a guardrail checks is set in the cloud, so its scores
+must not rate another deployment's guardrail or another backend in `cigua
+coverage`. To score yours, run the same command against your own guardrail;
+each sample is at least one ApplyGuardrail call, billed once for each policy of
+the guardrail. Azure, Model Armor and OpenAI have no scorecard.
+
 ## How each service's answer is read
 
 A reply the plugin cannot read as a full inspection is a backend failure
@@ -176,7 +188,14 @@ reported too. The message says what the guardrail did (`(blocked)`,
 `(detect only)`); the score does not depend on it. The backend fails when
 `guardrailCoverage.textCharacters` reports fewer guarded than total
 characters, or when the guardrail intervened without an assessment the plugin
-can map (for example automated reasoning or image policies).
+can map (for example automated reasoning or image policies). A language the
+guardrail's tier does not support is not reported this way: on the classic
+tier AWS lists
+[English, French and Spanish](https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails-supported-languages.html)
+for content and prompt attack filters, and in the [Bench run](../../bench/reports/2026-12-29-bedrock-guardrail.md)
+most attacks in other languages passed with no shortfall in the reply, so they
+read as clean. AWS lists more languages for the standard tier, which was not
+measured.
 
 **Azure AI Content Safety.** Prompt Shields receives a user prompt as
 `userPrompt`, and third-party content (a tool result, text extracted from an
