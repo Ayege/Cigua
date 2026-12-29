@@ -715,6 +715,11 @@ func (s *SkillSource) Read(_ context.Context, sk domain.SkillRef, f domain.Skill
 	return b, nil
 }
 
+// Raw gives the same bytes as Read.
+func (s *SkillSource) Raw(ctx context.Context, sk domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error) {
+	return s.Read(ctx, sk, f, maxBytes)
+}
+
 func (s *SkillSource) Place(p string) (string, bool) {
 	if p == "~" || strings.HasPrefix(p, "~/") {
 		p = s.Home + p[1:]
@@ -791,3 +796,26 @@ func (s SecretPatterns) SecretSpans(text []byte) []domain.Span {
 }
 
 var _ ports.SecretPatterns = SecretPatterns{}
+
+// IndicatorSource is a fake ports.IndicatorSource: it returns Feed or Err.
+type IndicatorSource struct {
+	Feed domain.IndicatorFeed
+	Err  error
+}
+
+func (s *IndicatorSource) Fetch(context.Context) (domain.IndicatorFeed, error) { return s.Feed, s.Err }
+
+// IndicatorStore is an in-memory ports.IndicatorStore.
+type IndicatorStore struct {
+	Cache domain.IndicatorCache
+	Err   error
+	Saves int
+}
+
+func (s *IndicatorStore) Load(context.Context) (domain.IndicatorCache, error) { return s.Cache, s.Err }
+
+func (s *IndicatorStore) Save(_ context.Context, c domain.IndicatorCache) error {
+	s.Cache = c
+	s.Saves++
+	return nil
+}

@@ -166,6 +166,9 @@ type SkillSource interface {
 	// that changed since by its size, its Stamp or its Sum) or is larger
 	// than maxBytes.
 	Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
+	// Raw is Read for a digest: the bytes as they are on the disk, where Read
+	// gives text as UTF-8. It refuses what Read refuses.
+	Raw(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
 	// Place names p, an absolute path or one that starts with "~/", the one
 	// way the disk does, so that two names of one file compare equal: "~"
 	// expanded to the home folder, links followed as far as the path exists
@@ -459,6 +462,22 @@ type AdvisoryStore interface {
 	// Put inserts or replaces advisories by ID.
 	Put(ctx context.Context, advs ...domain.Advisory) error
 	List(ctx context.Context) ([]domain.Advisory, error)
+}
+
+// IndicatorSource fetches the feed of known malicious skills (ADR-0086). It
+// returns a feed only when its signature verified against the configured
+// signer and its form is valid; whether the feed is recent enough to use is
+// for the caller to say.
+type IndicatorSource interface {
+	Fetch(ctx context.Context) (domain.IndicatorFeed, error)
+}
+
+// IndicatorStore keeps the last good feed, so that a scan matches offline,
+// and the newest version seen from each signer. Load gives an empty cache
+// when nothing was saved, and an error for one that cannot be read whole.
+type IndicatorStore interface {
+	Load(ctx context.Context) (domain.IndicatorCache, error)
+	Save(ctx context.Context, c domain.IndicatorCache) error
 }
 
 // ExtractorRef describes one Extractor plugin.
