@@ -5,7 +5,7 @@
     python3 -I runset.py layout UNPACKED GATHERED.tsv OUT         # the scored skills, as skills.py lays them out
     python3 -I runset.py nodes UNPACKED GATHERED.tsv MSB-OUT NODES.tsv   # the input of campaigns/
     python3 -I runset.py tables MEMBERS.tsv TABLE...             # by campaign, unseen apart from seen
-    python3 -I runset.py run OUT TABLE --cigua DIR [--cisco BIN --agent-audit BIN]   # in a container with no network
+    python3 -I runset.py run OUT TABLE --cigua DIR [--cisco BIN --agent-audit BIN --reuse OLD.raw.jsonl]   # in a container with no network
     python3 -I runset.py nodes UNPACKED GATHERED.tsv MSB-OUT NODES.tsv   # the input of campaigns/
     python3 -I runset.py tables MEMBERS.tsv TABLE...             # by campaign, unseen apart from seen
     python3 -I runset.py run OUT TABLE --skillspector BIN                            # the same
@@ -178,7 +178,7 @@ def main(argv: list[str]) -> int:
     p = sub.add_parser("run")
     p.add_argument("out")
     p.add_argument("table")
-    for a in ("--cigua", "--cisco", "--agent-audit", "--skillspector"):
+    for a in ("--cigua", "--cisco", "--agent-audit", "--skillspector", "--reuse"):
         p.add_argument(a, default="")
     p = sub.add_parser("nodes")
     for a in ("unpacked", "gathered", "msb", "out"):
@@ -206,7 +206,7 @@ def main(argv: list[str]) -> int:
             raise SystemExit("this machine has a network: run in a container with --network none")
         skills.run = plain_run
         skills.scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, 1, only_cigua=not (a.cisco or a.skillspector),
-                       ss_bin=a.skillspector, no_indicators=True)
+                       ss_bin=a.skillspector, no_indicators=True, reuse=a.reuse)
     return 0
 
 
