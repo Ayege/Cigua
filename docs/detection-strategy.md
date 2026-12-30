@@ -28,6 +28,17 @@ scanners) and moved wild skills to 61 of 110 and credential theft to 76 of
 147. The other rows stand as written. Safe skills flagged is 127 of 1,952
 (6.5%), and 23 of 540 new published skills fail the gate.
 
+**Update, later on 2026-12-29:** fix round 4
+([report](../bench/reports/2026-12-29-malskillbench-round-4.md)), a fourth look
+at the same half, caught 202 of 284 split attacks (target met), 81 of 110 of
+remote code execution, 88 of 147 of credential theft, 51 of 118 of ransomware,
+75 of 122 of persistence, 68 of 100 of malware delivery and 61 of 110 wild
+skills (targets missed, the first by one). Safe skills flagged is 87 of 1,952
+(4.5%). On skills nobody tuned on the false alarms did not fall: 24 of 662 new
+published skills fail the gate (25 with the rules before), and 33 of 1,438 of
+SkillHub. Most of the 20 false alarms of the first set come from sentences,
+the largest group being skills that warn of injected text and quote it.
+
 From the [second look at MalSkillBench's held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
 and the [model-file rounds](scanner-results.md).
 
@@ -140,6 +151,10 @@ nothing is measured; the third is proposed.
    malicious skills from sources no rule was written from, grouped by
    campaign so that many copies count once, scored one time for each
    release. Every other step needs it to have a number.
+   **Set 1, scored 2026-12-29** ([report](../bench/reports/2026-12-29-wild-skills-set-1.md)):
+   11 of 69 unseen skills of Datadog's set (15.9%), against 18 to 22 for the
+   other scanners at their gates, and none of 39 skills that tell the reader to
+   install a program from an outside address first.
 2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
    accepted 2026-12-29): content digests, near copies and addresses of known
    campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).

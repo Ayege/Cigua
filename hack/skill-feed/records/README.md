@@ -26,6 +26,9 @@ build refuse.
 `skill-feed record` writes such a file from skill folders. A record holds no text
 of a skill.
 
+The maintainer reviews every record and approves every feed that is signed
+([steps](../../../docs/threat-intel.md#publishing-the-projects-feed)).
+
 What a reviewer checks before a record is merged:
 
 - **The licence is of the data, not of the page about it.** `Apache-2.0`, `MIT` and

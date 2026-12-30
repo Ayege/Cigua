@@ -1324,6 +1324,11 @@ components:
         approval_id:
           description: The approval a tool call used (allow) or waits for (require_approval).
           type: string
+        uninspected:
+          description: >-
+            Set on the verdict of an image, audio clip or file that nothing could inspect (no extractor, a type none
+            reads, over the budget, a failed extraction): the profile's multimodal policy decided, not a detector.
+          type: boolean
         coverage:
           description: Detector quality by detection id.
           type: object

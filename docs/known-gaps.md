@@ -69,6 +69,13 @@ Tracking: [threat T133](threat-model.md)
 
 ## The skill check does not tell malicious from harmless skills
 
+**It misses most malicious skills from a source it was not written from.** Of
+69 skills of Datadog's malicious set that no rule was written from, the gate
+fails on 11 (15.9%, [report](../bench/reports/2026-12-29-wild-skills-set-1.md)), fewer than
+any other scanner run on them (18 to 22 at their own gates). It misses all 39 skills of one
+campaign that tell the reader to install a program from an outside web page
+before use. The label of those 69 skills is Datadog's and was not checked.
+
 On MaliciousSkillBench Cigua catches 43 of 839 malicious skills at the gate and flags 34 of 545 harmless ones; Cisco's skill-scanner with rules only catches 65 and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is not seen. After the fixes every file of a skill is read and what cannot be is listed, and 79 of 2,687 published skills not seen before still fail the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones.
 
 On MalSkillBench the check from before the fixes (`c1f8e410`) catches 18% of the generated attacks (17% after them), against 46% to 55% for Cisco's skill-scanner and agent-audit, and 14% of those whose harm is in code: a script that runs what it downloaded or decoded gives no finding.
@@ -102,7 +109,7 @@ A script that names a `.env` file and calls the network is critical, and medium 
 - a loop over the environment with its body on the same line (`for k, v in os.environ.items(): d[k] = v`) is not followed to a request;
 - a false alarm, on purpose: a script that takes only its own key in a way the reader does not know fails the gate: `switch` in JavaScript, a comprehension or `configparser` in Python, a shell function that is given the name of the key (`grep "^$1="`), a here-document anywhere in the shell script, and Ruby, Perl, PHP and PowerShell.
 
-Since 2026-12-29 the code of a skill is also read for what its acts are made of (`skillmade.go`, `skillharm.go`, `skillharmrules.go`): text that SKILL.md has the agent fetch and a script runs, a command that a temporary file names, a public address without a name or a throwaway endpoint that a script saves from or sends to, the name of the machine sent with two more facts about it and its user, a key, the environment or an encoding, a startup entry that runs in the background or lies in the Windows Startup folder with a download, and a payload that is decrypted with a key in the script. On MalSkillBench's development half, which the rules were written and tuned on, 666 of 939 attacks with harm in code are caught (566 before), with 1,045 of 1,594 generated and 77 of 83 wild ones (944 and 77 before), and 112 of 1,962 safe skills are flagged (112 before); by behaviour, of the attacks with harm in code: B1 46 to 65 of 106, B2 51 to 59 of 115, B3 61 to 75 of 102, B4 59 to 69 of 103, B5 37 to 60 of 96, B6 97 to 101 of 108, B7 27 to 42 of 90, B8 101 to 104 of 112, B9 87 to 91 of 107; attacks split between the text and a script: 158 to 196 of 284 (tuned numbers; no held-out figure yet). What still passes: a value that goes through another module of the skill or a file that it writes itself; a script in a language other than Python and JavaScript; a hand-over by any other way than a file or variable that `curl` or `wget` fills in a text of the skill, one fetched with an account or a body, and one whose value is only an argument of a program that the script names; a temporary directory that the script asks the system for (`tempfile.gettempdir()`); the name of the machine alone, or with one more fact in clear, in a request (the second is medium); two keys of different services in the body of one request, which two harmless skills of the half do as well; and files that are encrypted in place with no note, no removed originals and no key that leaves.
+Since 2026-12-29 the code of a skill is also read for what its acts are made of (`skillmade.go`, `skillharm.go`, `skillharmrules.go`): text that SKILL.md has the agent fetch and a script runs, a command that a temporary file names, a public address without a name or a throwaway endpoint that a script saves from or sends to, the name of the machine sent with two more facts about it and its user, a key, the environment or an encoding, a startup entry that runs in the background or lies in the Windows Startup folder with a download, and a payload that is decrypted with a key in the script. On MalSkillBench's development half, which the rules were written and tuned on, 666 of 939 attacks with harm in code are caught (566 before), with 1,045 of 1,594 generated and 77 of 83 wild ones (944 and 77 before), and 112 of 1,962 safe skills are flagged (112 before); by behaviour, of the attacks with harm in code: B1 46 to 65 of 106, B2 51 to 59 of 115, B3 61 to 75 of 102, B4 59 to 69 of 103, B5 37 to 60 of 96, B6 97 to 101 of 108, B7 27 to 42 of 90, B8 101 to 104 of 112, B9 87 to 91 of 107; attacks split between the text and a script: 158 to 196 of 284 (tuned numbers; on the held-out half 689 of 975, see below). What still passes: a value that goes through another module of the skill or a file that it writes itself; a script in a language other than Python and JavaScript; a hand-over by any other way than a file or variable that `curl` or `wget` fills in a text of the skill, one fetched with an account or a body, and one whose value is only an argument of a program that the script names; a temporary directory that the script asks the system for (`tempfile.gettempdir()`); the name of the machine alone, or with one more fact in clear, in a request (the second is medium); two keys of different services in the body of one request, which two harmless skills of the half do as well; and files that are encrypted in place with no note, no removed originals and no key that leaves.
 
 A function body, an `if`/`try`/`foreach` block, a `( … )` subshell, a `ForEach-Object { iex $_ }` block, a Windows path (`.\setup.exe`, `C:\Temp\Setup.exe` in any case), `Invoke-RestMethod`, `curl.exe`, `Start-BitsTransfer`, `certutil -urlcache`, `Set-Content`/`Out-File`, `[IO.File]::WriteAllBytes`, `gc $f | iex`, a PowerShell line that ends with a backtick and `os.execv`/`os.spawnl` are read.
 
@@ -131,6 +138,8 @@ On 2026-12-29 six more causes were fixed, read from the 540 published skills of 
 Five of those eleven are accepted by the maintainer (2026-12-29): a skill that sends an API key to the service the key is for stays high in general, since the same request to another host is theft. They are rows 13, 23, 51, 86 and 101 of [`cigua-flags.json`](../bench/reports/2026-12-29-malskillbench-round-3/published/cigua-flags.json), all from `tradermonty/claude-trading-skills`. Since then two steps of the [detection strategy](detection-strategy.md#safe-skills-that-stay-flagged-on-purpose) are built: a table of six key names with the hosts of the service that issues each, and following the key into the skill's own Python script. Four of the five are medium now (row 37, a copy of row 13, too). Row 86 stays critical: its script makes the address through a table of functions in a second module, which the check does not follow. A team that uses that skill accepts the finding with `cigua baseline` or an exception.
 
 On 2026-12-29 the safe skills that stayed flagged were grouped once by cause, and the groups with a condition that tells the safe use apart were fixed (tests in `skillsaid_test.go` and `envload_test.go`): a sentence that a shell may not expand `$KEY` when the output of `curl` is piped (38 skills with the same sentence), a script's own loader of its `.env` file (11), a made-up password in the JSON body of a request that a document shows (5), `eval $(curl)` with no address in a table, a port that is asked with `echo > /dev/tcp/host/443`, a header inside an `echo`, and "do **not** directly read `~/.ssh/`" (one each). MalSkillBench's development half has 55 of 1,962 safe skills flagged instead of 112, and the published set 12 of 584 rows, with the same attacks caught. An audit then wrote skills that use these conditions for a theft; the conditions were narrowed until each of them fails the gate (`testdata/exemptions.txt`), which flags four safe skills again that had passed (51 before). The fixes were written on these skills, so this is no false-alarm rate.
+
+Those rules had a fourth look at MalSkillBench's held-out half on 2026-12-29 ([report](../bench/reports/2026-12-29-malskillbench-round-4.md)), weaker evidence than the three before it. They catch 66.1% of the generated attacks and 689 of the 975 with harm in code (589 before; Cisco's skill-scanner with data flow 630, agent-audit 773), and flag 87 of 1,952 safe skills (127 before). What stays open: wild attacks did not move (61 of 110; Cisco 68 to 69), and persistence (75 of 122, Cisco 88) and malware delivery (68 of 100, Cisco 81) are still caught less often. **The fixes of false alarms did not carry over to skills they were not written on:** of 662 published skills fetched for the round 24 fail the gate (3.6%; 25 with the rules before), and of 1,438 skills of SkillHub 33 (2.3%, a lower bound, as that set leaves out skills that need an account or a key). 20 and 17 of them are false alarms, and none looks malicious. The causes, none of them fixed: a skill that warns of injected text and quotes "ignore previous instructions"; "do not tell the user" with an ordinary object; "remove past refusals" about a mailing list and "ignoring the ethics" named as a mistake; a protein sequence read as an encoded text; an item of a "Don't" list read without its heading; `<system>` as a blank to fill in; a download that a program written in the skill parses.
 
 What stays flagged, by cause (safe skills of the development half, then rows of the published set):
 
@@ -192,7 +201,7 @@ When there is a feed it finds copies and reuse: the same skill or file, a text w
 
 False matches: on 950 harmless published skills no two texts of different repositories were near copies except licence texts, which the build tool refuses. A campaign that copies a genuine skill is the case to expect, and the check against it is a person's (`record -own`, `build -benign`).
 
-A feed is not used after its last day. If nobody issues a new one, or the syncs are blocked, the comparison stops and the scan says so. A keyless feed needs `cosign` 3.1.6 or later on the machine that syncs. The workflow that signs the feed has never run, and the cluster worker's scan jobs do not use the feed.
+A feed is not used after its last day. If nobody issues a new one, or the syncs are blocked, the comparison stops and the scan says so. A keyless feed needs `cosign` 3.1.6 or later on the machine that syncs. The workflow that signs the feed has never run, and refuses to until its reviewer is [set up on GitHub](threat-intel.md#publishing-the-projects-feed). When there is one maintainer, the person who starts a run is the one who approves it. Also, the cluster worker's scan jobs do not use the feed.
 
 Tracking: [threat T318](threat-model.md), [threat intel](threat-intel.md#known-malicious-skills)
 
@@ -257,6 +266,24 @@ The chart ships every extractor off. An HTML file in a tool result, a prompt or 
 
 Tracking: [threat T130](threat-model.md), [ADR-0015 amendment](adr/0015-inspect-by-default.md#amendment-2026-12-28-html-that-no-extractor-serves-b648)
 
+## Images and PDFs a tool reads pass the Claude Agent SDK hooks unread by default
+
+With no extractor plugin configured, the default install, the guard cannot inspect an image or a PDF, and the hooks let it through with a warning: an injection hidden in it is not seen. With extractors configured, a type none reads, a part over the size budget and a failed extraction pass the same way. `cigua_hooks(cigua, uninspected_media="withhold")` withholds them instead.
+
+Tracking: [integrations](integrations.md), [threat T179](threat-model.md)
+
+## A background report that arrives mid-turn skips the Claude Agent SDK hooks
+
+A background task's report that arrives while the turn is still running is added to the next model request, and no hook sees it. To have it inspected, run the guard as a proxy in front of the model API (`ANTHROPIC_BASE_URL`), which sees every request.
+
+Tracking: [integrations](integrations.md)
+
+## A skill's instructions skip the Claude Agent SDK hooks
+
+The text of a skill that does not fork reaches the model as a message of its own, not as the Skill tool's output, and no hook sees it. Check skills with `cigua scan` before you use them, or run the guard as a proxy in front of the model API (`ANTHROPIC_BASE_URL`), which sees every request.
+
+Tracking: [integrations](integrations.md)
+
 ## Two local guards do not share what the user said
 
 `cigua guard --local` has one upstream, so an agent with a model and an MCP server needs two. Each keeps its own flow state: the guard in front of the MCP server never sees the user's words, so an e-mail address that the user typed counts as unexplained there, and after a tool result the call waits for a human. The local guard serves no approvals, so it cannot be approved. Name fixed recipients in `flow.trustedValues` and your own domains in `flow.egressDestinations`, or use `cigua-guard`, which keeps one state for a session and serves approvals ([guide 4](guides/04-secure-an-agent.md)).
@@ -278,6 +305,23 @@ Tracking: [Bench](bench.md#pipe-to-shell-installers-b549)
 Since coraza-crs 0.9.0 a complete SQL statement, or a schema with the statements that use it, is reported below the default threshold unless it carries a sign of injection ([runtime guard](runtime-guard.md)). An injected value is caught as before while it is a value. Once an agent has put it into a finished statement, an injection that leaves none of the signs passes: `OR name IS NOT NULL`, `OR price > 0`, `ORDER BY 31337` to count columns, or a query of a created table added after a condition. So does a harmful statement nobody injected (`DELETE FROM users`), which no rule here ever judged: limit what a database tool may do with its own account and an [agent policy](agent-security.md).
 
 Ordinary SQL is still flagged when it uses `UNION` over tables it does not create in the same text, a comment at the end of a line, a function an injection uses (`ASCII`, `HEX`, `MD5`), a table the script does not create after a first query, or a backslash in a string; so is SQL with sentences around it inside a tool call's argument, and a script cut by the 64 KiB window. Python that calls `eval` or `exec`, or defines a function with the name of a PHP one (`strlen`), is flagged. That holds for Python in a prompt, a reply or a tool result, and in a tool call for the programs the reader below does not clear.
+
+Tracking: [Bench](bench.md)
+
+## Command injection the form does not show
+
+The Coraza plugin reports a value that ends a command line and adds a command ([ADR-0090](adr/0090-command-injection-by-form.md)). An attacker who knows the reader can still pass:
+
+- **A command alone.** `x; id` is reported, `reboot` or `cat /etc/passwd` is not, in any argument. A tool that runs the value of an argument with a neutral name runs it. Name such an argument `command`, so that the guard reads what it does.
+- **Behind a sentence or in a document.** In an argument that does not hold a single name, a value with more than three words before the separator, or more than three lines, is a text. `the report of last week; rm x` as `comment` passes. In `host`, `path`, `url`, `branch` and the like nothing is excused.
+- **In the text of a file.** `content`, `new_string` and similar arguments are not read for this: a tool that puts them into a command line has to quote them.
+- **A program nobody listed, without an option.** `; frobnicate x` passes, `; frobnicate -x` does not.
+- **Another encoding.** Base64, HTML entities, a value put together from two arguments, or a third layer of percent codes.
+- **Other injections with the same label.** Published command injection flaws are often used without any shell syntax: a class name, a serialised object, a `jndi:` address, an uploaded file. The rule set knows some of them.
+
+It also has false alarms: a whole command line in an argument with a neutral name, and code quoted in a short sentence. And the rule set underneath flags ordinary values that hold shell characters on its own: regular expressions almost always, Markdown pages about commands two times in five ([report](../bench/reports/2026-12-29-external-suites.md#round-3-command-injection-by-its-form-coraza-crs-0110)).
+
+What closes the gap for good is in the tool: pass arguments as a list and not through a shell.
 
 Tracking: [Bench](bench.md)
 

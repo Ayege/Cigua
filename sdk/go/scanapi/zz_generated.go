@@ -616,6 +616,8 @@ type Verdict struct {
 	// The text to use instead, on a redact verdict.
 	Redacted  string `json:"redacted,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
+	// Set on the verdict of an image, audio clip or file that nothing could inspect (no extractor, a type none reads, over the budget, a failed extraction): the profile's multimodal policy decided, not a detector.
+	Uninspected bool `json:"uninspected,omitempty"`
 }
 
 // checkVerdict refuses a reply that is not a verdict.

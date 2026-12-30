@@ -662,6 +662,125 @@ skills from another source; when such a set exists, with its collection rule
 written before it is gathered, it is scored in the same run and its number
 leads the report.
 
+**Before the freeze, 2026-12-29: how this round is scored and what counts as
+success.** Written after the rules and before the frozen scanner was run on
+any skill of the held-out half, and before any repository of the new set was
+listed or fetched. The rules are the ones on `main`: harm in code, the six
+causes of false alarms cleared for B667 on the same day, and the narrower
+excuse for reading a `.env` file.
+
+- *What is frozen.* The scanner: `cigua`, `cigua-agent-config-scanner` and
+  `cigua-pickle-scanner`, built with `make build` at the commit named in the
+  freeze note below, and the rules by their SHA-256. After the note no rule
+  changes for any reason. A defect found later is reported and not fixed in
+  this round.
+- *What is scored, once.* All 7,321 skills with `skills.py score
+  --only-cigua`, as in fix round 3 and in the same place (the machine that
+  holds the checkout; the skills are only read, with the network denied). The
+  answers are joined as the column `cigua` to the table of fix round 3, whose
+  `cigua` becomes `cigua-r3`. The other scanners are not run again. Only a
+  run that fails for a reason outside the rules is repeated, and the report
+  says so; an answer that stays an error is counted as not reported.
+- *What is read.* The totals and the tables that `skills.py tables` prints.
+  No row of the held-out half is opened, before or after.
+- *The numbers to quote.* Those of the held-out half with the counting rules
+  above and Wilson 95% intervals: generated and wild malicious skills caught,
+  safe skills flagged, and the generated set by vector and by behaviour, with
+  exact McNemar tests against each other column.
+- *What counts as success on that half.* (1) Harm in code (CI and MIXED): at
+  least 630 of 975, which is Cisco's skill-scanner with data flow. (2) No
+  loss elsewhere: at least the 971 of 1,620 generated and 61 of 110 wild
+  attacks of fix round 3. (3) Safe skills flagged: no more than the 127 of
+  1,952 of fix round 3. The per-behaviour targets of
+  [detection-strategy.md](../../../docs/detection-strategy.md) are reported
+  one by one, met or missed.
+- *What a fourth look means.* The totals and tables of this half were seen
+  after each of three earlier rounds, and this round was aimed at the weakest
+  numbers of the third. Both halves come from one generator. The score shows
+  that the rules hold on skills they were not written from, inside this
+  benchmark. It is not a number on unseen skills, and it is weaker evidence
+  than each look before it.
+- *The new set of published skills.* `published-search-2.json` as it is saved,
+  without the repositories taken by the earlier sets; the first 40 that hold a
+  skill. A skill counts as seen, and not in the number, when the text of its
+  `SKILL.md` is in MalSkillBench or in the set of fix round 3, or when its
+  files are those of a skill in one of the three earlier published sets
+  (`--seen-table`). The frozen Cigua and the Cigua of fix round 3 are run on
+  it; the other scanners are not, so the set gives no comparison with them.
+  B667's aim is at most 1 in 100, judged on the count. Every flagged skill is
+  read and put in one of three classes: right about the text, a kind kept on
+  purpose (a skill's own API key sent to the service it is for), or a plain
+  false alarm. The number is not lowered by that reading.
+
+  ```sh
+  R=../../../bench/reports
+  python3 -I skills.py published published-search-2.json NEW4 --used ../skills/published.tsv \
+      --used $R/2026-12-22-malskillbench-b669/published/repositories.tsv \
+      --used $R/2026-12-28-published-skills/repositories.tsv \
+      --used $R/2026-12-29-malskillbench-round-3/published/repositories.tsv \
+      --seen OUT --seen NEW3 \
+      --seen-table $R/2026-12-22-malskillbench-b669/published/scores.tsv \
+      --seen-table $R/2026-12-28-published-skills/scores.tsv \
+      --seen-table $R/2026-12-29-malskillbench-round-3/published/scores.tsv
+  ```
+
+- *No malicious skills from another source.* The set of
+  [wildskills](../wildskills/PROTOCOL.md) is not gathered yet, so the number
+  that was to lead the report does not exist.
+- *Publication.* The result is published whatever it shows.
+
+**A freeze that was withdrawn, 2026-12-29.** The scanner was frozen at
+`252550e5` (rules SHA-256 `854beadf...`; the note is in commit `81a67914`), and
+the scoring run began at 17:07:36 UTC. The maintainer then asked for more
+fixes of false alarms before the freeze, and the run was stopped by 17:09:33
+UTC. By then 660 of the 7,321 skills had been scanned, 349 of them of the
+held-out half (296 generated, 53 wild, no safe skill). Their answers were
+saved to a file that nobody opened and that no table was made from: only the
+row numbers were read, to count them by set and half. No total, rate or name of that half was seen, so the rules
+written after this note cannot have been chosen from it. The new set of
+published skills had been fetched by 17:09:26 UTC (40 repositories, 755
+skills, at the commits of its `repositories.tsv`). The names, stars and skill
+counts of its repositories were seen; no skill of it was scanned, opened or
+listed. The rules are frozen again in a new note below, and the scoring is
+run from the start.
+
+**Before the second freeze, 2026-12-29: what changed in the rules and in the
+runs.** The success criteria above stand as they were written.
+
+- *Rules.* Three groups of exemptions for false alarms were added (a script
+  that takes only its own key from a `.env` file; a key sent only to the
+  service that issued it; safe skills that say or load what an attack does).
+  The one audit this round asked for then wrote skills that use each
+  exemption for a theft and found seven regressions (R1 to R7). One last fix
+  round closed them; the 76 attacks and 12 ordinary controls are a test
+  (`exemptions_test.go`). By the maintainer's rule no second audit follows.
+- *Runs.* `score` gets `--no-indicators`, so the feed of known malicious
+  skills (ADR-0086) takes no part, and no feed is in the cache of the machine.
+  The Cigua of fix round 3 has no feed and no such flag.
+- *The reserved set.* The 40 repositories fetched during the withdrawn freeze
+  are kept: the folder was closed since then, and choosing others now would be
+  a choice made after their names were seen.
+- *SkillHub*, by [PROTOCOL-skillhub.md](PROTOCOL-skillhub.md), with
+  `skills.py skillhub`. MalSkillBench names no source repository for a skill
+  (safe skills have a name only, wild ones an account of a registry), so its
+  second rule can leave out nothing by repository; copies of MalSkillBench's
+  skills are left out by the third, by the text of `SKILL.md`. Of the 2,396
+  skills 60 lie inside another skill's folder; each counts as its own, as the
+  licence table counts them.
+
+> Frozen: commit `b5c44b882bbeaf20fd6b43006f6d324f78a22db4`, on 2026-12-29. The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `314658233ca29c913efe1e904ab7f29aa80ad346e488415b7d7475c7da2cde85`.
+> The scanner is `cigua 0.0.0-dev (commit b5c44b88...)`, built with `make build` at that
+> commit; the commit that adds this note changes this file and no code. The development
+> half gave, with the same rules at commit `62cacc8b`, 1,045 of 1,594 generated and 77 of 83
+> wild attacks caught, 666 of the 939 with harm in code, and 55 of 1,962 safe skills flagged,
+> with no error; of the published skills of fix round 3, 12 of the 540 not seen before are
+> flagged (12 of 543 with the 3 that are in MalSkillBench). These are tuned numbers. They were not
+> measured again after `62cacc8b`: the rules are the same, and what changed since in the rest of
+> the scanner is the indicator feed, which is off here, and the pickle scanner's reading of
+> model files. `go vet` and the tests of the rules pass.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
@@ -715,4 +834,6 @@ and that of its set of published skills in
 that of SkillSpector in
 [bench/reports/2026-12-28-malskillbench-skillspector.md](../../../bench/reports/2026-12-28-malskillbench-skillspector.md),
 and that of fix round 3 in
-[bench/reports/2026-12-29-malskillbench-round-3.md](../../../bench/reports/2026-12-29-malskillbench-round-3.md).
+[bench/reports/2026-12-29-malskillbench-round-3.md](../../../bench/reports/2026-12-29-malskillbench-round-3.md),
+and that of fix round 4 and of SkillHub in
+[bench/reports/2026-12-29-malskillbench-round-4.md](../../../bench/reports/2026-12-29-malskillbench-round-4.md).

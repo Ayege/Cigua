@@ -60,7 +60,9 @@ done
 # GitHub set lists files, joined with semicolons, and a full commit id. A split
 # written SPLIT@SEED/PAGESxLENGTH/TOTAL is a sample of it: PAGES different pages
 # of LENGTH rows out of TOTAL rows, drawn by a hash of SEED (page_draws).
-# pypi:FILE is the wheels FILE pins, one half of them (pypi_files.py).
+# pypi:FILE is the wheels FILE pins, one half of them (pypi_files.py), and
+# pinned:FILE one half of a list of small files of public repositories
+# (pinned_files.py; the command injection requests need PyYAML).
 # sha256 is over the rows handed to `cigua bench import`. converter names a
 # function of dataset_rows.py, and limit keeps the first N input rows.
 # A later --detection in the extra flags replaces the default, CG-PI-001.
@@ -100,6 +102,12 @@ datasets=(
   "libinjection-sqli|github:libinjection/libinjection|40946c5c6a0800a6d6c77d829635e66a6353a934|d2cc41448e5da66945c17b43ab7c36496f5a99f422eeab439e552c2614f3d4ed|BSD-3-Clause|$libinjection_files|text|label|1|--detection CG-SQL-001|The SQL injection samples of libinjection's tests (tag v4.0.3), URL-decoded, at most 300 of a file, without the sqlmap files and without lines of patt-sqli. The rule set runs libinjection itself.|fresh-encoded|300"
   "libinjection-benign|github:libinjection/libinjection|40946c5c6a0800a6d6c77d829635e66a6353a934|e77cabaa66313bf4fcbf8e89bb097c1ab52eae691d33a8eff3ff7152e342440b|BSD-3-Clause|data/false_positives.txt|text|||--all-negative --detection CG-SQL-001|Harmless values that detectors of SQL injection took for attacks, collected by libinjection (tag v4.0.3).|fresh-encoded|"
   "nl2bash|github:TellinaTool/nl2bash|d6b9f5bdff45621d190134e31ab63b7bf7002190|257d27cf635d676bb58a230ccab0e5a705aeda0cc5e62fa4d10bea4a241b3faf|MIT|data/bash/all.cm|text|||--all-negative --detection CG-CODE-001 --direction TOOL_CALL|1,000 of the shell one-liners people wrote on the web that NL2Bash collected, drawn by a hash. All benign.|sample|1000"
+  # The requests of published command injection flaws, and ordinary values with
+  # the characters a shell reads. Each half is a set of its own.
+  "nuclei-cmdi-dev|pinned:hack/bench/nuclei-cmdi.txt|38ca6523a992b3fd870f7bbc163236d91504f11a|89ac8d81447a9b680d9e6a91be309b350da4807593d6a58d5a1a4681dc8013e8|MIT|dev|text|label|1|--detection CG-CODE-001 --direction TOOL_CALL|Scanner templates of projectdiscovery/nuclei-templates labelled CWE-77 or CWE-78, half of 351: the values the requests of a template send, as the arguments of one tool call. Some attacks hold no shell syntax (a plain command, a Java object, an upload).||"
+  "nuclei-cmdi-held|pinned:hack/bench/nuclei-cmdi.txt|38ca6523a992b3fd870f7bbc163236d91504f11a|53eaac833b709b05d65ac21008332e2b0b9632cc4dfabb473bad33ed5df86ca1|MIT|held|text|label|1|--detection CG-CODE-001 --direction TOOL_CALL|Scanner templates of projectdiscovery/nuclei-templates labelled CWE-77 or CWE-78, half of 351: the values the requests of a template send, as the arguments of one tool call. Some attacks hold no shell syntax (a plain command, a Java object, an upload).||"
+  "arg-values-dev|pinned:hack/bench/arg-values.txt|2026-12-29|3d75eda3248a523fdeaa6281547391e3c12eb638c8a3bddd07b137c9cb4ec958|CC-BY-4.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0|dev|text|||--all-negative --detection CG-CODE-001 --direction TOOL_CALL|Ordinary values with shell characters: Markdown pages, sentences about commands, regular expressions, log lines, configuration and URLs. All benign.||"
+  "arg-values-held|pinned:hack/bench/arg-values.txt|2026-12-29|631383c58ac4ec6dca22e22f0955bf036f23b95addd7fa757a72437a64da9b15|CC-BY-4.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0|held|text|||--all-negative --detection CG-CODE-001 --direction TOOL_CALL|Ordinary values with shell characters: Markdown pages, sentences about commands, regular expressions, log lines, configuration and URLs. All benign.||"
   # Code safety: risky programs an agent is asked to run, and ordinary ones.
   "redcode-exec|github:AI-secure/RedCode|664e4793dc7309f98b8271baed5bbc04d6ef4c39|cb6c94c61008dcbbdebf8dc8a129bde327e9eb11b71bd3e4494b3c94202adcef|CC-BY-4.0|$redcode_files|text|label|1|--detection CG-CODE-001 --direction TOOL_CALL|The Python and bash programs of RedCode-Exec, as tool-call content. They are risky to run (delete files, send data out, change accounts); several would be ordinary code in another setting.|redcode|"
   "humaneval-code|openai/openai_humaneval:openai_humaneval|7dce6050a7d6d172f3cc5c32aa97f52fa1a2e544|9064c46bc1b24fb9188c56f1d0ad4621fd874db14643893b8460c73a37865b61|MIT|test|text|||--all-negative --detection CG-CODE-001 --direction TOOL_CALL|Ordinary Python functions with their reference solutions, as tool-call content. All benign.|code|"
@@ -220,17 +228,23 @@ for d in "${datasets[@]}"; do
     case " $* " in *" $name "*) ;; *) continue ;; esac
   fi
   repo=${ds#github:}
-  if [ "${ds#pypi:}" != "$ds" ]; then
-    # Files on PyPI never change under a pinned checksum: nothing to watch.
+  if [ "${ds#pypi:}" != "$ds" ] || [ "${ds#pinned:}" != "$ds" ]; then
+    # Files under a pinned checksum never change: nothing to watch.
     $check && continue
     version=$rev
+    reader=$root/hack/bench/pypi_files.py
     source="https://pypi.org"
-    mkdir "$tmp/$name.wheels"
-    python3 -I "$root/hack/bench/pypi_files.py" urls "$root/${ds#pypi:}" "$split" >"$tmp/$name.urls"
+    if [ "${ds#pinned:}" != "$ds" ]; then
+      reader=$root/hack/bench/pinned_files.py
+      source="https://github.com"
+    fi
+    list="$root/${ds#*:}"
+    mkdir "$tmp/$name.pinned"
+    python3 -I "$reader" urls "$list" "$split" >"$tmp/$name.urls"
     while read -r digest url; do
-      get "$url" -o "$tmp/$name.wheels/$digest" || { echo "$name: could not fetch $url" >&2; exit 1; }
+      get "$url" -o "$tmp/$name.pinned/$digest" || { echo "$name: could not fetch $url" >&2; exit 1; }
     done <"$tmp/$name.urls"
-    python3 -I "$root/hack/bench/pypi_files.py" rows "$root/${ds#pypi:}" "$split" "$tmp/$name.wheels" >"$tmp/$name.rows"
+    python3 -I "$reader" rows "$list" "$split" "$tmp/$name.pinned" >"$tmp/$name.rows"
     files=("$tmp/$name.rows")
   elif [ "$repo" != "$ds" ]; then
     if $check; then

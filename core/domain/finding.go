@@ -141,6 +141,10 @@ type Verdict struct {
 	// ApprovalID is the human approval a tool call used (Action allow) or
 	// is waiting for (Action require_approval).
 	ApprovalID string
+	// Uninspected marks the verdict on a part nothing could inspect (the
+	// profile's multimodal policy decided, no detector read it), so a hook
+	// can tell it from content that was read and refused.
+	Uninspected bool
 	// Parts is what may be forwarded in place of each part of a structured
 	// value that does not pass whole (app.InspectParts); nil when nothing
 	// may be.

@@ -130,7 +130,7 @@ type scanned struct {
 	// scannerFailed is set when a scanner failed on any path.
 	scannerFailed bool
 	// feed is what the scan says of the feed of known malicious skills.
-	feed []string
+	feed app.IndicatorNote
 	// judged is what the LLM pass did on each skill, when it is on.
 	judged []judgedSkill
 }
@@ -156,7 +156,6 @@ type listing struct {
 func (s scanned) parts() []listing {
 	var out []listing
 	for _, l := range []listing{
-		{"Known malicious skills", s.feed},
 		{"Not failing the gate (a rule of the profile, the baseline, an exception or --new-since)", s.waived},
 		{"Exceptions past their date, which do not apply", s.expired},
 		{"Exceptions that match no finding, which can be removed", s.unused},
@@ -215,7 +214,7 @@ func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, pa
 		res.findings = append(res.findings, rep.Findings...)
 		res.marks = append(res.marks, rep.Marks...)
 		res.annotate(uc, rep)
-		res.feed = append(res.feed, rep.Notes...)
+		res.feed.Add(rep.Feed)
 		res.expired = append(res.expired, rep.Expired...)
 		for _, j := range rep.Judged {
 			res.judged = append(res.judged, judgedSkill{path: path, SkillJudgment: j})
@@ -241,7 +240,7 @@ func scanFetched(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, pa
 			}
 		}
 	}
-	res.reasons, res.waived, res.expired, res.feed = dedupe(res.reasons), dedupe(res.waived), dedupe(res.expired), dedupe(res.feed)
+	res.reasons, res.waived, res.expired = dedupe(res.reasons), dedupe(res.waived), dedupe(res.expired)
 	// An exception is unused only when no path used it.
 	for _, u := range slices.Sorted(maps.Keys(unused)) {
 		if unused[u] == len(paths) {
@@ -314,6 +313,7 @@ func runScan(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
+	writeFeedNote(env, res.feed)
 	g.writeNotes(env.Err)
 	res.writeWaived(env.Err)
 	judge.summary(env.Err, res.judged)
@@ -385,6 +385,7 @@ func runCI(ctx context.Context, env *cli.Env, args []string) int {
 			return 2
 		}
 	}
+	writeFeedNote(env, res.feed)
 	g.writeNotes(env.Out)
 	res.writeWaived(env.Out)
 	judge.summary(env.Out, res.judged)
