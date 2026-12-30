@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README: shorter, and it leads with what sets Cigua apart, 2026-12-30)
+
+- The README went from 798 to about 470 lines. A new section, "What sets Cigua apart", gives six strengths with their figures (one scan for skills, MCP, model files and secrets; instruction-only attacks; few false alarms; offline rules; a gate for repositories with findings; public scoring with losses) and, beside them, where Cigua is behind. The first picture is the scan, the released part, not the console preview.
+- **Nothing was deleted, it moved.** The per-area result tables, the two charts, the practice data, the flow-control figures and the comparison with two other skill scanners are in [scanner results in detail](docs/scanner-results.md#the-scoreboard-every-row). The short table of gaps opens [known gaps](docs/known-gaps.md#in-short). The README keeps the eight-row results table and five gaps. No figure changed.
+- Removed from the README, kept elsewhere: "What comes next" ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)), the Kubernetes quick-start timings ([test suites](docs/test-suites.md)) and the note on several guards ([operations](docs/operations.md#high-availability)).
+
 ### Security (CLI calls to an API: https only, no redirects, capped answers, 2026-12-30)
 
 - **Breaking: a `cigua` command no longer sends a key over `http` to a host that is not loopback.** `agent quarantine`, `agent release`, `agent grant` and `findings` and `decisions` with `--api` built their own HTTP requests: they accepted any URL, and followed redirects with `CIGUA_APPROVER_KEY` or `CIGUA_QUERY_KEY` attached. `approvals`, `suppressions`, `alerts` and `feedback` refused redirects but accepted `http` anywhere. All of them, and the console's `--scan-api` and `--store-api`, now use one client (`adapters/outbound/scanapi`) with the rule of the Go SDK: `https`, or `http` to loopback, and no redirect. `CIGUA_ALLOW_INSECURE_HTTP=1` allows `http` where a service mesh encrypts; `coverage --scan-api` honours it too. Threat T330.
