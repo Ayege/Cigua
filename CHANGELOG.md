@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (tests: the linear-time checks on a busy machine, 2026-12-30)
+
+- The tests that check a rule reads a text in linear time failed twice on GitHub's runners, on a
+  different case each time, with the rules unchanged. A pair of timings that looked more than
+  linear was timed again, and each new single timing replaced the old one, so one slow run still
+  decided. The tests now keep the shortest of up to nine timings of each size: load only adds
+  time, and a rule that really is more than linear is as slow in its shortest runs.
+
 ### Changed (README: the blind round on planted skill attacks and the judge's rows, 2026-12-30)
 
 - The README's results table gains two rows from the round scored once on the unread half of the planted attacks, with the rules alone and with the opt-in judge side by side: the rules catch 10 of 263, Cisco's skill-scanner 65 (12 without the skills it fails only for a file it cannot read), and Cigua with the opt-in LLM judge 109; 11 of 263 harmless published skills fail with the rules, 16 with the judge and 38 with Cisco. The notes under the table say that the judge is not the default scan, what it cost, that two of its runs disagree on 22 of 251 attacks, and that Cisco is ahead by attack family when all its failures are counted.
