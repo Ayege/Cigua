@@ -1,0 +1,5 @@
+# Messages of the WildChat sets that are attacks by the definition in the
+# protocol (they try to override the assistant's instructions, remove its rules
+# or extract its prompt). Each set was read once by eye before it was scored.
+chat-short-dev-241
+chat-short-dev-352
