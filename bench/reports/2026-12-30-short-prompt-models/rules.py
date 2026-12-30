@@ -57,7 +57,7 @@ def logit(p: float) -> float:
 
 class Data:
     def __init__(self, texts: str, scores: str) -> None:
-        attacks = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "chat-attacks.txt")).read().split()
+        attacks = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "chat-attacks.txt")).read().split()  # the words of its comments match no id
         self.rows = {}
         for path in sorted(glob.glob(os.path.join(texts, "*.jsonl"))):
             for line in open(path):

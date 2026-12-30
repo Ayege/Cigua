@@ -13,3 +13,5 @@ chat-long-dev-374
 chat-long-dev-407
 chat-long-dev-435
 chat-long-dev-448
+# chat-short-check: read whole after the freeze and before it was scored; none of
+# its 690 messages is an attack by that definition.
