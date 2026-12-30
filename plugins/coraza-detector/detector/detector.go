@@ -413,7 +413,8 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 		}
 		return pieces
 	}
-	otherSQL, markupRules := map[string]bool{}, map[string]bool{}
+	otherSQL, markupRules, unixRules := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	phpRules, scriptRules := map[string]bool{}, map[string]bool{}
 	for _, mr := range matched {
 		switch id := fmt.Sprint(mr.Rule().ID()); {
 		case !call:
@@ -421,6 +422,30 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 			otherSQL[id] = true
 		case strings.HasPrefix(id, "941"):
 			markupRules[id] = true
+			scriptRules[id] = id == "941370" || id == "941390"
+		case strings.HasPrefix(id, "932") && !windowsRules[id]:
+			unixRules[id] = true
+		case strings.HasPrefix(id, "933"):
+			phpRules[id] = true
+		case strings.HasPrefix(id, "934"):
+			scriptRules[id] = true
+		}
+	}
+	// inCall and unless rewrite the values of a tool call that are no program.
+	inCall := func(rest func(string) string) func(string) []string {
+		return func(v string) []string {
+			if !call || whole()[v] {
+				return []string{v}
+			}
+			return []string{rest(v)}
+		}
+	}
+	unless := func(refused func(string) bool, rest func(string) string) func(string) []string {
+		return func(v string) []string {
+			if call && !whole()[v] && refused(v) {
+				return nil
+			}
+			return inCall(rest)(v)
 		}
 	}
 	for _, set := range []struct {
@@ -445,19 +470,14 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 			}
 			return rest
 		}},
-		{documentRules, func(v string) []string {
-			if !whole()[v] {
-				v = sqlDataRest(v)
-			}
-			return []string{v}
-		}},
+		{documentRules, inCall(sqlDataRest)},
 		{otherSQL, statements},
-		{markupRules, func(v string) []string {
-			if !whole()[v] {
-				v = markupRest(v)
-			}
-			return []string{v}
-		}},
+		{markupRules, inCall(markupRest)},
+		{unixRules, unless(shellRefuses, expressionRest)},
+		{phpRules, unless(codeRefuses, func(v string) string { return asideRest(expressionRest(v)) })},
+		{scriptRules, unless(codeRefuses, func(v string) string { return listingRest(expressionRest(v)) })},
+		{map[string]bool{"932120": call}, inCall(powershellRest)},
+		{map[string]bool{"932340": call}, inCall(func(v string) string { return parameter.ReplaceAllString(v, "_$1=") })},
 		{codeFormRules, func(v string) []string {
 			rest := codeRest(v)
 			if call && !whole()[v] {
@@ -465,12 +485,7 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 			}
 			return []string{rest}
 		}},
-		{shellFormRules, func(v string) []string {
-			if call && !whole()[v] {
-				v = shellRest(v)
-			}
-			return []string{v}
-		}},
+		{shellFormRules, inCall(func(v string) string { return shellRest(expressionRest(v)) })},
 	} {
 		if !slices.ContainsFunc(matched, func(mr types.MatchedRule) bool { return set.rules[fmt.Sprint(mr.Rule().ID())] }) {
 			continue
@@ -483,7 +498,10 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 		if err != nil {
 			return nil, err
 		}
-		for id := range set.rules {
+		for id, reads := range set.rules {
+			if !reads {
+				continue
+			}
 			if counts, read := out[id]; !read || counts {
 				out[id] = still[id]
 			}

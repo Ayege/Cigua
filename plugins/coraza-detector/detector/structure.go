@@ -148,7 +148,7 @@ var (
 	// pathVariable is a variable that is a part of a path: k8s/$project/env.
 	pathVariable = regexp.MustCompile(`(^|[/\s"'])\$[A-Za-z_][\w-]*(?:/\$[A-Za-z_][\w-]*)*/(?:\$[A-Za-z_][\w-]*)?|/\$[A-Za-z_][\w-]*`)
 	// quotedBracket is a quoted text in brackets, which 942550 takes for JSON.
-	quotedBracket = regexp.MustCompile("[\"'`]\\s*([\\[{][^#\\]}]*[\\]}]+)\\s*[\"'`]")
+	quotedBracket = regexp.MustCompile("[\"'`][\\s+]*([\\[{][^#\\]}]*[\\]}]+)[\\s+]*[\"'`]")
 	// An operand of a JSON operator has the operator, a comparison or a cast
 	// beside it.
 	operatorBefore = regexp.MustCompile(`(?i)(?:[-@<>=?#~|&!(,+*/%^]|\b(?:or|and|not|like|in|is|between|select|where|having|when|then|else|json|jsonb|xor|div|r?like|regexp|union|all))\s*$`)

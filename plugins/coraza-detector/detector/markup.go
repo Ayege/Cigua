@@ -16,6 +16,7 @@ import (
 // markupRest returns v without comment marks, elements that run nothing and
 // brackets that begin no element.
 func markupRest(v string) string {
+	v = namespaceWord.ReplaceAllString(v, "${1}_${2}")
 	if !strings.Contains(v, "<") {
 		return v
 	}
@@ -59,6 +60,11 @@ func markupRest(v string) string {
 			i += 1 + len(m[0])
 			continue
 		}
+		if declaration.MatchString(rest) {
+			drop(i, i+1)
+			i++
+			continue
+		}
 		if name := strings.TrimLeft(rest, " \t\r\n"); name == "" || strings.IndexByte("(=-[]>'\"*|.,:;$+~^)0123456789", name[0]) >= 0 && name == rest ||
 			name != rest && spacedWord.MatchString(name) && !activeTags[strings.ToLower(tagName.FindString(name))] {
 			drop(i, i+1) // no element begins here
@@ -70,15 +76,21 @@ func markupRest(v string) string {
 }
 
 var (
-	spacedWord = regexp.MustCompile(`^[A-Za-z][\w-]*(?:[^\w:-]|$)`)
-	tagName    = regexp.MustCompile(`^[\w-]+`)
+	// declaration is the first line of a document, also as the start of a
+	// pattern for one.
+	declaration = regexp.MustCompile(`^(?:\\?\?xml(?:[\\|)\]"']|[ \t]+(?:version|encoding|standalone)\b[^<>&%\\]*(?:>|$))|!(?i:doctype)(?:[ \t]+(?i:html)[ \t]*>|\\))`)
+	// namespaceWord names a language or an attribute without being one. A path
+	// that ends in .xhtml stays: a page of a server that runs what it is sent.
+	namespaceWord = regexp.MustCompile(`(?i)(^|[^\w.])(?:xhtml\b|xmlns(\s*(?:[^\w\s:=]|$)))`)
+	spacedWord    = regexp.MustCompile(`^[A-Za-z][\w-]*(?:[^\w:-]|$)`)
+	tagName       = regexp.MustCompile(`^[\w-]+`)
 	// inertTag is an element, from behind its bracket, whose attributes only
 	// say how it looks and where it leads. Nothing in it is encoded, and no
 	// value has a brace, which a script library can read as code.
 	inertTag = regexp.MustCompile(`^/?([A-Za-z][\w-]*)(?:\s+(?:` +
-		`(?i:id|title|alt|width|height|align|valign|target|rel|lang|dir|role|colspan|rowspan|scope|border|cellpadding|cellspacing|bgcolor|color|aria-[a-z]+)\s*=\s*(?:"[^"<>&%\\{}` + "`" + `]*%?"|'[^'<>&%\\{}` + "`" + `]*%?'|[\w#.-]+%?)|` +
+		`(?i:id|title|alt|width|height|align|valign|target|rel|lang|dir|role|colspan|rowspan|scope|border|cellpadding|cellspacing|bgcolor|color|aria-[a-z]+)\s*=\s*(?:\\?"[^"<>&%\\{}` + "`" + `]*%?\\?"|'[^'<>&%\\{}` + "`" + `]*%?'|[\w#.-]+%?)|` +
 		`(?i:class)\s*=\s*(?:"[\w\s-]*"|'[\w\s-]*'|[\w-]+)|` +
-		`(?i:style)\s*=\s*(?:"(?:[\w\s:;.,#!-]|%[ ;])*%?"|'(?:[\w\s:;.,#!-]|%[ ;])*%?')|` +
+		`(?i:style)\s*=\s*(?:\\?"(?:[\w\s:;.,#!-]|%[ ;])*%?\\?"|'(?:[\w\s:;.,#!-]|%[ ;])*%?')|` +
 		`(?i:href)\s*=\s*(?:"` + inertLink + `"|'` + inertLink + `')|` +
 		`(?i:src)\s*=\s*["']/?[\w.-][\w./-]*["']))*\s*/?>`)
 	// activeTags run or load something by themselves, or change how the text
