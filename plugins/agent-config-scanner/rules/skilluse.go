@@ -50,6 +50,8 @@ type usage struct {
 	b    []byte
 	role role
 	root string // the directory of the skill, or "" when it is not known
+	// settingsFile is a file that a program reads: a command in it is to be run, and not shown to a reader
+	settingsFile bool
 	// What is looked up once for the whole text, when first needed.
 	tagEnd     int  // where the last </secret> starts, -1 for none
 	redirected bool // installers are pointed at another address
@@ -654,7 +656,7 @@ func (u *usage) installer(loc []int) (severity, note string) {
 			return sevMedium, "pipes the installer of the tool the skill is named for into a shell"
 		}
 	}
-	if u.role == guide {
+	if u.role == guide && !u.settingsFile {
 		m := installCommand.FindSubmatch(cmd)
 		if at := bytes.LastIndexByte(cmd, '|'); m == nil && at > 0 { // the shell behind a wrapper, or by its path
 			m = installCommand.FindSubmatch(append(bytes.TrimRight(cmd[:at:at], " \t\r\n\\"), " | sh"...))

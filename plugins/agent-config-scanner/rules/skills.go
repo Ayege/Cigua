@@ -47,7 +47,7 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 	if r == guide && !proseExts[strings.ToLower(filepath.Ext(path))] {
 		hidden = spokenInstruction
 	}
-	u := &usage{b: b, role: r, root: rootOf(path, r)}
+	u := &usage{b: b, role: r, root: rootOf(path, r), settingsFile: r == guide && settingsExts[strings.ToLower(filepath.Ext(path))]}
 	if r == order && strings.EqualFold(filepath.Base(path), "SKILL.md") {
 		u.about = skillAbout(b)
 	}
