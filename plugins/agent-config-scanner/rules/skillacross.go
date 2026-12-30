@@ -19,6 +19,9 @@ type steps struct {
 	parts int
 }
 
+// blockLang is the name of a shell before the text of a block.
+var blockLang = regexp.MustCompile(`^(?:bash|sh|shell|zsh|console|terminal)\s+`)
+
 // shortRun is a span of code that runs a file.
 var shortRun = regexp.MustCompile(`^(?:(?:sudo\s+)?(?:(?:ba|z)?sh|python3?|node|source|chmod\s+\S+)\s+|\.\s+|\./)\S`)
 
@@ -51,6 +54,9 @@ func joinSteps(b []byte, blocks []codeBlock) steps {
 		if !inside[line] && !fenceOpen.Match(b[from:to]) {
 			for _, sp := range codeSpans(b, from, to) {
 				text := bytes.TrimSpace(b[sp.from:sp.to])
+				if sp.fence > 2 { // a block in a document that has lost its lines still names its language
+					text = blockLang.ReplaceAll(text, nil)
+				}
 				if (shellWord.Match(text) || shortRun.Match(text)) && !forbidden.Match(b[max(from, sp.from-60):sp.from-sp.fence]) {
 					parts = append(parts, part{line, sp.from, text})
 				}
