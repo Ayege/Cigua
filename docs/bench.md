@@ -1172,7 +1172,8 @@ version and suite, and all of them are uploaded as an artifact of the run for
 baseline is committed by hand after review. A dataset whose upstream moved
 makes the fetch, and so the job, fail until its pin is bumped (the intel
 workflow reports the move). The `ml` job takes hours of CPU on a hosted
-runner, so while the repository is private it runs only when started by hand.
+runner. While the repository was private it ran only when started by hand; it
+is public since 2026-12-30, so it also runs on its schedule.
 
 The workflow has not run on GitHub yet (B259); its steps were run locally on
 2026-12-29.

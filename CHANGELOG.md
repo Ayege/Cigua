@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the repository is public, 2026-12-30)
+
+- **`github.com/Ayege/Cigua` is public since 2026-12-30**, on the maintainer's order. Nothing is released: v0.1 is not tagged, and the install commands that name a release still wait for it. `git clone` and a source build work for anyone.
+- Checked before the switch: no real secret, private e-mail address, local path or cloud account id in the tracked files or in the history (the hits are test fixtures and published example keys); no repository secret, issue or release on GitHub; only `main` on origin besides Dependabot's branches; no workflow uses `pull_request_target` or a self-hosted runner.
+- Turned on with the switch: private vulnerability reporting ([SECURITY.md](SECURITY.md)), secret scanning with push protection (no alert on the history), Dependabot alerts, a rule on `main` against force pushes and deletion, and GitHub Pages for the documentation site (<https://ayege.github.io/Cigua/>).
+- The jobs that were skipped while private now run: CodeQL, Scorecard, the Pages deploy and the scheduled `ml` bench job ([bench](docs/bench.md)).
+- Not done before the switch, and still open: the release workflow's dry run, and the external items of B287 (OpenSSF Best Practices, OSS-Fuzz, an audit, a second maintainer).
+
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
 
 - **Every cluster row of the `compat` components job has passed**, by hand with its script and versions: Envoy Gateway v1.9.5, v1.10.0 and v1.10.1, Kyverno charts 3.9.2 and 3.10.0, Argo Workflows v4.0.16 and v4.1.7, and Istio 1.31.5 and 1.32.1 in ambient mode (hosts of 2 CPUs and 8 GB, Docker 29.1.3, Kubernetes 1.37.0; not yet on a GitHub runner).
