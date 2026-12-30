@@ -5354,6 +5354,27 @@ class SafeFunctionListTest(unittest.TestCase):
         data = b"\x80\x02" + ref("sklearn.preprocessing._data", "StandardScaler") + ref("numpy", "mean") + b"\x85\x81"
         self.assertIn("high", self.gate(data))
 
+    def test_typing_any_is_named_only(self):
+        # what OmegaConf keeps: the declared type of a value, in the state of its metadata object
+        meta = ref("omegaconf.base", "Metadata") + b")\x81}" + text_op("ref_type") + ref("typing", "Any") + b"sb."
+        self.assertEqual(self.gate(b"\x80\x02" + meta), [])
+        self.assertEqual(self.gate(b"\x80\x04" + text_op("typing") + text_op("Any") + b"\x93."), [])
+        name = ref("typing", "Any")
+        for what, data in {
+            "called": called("typing", "Any", "x"),
+            "an object of it": b"\x80\x02" + name + b")\x81.",
+            "an object with keywords": b"\x80\x04" + name + b")}\x92.",
+            "INST": b"\x80\x02(ityping\nAny\n.",
+            "OBJ": b"\x80\x02(" + name + b"o.",
+            "its attributes set": b"\x80\x02" + name + b"}" + text_op("k") + text_op("v") + b"sb.",
+            "handed to a call": b"\x80\x02" + ref("collections", "OrderedDict") + name + b"\x85R.",
+        }.items():
+            self.assertIn("high", self.gate(data), what)
+        for module, other in (("typing", "get_type_hints"), ("typing", "ForwardRef"), ("typing", "Any.x"), ("typing", "any"),
+                              ("typing", "sys"), ("typing", "Union")):
+            self.assertTrue({"high", "critical"} & set(self.gate(b"\x80\x02" + ref(module, other) + b".")), (module, other))
+        self.assertEqual(scanner.NAMED_ONLY - scanner.SAFE_FUNCTIONS, {"typing.Any"})
+
     def one_class(self, func, cls, call=b"R"):
         return b"\x80\x02" + func + cls + b"\x85" + call + b"."
 

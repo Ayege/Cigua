@@ -1064,6 +1064,9 @@ NEWOBJ_FUNCTIONS = frozenset("""
     sklearn.neighbors._kd_tree.newObj
 """.split())
 # END GENERATED SAFE FUNCTIONS
+# What a pickle may name and do nothing with: those functions, and the marker typing.Any, which a saved OmegaConf
+# configuration keeps as the declared type of its values. It has no behaviour; a call of it raises.
+NAMED_ONLY = SAFE_FUNCTIONS | {"typing.Any"}
 for _b in ("set", "frozenset", "slice", "complex", "bytearray", "range", "dict", "list", "tuple", "bytes",
            "int", "float", "str", "bool", "object", "long", "unicode"):
     SAFE_EXACT.add("builtins." + _b)
@@ -1496,24 +1499,24 @@ class Walk:
         return out
 
     def function_use(self, func, args: tuple) -> None:
-        """Records what a pickle does that no genuine one does with a function of SAFE_FUNCTIONS or NEWOBJ_FUNCTIONS:
-        calls a function that estimators only keep as a value, calls the helper that makes an instance with anything but
+        """Records what a pickle does that no genuine one does with a name of NAMED_ONLY or NEWOBJ_FUNCTIONS:
+        calls one that is only kept as a value, calls the helper that makes an instance with anything but
         one class of the safe list, or hands a function to a call."""
         if isinstance(func, _Ref):
-            if func.name in SAFE_FUNCTIONS:
-                self.misused[func.name] = "calls {}, a function that genuine pickles only name"
+            if func.name in NAMED_ONLY:
+                self.misused[func.name] = "calls {}, which genuine pickles only name"
             elif func.name in NEWOBJ_FUNCTIONS and not (len(args) == 1 and isinstance(args[0], _Box) and self.is_class(args[0].lone)):
                 self.misused[func.name] = "calls {} with something other than one class of the safe list"
         for a in args:
             if isinstance(a, _Box):
                 for name in a.refs:
-                    if name in SAFE_FUNCTIONS or name in NEWOBJ_FUNCTIONS:
+                    if name in NAMED_ONLY or name in NEWOBJ_FUNCTIONS:
                         self.misused[name] = "hands {} to a call"
 
     def function_made(self, func: "_Ref") -> None:
-        """NEWOBJ and NEWOBJ_EX make an object of a class; a function of the lists is not one."""
-        if func.name in SAFE_FUNCTIONS or func.name in NEWOBJ_FUNCTIONS:
-            self.misused[func.name] = "makes an object of {}, which is a function and not a class"
+        """NEWOBJ and NEWOBJ_EX make an object of a class; a name of the lists is not one that has objects."""
+        if func.name in NAMED_ONLY or func.name in NEWOBJ_FUNCTIONS:
+            self.misused[func.name] = "makes an object of {}, which genuine pickles only name"
 
     def is_class(self, full: "str | None") -> bool:
         """Whether the global is a class of the safe list that is not denied."""
@@ -1693,7 +1696,7 @@ def _is_class(name: str) -> bool:
 
 def is_safe(module: str, name: str) -> bool:
     full = f"{module}.{name}"
-    if full in SAFE_EXACT or full in SAFE_CLASSES or full in SAFE_FUNCTIONS or full in NEWOBJ_FUNCTIONS:
+    if full in SAFE_EXACT or full in SAFE_CLASSES or full in NAMED_ONLY or full in NEWOBJ_FUNCTIONS:
         return True
     ours = _in_class_packages(module) and BORROWED.isdisjoint(name.split("."))
     outer, _, last = name.rpartition(".")

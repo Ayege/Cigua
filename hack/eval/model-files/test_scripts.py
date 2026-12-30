@@ -32,6 +32,7 @@ import round4  # noqa: E402
 import round5  # noqa: E402
 import round6  # noqa: E402
 import round7  # noqa: E402
+import round8  # noqa: E402
 import scanner  # noqa: E402  (round4 puts its directory on the path)
 import score  # noqa: E402
 import tables  # noqa: E402
@@ -947,6 +948,45 @@ class Round6(unittest.TestCase):
                              [("natural-template", "n/2"), ("natural-pickle", "n/3"), ("sklearn-functions", "k/1"), ("sklearn-functions", "k/2"),
                               ("sklearn-functions", "z/1")], "rank 1 and 2, the archives and what round 6 read are left out")
             self.assertNotIn("k/0", {r for r, _ in asked})
+
+    def test_round_8_draws_the_natural_stratum_only(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            patches, asked, _, seen, used = self.world(d)
+            out = os.path.join(d, "out")
+            score = self.score({"n/3": ["cigua"]}, ())
+            with contextlib.ExitStack() as stack:
+                for p in patches:
+                    stack.enter_context(p)
+                stack.enter_context(mock.patch.multiple(round6, **{k: getattr(round6, k) for k in round8.SETTINGS}))
+                stack.enter_context(mock.patch.multiple(round5, NATURAL=round5.NATURAL, NATURAL_ARGS=round5.NATURAL_ARGS))
+                stack.enter_context(mock.patch.multiple(round8, START=2, STOP=9))
+                stack.enter_context(mock.patch.object(round3, "scorer", lambda out, options: score))
+                stack.enter_context(mock.patch.object(sys, "argv", ["round8.py", "run", out, seen, used, "--", "--cigua", "x"]))
+                self.assertEqual(round8.main(), 0)
+            rows = tables.read(os.path.join(out, "round8.tsv"))
+            self.assertEqual([(r["group"], r["source"]) for r in rows], [("natural-template", "n/2"), ("natural-pickle", "n/3")])
+            self.assertFalse({"k/0", "k/1", "t/1"} & {r for r, _ in asked}, "no list of scikit-learn files or archives")
+
+    def test_round_8_says_whether_the_fix_was_exercised(self):
+        named = '{"evidence":"typing.Any"}'
+        cases = {  # publisher -> what the old and the new scanner print
+            "held": ({"a/1": (named, ""), "b/1": (named, ""), "c/1": (named, ""), "d/1": ("", "")}, "3 files of 3 publishers", ": HELD"),
+            "one publisher": ({"a/1": (named, ""), "a/2": (named, ""), "a/3": (named, "")}, "3 files of 1 publishers", "NOT MEASURED"),
+            "still flagged": ({"a/1": (named, named)}, "1 files of 1 publishers", "NOT HELD"),
+        }
+        for what, (sources, count, verdict) in cases.items():
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "round8.tsv"), "w", encoding="utf-8") as f, \
+                        open(os.path.join(d, "round8.tsv.raw.jsonl"), "w", encoding="utf-8") as raw:
+                    print("group", "dir", "source", "path", "sha256", sep="\t", file=f)
+                    for i, (source, (old, new)) in enumerate(sources.items()):
+                        print("natural-pickle", i, "model/" + source, "x.bin", f"{i:064x}", sep="\t", file=f)
+                        for tool, text in (("cigua-r7", old), ("cigua", new)):
+                            print(json.dumps({"tool": tool, "group": "natural-pickle", "dir": str(i), "out": text}), file=raw)
+                with contextlib.redirect_stdout(io.StringIO()) as said:
+                    round8.held(d)
+                self.assertIn(count, said.getvalue(), what)
+                self.assertIn(verdict, said.getvalue(), what)
 
     def test_it_stops_before_the_disk_is_full_and_goes_on(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):

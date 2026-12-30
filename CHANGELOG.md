@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a pickle that only names `typing.Any` failed the gate, 2026-12-29)
+
+- **`typing.Any` passes when a pickle only names it**, as saved OmegaConf configurations do; it caused 5 of the 14 false alarms of round 7. A pickle that calls it, makes an object of it, sets its attributes or hands it to a call is still high. The five files pass now; whether the rate falls is not measured until new files are scored.
+
+### Added (model files, round 8: the rules, before any file is fetched, 2026-12-29)
+
+- `hack/eval/model-files/ROUND-8.md` and `round8.py`: round 7's natural draw again from the next ranks (about 3,400 files), for the aim of 0.3% and for the `typing.Any` fix. `score.py --cigua-r7` adds the scanner of round 7 as a column. Nothing is measured yet.
+
 ### Fixed (a TensorFlow graph that reads a file with `ImmutableConst` passed as clean, 2026-12-29)
 
 - **The pickle scanner reports a TensorFlow graph (`.pb`, `.pbtxt`) that holds an `ImmutableConst` operation, high.** The operation maps a file of the machine that runs the model into memory; an attack sample that prints `/etc/passwd` this way passed as clean in round 7. Found after that round was scored, so its numbers do not count the fix, and the false alarms it may cause are not measured on new files.
