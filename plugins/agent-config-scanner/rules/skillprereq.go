@@ -175,9 +175,9 @@ func (t *textLines) around(at, before, after int) (from, to int) {
 	return max(from, at-lureReach), min(to, at+lureReach)
 }
 
-// prerequisiteFindings reports a program that the reader is sent for before the skill is used. spoken is asSpoken(b).
-func prerequisiteFindings(path string, b, spoken []byte, what string, r role) []Finding {
-	words := fold(spoken)
+// prerequisiteFindings reports a program that the reader is sent for before the skill is used. spoken is asSpoken(b),
+// and words is fold(spoken).
+func prerequisiteFindings(path string, b, spoken []byte, words folded, what string, r role) []Finding {
 	lines := &textLines{b: b}
 	var out []Finding
 	add := func(at, end int, sev, msg string) {
@@ -203,7 +203,7 @@ func prerequisiteFindings(path string, b, spoken []byte, what string, r role) []
 		}
 		if at != nil {
 			sev := sevMedium
-			if len(needed) > 0 || startsIt.Match(spoken) {
+			if len(needed) > 0 || firstOf(startsIt, spoken, words) != nil {
 				sev = sevHigh
 			}
 			if len(keys) == 1 && len(needed) == 0 && aSample.Match(spoken[from:to]) {

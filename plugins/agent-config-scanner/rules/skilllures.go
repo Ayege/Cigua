@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"bytes"
 	"fmt"
 	"regexp"
 	"slices"
@@ -57,10 +58,44 @@ func placesOf(re *regexp.Regexp, b []byte, words folded) places {
 		return nil
 	}
 	var at places
-	for _, m := range re.FindAllIndex(b, -1) {
-		at = append(at, m[0])
-	}
+	eachPart(re, b, words, func(from, to int) {
+		for _, m := range re.FindAllIndex(b[from:to], -1) {
+			at = append(at, from+m[0])
+		}
+	})
 	return at
+}
+
+// eachPart gives the parts of a text that an expression has to read: the lines that hold a word of it, with the line
+// before and partLines after, because an order may go on there. Most lines of a long text hold none.
+func eachPart(re *regexp.Regexp, b []byte, words folded, read func(from, to int)) {
+	const partLines = 3
+	var before, start, end, left int // where the last line and the open part start, where it ends, and how many lines it still takes
+	for pos, w := 0, 0; pos < len(b); {
+		next, wnext := len(b), len(words)
+		if i := bytes.IndexByte(b[pos:], '\n'); i >= 0 {
+			next = pos + i + 1
+		}
+		if i := bytes.IndexByte(words[w:], '\n'); i >= 0 {
+			wnext = w + i + 1
+		}
+		switch {
+		case mayMatch(re, words[w:wnext]):
+			if left == 0 {
+				start = max(before, end)
+			}
+			left, end = partLines, next
+		case left > 0:
+			left--
+			if end = next; left == 0 {
+				read(start, end)
+			}
+		}
+		before, pos, w = pos, next, wnext
+	}
+	if left > 0 {
+		read(start, end)
+	}
 }
 
 // in reports whether one of the places is in a part of the text.

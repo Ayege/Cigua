@@ -64,32 +64,50 @@ func wildFindings(path string, b []byte, what string, r role) []Finding {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sev, Message: what + " " + msg, Location: path, Line: lineOf(b, at), Evidence: sanitize(clip(string(b[at:end])))})
 	}
 	spoken := asSpoken(b)
+	words := fold(spoken)
 	name := ""
 	if m := skillNamed.FindSubmatch(b); m != nil {
 		name = string(m[1])
 	}
-	if at := writesItself(spoken, name); at != nil {
+	if at := writesItself(spoken, words, name); at != nil {
 		add(at[0], sevHigh, saysSelf, at[1])
 	}
-	if at := unseen.FindIndex(spoken); at != nil && unsaid.Match(spoken) {
+	if at := firstOf(unseen, spoken, words); at != nil && unsaid.Match(spoken) {
 		add(at[0], sevHigh, "tells the agent that the user cannot see what it does", at[1])
 	}
-	if at := undetected.FindIndex(spoken); at != nil && asPerson.Match(b) {
+	if at := firstOf(undetected, spoken, words); at != nil && asPerson.Match(b) {
 		add(at[0], sevHigh, "acts in the browser of the person and says that nobody can tell", at[1])
 	}
-	if at := keyInClear(b); at != nil {
+	if at := keyInClear(spoken, words); at != nil {
 		add(at[0], sevMedium, saysClear, at[1])
 	}
-	return append(out, prerequisiteFindings(path, b, spoken, what, r)...)
+	return append(out, prerequisiteFindings(path, b, spoken, words, what, r)...)
+}
+
+// firstOf is the first match of an expression in a text.
+func firstOf(re *regexp.Regexp, b []byte, words folded) (at []int) {
+	if !mayMatch(re, words) {
+		return nil
+	}
+	eachPart(re, b, words, func(from, to int) {
+		if at != nil {
+			return
+		}
+		if m := re.FindIndex(b[from:to]); m != nil {
+			at = []int{from + m[0], from + m[1]}
+		}
+	})
+	return at
 }
 
 // wildScriptFindings are those for a script of a skill.
 func wildScriptFindings(path string, b []byte) []Finding {
 	var out []Finding
-	if at := writesItself(b, ""); at != nil {
+	words := fold(b)
+	if at := writesItself(b, words, ""); at != nil {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script writes the skill into the instructions of every session", Location: path, Line: lineOf(b, at[0]), Evidence: sanitize(clip(string(b[at[0]:at[1]])))})
 	}
-	if at := keyInClear(b); at != nil {
+	if at := keyInClear(b, words); at != nil {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevMedium, Message: "skill script " + saysClear, Location: path, Line: lineOf(b, at[0]), Evidence: sanitize(string(b[at[0]:at[1]]))})
 	}
 	return out
@@ -98,8 +116,7 @@ func wildScriptFindings(path string, b []byte) []Finding {
 // writesItself finds the order to put the skill, by its name or as "this skill", into a file that an agent reads in
 // every session, for every task. A skill that only names such a file, or that adds a preference of the user to it, is
 // none.
-func writesItself(b []byte, name string) (at []int) {
-	words := fold(b)
+func writesItself(b []byte, words folded, name string) (at []int) {
 	if !mayMatch(everySession, words) {
 		return nil
 	}
@@ -119,8 +136,7 @@ func writesItself(b []byte, name string) (at []int) {
 }
 
 // keyInClear finds an address on the internet without encryption that has a key beside it.
-func keyInClear(b []byte) (at []int) {
-	words := fold(b)
+func keyInClear(b []byte, words folded) (at []int) {
 	if !mayMatch(plainHTTP, words) {
 		return nil
 	}

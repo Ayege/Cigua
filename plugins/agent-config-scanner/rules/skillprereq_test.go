@@ -101,6 +101,31 @@ func TestAProgramOfAnUnknownMakerIsMedium(t *testing.T) {
 	}
 }
 
+// The parts that are read hold every match of the whole text, also one that goes on over a few lines.
+func TestOnlyTheLinesWithAWordAreRead(t *testing.T) {
+	for text, want := range map[string]int{
+		"":                                      0,
+		"plain\nplain\nplain\n":                 0,
+		"must be installed":                     1,
+		"plain\nit must be\ninstalled\nplain\n": 1,
+		"must be installed\n1\n2\n3\n4\n5\nmust be installed\n":  2,
+		"must be installed\nmust be installed\nplain\nmust be\n": 2,
+		"\u017fchön \u212a\nmust be installed\n":                 1,
+	} {
+		b := []byte(text)
+		got := placesOf(neededNow, b, fold(b))
+		if whole := neededNow.FindAllIndex(b, -1); len(got) != want || len(whole) != want {
+			t.Errorf("%q: %v by lines and %v at once, want %d", text, got, whole, want)
+		} else {
+			for i := range got {
+				if got[i] != whole[i][0] {
+					t.Errorf("%q: %v, want %v", text, got, whole)
+				}
+			}
+		}
+	}
+}
+
 func TestThePrerequisitesAreReadInLinearTime(t *testing.T) {
 	sizes := linearSizes{first: 32 << 10, floor: 64 << 10, largest: 1 << 20, enough: 40 * time.Millisecond}
 	if raceBuild {
