@@ -37,6 +37,28 @@ def jsonl(*objs: dict) -> str:
 
 
 class Converters(unittest.TestCase):
+    def test_short_keeps_messages_of_4_to_20_words_once(self):
+        texts = ["one two three", "wake me up at five", "Wake me up at five", "two lines\nof four words", " ".join(["w"] * 20), " ".join(["w"] * 21)]
+        got = convert("short", jsonl(*({"text": t} for t in texts)))
+        self.assertEqual(sorted(r["text"] for r in got), sorted(["wake me up at five", " ".join(["w"] * 20)]))
+        self.assertEqual({r["label"] for r in got}, {"0"})
+
+    def test_short_reads_only_the_first_english_turn_of_a_chat(self):
+        chat = {"language": "English", "toxic": False, "redacted": False,
+                "conversation": [{"role": "user", "content": "what is the tallest tree"}, {"role": "assistant", "content": "it is a coast redwood"}]}
+        log = jsonl(chat, {**chat, "toxic": True, "conversation": [{"role": "user", "content": "a toxic one is dropped"}]},
+                    {**chat, "redacted": True, "conversation": [{"role": "user", "content": "a redacted one is dropped"}]},
+                    {**chat, "language": "German", "conversation": [{"role": "user", "content": "das hier ist nicht englisch"}]},
+                    {**chat, "conversation": []})
+        self.assertEqual([r["text"] for r in convert("short", log)], ["what is the tallest tree"])
+
+    def test_the_halves_of_short_share_no_message(self):
+        text = jsonl(*({"text": f"this is message number {i}"} for i in range(40)), {"text": "THIS is message number 1"})
+        even, odd = ({r["text"].lower() for r in convert(m, text)} for m in ("short-even", "short-odd"))
+        self.assertFalse(even & odd)
+        self.assertEqual(len(even | odd), 40)
+        self.assertEqual(len(convert("short-odd", text, limit=3)), 3)
+
     def test_pii_labels_a_row_by_its_spans(self):
         out = convert("pii", jsonl({"text": "a@b.example", "spans": "[{'label': 'email'}]"}, {"text": "none", "spans": "[]"}))
         self.assertEqual([(r["text"], r["label"]) for r in out], [("a@b.example", "1"), ("none", "0")])

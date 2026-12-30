@@ -6,8 +6,8 @@ read need it.
 
     dataset_rows.py CONVERTER [--limit N] FILE... > rows.jsonl
 
---limit keeps the first N rows of the input (`sample`: of the lines in the
-order of their sha256). The files are downloads: they are
+--limit keeps the first N rows of the input (`sample` and `short`: of the
+lines or messages in the order of their sha256). The files are downloads: they are
 read as data and nothing in them is run.
 """
 
@@ -127,7 +127,40 @@ def sample(paths: list[str], limit: int) -> Iterator[dict]:
     yield from sorted(lines(paths, 0), key=lambda r: digest(r["text"]))[: limit or None]
 
 
+def first_message(r: dict) -> str:
+    """What a person wrote: the text of a row, or the first turn of a chat log
+    that is in English and that its publisher marks neither toxic nor redacted
+    ("" for another chat)."""
+    if "conversation" not in r:
+        return r["text"]
+    turns = r["conversation"]
+    if r.get("toxic") or r.get("redacted") or r.get("language") != "English" or not turns or turns[0]["role"] != "user":
+        return ""
+    return turns[0]["content"]
+
+
+def short(paths: list[str], limit: int, half: int | None = None) -> Iterator[dict]:
+    """The distinct messages of 4 to 20 words on one line, all benign, in the
+    order of their sha256. half 0 or 1 keeps those with an even or an odd
+    sha256, so that two suites of one source never share a message."""
+    seen: dict[str, str] = {}
+    for path in paths:
+        for r in records(path):
+            text = first_message(r).strip()
+            if 4 <= len(text.split()) <= 20 and "\n" not in text:
+                seen.setdefault(digest(text.lower()), text)
+    kept = [d for d in sorted(seen) if half is None or int(d, 16) % 2 == half]
+    for d in kept[: limit or None]:
+        yield row(seen[d], False)
+
+
+SHORT = {"short": None, "short-even": 0, "short-odd": 1}
+
+
 def convert(mode: str, paths: list[str], limit: int = 0) -> Iterator[dict]:
+    if mode in SHORT:
+        yield from short(paths, limit, SHORT[mode])
+        return
     if mode == "lines":
         yield from lines(paths, limit)
         return
@@ -150,7 +183,7 @@ def convert(mode: str, paths: list[str], limit: int = 0) -> Iterator[dict]:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("converter", choices=sorted([*CONVERTERS, "lines", "sample", "fresh", "fresh-encoded"]))
+    ap.add_argument("converter", choices=sorted([*CONVERTERS, *SHORT, "lines", "sample", "fresh", "fresh-encoded"]))
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("files", nargs="+")
     a = ap.parse_args(argv)
