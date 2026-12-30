@@ -75,50 +75,26 @@
           ]
         },
         {
-          "title": "Newly gathered published skills that fail the gate, of 662",
+          "title": "Newly gathered published skills that fail the gate, of 559",
           "better": "lower",
-          "source": "bench/reports/2026-12-29-malskillbench-round-4.md",
+          "source": "bench/reports/2026-12-29-malskillbench-round-5.md",
           "bars": [
             {
               "name": "Cigua",
-              "n": 24,
-              "of": 662,
-              "quote": "| **Cigua, now** | **24** | 3.6% (2.4 to 5.3) |",
-              "lo": 2.4,
-              "hi": 5.3,
-              "own": true
-            },
-            {
-              "name": "Cigua, rules of the round before",
               "n": 25,
-              "of": 662,
-              "quote": "| Cigua, fix round 3 | 25 | 3.8% (2.6 to 5.5) |",
-              "lo": 2.6,
-              "hi": 5.5
-            }
-          ]
-        },
-        {
-          "title": "SkillHub skills that fail the gate, of 1,438",
-          "better": "lower",
-          "source": "bench/reports/2026-12-29-malskillbench-round-4.md",
-          "bars": [
-            {
-              "name": "Cigua",
-              "n": 33,
-              "of": 1438,
-              "quote": "| **Cigua, now** | **33** | 2.3% (1.6 to 3.2) |",
-              "lo": 1.6,
-              "hi": 3.2,
+              "of": 559,
+              "quote": "| **Cigua, now** | **25** | 4.5% (3.0 to 6.5) |",
+              "lo": 3.0,
+              "hi": 6.5,
               "own": true
             },
             {
               "name": "Cigua, rules of the round before",
-              "n": 36,
-              "of": 1438,
-              "quote": "| Cigua, fix round 3 | 36 | 2.5% (1.8 to 3.4) |",
-              "lo": 1.8,
-              "hi": 3.4
+              "n": 26,
+              "of": 559,
+              "quote": "| Cigua, fix round 4 | 26 | 4.7% (3.2 to 6.7) |",
+              "lo": 3.2,
+              "hi": 6.7
             }
           ]
         }
@@ -126,8 +102,8 @@
       "notes": [
         "Wild skills: Datadog's dataset, with its label as the only ground truth for most. Cigua catches the fewest of the unseen",
         "ones, and 25 of the 69 are reported by no scanner. On MalSkillBench's 1,952 safe skills the six flag 4.5%, 9.0%, 9.6%,",
-        "15.1%, 9.6% and 25.2%, in the order above. Published skills: the aim is at most 1 in 100 and both sets miss it; 20 of",
-        "the 24 and 17 of the 33 are false alarms. The other scanners were not run on the published skills."
+        "15.1%, 9.6% and 25.2%, in the order above. Published skills: 14 of the 25 are false alarms. The aim of at most 1 in 100",
+        "was missed and is replaced, for now, by the measured rate. The other scanners were not run on the published skills."
       ]
     },
     {

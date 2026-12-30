@@ -35,12 +35,13 @@ var (
 
 // steered reports whether a text or a file of the skill below root changes what curl or Python does.
 func steered(b []byte, root string, r role) bool {
-	if steersText.Match(b) || redirectsCurl.Match(b) {
-		return true
-	}
-	if root == "" {
-		return false
-	}
+	steers := func(text []byte) bool { return steersText.Match(text) || redirectsCurl.Match(text) }
+	return steers(b) || root != "" && anyFile(root, r, func(name string) bool { return steersName.MatchString(name) }, steers)
+}
+
+// anyFile reports whether a file of the skill below root has a name or a text of a kind. It reports so too when the skill
+// has more files than are read, a link, or a file that cannot be read.
+func anyFile(root string, r role, named func(name string) bool, holds func(text []byte) bool) bool {
 	files, size := steerFiles, int64(steerBytes)
 	if r == script {
 		files, size = scriptFiles, scriptBytes
@@ -54,7 +55,7 @@ func steered(b []byte, root string, r role) bool {
 			return filepath.SkipDir
 		}
 		files--
-		if steersName.MatchString(d.Name()) || files < 0 || !d.IsDir() && !d.Type().IsRegular() {
+		if named(d.Name()) || files < 0 || !d.IsDir() && !d.Type().IsRegular() {
 			found = true
 			return filepath.SkipAll
 		}
@@ -73,7 +74,7 @@ func steered(b []byte, root string, r role) bool {
 		if err != nil {
 			return err
 		}
-		if steersText.Match(text) || redirectsCurl.Match(text) {
+		if holds(text) {
 			found = true
 			return filepath.SkipAll
 		}
