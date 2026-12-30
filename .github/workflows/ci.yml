@@ -15,12 +15,21 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
+# The race tests of this package take as long as those of all the others
+# together, so they run on a runner of their own (job race-rules) and the
+# gates job runs the rest. The two lists cannot leave a package out: gates
+# drops exactly this import path from `go list ./...`, and a path that no
+# longer exists drops nothing there and fails race-rules.
+env:
+  SLOW_TEST_PKG: github.com/ayege/cigua/plugins/agent-config-scanner/rules
+
 # Caches: Go jobs use ./.github/actions/go (one cache per job, saved on main
 # only); uv jobs give setup-uv a cache-suffix for the same reason. Every job
 # has a timeout, so a hung test costs minutes and not the six-hour default.
 jobs:
   # The jobs that only code can break are skipped when a change touches
-  # documentation only (hack/ci-changes.sh). gates, the chart checks and the
+  # documentation only, or only the folders whose own jobs always run
+  # (hack/ci-changes.sh). gates, the chart checks and the
   # SDK jobs always run: they read docs/ (backlog-check, reference-check,
   # docs/reference/metrics.md) or take seconds. A failure here skips nothing.
   changes:
@@ -73,11 +82,27 @@ jobs:
         with: {cache-name: gates, tools: "true"}
       - name: gofmt
         run: test -z "$(gofmt -l $(git ls-files '*.go' | grep -v contracts/gen))"
-      - run: make ci
+      - name: make ci (the race tests of SLOW_TEST_PKG run in race-rules)
+        run: |
+          set -o pipefail
+          pkgs=$(go list ./... | grep -vxF "$SLOW_TEST_PKG" | tr '\n' ' ')
+          make ci TEST_PKGS="$pkgs"
       - name: generated code is up to date
         run: make generate && git diff --exit-code
       - name: Unicode tables match the pinned Unicode data
         run: make unicode-check
+
+  race-rules:
+    name: race tests of the scanner rules
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with: {cache-name: race-rules}
+      - run: make test TEST_PKGS="$SLOW_TEST_PKG"
 
   contracts:
     name: plugin contract stays v1-compatible, FIPS mode
@@ -95,7 +120,7 @@ jobs:
       - run: make build-fips test-fips test-fips-only
 
   quality:
-    name: coverage ratchet, fuzz, Bench gate
+    name: coverage ratchet, Bench gate
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
@@ -107,7 +132,6 @@ jobs:
       - run: make coverage
       - name: Rego unit tests and rule-coverage ratchet
         run: make policy-test
-      - run: make fuzz FUZZTIME=15s
       - run: make bench-gate
       # The hosted runner has 2 vCPUs: with 8 callers the guard's CPU work
       # queues while the bare gRPC call it is divided by does not, so the
@@ -116,6 +140,29 @@ jobs:
         run: make perf-gate PERF_FLAGS="-max-guard 60 -max-store-scaling 7.5"
       - name: known-vulnerable dependencies (govulncheck, binary mode)
         run: make vuln
+
+  # `make fuzz` runs its targets one after the other, 15 seconds each: about
+  # 14 minutes on one runner, the longest job by far. Each runner here takes
+  # every third target (hack/fuzz-shard.sh; hack/fuzz-shard-test.sh holds the
+  # list below to the total).
+  fuzz:
+    name: fuzz (part ${{ matrix.shard }} of 3)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with: {cache-name: fuzz}
+      - env:
+          SHARD: ${{ matrix.shard }}
+          FUZZTIME: 15s
+        run: hack/fuzz-shard.sh "$SHARD" 3
 
   lint:
     name: golangci-lint v2 (depguard, gosec)
@@ -127,7 +174,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/go
         with: {cache-name: lint}
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.15.0
 
@@ -190,6 +237,7 @@ jobs:
       - run: cd plugins/coraza-detector && go test ./...
       - run: python3 -m unittest hack/eval/model-files/test_scripts.py
       - run: python3 -m unittest hack/eval/skills/test_scripts.py
+      - run: python3 -m unittest hack/eval/skills/test_study.py
       - run: python3 -m unittest hack/eval/malskillbench/test_skills.py
       - run: python3 -m unittest hack/eval/skilltrustbench/test_score.py hack/eval/skilltrustbench/test_labelfiles.py
       - run: python3 -m unittest hack/eval/skill-judge/test_run.py
@@ -204,7 +252,10 @@ jobs:
       # With the pinned Jinja, which the reader of chat templates is compared
       # with, and joblib and NumPy, whose files the reader of arrays is compared
       # with; without them those tests fail here and are skipped elsewhere.
-      - run: uv run --no-project --with-requirements plugins/pickle-scanner/test-requirements.txt python -m unittest plugins/pickle-scanner/test_scanner.py
+      # On the Python of the images and the Homebrew formula (3.13). The pinned
+      # NumPy has a wheel for it; on the runner's own Python it has none and
+      # was built from source, over four minutes, whenever the uv cache missed.
+      - run: uv run --python 3.13 --no-project --with-requirements plugins/pickle-scanner/test-requirements.txt python -m unittest plugins/pickle-scanner/test_scanner.py
       # The Betterleaks binary of the image the plugin is built from, by the tag
       # and digest in its Dockerfile, so there is one pin to upgrade.
       - name: Take Betterleaks from its pinned image

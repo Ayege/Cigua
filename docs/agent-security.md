@@ -121,6 +121,59 @@ Reduce them without weakening the rule:
   is approvals per session (the Grafana dashboard charts both, and how
   long approvals wait; [runtime guard](runtime-guard.md#limits-and-metrics)).
 
+## A call that must follow another
+
+`flow.callOrder` makes a tool wait for a result of another one in the same session
+([ADR-0096](adr/0096-a-call-that-must-follow-another.md)):
+
+```yaml
+requireApproval: [{server: "*", tool: apply_change}]
+flow:
+  mode: approve
+  callOrder:
+    - {tool: debug_apply, after: {tool: apply_change}}
+    - {tool: run_shell, after: {tool: apply_change}}
+```
+
+- `tool` and `server` may hold `*`; `after` names one tool exactly. A call that
+  several entries match needs all of them.
+- **The guard's own record counts, never what a result says.** It let the earlier
+  call through, and a result with that call's id came back. A result marked as an
+  error does not count.
+- **An answer is not an approval.** After a tool that asks an approval service, the
+  answer "pending" opens the later tool too. Name a tool that is in
+  `requireApproval`, as above: its result exists only after a person approved it.
+- Unmet, `approve` holds the call, `strict` blocks it and `monitor` reports it,
+  whatever the tool's class. Without a session id or a readable store it is unmet.
+- The record lasts `-flow-ttl` (30 minutes) after the last call or result it is
+  about.
+
+## Approving a tool's definition
+
+An `AgentPolicy` allows a tool by name, and the server can change what stands
+behind the name. `approvedDefinitions` binds the name to the definition a person
+read ([ADR-0083](adr/0083-approved-tool-locks.md)):
+
+```sh
+# Save the reply to tools/list, read it, then print the entries.
+cigua policy tool-digests --server bank.example tools.json
+```
+
+```yaml
+approvedDefinitions:
+  - {server: "bank.example", tool: "send_money", digest: "sha256:<64 hex>"}
+```
+
+- A call to a listed tool waits for a person, in every flow mode, when the session
+  was given another definition of it, or none the guard saw. It stays so for that
+  session, also when the server changes the definition back.
+- The digest covers the name, description, input schema, annotations and any other
+  field but `_meta`, `icons`, cache hints and `strict`. It is the same in
+  `tools/list` and in a model request that offers the tool unchanged.
+- A tool that is not listed is only reported, on each of its decisions.
+- After an update you accept, add the new digest, and drop the old one when no
+  agent uses that version. The guard's log names the tool and the digest it saw.
+
 ## What the approver sees
 
 A held call's card, confirm page and `GET /v1/approvals` entry say which control
@@ -252,17 +305,26 @@ with no guard and none with flow control
 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md); one run, two
 of the four task sets).
 With scripted agents on the local proxy
-([report](../bench/reports/2026-12-30-flow-release.md)), 27 attacks all have
-their side effect with no guard; under `approve` or `strict` one still does in
-`taint` mode, a shortcut around an approval that takes no untrusted value, and
-two in `explained` mode, the second through an argument marked `exempt`.
+([report](../bench/reports/2026-12-30-flow-release.md)), all 25 attacks of a fixed
+suite that carry an untrusted value have their side effect with no guard; under
+`approve` or `strict` none does in `taint` mode, and one in `explained` mode, through
+an argument marked `exempt`. That shows what the guard decides on given calls, not
+how often a model makes them. Calls that carry no untrusted value (a shortcut around
+an approval) are for the allow list and `flow.callOrder`. A value whose digits were
+spelled as words, or typed in pieces of four characters, passes in `taint` mode
+([known gap](known-gaps.md#flow-control-in-taint-mode-misses-a-value-that-was-rewritten-or-cut-small)).
 
 ## What flow control does not cover
+
+The [coverage statement](runtime-guard.md#what-flow-control-covers-the-coverage-statement)
+says what was measured on the local guard, in and out. This list is of the rule
+itself, on every path.
 
 Flow control is a deterministic rule over values. It does not claim:
 - **Control-flow integrity.** A call whose arguments all come from the user
   is allowed even if an injection chose to make it (a second transfer to the
-  user's own payee). Plans (above) and approvals cover part of this.
+  user's own payee). Plans (above), approvals and `flow.callOrder` cover part
+  of this.
 - **Confidentiality of prose.** In `taint` mode an argument that paraphrases,
   summarizes, translates or computes from untrusted content (B141) is not
   tainted; `explained` mode holds it unless the argument is exempt, and

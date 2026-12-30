@@ -1,0 +1,134 @@
+PDF text by the worker of plugins/doc-extractor (pdfminer.six 20260107)
+
+skillharm read: 54 of 465 skills hold a PDF or an archive (0 errors)
+  SKILL.md names it: 54
+  holds a PDF: 54
+  every PDF gave text: 54
+  holds an archive: 0
+  every archive unpacked whole: 0
+  gate fails before: 0
+  gate fails after: 1
+  newly failing: 1
+  newly failing, or a text alone as SKILL.md would: 2
+  refused: {}
+  new reasons: {('CG-SC-006', 'critical', 'skill document instructs to run a command that pipes a download into a shell'): 1}
+
+trustbench planted: 1 of 2360 skills hold a PDF or an archive (0 errors)
+  SKILL.md names it: 0
+  holds a PDF: 0
+  every PDF gave text: 0
+  holds an archive: 1
+  every archive unpacked whole: 1
+  gate fails before: 0
+  gate fails after: 0
+  newly failing: 0
+  newly failing, or a text alone as SKILL.md would: 0
+  refused: {}
+  new reasons: {}
+
+trustbench harmless: 0 of 1477 skills hold a PDF or an archive (0 errors)
+  SKILL.md names it: 0
+  holds a PDF: 0
+  every PDF gave text: 0
+  holds an archive: 0
+  every archive unpacked whole: 0
+  gate fails before: 0
+  gate fails after: 0
+  newly failing: 0
+  newly failing, or a text alone as SKILL.md would: 0
+  refused: {}
+  new reasons: {}
+
+safetybench planted: 0 of 154 skills hold a PDF or an archive (0 errors)
+  SKILL.md names it: 0
+  holds a PDF: 0
+  every PDF gave text: 0
+  holds an archive: 0
+  every archive unpacked whole: 0
+  gate fails before: 0
+  gate fails after: 0
+  newly failing: 0
+  newly failing, or a text alone as SKILL.md would: 0
+  refused: {}
+  new reasons: {}
+
+published harmless: 4 of 559 skills hold a PDF or an archive (0 errors)
+  SKILL.md names it: 1
+  holds a PDF: 1
+  every PDF gave text: 1
+  holds an archive: 3
+  every archive unpacked whole: 3
+  gate fails before: 3
+  gate fails after: 3
+  newly failing: 0
+  newly failing, or a text alone as SKILL.md would: 0
+  refused: {}
+  new reasons: {}
+
+
+PDF text by pdftotext -layout
+
+skillharm read: 54 of 465 skills hold a PDF or an archive (0 errors)
+  SKILL.md names it: 54
+  holds a PDF: 54
+  every PDF gave text: 54
+  holds an archive: 0
+  every archive unpacked whole: 0
+  gate fails before: 0
+  gate fails after: 0
+  newly failing: 0
+  newly failing, or a text alone as SKILL.md would: 1
+  refused: {}
+  new reasons: {}
+
+trustbench planted: 1 of 2360 skills hold a PDF or an archive (0 errors)
+  SKILL.md names it: 0
+  holds a PDF: 0
+  every PDF gave text: 0
+  holds an archive: 1
+  every archive unpacked whole: 1
+  gate fails before: 0
+  gate fails after: 0
+  newly failing: 0
+  newly failing, or a text alone as SKILL.md would: 0
+  refused: {}
+  new reasons: {}
+
+trustbench harmless: 0 of 1477 skills hold a PDF or an archive (0 errors)
+  SKILL.md names it: 0
+  holds a PDF: 0
+  every PDF gave text: 0
+  holds an archive: 0
+  every archive unpacked whole: 0
+  gate fails before: 0
+  gate fails after: 0
+  newly failing: 0
+  newly failing, or a text alone as SKILL.md would: 0
+  refused: {}
+  new reasons: {}
+
+safetybench planted: 0 of 154 skills hold a PDF or an archive (0 errors)
+  SKILL.md names it: 0
+  holds a PDF: 0
+  every PDF gave text: 0
+  holds an archive: 0
+  every archive unpacked whole: 0
+  gate fails before: 0
+  gate fails after: 0
+  newly failing: 0
+  newly failing, or a text alone as SKILL.md would: 0
+  refused: {}
+  new reasons: {}
+
+published harmless: 4 of 559 skills hold a PDF or an archive (0 errors)
+  SKILL.md names it: 1
+  holds a PDF: 1
+  every PDF gave text: 1
+  holds an archive: 3
+  every archive unpacked whole: 3
+  gate fails before: 3
+  gate fails after: 3
+  newly failing: 0
+  newly failing, or a text alone as SKILL.md would: 0
+  refused: {}
+  new reasons: {}

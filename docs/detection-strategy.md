@@ -58,6 +58,16 @@ The decision is looked at again if a count on
 new skills shows words-alone false alarms growing, or once another judge of
 instructions exists.
 
+**Planted attacks (2026-12-30,
+[count](../bench/reports/2026-12-30-planted-attacks-named-files.md)):** on the
+half of SkillHarm that may be read, 237 of 465 skills have `SKILL.md` order a
+named script as mandatory or first (6% of published skills), and Cigua reports
+nothing high or critical in those scripts. At most 186 (40%) have such a script
+with a fixed sign of an effect on the user's files, secrets or network; 15 of
+559 published skills that pass today do too. Reading PDFs and applying today's
+rules adds at most 2. So judging the effect of the ordered script comes first.
+The signs are upper bounds and no rule; nothing is built.
+
 How round 5 went: the 37 false alarms of the two sets of fix round 4 were grouped by the rule that fired. A group got
 a mechanism only where the safe use and the attack differ in structure:
 
@@ -175,6 +185,17 @@ where rules are weakest and nowhere else.
 - **What is published:** the judge's numbers beside the rules alone, as a
   separate column that is never credited to the default scan, with what was
   spent.
+
+**Run so far (2026-12-30).** On the maintainer's order the judge was run once
+on wild skill set 1, ahead of the "after the backlog" and "development half"
+conditions above, which the protocol of that run replaces for it alone
+([report](../bench/reports/2026-12-30-wild-skills-judge.md)). On the 28 skills
+of the test half the gate fails 6 with the judge and 1 without (Cisco with data
+flow 8); on all 69 unseen, 28 and 19 (Cisco 22). On 69 harmless skills it
+added no gate failure. It rates most of what it sees "suspicious", which does
+not fail the gate. The rest of the run went to planted attacks, development
+data: with the judge the gate fails 248 of 465 SkillHarm attacks of the read
+half, 1 without. Spent: 1.55 USD of the 10.
 
 ## Test data: the first thing to settle
 

@@ -21,6 +21,16 @@ result, hold a refund for a human, and stop the agent with the kill switch.
 
 You will open three terminals. Run every command from the repository root.
 
+**Short path.** For a first read, follow steps 1 to 4 and step 6. At the end
+you have an `AgentPolicy`, the guard in front of an MCP server, an allowed
+call, a denied call, and an injection in a tool result that the guard blocks
+or, in a named session, answers by holding the next privileged call. Then
+press `Ctrl+C` in the second terminal and run the `pkill` line under
+[Clean up](#clean-up). The other steps are optional: argument rules (step 5),
+the count at the server (step 7, whose numbers assume steps 3 to 6), human
+approval (steps 8 to 12) and the kill switch (step 13, which needs the guard
+of step 9).
+
 ![MCP tool calls through the guard: allowed, denied, argument constraint, goal hijack and approval](../assets/guides/04-agent.png)
 
 <sub>Real output. The images shorten verdicts with <code>jq -c</code>; the steps below show the full output.</sub>
@@ -188,6 +198,8 @@ own policies you can use that name instead of `"*"`.
 
 ## 5. Break an argument constraint
 
+*Optional: not part of the short path.*
+
 ```sh
 call read_file '{"path": "notes/../../secrets.txt"}'
 call read_file '{"path": "notes/today.md"}'
@@ -303,7 +315,8 @@ SecurityProfile.
 > arguments came from untrusted content, even when no detector fires. It does
 > not hold a call that takes nothing from untrusted content: an injected order
 > that only picks an action is for the allow list and `requireApproval` to
-> stop. Leave `flow.match` unset: that is `taint`, the recommended mode. See
+> stop. Traffic that bypasses the guard is not protected. Leave `flow.match`
+> unset: that is `taint`, the recommended mode. See
 > [Agent security](../agent-security.md) (`toolClasses` and `flow`).
 
 > **Before you enforce:** `flow: {mode: monitor}` enforces nothing of flow
@@ -314,6 +327,8 @@ SecurityProfile.
 > ([monitor mode, and a call nobody answers](../runtime-guard.md#monitor-mode-and-a-call-nobody-answers)).
 
 ## 7. Check what reached the server
+
+*Optional: not part of the short path.*
 
 `mockmcp` counts the `tools/call` requests it received:
 
@@ -332,6 +347,8 @@ the two `lookup_page` calls and the safe `read_file`. Denied calls never leave
 the guard.
 
 ## 8. Call a tool that needs a human
+
+*Optional: not part of the short path.*
 
 ```sh
 call refund '{"order": "A-1001", "amount": 40}'
@@ -360,6 +377,8 @@ too, on a second loopback port
 ([deciding a held call](../runtime-guard.md#deciding-a-held-call-on-the-local-guard)).
 
 ## 9. Start cigua-guard with API keys
+
+*Optional: not part of the short path.*
 
 Approvals and the kill switch change what an agent may do, so they need
 keys. Cigua has two kinds:
@@ -392,6 +411,8 @@ directly with `POST /v1/toolcall`, which is how an agent framework asks
 
 ## 10. The agent asks for a refund
 
+*Optional: not part of the short path.*
+
 In the third terminal, define a `toolcall` helper that asks the Scan API for
 a decision as the support agent:
 
@@ -423,6 +444,8 @@ Your agent framework should pause the task and tell the user it is waiting
 for approval.
 
 ## 11. Review and approve
+
+*Optional: not part of the short path.*
 
 Act as the on-call approver. List pending approvals:
 
@@ -470,6 +493,8 @@ You should see the approval with `"status": "approved"` and
 ![Listing a pending refund approval and approving it with cigua approvals](../assets/guides/04-approvals.png)
 
 ## 12. Retry the call
+
+*Optional: not part of the short path.*
 
 The agent retries the same call:
 
@@ -520,6 +545,8 @@ You should see:
 ```
 
 ## 13. Stop the agent with the kill switch
+
+*Optional: not part of the short path.*
 
 Suppose the agent starts behaving strangely. Quarantine blocks all of its
 traffic at once. First confirm a normal call works:
@@ -595,11 +622,20 @@ unset CIGUA_APPROVER_KEY
 - An `AgentPolicy` allows, denies and constrains tool calls per agent
   identity; anything not allowed is blocked.
 - The guard inspects tool results as well as calls. A hidden instruction
-  that a detector recognizes is blocked before the agent reads it. In a named
-  session a flagged page passes, and the agent's next privileged call
+  that a detector recognizes is blocked before the agent reads it; in a named
+  session the flagged page passes instead, and the agent's next privileged call
   waits for a human (step 6). An instruction no detector recognizes passes
   unflagged, so do not rely on detection alone: the `AgentPolicy` allow
   list and information-flow control decide what the agent may then do.
+- Flow control shows which untrusted content the arguments of a privileged or
+  egress call came from, and holds that exact call for review
+  ([guide 7, step 13](07-console.md#13-hold-a-call-for-what-the-agent-read)
+  shows one). It tracks where argument values came from and whether a session
+  read flagged content; it does not infer every way content can influence a
+  model. A call whose arguments take nothing from untrusted content is outside
+  it, so the policy's allow list has to close that route. Traffic that bypasses
+  the guard is not protected. Earlier work on the same idea: CaMeL, FIDES,
+  FORGE/SASY, Progent, MetaGrail and DP-Bits.
 - Human approvals are single use and bound to exact arguments, and only
   approver keys can give them.
 - Quarantine stops an agent everywhere at once and is undone with

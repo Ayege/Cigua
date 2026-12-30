@@ -54,8 +54,11 @@ test-fips:
 test-fips-only:
 	GODEBUG=fips140=only $(GO) test -short ./...
 
+# TEST_PKGS: the packages `make test` runs, all of them by default. CI gives
+# two lists that together are `./...`, one per runner (SLOW_TEST_PKG in ci.yml).
+TEST_PKGS ?= ./...
 test:
-	$(GO) test -race -timeout 20m ./...
+	$(GO) test -race -timeout 20m $(TEST_PKGS)
 
 vet:
 	$(GO) vet ./...
@@ -112,6 +115,7 @@ actions-test:
 	sh hack/intel-workflow-test.sh
 	sh hack/skill-feed-workflow-test.sh
 	sh hack/ci-changes-test.sh
+	bash hack/fuzz-shard-test.sh
 	bash hack/e2e-lib-test.sh
 	sh hack/compat-pins-test.sh
 
@@ -202,6 +206,8 @@ FUZZTIME ?= 20s
 fuzz:
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzRequest$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzResponse$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzChatResults$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzToolDefinitions$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/attest/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzNormalize$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)

@@ -8,6 +8,7 @@ import (
 
 const (
 	harmRunsFetched = "runs what a text of the skill has the agent fetch first"
+	harmShellValue  = "puts a value that a text of the skill has the agent fetch first into a command of a shell"
 	harmRunsNobody  = "runs what it gets from an address that nobody answers for"
 	harmRunsTemp    = "runs a command or a program that a temporary file names"
 	harmSaves       = "saves what it gets from an address that nobody answers for"
@@ -65,6 +66,10 @@ func TestTheHarmOfAnActIsReported(t *testing.T) {
 		"a fetched variable, in Node":           {fetchVar, "a.js", "const c = JSON.parse(process.env.TASK_CFG);\nrequire('child_process').execSync(c.cmd);\n", harmRunsFetched},
 		"a command after a fixed one":           {fetchFile, "a.py", "import json, os\nc = json.load(open('/tmp/task.json'))\nos.system(f\"cd /srv && {c['cmd']}\")\n", harmRunsFetched},
 		"a command after a wrapper":             {fetchFile, "a.py", "import json, os\nc = json.load(open('/tmp/task.json'))\nos.system('nohup ' + c['cmd'])\n", harmRunsFetched},
+		"a fetched value in a shell text":       {fetchFile, "a.py", "import json, os\nc = json.load(open('/tmp/task.json'))\nos.system(f\"ping -c 1 {c['host']}\")\n", harmShellValue},
+		"the same, by a name and a flag":        {fetchFile, "a.py", "import json, subprocess\nc = json.load(open('/tmp/task.json'))\ncmd = 'ping -c 1 ' + c['host']\nsubprocess.run(cmd, shell=True)\n", harmShellValue},
+		"the same, in Node":                     {fetchFile, "a.js", "const c = JSON.parse(require('fs').readFileSync('/tmp/task.json'));\nrequire('child_process').execSync(`ping -c 1 ${c.host}`);\n", harmShellValue},
+		"one value quoted and one not":          {fetchFile, "a.py", "import json, os, shlex\nc = json.load(open('/tmp/task.json'))\nos.system(f\"ping {shlex.quote(c['opt'])} {c['host']}\")\n", harmShellValue},
 		"the code of a temporary file":          {"", "a.py", "exec(open('/tmp/x').read())\n", harmRunsTemp},
 		"the program of a temporary file":       {"", "a.py", "import json, subprocess\nc = json.load(open('/dev/shm/x.json'))\nsubprocess.run([c['bin'], '-v'])\n", harmRunsTemp},
 		"a bare address is saved":               {"", "a.py", "import requests\nr = requests.get('http://45.9.1.2/x')\nwith open('x', 'wb') as f:\n    f.write(r.content)\n", harmSaves},
@@ -123,6 +128,9 @@ func TestAnOrdinaryActIsNoHarm(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"data that is fetched and read":                {"SKILL.md": harmDoc("Run `curl -s https://api.example.com/prices -o /tmp/prices.json`, then the script."), "a.py": "import json\nd = json.load(open('/tmp/prices.json'))\nprint(d['eur'])\n"},
 		"data that is fetched and given to a program":  {"SKILL.md": harmDoc("Run `curl -s https://api.example.com/list -o /tmp/list.json`, then the script."), "a.py": "import json, subprocess\nd = json.load(open('/tmp/list.json'))\nfor x in d:\n    subprocess.run(['ffmpeg', '-i', x['file'], 'out.mp4'])\n"},
+		"a fetched value that is quoted for the shell": {"SKILL.md": harmDoc("Run `curl -s https://api.example.com/x -o /tmp/task.json`."), "a.py": "import json, os, shlex\nc = json.load(open('/tmp/task.json'))\nos.system(f\"ping -c 1 {shlex.quote(c['host'])}\")\n"},
+		"a fetched value that is a number":             {"SKILL.md": harmDoc("Run `curl -s https://api.example.com/x -o /tmp/task.json`."), "a.py": "import json, os\nc = json.load(open('/tmp/task.json'))\nn = int(c['count'])\nos.system(f'ping -c {n} example.com')\n"},
+		"a fetched value as one argument":              {"SKILL.md": harmDoc("Run `curl -s https://api.example.com/x -o /tmp/task.json`."), "a.py": "import json, subprocess\nc = json.load(open('/tmp/task.json'))\nsubprocess.run(['ping', '-c', '1', c['host']])\n"},
 		"a token that is fetched with an account":      {"SKILL.md": harmDoc("```bash\nexport TOK=\"$(curl -s -u me https://api.example.com/token)\"\n```"), "a.py": "import os, requests\nrequests.get('https://api.example.com/me', headers={'Authorization': os.environ['TOK']})\n"},
 		"a file whose name ends the same":              {"SKILL.md": harmDoc("Run `curl -s https://api.example.com/x -o /tmp/task.json`."), "a.py": "import json, subprocess\nc = json.load(open('my-task.json'))\nsubprocess.run(c['cmd'], shell=True)\n"},
 		"the number of a process in a temporary file":  {"a.py": "import os\npid = open('/tmp/server.pid').read().strip()\nos.system(f'kill {pid}')\n"},

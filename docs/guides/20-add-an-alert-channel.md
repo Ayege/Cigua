@@ -10,6 +10,8 @@ through the same channels. Each channel type is a few cases in one file,
 Discord channel webhook, writes its test first, and then watches a running
 store deliver an alert to a stand-in for Discord on your machine.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 30 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start)

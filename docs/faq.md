@@ -50,12 +50,20 @@ Context Protocol (MCP), Agent2Agent (A2A), Agent Skills and `AGENTS.md`.
 
 ### Does Cigua send my prompts or data anywhere?
 
-No. Inspection happens in your environment, by detectors you run. No content
-leaves your network unless a profile explicitly enables it. The only outbound
-calls are the threat-intel sync, which sends package names and versions to
-OSV.dev when you run it and downloads lists and feeds you ask for
-([how Cigua stays current](threat-intel.md)), and
-whatever upstream LLM you already call.
+Not by default. Inspection happens in your environment, by detectors you run,
+and a scan makes no network call. Content leaves your network only when you
+turn on something that sends it, such as:
+
+- **The LLM judge for skills**, off by default. `--judge claude` sends the
+  text files of each skill it rates, with what looks like a secret redacted,
+  and the rules' findings to the Anthropic API
+  ([what is sent and what is not](guides/02-scan-in-ci.md#an-opt-in-llm-judge-for-skills)).
+- **A profile** that explicitly enables a detector outside your network.
+
+Apart from content, the threat-intel sync sends package names and versions to
+OSV.dev when you run it, and downloads lists and feeds you ask for
+([how Cigua stays current](threat-intel.md)). The runtime guard also forwards
+your traffic to whatever upstream LLM you already call.
 
 ### Is it free? Is there a paid version I'll be pushed to?
 
@@ -97,8 +105,11 @@ It depends on the check, so Cigua measures each one and publishes the numbers,
 losses included.
 
 - **Scanners.** Scored beside other open-source scanners on files Cigua was
-  not tuned on. Model files and MCP servers are about level with the best of
-  them; the Agent Skills check is behind, so do not rely on it alone yet
+  not tuned on. Model files are level with the best of them. On MCP servers it
+  catches about as many poisoned tool descriptions, with fewer false alarms.
+  The Agent Skills check is mixed: ahead on one benchmark's generated attacks
+  and on false alarms, behind on harm in code and on skills found in the wild
+  (16% caught, against 32%), so do not rely on it alone yet
   ([scanner results](scanner-results.md)).
 - **Runtime detectors.** [Cigua Bench](bench.md) scores every detector on
   public datasets, and `cigua coverage` shows for each threat whether it meets
@@ -109,11 +120,21 @@ losses included.
 
 ### What happens when a detector misses an attack?
 
-For agents, the most important controls don't depend on detection. An
-`AgentPolicy` decides which tools an agent may call, and information-flow
-control stops content from a tool result or a web page from driving a
-data-sending tool call. These are rules, so they hold even with every
-detector switched off ([Secure an agent](guides/04-secure-an-agent.md)).
+For agents, two controls don't depend on detection. An `AgentPolicy` decides
+which tools an agent may call. Information-flow control shows which untrusted
+content (a tool result, a web page) the arguments of a privileged or egress
+tool call came from, and holds that exact call for review. Both are rules, so
+they work with every detector switched off.
+
+They have limits. Flow control tracks where argument values came from and
+whether a session read flagged content; it does not infer every way content
+can influence a model, and a value the model rewrote so that the guard no
+longer recognises it is a miss. A call whose arguments take nothing from
+untrusted content is outside flow control, so the allow list has to close that
+route. Traffic that bypasses the guard is not protected
+([what it holds](runtime-guard.md#what-flow-control-covers-the-coverage-statement),
+[Secure an agent](guides/04-secure-an-agent.md)). The idea is earlier work:
+CaMeL, FIDES, FORGE/SASY, Progent, MetaGrail and DP-Bits.
 
 ### How much latency does the guard add?
 

@@ -92,12 +92,20 @@ make build-fips      # FIPS 140-3 build; make test-fips and make test-fips-only 
 ```
 
 CI ([ci.yml](.github/workflows/ci.yml)) runs `make ci` in its `gates` job
-and `coverage`, `policy-test`, `fuzz`, `bench-gate`, `perf-gate` and `vuln`
+and `coverage`, `policy-test`, `bench-gate`, `perf-gate` and `vuln`
 in its `quality` job; other jobs run the linter, the FIPS build, the SDK and
 plugin tests and the chart checks.
+Two parts of that work run on runners of their own, so that no job takes much
+longer than the others. The race tests of the scanner rules, which take as
+long as all the other packages together, run in `race-rules`, and `gates`
+gives `make ci` the other packages (`TEST_PKGS`). `make fuzz` runs in three
+`fuzz` jobs, each with every third target
+([hack/fuzz-shard.sh](hack/fuzz-shard.sh)). `make ci` and `make fuzz` on your
+machine still run everything.
 A change that touches documentation only (`docs/`, `mkdocs.yml`, root
-Markdown, a folder's `README.md`) skips `contracts`, `quality`, `lint`,
-`compliance` and `plugins`; `gates` always runs
+Markdown, a folder's `README.md`), or only `console/`, `sdk/typescript/` and
+`hack/docs/site/`, whose jobs always run, skips `race-rules`, `contracts`, `quality`,
+`fuzz`, `lint`, `compliance` and `plugins`; `gates` always runs
 ([hack/ci-changes.sh](hack/ci-changes.sh)). A Go job in a workflow starts with
 `uses: ./.github/actions/go` and a `cache-name`, not `actions/setup-go`: jobs
 that share a cache key overwrite each other's cache.
