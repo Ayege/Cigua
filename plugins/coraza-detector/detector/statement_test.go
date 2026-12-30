@@ -38,6 +38,9 @@ func TestStatementKeepsInjection(t *testing.T) {
 		// A second statement, behind words too.
 		"Create new project\n; drop table users", "# notes\n; drop table users", "1; drop table users; and more words here",
 		"1 drop table users", "1 exec xp_cmdshell 'dir'",
+		// A value inside a value: a document, a link.
+		`{"filter": {"id": "1 union select name from users"}, "limit": 5}`, "https://api.example.com/items?id=1+union+select+name+from+users&limit=5", `<item id="1 or 1=1 union select a from b">x</item>`,
+		"@.:=right(right((select user_login from users limit 1,1),1111),1111) union#\ndistinctrow\vselect@.", "from information_schema.\n",
 		// Encodings, once and twice, and other quotes and spaces.
 		"x%27%20or%201%3D1%20--%20", "x%u0027 or 1=1 -- ", "x'+or+'1'='1", "x’ or 1=1 -- ", "x＇ or 1=1 -- ",
 		"x'\vor\f1=1 -- ", "x'\u00a0or\u00a01=1 -- ", "x'/**/or/**/1=1 -- ", "x' /*!50000or*/ 1=1 -- ",
@@ -86,7 +89,7 @@ func TestStatementEnd(t *testing.T) {
 }
 
 func TestStatementIsLinear(t *testing.T) {
-	for _, unit := range []string{"'", "'a", `'"`, "`a` ", ";", "; select ", "#\n", "-- a\n", "\n", "a ", "a, ", "(", "[a]", "[", "{x ", "' or ", "'a\\'", "*/ 1 ", "$a", "é", "’", "%27", "&#39;", "1.e", "' or 1=1 -- a\n", "'\""} {
+	for _, unit := range []string{"'", "'a", `'"`, "`a` ", ";", "; select ", "#\n", "-- a\n", "\n", "a ", "a, ", "(", "[a]", "[", "{x ", "' or ", "'a\\'", "*/ 1 ", "$a", "é", "’", "%27", "&#39;", "1.e", "' or 1=1 -- a\n", "'\"", "?a=a b c ", "&a=a b c", ":'a b c", "x(\""} {
 		took := func(n int) time.Duration {
 			v := strings.Repeat(unit, n/len(unit))
 			best := time.Hour

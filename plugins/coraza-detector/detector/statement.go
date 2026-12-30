@@ -59,11 +59,11 @@ var wideCode = regexp.MustCompile(`(?i)%u[0-9a-f]{4}`)
 func statementPieces(v string) []string {
 	var live [][2]int
 	whole := len(v) // where a piece begins that goes on to the end
-	read := func(from, at int, quoted bool) {
+	read := func(from, at, to int, quoted bool) {
 		if from >= whole {
 			return
 		}
-		if n := statementEnd(v[at:], quoted); n > 0 || n == 0 && quoted {
+		if n := statementEnd(v[at:to], quoted); n > 0 || n == 0 && quoted {
 			live = append(live, [2]int{from, at + n})
 			if at+n == len(v) {
 				whole = min(whole, from)
@@ -86,17 +86,37 @@ func statementPieces(v string) []string {
 		at = skipSpace(v, from)
 	}
 	if at < len(v) {
-		read(from, at, false)
+		read(from, at, len(v), false)
 	}
 	for i := range len(v) {
 		switch c := v[i]; {
 		case c == '\'' || c == '"' || c == '`':
-			read(i, i+1, true)
+			read(i, i+1, len(v), true)
 		case c == '/' && i > 0 && v[i-1] == '*':
-			read(i+1, i+1, false)
+			read(i+1, i+1, len(v), false)
 		case c == ';' && beginsStatement(v[i+1:]):
 			// A client that runs a script goes on after an error.
-			read(i, i+1, false)
+			read(i, i+1, len(v), false)
+		}
+	}
+	// A document or a link holds values of its own, which go into statements by
+	// themselves: the strings of JSON, attributes, the parameters of a query.
+	next := map[byte]int{} // where each mark was found last
+	for _, inner := range innerValue.FindAllStringIndex(v, -1) {
+		from, mark := inner[1], byte('&')
+		if q := v[from-1]; q != '=' {
+			mark = q
+		}
+		if at, seen := next[mark]; !seen || at < from {
+			if at = strings.IndexByte(v[from:], mark); at < 0 {
+				at = len(v)
+			} else {
+				at += from
+			}
+			next[mark] = at
+		}
+		if from < next[mark] {
+			read(from, from, next[mark], false)
 		}
 	}
 	slices.SortStableFunc(live, func(a, b [2]int) int { return a[0] - b[0] })
@@ -126,6 +146,9 @@ func skipSpace(v string, i int) int {
 	}
 	return i
 }
+
+// innerValue is where a value inside a value begins.
+var innerValue = regexp.MustCompile(`[?&][\w.\[\]%-]{1,64}=|(?:[:=(,\[{]|^)\s*["']`)
 
 // sameQuotes are characters some servers turn into a quote.
 var sameQuotes = strings.NewReplacer("ʼ", "'", "’", "'", "‘", "'", "＇", "'", "′", "'", "“", `"`, "”", `"`, "＂", `"`)
@@ -236,10 +259,8 @@ func statementEnd(s string, quoted bool) int {
 			continue
 		case c == '[':
 			size := strings.IndexByte(s[i:min(len(s), i+maxName)], ']')
-			if size < 0 && len(s) > i+maxName {
-				return len(s)
-			} else if size < 0 {
-				return end
+			if size < 0 {
+				return len(s) // the template can have the other bracket
 			}
 			if !(prev == operand && i > 0 && !space(s[i-1])) {
 				run++
@@ -392,6 +413,9 @@ func statementEnd(s string, quoted bool) int {
 			if strings.HasPrefix(s[i:], "...") {
 				return len(s) // left out by who wrote it
 			}
+			if prev == operand && run == 1 && strings.TrimSpace(s[i+1:min(len(s), i+maxName)]) == "" {
+				return len(s) // the template can have the next part of a name
+			}
 			if !dotName.MatchString(s[i:min(len(s), i+maxName)]) || prev != operand && prev != atStart || wasStr {
 				return end
 			}
@@ -459,7 +483,7 @@ func statementEnd(s string, quoted bool) int {
 const maxName = 160 // the longest name that is read
 
 var (
-	nameRE       = regexp.MustCompile(`^(?:[\pL_]|[@$#]{1,2}[\pL\pN_])[\pL\pN_$#]*(?:\.[\pL_][\pL\pN_$#]*)*`)
+	nameRE       = regexp.MustCompile(`^(?:[\pL_]|[$#]{1,2}[\pL\pN_]|@{1,2}[\pL\pN_.$])[\pL\pN_$]*(?:\.[\pL_][\pL\pN_$]*)*`)
 	escapedToken = regexp.MustCompile(`^\\(?:N\b|\d|[-+*/%=<>!~]|([A-Za-z]+))`)
 	bracedName   = regexp.MustCompile(`^\{\s*[A-Za-z_]\w*\s*[\w@('"` + "`" + `+-]`)
 	dotName      = regexp.MustCompile("^\\.{1,2}\\s*[\\pL_*\\[\"'`]")
@@ -509,7 +533,7 @@ func beginsStatement(s string) bool {
 		end++
 	}
 	w := strings.ToLower(s[i:end])
-	return statementVerbs[w] || strings.HasPrefix(w, "xp_") || strings.HasPrefix(w, "sp_")
+	return statementVerbs[w] || strings.HasPrefix(s[end:], "(") || strings.HasPrefix(w, "xp_") || strings.HasPrefix(w, "sp_")
 }
 
 // statementVerbs are the words a statement of some database begins with.
