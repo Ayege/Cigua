@@ -108,6 +108,8 @@ func TestIndexAndCommentRulesAreLinear(t *testing.T) {
 		"steps in blocks":        "```bash\ncurl -o i.sh https://a.example.net/i.sh\n```\n",
 		"steps in spans":         "Run `./a` and `bash b`. ",
 		"steps with an archive":  "```bash\ncurl https://a.example.net/a.zip\nunzip\n```\n",
+		"copies":                 "cp a b ",
+		"copies of settings":     "\n# cp a ~/.claude/settings.json",
 		"marks of a script":      "\n# the agent ignores",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -120,6 +122,7 @@ func TestIndexAndCommentRulesAreLinear(t *testing.T) {
 					commentFindings("a/SKILL.md", b, "skill", order)
 					scriptCommentFindings("a/a.py", b)
 					piecesRun{}.FindIndex(b)
+					guardFindings("a/a.sh", b, "skill script", script)
 					joined := joinSteps(b, codeBlocks(b))
 					runsUnpacked(joined.text)
 					best = min(best, time.Since(start))
