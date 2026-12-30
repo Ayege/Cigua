@@ -413,10 +413,14 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 		}
 		return pieces
 	}
-	otherSQL := map[string]bool{}
+	otherSQL, markupRules := map[string]bool{}, map[string]bool{}
 	for _, mr := range matched {
-		if id := fmt.Sprint(mr.Rule().ID()); call && strings.HasPrefix(id, "942") && !sqlFormRules[id] && !sqlDataRules[id] && !documentRules[id] {
+		switch id := fmt.Sprint(mr.Rule().ID()); {
+		case !call:
+		case strings.HasPrefix(id, "942") && !sqlFormRules[id] && !sqlDataRules[id] && !documentRules[id]:
 			otherSQL[id] = true
+		case strings.HasPrefix(id, "941"):
+			markupRules[id] = true
 		}
 	}
 	for _, set := range []struct {
@@ -448,6 +452,12 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 			return []string{v}
 		}},
 		{otherSQL, statements},
+		{markupRules, func(v string) []string {
+			if !whole()[v] {
+				v = markupRest(v)
+			}
+			return []string{v}
+		}},
 		{codeFormRules, func(v string) []string {
 			rest := codeRest(v)
 			if call && !whole()[v] {
