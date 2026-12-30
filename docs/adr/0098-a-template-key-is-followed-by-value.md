@@ -62,9 +62,9 @@ Anything else still fails closed.
   All stay high or critical.
 - A random test (`RandomNameAbuseTest`) puts together ways to build a name, to pass it on and to
   read by it, renders each template with the real Jinja, and asks that every one that reads the
-  attribute is reported. A longer run of it, 51,000 templates that reached the attribute,
-  found none that passed. It did find one fault in the first version of this change
-  (`namespace({...}, x=E).x`), which is now in both tests.
+  attribute is reported. A longer run of the same kind on the frozen scanner, 645,318
+  templates that reached the attribute, found none that passed. An earlier one found a fault in
+  the first version of this change (`namespace({...}, x=E).x`), which is now in both tests.
 - On the 2,228 templates of rounds 1 to 8 that could be fetched again, none is newly reported and 5
   no longer are, each read by hand.
 
