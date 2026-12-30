@@ -28,7 +28,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The Envoy instance is the address of the ext_proc peer, so two gateway replicas with the same `connection.id` and client port get different sessions. Behind a NAT or a proxy between Envoy and the guard they look like one.
 - The gateway must send the request attributes `connection.id`, `source.address` and `source.port`, and be authenticated. An AgentPolicy with `sessionKeys` never takes the connection.
 - **An agent that controls its connections starts a new session by reconnecting.** Use signed session claims there.
-- Unit tests only so far; not yet run against a live gateway.
+- Run on 2026-12-29 on a kind cluster on a 2-CPU AWS machine (Kubernetes 1.37.0, standalone Envoy 1.40.2 and Envoy Gateway v1.10.1 with two proxies, `hack/e2e/gateway-inputs.sh`): requests of one connection shared a session, another connection got another, and each proxy's session ids were those recomputed from its pod address. This closes B236.
 
 ### Fixed (a check one detector left out refused text that another had checked, 2026-12-29)
 

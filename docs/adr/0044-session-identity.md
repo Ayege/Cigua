@@ -378,3 +378,15 @@ waypoints were not measured.
 Tests: `TestConnectionSessionNamesTheEnvoyInstance`,
 `TestConnectionSessionNeedsEveryPart`, `TestConnectionSessionOrder`,
 `TestSessionParent` (a connection session's parent).
+
+### Checked against live gateways (2026-12-29)
+
+`hack/e2e/gateway-inputs.sh` with the flag, on a 2-CPU AWS machine
+(Kubernetes 1.37.0 on kind). Standalone Envoy 1.40.2 and Envoy Gateway
+v1.10.1: two requests of one connection had one `conn:` session and another
+connection another. With two Envoy Gateway proxies, each proxy's session id
+equalled the hash computed from that proxy pod's address, the
+`connection.id` found by search (3 and 38) and the client's address and
+port, so the instance the guard sees is the proxy pod. The collision of
+two replicas with one `connection.id` and one client port cannot be set up
+on a live Envoy; `TestConnectionSessionNamesTheEnvoyInstance` covers it.
