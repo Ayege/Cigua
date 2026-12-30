@@ -54,8 +54,11 @@ test-fips:
 test-fips-only:
 	GODEBUG=fips140=only $(GO) test -short ./...
 
+# TEST_PKGS: the packages `make test` runs, all of them by default. CI gives
+# two lists that together are `./...`, one per runner (SLOW_TEST_PKG in ci.yml).
+TEST_PKGS ?= ./...
 test:
-	$(GO) test -race -timeout 20m ./...
+	$(GO) test -race -timeout 20m $(TEST_PKGS)
 
 vet:
 	$(GO) vet ./...
@@ -112,6 +115,7 @@ actions-test:
 	sh hack/intel-workflow-test.sh
 	sh hack/skill-feed-workflow-test.sh
 	sh hack/ci-changes-test.sh
+	bash hack/fuzz-shard-test.sh
 	bash hack/e2e-lib-test.sh
 	sh hack/compat-pins-test.sh
 

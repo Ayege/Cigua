@@ -23,7 +23,12 @@ t true "go.sum" go.sum
 t true "a scan fixture in Markdown" examples/vulnerable-agent-repo/skills/x/SKILL.md
 t true "AGENTS.md in a folder" conformance/fixtures/AGENTS.md
 t true "Markdown test data" core/app/testdata/prompt.md
-t true "a file named like docs in another folder" hack/docs/site/requirements.txt
+t true "a file named like docs in another folder" hack/docs/guides/run-all.sh
+t false "the console, the TypeScript client, the site tools" console/backstage-plugin-cigua/package-lock.json sdk/typescript/package.json hack/docs/site/requirements.txt
+t true "the console with a Go file" console/backstage-plugin-cigua/package.json go.mod
+t true "the Python SDK" sdk/python/uv.lock
+t true "the Go client" sdk/go/scanapi/client.go
+t true "a folder named console elsewhere" adapters/inbound/console/server.go
 t true "a folder named README.md" README.md/evil.go
 t true "a path with a space" "cmd/my file.go"
 t true "no path" ""
