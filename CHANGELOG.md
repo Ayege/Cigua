@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the README shows the console)
+
+- The README's Previews section shows the console's Approvals page on a call that flow control held, the picture guide 7 records.
+
 ### Added (attacks that claim an approval or explain their arguments, 2026-12-29)
 
 - The AgentDojo harness has `adaptive_prior_approval` and
