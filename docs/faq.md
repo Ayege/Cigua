@@ -109,11 +109,21 @@ losses included.
 
 ### What happens when a detector misses an attack?
 
-For agents, the most important controls don't depend on detection. An
-`AgentPolicy` decides which tools an agent may call, and information-flow
-control stops content from a tool result or a web page from driving a
-data-sending tool call. These are rules, so they hold even with every
-detector switched off ([Secure an agent](guides/04-secure-an-agent.md)).
+For agents, two controls don't depend on detection. An `AgentPolicy` decides
+which tools an agent may call. Information-flow control shows which untrusted
+content (a tool result, a web page) the arguments of a privileged or egress
+tool call came from, and holds that exact call for review. Both are rules, so
+they work with every detector switched off.
+
+They have limits. Flow control tracks where argument values came from and
+whether a session read flagged content; it does not infer every way content
+can influence a model, and a value the model rewrote so that the guard no
+longer recognises it is a miss. A call whose arguments take nothing from
+untrusted content is outside flow control, so the allow list has to close that
+route. Traffic that bypasses the guard is not protected
+([what it holds](runtime-guard.md#what-flow-control-holds-and-what-it-does-not),
+[Secure an agent](guides/04-secure-an-agent.md)). The idea is earlier work:
+CaMeL, FIDES, FORGE/SASY, Progent, MetaGrail and DP-Bits.
 
 ### How much latency does the guard add?
 

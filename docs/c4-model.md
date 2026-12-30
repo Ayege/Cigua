@@ -1316,8 +1316,10 @@ sequenceDiagram
 
 ### Tool call driven by untrusted content
 
-Information-flow control holds when every detector misses
-([ADR-0016](adr/0016-agent-information-flow-control.md),
+Information-flow control does not wait for a detector: it holds a privileged or
+egress call whose arguments it traces to untrusted content. A call that takes
+nothing from that content is outside it, and the allow list has to close that
+route ([ADR-0016](adr/0016-agent-information-flow-control.md),
 [ADR-0039](adr/0039-session-bound-approvals.md)).
 
 ```mermaid

@@ -5,6 +5,25 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README and guides after an outside review)
+
+- **The flow-control claim says what it covers.** The README, the FAQ, the
+  strategy table, the C4 model, the test-suite list, the runtime guard
+  reference and [guide 4](docs/guides/04-secure-an-agent.md) now say that flow
+  control shows which untrusted content the arguments of a privileged or egress
+  call came from and holds that call, that a call taking nothing from such
+  content is for the allow list, and that traffic bypassing the guard is not
+  protected.
+- **The preview how-tos (guides 10, 14, 16, 17 and 20)** carry the same status
+  line as the other preview guides.
+- **A short "Try it" path near the top of the README**; "Install" points to it.
+  The Action example says what `cigua init` really writes: a source build
+  writes a placeholder, not a commit.
+- **The guide index** says which parts of an example differ from run to run;
+  the home page gives guide 1 20 minutes.
+- **Guides 2, 4 and 7 name a short path** at the top and mark their other steps
+  as optional or for an existing repository. No command changed.
+
 ### Measured (skill check: a second look at MaliciousSkillBench, 2026-12-30)
 
 - **With the rules of `8a675233` Cigua catches 63 of the 839 malicious skills of the test split and flags 14 of the 545 harmless ones** ([report](bench/reports/2026-12-30-malicious-skill-bench-second-look.md)); the first look, with the rules of 2026-12-20, gave 43 and 34. Cisco's skill-scanner 2.3.3, rules only, catches 65 from `SKILL.md` alone and 173 with the whole package, and flags 22. **It is not a held-out result:** the first fix round was made from the first report's false alarms and missed packages, and 15 of the 20 false alarms that are gone were gone with that round. Of the 20 new catches 17 are generated skills; of the 728 attacks planted in real skills Cigua catches 3. No rule changed.
@@ -39,7 +58,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (docs: first run, a broken link and wording from a release review, 2026-12-30)
 
-- README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder that `cigua init` fills in.
+- README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder.
 - Guide 4 no longer says hidden instructions "are stopped before the agent reads them": a recognized one is blocked, in a named session a flagged page passes and the next privileged call waits for a person, and an unrecognized one passes, which is what the allow list and flow control are for.
 - The guide index lists guides for users and how-tos for contributors and maintainers in two tables, and gives guide 1 the 20 minutes its page gives.
 - The console page has its "In the cluster" heading again, which guide 7 links to; the documentation site builds with no warning.
