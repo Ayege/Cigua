@@ -13,7 +13,7 @@
 The runs themselves are skill-judge/run.py's. A judge's report and a scan's
 output quote the skill that was read, so they stay on the machine that holds
 the samples; reduce writes only words of a fixed list, finding ids, numbers
-and the names of the cases.
+and the names of the cases (a published skill by a hash of its name).
 """
 
 from __future__ import annotations
@@ -217,6 +217,16 @@ def verdict(rec: dict, report: dict | None) -> dict[str, object]:
             "dollars": f"{float((report or {}).get('dollars', 0)):.6f}"}
 
 
+# The sets of published skills. No person checked a verdict on them, so the verdicts give each by public_id.
+PUBLISHED = ("harmless", "trial")
+
+
+def public_id(name: str) -> str:
+    """Stands in the verdicts for the name of a published skill, so that an unchecked verdict does not stand beside a
+    public repository. A short hash and no secret: whoever has the sampled list can compute it."""
+    return hashlib.sha256(name.encode()).hexdigest()[:12]
+
+
 def reduce(name: str, runs: str, out: str) -> int:
     rows = []
     with open(os.path.join(runs, "raw.jsonl"), encoding="utf-8") as f:
@@ -227,7 +237,8 @@ def reduce(name: str, runs: str, out: str) -> int:
             if os.path.exists(path):
                 with open(path, encoding="utf-8") as h:
                     report = json.load(h)
-            rows.append({"set": name, "id": skills.plain(rec["case"]), **verdict(rec, report)})
+            ident = public_id(rec["case"]) if name in PUBLISHED else skills.plain(rec["case"])
+            rows.append({"set": name, "id": ident, **verdict(rec, report)})
     new = not os.path.exists(out)
     with open(out, "a", encoding="utf-8") as f:
         if new:
@@ -284,7 +295,7 @@ def tables(verdicts: str, split: str, first: str, listing: str) -> list[str]:
             out.append(paired(part, column, "cisco_flow"))
         out.append(paired(part, "with_judge", "rules"))
         out.append(judged(part))
-    number = {case_name(r["repo"], r["path"]): (int(r["n"]), r["repo"]) for r in skills.read(listing)}
+    number = {public_id(case_name(r["repo"], r["path"])): (int(r["n"]), r["repo"]) for r in skills.read(listing)}
     safe = [r for r in rows if r["set"] == "harmless"]
     for title, part in (("harmless, the first 28", [r for r in safe if number[r["id"]][0] <= 28]), ("harmless, all judged", safe),
                         ("harmless, without the scanner's own repository", [r for r in safe if number[r["id"]][1] != CISCO])):

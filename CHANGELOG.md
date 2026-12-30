@@ -20,7 +20,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (judge report: harmless published skills by id, 2026-12-30)
 
-- `bench/reports/2026-12-30-wild-skills-judge/verdicts.tsv` gives the 89 harmless published skills (the trial of 20 and the sample of 69) by the first 12 hex characters of the SHA-256 of their name, not by name. A model judge's "suspicious" on a public repository is unverified and no person read those skills. No count changes.
+- `bench/reports/2026-12-30-wild-skills-judge/verdicts.tsv` gives the 89 harmless published skills (the trial of 20 and the sample of 69) by the first 12 hex characters of the SHA-256 of their name, not by name. A model judge's "suspicious" on a public repository is unverified and no person read those skills. The ids can be matched from the public sample list. `judgeset.py reduce` writes them, so a rerun gives the same form, and `judgeset.py tables` reads them again. No count changes.
 
 ### Changed (documentation site: the home page, 2026-12-30)
 

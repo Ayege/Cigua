@@ -172,6 +172,7 @@ was not run on them.
   SHA-256 of the name, not by name: a judge's "suspicious" on a public
   repository is unverified, and no person read these skills. The list that was
   sampled is in [`harmless.tsv`](../../hack/eval/wildskills/set1/harmless.tsv),
-  without verdicts; [`tables.txt`](2026-12-30-wild-skills-judge/tables.txt) is made
+  without verdicts. The id is not a secret: it can be matched to a name from
+  that list. [`tables.txt`](2026-12-30-wild-skills-judge/tables.txt) is made
   from it by [`judgeset.py tables`](../../hack/eval/wildskills/judgeset.py).
 - No skill was run twice.
