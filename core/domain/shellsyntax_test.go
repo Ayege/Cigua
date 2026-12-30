@@ -54,3 +54,22 @@ func TestShellRefusesIsLinear(t *testing.T) {
 		}
 	}
 }
+
+// What stands behind a comment mark cannot make a line an error, in the quoting
+// the line was written for.
+func FuzzShellRefuses(f *testing.F) {
+	for _, s := range []string{"", "(a|b|)", ";;", `"`, "'", "`", "$(", "${x", "\\", "&&", "a)"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, v string) {
+		if strings.ContainsAny(v, "\r\n") {
+			ShellRefuses(v)
+			return
+		}
+		for _, attack := range []string{"x;id #", "x|id #", `";id;#`, "';id;#", "$(id) #"} {
+			if ShellRefuses(attack + v) {
+				t.Errorf("%q is refused", attack+v)
+			}
+		}
+	})
+}

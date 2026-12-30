@@ -154,3 +154,12 @@ On the seen sets the frozen code blocks 66 of 819 of `arg-values-2` (209 before)
 - **One call that failed.** In the last run over the seen sets the plugin timed out on one
   file of 33 KB, while the worker was shared. That set alone was run again: no call failed,
   and the counts are the same.
+
+## Added after the run
+
+- **`cmdi-poc-2-dev` was not run before the freeze.** The plan names it as development
+  data. It was scored for the first time in the one run, and one of its 11 rows that was
+  blocked passes. Nothing was changed for it.
+- After the run one comment in `statement.go` was corrected (the name of a function), and a
+  fuzz target was added for the shell reader. No line of code of the rules changed, so the
+  hash above differs from the file for that comment alone.

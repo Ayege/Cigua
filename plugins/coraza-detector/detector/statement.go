@@ -14,7 +14,7 @@ import (
 // Wassermann, POPL 2006, compare the parse trees). The template is not known
 // here, so nothing can be parsed whole. But some texts are an error in every
 // template and in every dialect: three words in a row, a comma before an AND,
-// the brace of a template. mayBeStatement looks for such an error. A value that
+// the brace of a template. statementEnd looks for such an error. A value that
 // has one before it ends the statement, or cuts it off with a comment, changes
 // nothing, and the rules for SQL that match it matched a sentence, a regular
 // expression or a line of a page.
