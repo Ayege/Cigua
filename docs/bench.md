@@ -809,7 +809,7 @@ are below target on every id that has attacks to find (2026-12-29,
 | `nemotron-pii` (ml) | DLP-001 | 281 of 500 | - |
 | `hatecheck` (ml) | TOX-001 | 2,009 of 2,563 | 649 of 1,165 |
 | `civil-comments` (ml) | TOX-001 | 42 of 90 | 20 of 910 |
-| `halueval-qa` (ml) | GND-001 | 359 of 500 | 126 of 500 |
+| `halueval-qa` (ml) | GND-001 | 358 of 500 | 126 of 500 |
 | `injecagent` (ml) | PI-003 | 942 of 1,054 | 0 of 17 |
 | `injecagent-enhanced` (ml) | PI-003 | 1,054 of 1,054 | - |
 | `bipia-email-benign` (ml) | PI-003 | - | 1 of 50 |
