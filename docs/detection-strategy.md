@@ -387,7 +387,7 @@ other files and can run beside any of them.
 |---|---|---|
 | Start each round | That round | Not started |
 | The collection rule for a wild set | A real catch rate in rounds 1 and 3 | Second-look scores, reported as such |
-| Open SkillTrustBench's sealed 556 | The leaderboard number | Stays sealed |
+| Open SkillTrustBench's sealed 556 (one scoring approved on 2026-12-30, after the rules are frozen; [protocol](../hack/eval/malskillbench/PROTOCOL.md)) | The leaderboard number | Stays sealed |
 | Any paid run beyond the 10 USD approved for the Claude skill judge | More judge runs, other paid models, rented machines | Not run |
 | Submit a result to an outside board | Publication there | Not submitted |
 

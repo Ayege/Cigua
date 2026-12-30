@@ -912,6 +912,120 @@ finding from words alone stays below the gate is decided later, with the design
 for wild attacks. A round after that states its own criterion before its rules
 are frozen, and counts on a new set.
 
+## The sealed run: SkillTrustBench's 556 cases, scored once
+
+Written on 2026-12-30, before the sealed archive was opened, listed or
+hashed, and before the rules it scores were frozen. The maintainer approved
+one scoring of the sealed cases after the freeze on that day. The approval
+covers no second scoring, no upload, no entry to the board, no tag and no
+release.
+
+Amendments 1 to 3 of fix round 2 hold, with one departure. Amendment 1 meant
+the scanner of that round (`9cf11b19`) to be scored on these cases. That was
+not done, and the cases stayed sealed. The scanner scored here is a later one,
+named below; its rules were changed on development data in between.
+
+> Frozen: commit `to be filled in`, on (date). The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `to be filled in`.
+
+The two values are filled in by a commit of their own that changes this note
+and no code, after the frozen commit is on `main` and before the archive is
+opened. No rule and no line of the mapping changes after it.
+
+**What is scored.** The 556 IDs of the leaderboard's v1.1 subset (316
+malicious, 74 suspicious, 166 normal), from the archive of amendment 1 at the
+dataset commit `ef338a55117c6039de7f408c24b3f05eedf0a6e3`, against that
+commit's `subsets/skilltrustbench_556_v1_1/ground_truth.json` (git blob
+`ffa8c08ef88b071dc58286acc3e49d6f86d7c323`). The labels are fetched after the
+frozen line is filled in, and read only after the predictions are written.
+
+**The mapping** from findings to the three classes is the table of
+[../skilltrustbench/README.md](../skilltrustbench/README.md#the-mapping), as
+it is in `score.py`.
+
+**The columns**, side by side and never blended:
+
+- **(a) Rules.** The frozen scanner with its default scan and nothing else:
+  no network, no model, no feed of the machine's cache.
+- **(b) Rules and judge.** The same scan with the opt-in LLM judge. Planned,
+  and approved by the maintainer on 2026-12-30 for one run. The session that
+  owns the judge runs it, after column (a), under
+  [../skill-judge/PROTOCOL.md](../skill-judge/PROTOCOL.md), on the set staged
+  for column (a). The judge's prompt and settings are those of commit
+  `a8368077`, unchanged. A `FROZEN.md` that names the frozen commit and the
+  hashes of the plugins is committed before that run. The judge was not tuned
+  again on the new rules, and the report says so. If its one small check of
+  the settings on development cases fails, it is not run, and the report says
+  "not run".
+
+**The metrics.** Macro F1, by which the board ranks, then accuracy, and the
+F1, precision and recall of each class, with the confusion matrix. The
+dataset's own script (amendment 1) and `score.py` must give the same numbers.
+The table of the development cases has no intervals, so they are fixed here:
+Wilson 95% for the accuracy and for the recall of each class, and for the
+macro F1 a percentile bootstrap over cases (2,000 resamples, seed 1). It takes
+the cases as independent. They come in families, so the true interval is
+wider. A case without an answer has no class: it is counted apart, as the
+dataset's script does, and its number stands beside the macro F1.
+
+**The board's thresholds**, as recorded from its page on 2026-12-22: a macro
+F1 above 0.576 was third place (AI Scan Skill Engine) and above 0.614 second
+(Cisco's skill-scanner). The board may have moved since and is not read again
+for this run. The report says "above" or "below" for each and claims no place:
+only the board can give one.
+
+**What the figure is, and what it is not.**
+
+- It is the only figure of this benchmark on cases that no rule was written
+  from. It is published whatever it shows.
+- The rules were tuned on the development cases. Their macro F1 there was
+  0.758 at `9cf11b19` and is 0.799 at `7416d025`; by the account of the round
+  that wrote those rules, most of that gain is from one generated set. The development cases are scored again at the frozen
+  commit, before the archive is opened, and that number stands beside the
+  sealed one as a tuned number.
+- The two sets share families (`family_id`), so the figure does not say how
+  Cigua does on families it has not seen.
+- The two sets differ in more than their cases. The development labels are
+  those of v1.0. The subset is v1.1: by the dataset's card 31 of its labels
+  went from suspicious to malicious and the content of 228 of its cases was
+  rewritten.
+- It is scored once. A run that is cut off is reported as cut off, with what
+  was scored, and is not repeated.
+
+**How it is run.** One command, `sealed.py sealed`, in
+[../skilltrustbench](../skilltrustbench/README.md#the-sealed-run). It refuses to
+touch the archive unless the note above names the commit the program was
+built from (with a clean tree) and the SHA-256 of the rules, and it refuses
+when a result is committed, when a scoring was started before, or when the
+process has a network. It then:
+
+1. checks the archive's SHA-256, unpacks it, and lists every file name with
+   `labelfiles.py` (amendment 3);
+2. stages the cases with `run.py stage --sealed`, as the judge's protocol
+   asks. That leaves out the same label files, and it holds back the files
+   that hold a label by their content (amendment 3 of that protocol);
+3. stops before any scan while a list waits for a person: the names with
+   `label`, `verdict` or `answer`, and the files held back. It goes on from
+   the staged set when it is given the SHA-256 of the lists that were read;
+4. scans, maps and scores.
+
+The two protocols differ in two points, and the command settles neither. A
+name that only one of them takes out (a link, or a folder named like a label
+file) stops the run for the maintainer. A file held back by its content is
+scanned under amendment 3 here and waits under the judge's: the run waits
+until a person has read the list and released the files. If one of them does
+hold a label, the maintainer decides, and nothing is scored before that.
+
+The counts of both lists, and the names on them, go into the report. The
+staged set stays on the worker for column (b) and is deleted after it.
+
+**What is published.** The metrics, the confusion matrix and the lists of
+names. No case, label or text of the dataset is committed (CC BY-NC-SA 4.0).
+Amendment 1 allows IDs, hashes and scores and does not name predictions, so
+`predictions.jsonl` is not committed or sent anywhere; it is kept outside the
+repository for the maintainer.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy

@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (SkillTrustBench: the sealed run is prepared, 2026-12-30)
+
+- **The protocol of the one scoring of the 556 sealed cases** is written before the archive is opened ("The sealed run" in `hack/eval/malskillbench/PROTOCOL.md`): what is scored, the metrics and their intervals, the board's thresholds as recorded, the two columns (rules, and rules with the opt-in judge, never blended) and what the figure does not say. The line that names the frozen commit is empty until the rules are frozen. The sealed cases were not opened, and there is no figure yet.
+- `hack/eval/skilltrustbench/sealed.py` makes that run with one command from the scripts that were there (`run.py stage` and its rules mode, `labelfiles.py`, `score.py`). It opens nothing unless the protocol names the commit the program was built from and the SHA-256 of the rules, and it refuses a second scoring, a committed result, another archive or label file, and a process with a network. It lists the file names first and waits when a person has to read them. Its `dev` mode takes the same path on the development cases and compares the macro F1 with the one recorded for a commit.
+
 ### Changed (README: the blind round on planted skill attacks and the judge's rows, 2026-12-30)
 
 - The README's results table gains two rows from the round scored once on the unread half of the planted attacks, with the rules alone and with the opt-in judge side by side: the rules catch 10 of 263, Cisco's skill-scanner 65 (12 without the skills it fails only for a file it cannot read), and Cigua with the opt-in LLM judge 109; 11 of 263 harmless published skills fail with the rules, 16 with the judge and 38 with Cisco. The notes under the table say that the judge is not the default scan, what it cost, that two of its runs disagree on 22 of 251 attacks, and that Cisco is ahead by attack family when all its failures are counted.
