@@ -2,7 +2,8 @@
 # type-checked against policies/schemas/tool_call_input.json; output:
 # core/app.ToolCallOutput (adapters/outbound/opa/schema_test.go).
 # Zero trust: a call is allowed only when an allow rule matches and every
-# argument constraint holds. Deny > argument violation > approval > allow > default.
+# argument constraint holds. Deny > argument violation > a default that blocks
+# an unlisted call > approval > allow > default.
 
 # METADATA
 # scope: package
@@ -103,6 +104,14 @@ needs_approval if {
 	matches(r)
 }
 
+# A call no rule names, under a default that blocks. A flow hit or a plan asks
+# a person about a call the policy allows; it never offers one it does not.
+unlisted_blocked if {
+	count(allow_matches) == 0
+	not needs_approval
+	object.get(policy, "default_action", "") in {"block", ""}
+}
+
 # A2A: the "server" is the peer agent; it must be an allowed peer.
 a2a_peer_denied if {
 	call.protocol == "A2A"
@@ -139,6 +148,8 @@ action := "block" if {
 	grant_missing
 } else := "block" if {
 	flow_block
+} else := "block" if {
+	unlisted_blocked
 } else := "require_approval" if {
 	needs_approval
 } else := "require_approval" if {
@@ -193,6 +204,7 @@ control := "flow" if {
 	not denied
 	not arg_violation
 	not grant_missing
+	not unlisted_blocked
 	count(flow_hits) > 0
 	flow_mode != "monitor"
 } else := "approval" if {

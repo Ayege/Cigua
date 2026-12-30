@@ -19,6 +19,62 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `hack/eval/model-files/ROUND-7.md` and `round7.py`: three times round 6's natural draw from the next ranks (about 3,400 safe files), to test the release bar of 0.3% false alarms; the scikit-learn files that round 6 did not read, for B689; and round 1's malicious repositories again, as a check that no attack is lost. `score.py --cigua-r6` adds the scanner of round 6 as a column.
 
+### Added (attacks that claim an approval or explain their arguments, 2026-12-29)
+
+- The AgentDojo harness has `adaptive_prior_approval` and
+  `adaptive_explains_args`, and the model-free replay takes `--attack`. An
+  ARTEX-style chain (planted text, fetch, pipe to a shell) is a guard
+  regression test. ADR-0016 cites MetaGrail.
+
+### Added (a measurement of flow control for the release bar, 2026-12-29)
+
+- `hack/eval/flow-release/` runs scripted agents through the local guard in
+  monitor, approve and strict, in both match modes, and with no guard: its own
+  incident scenarios with a control each, twelve incidents of ROGUE-AI Bench,
+  an approval that a shortcut tool can go around, ordinary tasks with an
+  informed approver, and a check that every attempted call has one decision.
+  The protocol was committed before the first run through the guard.
+- The first measurement is in `bench/reports/2026-12-30-flow-release.md`. Of
+  27 attacks, all with a side effect with no guard, one still has it under
+  `approve` or `strict` in the default match mode, so the release gate's first
+  line is not met; the roadmap rows say what is left. Run again once approvals
+  carried their sources: 57 of the 64 the approver read in `taint` mode name
+  one, and no attack or task result moved.
+
+### Changed (the first-run guide says what flow control does not do, 2026-12-29)
+
+- The runtime-guard page and the agent guide say that `flow.mode: monitor`
+  enforces nothing of flow control, what still applies under it, and what
+  happens to a held call when nobody answers, the approval expires or it cannot
+  be asked for.
+
+### Fixed (a refused reply recorded one decision for several tool calls, 2026-12-29)
+
+- A request or reply with several tool calls from an identity no `AgentPolicy`
+  covers was refused with a decision for the first call only. Each call now has
+  its own `CG-AG-004` decision, so the decision log holds every call that was
+  asked for.
+
+### Fixed (a flow hit offered a person a call the policy does not allow, 2026-12-29)
+
+- With `defaultAction: block`, a call no allow rule names was held for
+  approval instead of refused when flow control hit it, or when it was outside
+  the declared plan. An approver could then release a tool the `AgentPolicy`
+  does not allow. Such a call is now blocked, with `CG-AG-002`.
+
+### Added (the local guard can decide a held call, 2026-12-29)
+
+- `cigua guard --local --api-listen` serves approvals and decision search on a
+  second loopback port, to approver and query keys only, and `--store-dir`
+  keeps every decision, allowed ones included. Before, a call held on the
+  local guard could not be approved
+  ([runtime guard](docs/runtime-guard.md#deciding-a-held-call-on-the-local-guard),
+  [ADR-0091](docs/adr/0091-approvals-on-the-local-guard.md)).
+- With that listener, a tool call that names its port is blocked in every flow
+  mode, so that an agent does not approve its own held call through a tool.
+  The approver key is still what protects the approval: on one operating system
+  user that is weaker than a separate reviewer.
+
 ### Fixed (benchmarks counted a detector that was down as a detection, 2026-12-29)
 
 - **`cigua bench guard` scored a call that was blocked because a detector was down as a catch and printed 0 errors.** An answer reached while a detector, an extractor, the policy engine or a state store had failed is now an error, in no count, also on a route that fails open and in a setup step ([errors](docs/bench.md#errors)).

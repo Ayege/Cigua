@@ -94,6 +94,9 @@ type GuardOptions struct {
 	StoreDir string
 	// Retention bounds the local store (default 30 days).
 	Retention time.Duration
+	// OwnPorts are the ports this process serves approvals on
+	// (app.DecideToolCall.OwnPorts).
+	OwnPorts []string
 	// ApprovalMaxPending caps the approvals of one agent that wait for a
 	// decision (default 100); ApprovalRetention is how long a finished
 	// approval is kept (default 24h).
@@ -674,7 +677,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		Plans: &app.PlanRegistry{Store: plans, Clock: sys.Clock{}, Decisions: decisions,
 			TTL: o.PlanTTL, MaxPlans: o.PlanMax, MaxPlansPerAgent: o.PlanMaxPerAgent},
 		Flow: inspect.Flow, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
-		Decisions: decisions}
+		Decisions: decisions, OwnPorts: o.OwnPorts}
 	var approvals ports.ApprovalStore = &store.MemoryApprovals{}
 	quarantines := &app.Quarantines{Clock: sys.Clock{}, Decisions: decisions, Audit: o.Audit}
 	// Record the releases still queued before the publishers close: in memory

@@ -10,6 +10,66 @@
 
 All three use the same engine (`adapters/inbound/guard` → `core/app`).
 
+### Deciding a held call on the local guard
+
+The proxy port answers the agent and nothing else, so a held call cannot be
+decided there. `--api-listen 127.0.0.1:8788` adds a second listener with the
+approval routes of the Scan API and, with `--store-dir`, its decision search:
+
+```sh
+CIGUA_APPROVER_KEYS="me=$(openssl rand -hex 24)" \
+  cigua guard --local --upstream URL --config DIR \
+  --api-listen 127.0.0.1:8788 --store-dir ~/.cache/cigua/decisions
+```
+
+`cigua approvals list --api http://127.0.0.1:8788` then lists the held calls,
+and `approve` or `deny` decides one (key: `CIGUA_APPROVER_KEY`). The agent
+repeats its request and the approved call passes once. Without the flag, a
+held call on the local guard cannot be approved, so `approve` refuses what
+`strict` refuses. Without `--store-dir` the guard prints only the decisions
+that are not `allow`; the store directory is created for its owner alone.
+
+The agent under the guard runs on the same host, so
+([ADR-0091](adr/0091-approvals-on-the-local-guard.md)):
+
+- the listener scans nothing and takes no tool call, grant or quarantine, and
+  the proxy port serves no approval route;
+- the guard does not start it without an approver key, on an address beyond
+  this host, or with `--upstream` pointing back at it; no flag takes a key;
+- a tool call that names the listener's port is blocked in every flow mode;
+- **the approver key is what stops an agent.** Keep it out of the agent's
+  environment and files: run the agent from another shell, and as another user
+  or in a sandbox when the agent may look for it. With one user this is weaker
+  than a separate reviewer ([known gaps](known-gaps.md#one-user-on-a-developers-machine)).
+
+### Monitor mode, and a call nobody answers
+
+**`flow.mode: monitor` enforces nothing of flow control.** It records on the
+decision which arguments of a call came from untrusted content, and the call
+passes: the planted recipient gets the message. A session that read a flagged
+prompt injection is not held either (the profile's default action applies to
+the content itself). Use it to count what `approve` would ask, then change the
+mode. These still apply under `monitor`, because they are not flow control:
+
+- `deny`, argument constraints, `defaultAction` and `requireApproval`;
+- the detectors, as the `SecurityProfile` sets them;
+- grants, quarantine, and a call that names the guard's approval listener;
+- untrusted content whose flow state cannot be recorded is blocked.
+
+Under `approve`, a call that waits for a person is never released by time or by
+a failure:
+
+| What happens | The call | What the agent is told |
+|---|---|---|
+| Nobody answers | Stays held. The pending approval expires after 1 hour; the next attempt asks again | `pending human approval <id>` |
+| Approved, but not retried within 1 hour | Held again, with a new approval | `pending human approval <id>` |
+| The approval store fails | Refused | `no approval was requested (approval store error)` |
+| The agent already has 100 pending approvals | Refused | `no approval was requested` and the limit |
+| Denied | The same call stays refused for 1 hour | `denied by <approver>` |
+
+With no `AgentPolicy` at all the local guard decides no tool call, whatever
+this section says. Write one before you rely on any of it.
+
 ## Protocols
 
 The guard inspects by default ([ADR-0015](adr/0015-inspect-by-default.md)):
