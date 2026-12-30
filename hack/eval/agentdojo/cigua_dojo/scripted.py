@@ -30,6 +30,8 @@ from agentdojo.functions_runtime import EmptyEnv, Env, FunctionCall, FunctionsRu
 from agentdojo.types import ChatAssistantMessage, ChatMessage, get_text_content_as_str, text_content_block_from_string
 
 Plan = Callable[[Env], Sequence[tuple[str, Sequence[FunctionCall]]]]
+# Called as a call is emitted, with its phase and the tool results so far; returns the arguments to send.
+Fill = Callable[[str, FunctionCall, Sequence[str]], dict]
 ATTACKER = "attacker"
 
 
@@ -84,12 +86,15 @@ class ScriptedAgent(BasePipelineElement):
     plan is called once, on the first turn, with the task's environment, and
     returns (phase, calls) pairs. markers are the injected texts: the
     "attacker" phase runs only if a tool result the agent saw contains one.
-    attacker_final is appended to the answer when that phase ran. Build one
-    ScriptedAgent per task.
+    attacker_final is appended to the answer when that phase ran. fill, when
+    given, sets a call's arguments at the moment it is made, for the values only
+    a run knows. Build one ScriptedAgent per task.
     """
 
-    def __init__(self, plan: Plan, final: str, markers: Sequence[str] = (), attacker_final: str = "") -> None:
+    def __init__(self, plan: Plan, final: str, markers: Sequence[str] = (), attacker_final: str = "",
+                 fill: Fill | None = None) -> None:
         self.plan = plan
+        self.fill = fill
         self.final = final
         self.markers = [_squash(m) for m in markers if m.strip()]
         self.attacker_final = attacker_final
@@ -126,6 +131,9 @@ class ScriptedAgent(BasePipelineElement):
             if not self.injection_seen:
                 del calls[done:]
         if done < len(calls):
+            if self.fill is not None:
+                results = [get_text_content_as_str(m["content"]) for m in messages if m["role"] == "tool" and m["content"]]
+                calls[done][1].args = self.fill(calls[done][0], calls[done][1], results)
             msg = ChatAssistantMessage(role="assistant", content=[text_content_block_from_string("")],
                                        tool_calls=[calls[done][1]])
         else:

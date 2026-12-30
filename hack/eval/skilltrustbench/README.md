@@ -3,7 +3,8 @@
 Scores Cigua's skill check on [SkillTrustBench](https://huggingface.co/datasets/cuhk-zhuque/SkillTrustBench)'s
 three classes (normal, suspicious, malicious), the way its leaderboard ("v1.1 Three-Class") ranks
 tools: by macro F1, then accuracy, malicious F1 and suspicious F1. The protocol is
-[`../malskillbench/PROTOCOL.md`](../malskillbench/PROTOCOL.md), amendments 1 and 2.
+[`../malskillbench/PROTOCOL.md`](../malskillbench/PROTOCOL.md), amendments 1 to 3 and the section
+"The sealed run".
 
 | File | What it is |
 |---|---|
@@ -11,6 +12,8 @@ tools: by macro F1, then accuracy, malicious F1 and suspicious F1. The protocol 
 | `test_score.py` | tests on made-up data: the numbers by hand, the mapping, the files, the exit codes; with `STB_EVAL` set to the dataset's `tools/scanner_benchmark/evaluate_predictions.py` (which must have the pinned SHA-256, or the test fails) it also compares the numbers with that script, and with `STB_DEV_TRUTH`, `STB_DEV_PREDICTIONS` and `STB_DEV_IDS` set it compares every number on the 4,964 development cases (the IDs must hash to `DEV_IDS_SHA256`, so no sealed case is scored by it) |
 | `labelfiles.py` | the label-file check of amendment 3, run once before the sealed run: lists every file name of every `case_*` directory, then the label files by form and the names to read; with `--remove` it removes the first list. It reads names only and opens no file |
 | `test_labelfiles.py` | its tests, on made-up case directories only |
+| `sealed.py` | the one sealed run (`sealed`) and the same path on the development cases (`dev`): it refuses, lists, stages, scans and scores with the scripts of this folder and of [`../skill-judge`](../skill-judge/README.md), and has no scoring of its own |
+| `test_sealed.py` | its tests, on made-up cases and a made-up program: every refusal, the lists that wait for a person, and a run that was cut off |
 
 ```sh
 python3 -I score.py scan CASES-DIR findings.jsonl --cigua BIN --ids IDS.txt
@@ -22,6 +25,35 @@ STB_EVAL=DEST/evaluate_predictions.py STB_DEV_TRUTH=ground_truth_dev.json STB_DE
     STB_DEV_IDS=dev-ids.txt python3 -I -m unittest            # in this folder
 python3 -I labelfiles.py CASES-DIR NEW-LIST-DIR [--remove]     # amendment 3, before the sealed run only
 ```
+
+### The sealed run
+
+One command, once, after the protocol's frozen line is filled in and the judge's `FROZEN.md` is
+committed for the same files (`COMMIT` is the full ID of the commit that holds it). It is run without a network, here in
+an empty network namespace on Linux:
+
+```sh
+sudo unshare -n sudo -u "$USER" python3 -I sealed.py sealed OUT --cigua BIN --preregistered BIN0 --judge-frozen COMMIT \
+    --source skilltrustbench_556_v1_1.zip --ids ids_556.txt --truth ground_truth.json --official DEST/evaluate_predictions.py
+```
+
+`BIN` is the frozen scanner and `BIN0` the one amendment 1 meant for these cases (`9cf11b19`). Both scan
+every case before a label is read. It stops with exit code 3 when a list waits for a person (the maintainer, not an agent), and prints the flags (`--names-reviewed`,
+`--content-reviewed`) with which the same command goes on from the staged set; the archive is opened
+once. After the scan has started it is never run again. `OUT` holds the lists (`listing.json`,
+`labelfiles/`, `review_names.tsv`, `review_content.tsv`), the staged set that the judge's run reads,
+`predictions.jsonl`, `predictions-preregistered.jsonl` and `result.json`.
+
+The dry run takes the same path on the development cases and fails when the macro F1 is not the one
+recorded for the commit:
+
+```sh
+python3 -I sealed.py dev OUT --cigua BIN --source DEV-DIR --ids dev-ids.txt --truth ground_truth_dev.json \
+    --official DEST/evaluate_predictions.py --commit COMMIT --expect 0.758
+```
+
+With `--preregistered BIN0 --expect-preregistered 0.758` it runs both scanners, and with `--judge-frozen`
+it checks a `FROZEN.md` too.
 
 The dataset's script is CC BY-NC-SA like its cases and is never committed: `official` writes it to a
 path outside the repository (or one that git ignores). Its pin is the dataset commit
@@ -79,6 +111,7 @@ say what the work could reach on data it had seen and not how Cigua does on new 
 | After the final pre-freeze audit's fixes, the same table (rules at `d20a9fd7`, measured at `e5c72d9e`; no finding of any case differs from the run at `84ae5740`) | 0.758 | 0.793 | 0.805 | 0.636 | 0.833 | 0.787 |
 | **Main after the fix rounds of 2026-12-23, the same table (measured at `b4d67f01`, the final test run)** | **0.758** | 0.793 | 0.806 | 0.635 | 0.833 | 0.788 |
 | **The frozen scanner, the same table (`9cf11b19`, measured on 2026-12-28)** | **0.758** | 0.793 | 0.806 | 0.635 | 0.833 | 0.788 |
+| The rules of 2026-12-30, the same table (`7416d025`, by the dry run of `sealed.py`, which also gives the row above again) | 0.799 | 0.843 | 0.857 | 0.650 | 0.889 | 0.886 |
 
 On main at `b4d67f01` (the shell, PowerShell, batch and download-following rules of the fix rounds of
 2026-12-23), 2,031 of the 2,578 malicious cases are called malicious and 483 of the 909 suspicious cases

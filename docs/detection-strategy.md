@@ -68,6 +68,13 @@ with a fixed sign of an effect on the user's files, secrets or network; 15 of
 rules adds at most 2. So judging the effect of the ordered script comes first.
 The signs are upper bounds and no rule; nothing is built.
 
+**The other half, scored once (2026-12-30,
+[report](../bench/reports/2026-12-30-planted-attacks-unread-half.md)):** on the
+263 skills nobody had read, the gate fails 2 (0.8%) with the rules of `main`,
+10 (3.8%) with the quick-wins rules, 106 (40.3%) and 109 (41.4%) with the judge
+beside each, and Cisco's skill-scanner fails 65, 12 without the skills it fails
+only for a file it cannot read. This half is now seen data.
+
 How round 5 went: the 37 false alarms of the two sets of fix round 4 were grouped by the rule that fired. A group got
 a mechanism only where the safe use and the attack differ in structure:
 
@@ -197,6 +204,15 @@ not fail the gate. The rest of the run went to planted attacks, development
 data: with the judge the gate fails 248 of 465 SkillHarm attacks of the read
 half, 1 without. Spent: 1.55 USD of the 10.
 
+It was run a second time the same day, on the unread half of SkillHarm and 263
+harmless published skills, with two sets of rules
+([report](../bench/reports/2026-12-30-planted-attacks-unread-half.md)): the
+gate fails 106 and 109 of the 263 attacks with it, and it added 6 and 5
+failures on the harmless skills, all in Cisco's scanner repository, whose test
+cases include attacks. Two runs on
+the same request do not always agree: 22 of 251 attacks differed at the gate.
+Spent: 1.48 USD more, 3.02 of the 10.
+
 ## Test data: the first thing to settle
 
 MalSkillBench's held-out half has been scored twice and its totals seen, so a
@@ -237,6 +253,12 @@ nothing is measured; the third is proposed.
    second look at set 1): 1 of 28 with the nine rules and without them,
    against 8 for Cisco's skill-scanner with data flow. The round is missed,
    and rules written from known campaigns did not reach other ones.
+   **Set 2, scored 2026-12-30** ([protocol](../hack/eval/wildskills/PROTOCOL-SET-2.md),
+   [report](../bench/reports/2026-12-30-wild-skills-set-2.md)): 18 of 129
+   malicious skills of the ClawHub registry, against 10 for Cisco's scanner,
+   and 249 of 5,000 safe ones, on texts that lost their line breaks. 104 of the
+   111 missed have no finding of what they do. Its half to read and the test
+   half of set 1 are the development data of the next round.
 2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
    accepted 2026-12-29): content digests, near copies and addresses of known
    campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).
@@ -371,7 +393,7 @@ other files and can run beside any of them.
 |---|---|---|
 | Start each round | That round | Not started |
 | The collection rule for a wild set | A real catch rate in rounds 1 and 3 | Second-look scores, reported as such |
-| Open SkillTrustBench's sealed 556 | The leaderboard number | Stays sealed |
+| Open SkillTrustBench's sealed 556 (one scoring approved on 2026-12-30, after the rules are frozen; [protocol](../hack/eval/malskillbench/PROTOCOL.md)) | The leaderboard number | Stays sealed |
 | Any paid run beyond the 10 USD approved for the Claude skill judge | More judge runs, other paid models, rented machines | Not run |
 | Submit a result to an outside board | Publication there | Not submitted |
 

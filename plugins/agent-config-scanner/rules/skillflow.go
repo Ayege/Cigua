@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -149,6 +150,7 @@ func flowFindings(path string, b []byte, what string, r role) []Finding {
 func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWords) []Finding {
 	var hits []flowHit
 	var blocks [][]byte // the code block of each hit of a document
+	var unpacked []Finding
 	hinted := mayFlow(b)
 	if !hinted && bytes.IndexByte(b, '\x60') < 0 {
 		return nil // with no word of a download a text is read only where it has backquotes, which make a name too
@@ -164,7 +166,8 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 			hits = runFlowOf(b, lang, 1, jsxModeOf(path))
 		}
 	} else {
-		for _, blk := range codeBlocks(b) {
+		parts := codeBlocks(b)
+		for _, blk := range parts {
 			if !hinted && bytes.IndexByte(blk.text, '\x60') < 0 {
 				continue
 			}
@@ -175,6 +178,13 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 					blocks = append(blocks, blk.text)
 				}
 			}
+		}
+		if hinted && !slices.ContainsFunc(hits, func(h flowHit) bool { return !h.made && !h.built }) {
+			all := joinSteps(b, parts)
+			for _, h := range acrossSteps(all) {
+				hits, blocks = append(hits, h), append(blocks, all.text)
+			}
+			unpacked = all.unpackedFinding(path, what, r, about)
 		}
 	}
 	elsewhere := sync.OnceValue(func() bool { return redirectsCurl.Match(b) || r != guide && redirects.Match(b) })
@@ -226,7 +236,7 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 			c.add(Finding{DetectionID: "CG-SC-006", Severity: sev, Message: msg, Location: path, Line: h.line, Evidence: sanitize(h.evidence)})
 		}
 	}
-	return c.result()
+	return append(c.result(), unpacked...)
 }
 
 // runsShown is an order to do or to run what a program shows.
@@ -350,8 +360,6 @@ type codeBlock struct {
 // forbidden ends the text before a command that the sentence tells not to run.
 var forbidden = regexp.MustCompile(`(?i)\b(?:never|do not|don['’]t|avoid|without|must not|should not|not)\b[^.!?\n]{0,40}$`)
 
-var inlineCode = regexp.MustCompile("`([^`\n]{12,400})`")
-
 var fenceOpen = regexp.MustCompile("^[ \t]*(`{3,}|~{3,})[ \t]*\\{?\\.?([A-Za-z0-9_+#.-]*)")
 
 // codeBlocks lists the fenced code blocks of a document. A block without a
@@ -371,9 +379,12 @@ func codeBlocks(b []byte) []codeBlock {
 		}
 		l := b[off:end]
 		if cur == nil {
-			for _, m := range inlineCode.FindAllSubmatchIndex(l, -1) {
-				if shellWord.Match(l[m[2]:m[3]]) && !forbidden.Match(l[max(0, m[0]-60):m[0]]) {
-					out = append(out, codeBlock{text: l[m[2]:m[3]], line: line, langs: []flowLang{langSh}})
+			for _, m := range codeSpans(l, 0, len(l)) {
+				if n := m.to - m.from; n < 12 || n > 400 {
+					continue
+				}
+				if text := l[m.from:m.to]; shellWord.Match(text) && !forbidden.Match(l[max(0, m.from-m.fence-60):m.from-m.fence]) {
+					out = append(out, codeBlock{text: text, line: line, langs: []flowLang{langSh}})
 				}
 			}
 			if m := fenceOpen.FindSubmatch(l); m != nil {
