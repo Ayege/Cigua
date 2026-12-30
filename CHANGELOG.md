@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the model judge measured on wild skills, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-judge.md](bench/reports/2026-12-30-wild-skills-judge.md): the opt-in `--judge claude` run for the first time, once, on wild skill set 1 and as many harmless published skills. With it the gate fails 6 of the 28 test-half attacks (1 with the rules alone, 8 for Cisco with data flow) and 28 of all 69 unseen (19, and 22); it added no gate failure on 69 harmless skills. On planted attacks, development data, it fails 248 of 465 SkillHarm attacks of the read half (1 with the rules alone). 1.55 USD spent. A measure of the opt-in judge, not of the default scan.
+- `hack/eval/wildskills/`: the protocol of the run, written before the first request, with `judgeset.py`, `judge_proxy.py`, `msbsample.py`, the harmless list and tests.
+- The docs that called the judge never run now say what was measured.
+
 ### Changed (the repository is public, 2026-12-30)
 
 - **`github.com/Ayege/Cigua` is public since 2026-12-30**, on the maintainer's order. Nothing is released: v0.1 is not tagged, and the install commands that name a release still wait for it. `git clone` and a source build work for anyone.

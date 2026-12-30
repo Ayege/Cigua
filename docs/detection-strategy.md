@@ -176,6 +176,17 @@ where rules are weakest and nowhere else.
   separate column that is never credited to the default scan, with what was
   spent.
 
+**Run so far (2026-12-30).** On the maintainer's order the judge was run once
+on wild skill set 1, ahead of the "after the backlog" and "development half"
+conditions above, which the protocol of that run replaces for it alone
+([report](../bench/reports/2026-12-30-wild-skills-judge.md)). On the 28 skills
+of the test half the gate fails 6 with the judge and 1 without (Cisco with data
+flow 8); on all 69 unseen, 28 and 19 (Cisco 22). On 69 harmless skills it
+added no gate failure. It rates most of what it sees "suspicious", which does
+not fail the gate. The rest of the run went to planted attacks, development
+data: with the judge the gate fails 248 of 465 SkillHarm attacks of the read
+half, 1 without. Spent: 1.55 USD of the 10.
+
 ## Test data: the first thing to settle
 
 MalSkillBench's held-out half has been scored twice and its totals seen, so a
