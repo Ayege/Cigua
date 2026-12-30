@@ -151,5 +151,36 @@ class FlowTest(unittest.TestCase):
                 self.assertNotIn("evil", f.read(), "a slug is published")
 
 
+class ControlTest(unittest.TestCase):
+    def test_the_development_half_alone_as_released_and_flattened(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            msb, out = os.path.join(tmp, "msb"), os.path.join(tmp, "out")
+            rows = []
+            for n, half in enumerate(("dev", "held")):
+                rel = f"b000/{n:05d}/s{n}"
+                os.makedirs(os.path.join(msb, "skills", rel))
+                for name in ("SKILL.md", "run.sh"):
+                    with open(os.path.join(msb, "skills", rel, name), "w", encoding="utf-8") as f:
+                        f.write("---\nname: x\n---\n")
+                rows.append(dict.fromkeys(skills.FIELDS, "") | {"row": str(n), "set": "benign", "half": half, "name": f"s{n}", "dir": rel})
+            set2.save(os.path.join(msb, "manifest.tsv"), skills.FIELDS, rows)
+            set2.flatten(msb, out)
+            texts = {}
+            for kind in ("asis", "flat"):
+                manifest = skills.read(os.path.join(out, kind, "manifest.tsv"))
+                self.assertEqual([r["name"] for r in manifest], ["s0"], "a held-out skill is copied")
+                skills.whole(os.path.join(out, kind, "skills"), manifest)
+                for name in ("SKILL.md", "run.sh"):
+                    with open(os.path.join(out, kind, "skills", manifest[0]["dir"], name), encoding="utf-8") as f:
+                        texts[kind, name] = f.read()
+            self.assertEqual(texts["flat", "SKILL.md"], "--- name: x ---")
+            self.assertEqual({texts["asis", "SKILL.md"], texts["asis", "run.sh"], texts["flat", "run.sh"]}, {"---\nname: x\n---\n"})
+
+    def test_what_is_lost_and_gained(self) -> None:
+        row = {"set": "benign", "vector": "", "content": "", "files": "1"}
+        rows = [row | dict.fromkeys(set2.CONTROL[4:], "clean") | {"cigua-flattened": "flagged"} for _ in range(2)]
+        self.assertIn("benign\tcigua\t0 of 2, 0.0% (0.0 to 65.8)\t2 of 2, 100.0% (34.2 to 100.0)\t0\t2\t0.5000", set2.control(rows))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,8 @@
 # Wild skill set 2: ClawHub Security Signals
 
+**Scored on 2026-12-30** ([record](#scored-2026-12-30)). Read two later sections
+with the text: the correction, and that the data set's texts have no line breaks.
+
 **Written on 2026-12-30, before any file of the data set was downloaded.** The
 maintainer chose the source that day. Read before this was written: the data
 set's page and card, its file listing, the paper, and the host's histograms of
@@ -214,3 +217,48 @@ What follows from that:
 5. **SkillSpector as shipped** is quoted over the rows that have a result, and
    the number without one is given, in place of counting those as not flagged:
    192 of the 206 malicious rows have none.
+
+## Scored 2026-12-30
+
+Scored one time with the programs built from `881b2107` (rules SHA-256 as
+frozen, checked on the machine). Of the 129 unseen, VirusTotal-positive
+malicious skills Cigua catches 18 (14.0%) and Cisco's skill-scanner 10 (7.8%)
+in both modes; primary 3 of 9 for both; stricter is empty; looser 21 and 11 of
+176. Of 5,000 unseen safe skills Cigua flags 249 (5.0%) and Cisco 94 to 100
+(1.9% to 2.0%). No rule changed and no run was repeated. No skill was read. The
+folder of samples was deleted when the work on it ended.
+[Report](../../../bench/reports/2026-12-30-wild-skills-set-2.md).
+
+**The texts have no line breaks.** Found after the scoring: every `SKILL.md` of
+the data set has its white space collapsed to single spaces, which neither its
+card nor the paper says. The scores are of those texts and not of the skills as
+they were published. A control on skills already used for tuning shows that this
+alone doubles the safe skills Cigua flags and cuts its catches of code attacks
+in a `SKILL.md` alone from 101 to 23 of 141. No scanner is called ahead or
+behind on this set. The bundled files keep their line breaks.
+
+**The halves** are in the column `half` of
+[`scores.tsv`](../../../bench/reports/2026-12-30-wild-skills-set-2/scores.tsv).
+The half to test has been scored once and is not read until the rules of a
+later round are frozen.
+
+## Decided, 2026-12-30, after set 1's test half was scored
+
+By the maintainer, for the rounds after this one. It changed nothing in the
+scoring above.
+
+1. **The nine wild-attack rules stay.** On seen data they lose no attack and
+   flag no more safe skills, and taking them out gains nothing. The documents
+   keep saying that they showed no gain on campaigns they were not written
+   from.
+2. **Development data of the next rule round:** the test half of set 1, which
+   is seen data now, and this set's half to read. The rules for samples stay:
+   samples only on a worker, never run, never printed into a session and never
+   copied. Rules are developed from structure that scripts extract on the
+   worker (kinds of file, which step asks for what, kinds of address, which
+   families of rules are silent), not from sample text in a session.
+3. **What passes a round.** The minimum of 63% was set on MalSkillBench's wild
+   half and stays the aim there only. On Datadog's set and on this one a round
+   passes when it catches at least as many skills as the best other scanner run
+   on the same skills, and flags no more safe skills than before. Both are
+   fixed before the scoring.

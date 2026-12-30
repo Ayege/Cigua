@@ -45,7 +45,9 @@ the comparisons behind it, by area, with the caveats of each.
 | Of those, attacks written only as instructions, of 472 | 237 (50%) | Cisco skill-scanner 50 (11%) | Ahead |
 | Of those, attacks with harm in code, of 975 | 689 (71%) | agent-audit 773 (79%); Cisco skill-scanner 630 (65%) | Behind agent-audit, ahead of Cisco |
 | Malicious skills from the wild caught, of 110 held out, fourth look | 61 (55.5%) | Cisco skill-scanner 69 (62.7%) | Behind, within chance |
-| Skills of Datadog's malicious set that no rule was written from, of 69; the label is Datadog's alone ([report](../bench/reports/2026-12-29-wild-skills-set-1.md)) | 11 (15.9%) | Cisco skill-scanner with data flow 22 (31.9%); SkillSpector, its own gate, 21 (30.4%) | Behind; the minimum for the next round (63%, set on MalSkillBench's wild half) is the maintainer's to confirm for this set |
+| Skills of Datadog's malicious set that no rule was written from, of 69; the label is Datadog's alone ([report](../bench/reports/2026-12-29-wild-skills-set-1.md)) | 11 (15.9%) | Cisco skill-scanner with data flow 22 (31.9%); SkillSpector, its own gate, 21 (30.4%) | Behind. A later round passes when it catches at least as many as the best other scanner here and flags no more safe skills than before; the 63% is the aim on MalSkillBench's wild half only |
+| Malicious skills of the ClawHub registry that no rule was written from, of 129, by an automated verdict and VirusTotal; **the texts lost their line breaks** ([wild set 2](../bench/reports/2026-12-30-wild-skills-set-2.md)) | 18 (14.0%) | Cisco skill-scanner 10 (7.8%) | No conclusion: the damage changes each scanner's answers in another way |
+| Safe skills of the same set flagged, of 5,000 | 249 (5.0%) | Cisco skill-scanner 94 (1.9%) | No conclusion, for the same reason |
 | Safe skills flagged, of 1,952 held out, fourth look, **rules of fix round 4, not of the rules of today** | 87 (4.5%) | Cisco skill-scanner 176 (9.0%) | Ahead with those rules; not scored since |
 | Published skills flagged, of 559 from 60 repositories no rule had seen, rules of today ([report](../bench/reports/2026-12-29-malskillbench-round-5.md)): 14 false alarms (2.5%), 6 attack samples from another scanner's test folder, 4 right about the text, 1 kept on purpose | 25 (4.5%) | not run | No comparison |
 | Published skills flagged, of 662 from 40 other repositories, no attack among them, rules of fix round 4 ([report](../bench/reports/2026-12-29-malskillbench-round-4.md)) | 24 (3.6%) | not run | No comparison |
@@ -253,7 +255,11 @@ Cisco's range is its rules alone and its rules with data flow.
   set that no rule was written from, the gate fails on 11, against 22 for
   Cisco's scanner with data flow ([report](../bench/reports/2026-12-29-wild-skills-set-1.md)).
   Nine rules added since for such skills are
-  [counted on seen data only](../bench/reports/2026-12-30-wild-attack-rules.md).
+  [counted on seen data](../bench/reports/2026-12-30-wild-attack-rules.md) and
+  catch nothing more on the half of that set kept for them
+  ([1 of 28](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md)). On a
+  second set, whose texts lost their line breaks, 18 of 129 fail
+  ([report](../bench/reports/2026-12-30-wild-skills-set-2.md)).
 - **Behind on wild attacks:** Cisco catches 69 of 110 and Cigua 61, level
   with agent-audit. The difference is within chance.
 - **Prompt injection, in the guard preview:** detection is as good as the
@@ -554,6 +560,9 @@ Nine rules written since for such skills are frozen and
 [counted on seen data](../bench/reports/2026-12-30-wild-attack-rules.md). On the half of the set kept
 for them they catch 1 of 28, as the rules before them do, against 8 for Cisco's skill-scanner with
 data flow ([second look](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
+On a second set, from the ClawHub registry, 18 of 129 malicious skills fail (Cisco 10) and 249 of
+5,000 safe ones (Cisco 94 to 100), on texts that lost their line breaks
+([report](../bench/reports/2026-12-30-wild-skills-set-2.md)).
 
 **The check of agent skills is not good enough to rely on.** On a
 [public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md) that

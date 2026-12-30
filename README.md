@@ -273,6 +273,7 @@ have not been rescored on that held-out split.
 | How many malicious skills of a benchmark does it catch? | 66% (1,071 of 1,620)† | 56% (agent-audit)† | 🟢 Ahead |
 | How many of those that are only written instructions, with no code? | 50% (237 of 472)† | 11% (Cisco skill-scanner)† | 🟢 Ahead |
 | How many wild malicious skills does the latest frozen rules catch in the held-out test half? | 3.6% (1 of 28) | 28.6% (Cisco skill-scanner with data flow, 8 of 28) | 🔴 Behind |
+| How many malicious skills of a second wild set, whose texts lost their line breaks? | 14% (18 of 129); safe skills flagged 5.0% (249 of 5,000) | 8% (Cisco skill-scanner, 10 of 129); safe skills flagged 1.9% (94) | ⚪ No conclusion |
 | What happened on a published-skill set later used during tuning? | 25 of 559 failed the gate; 14 were reviewed false alarms | Not run | Seen-set result only |
 
 - **Catching more is better; flagging safe files less is better.**
@@ -314,7 +315,11 @@ The limits that matter most for the scanner today:
   rules caught 1 of 28 in the held-out half of Datadog's set, versus 8 of 28
   for Cisco with data flow. The labels were not independently checked, and
   the sample is small
-  ([report](bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
+  ([report](bench/reports/2026-12-30-wild-skills-set-1-test-half.md)). On a
+  second set, from the ClawHub registry, 18 of 129 are caught; its labels are
+  automated and its texts lost their line breaks, which alone changes what
+  the scanners report
+  ([report](bench/reports/2026-12-30-wild-skills-set-2.md)).
 - **Some safe files still fail the gate.** In the latest model-file round, 9
   of 3,287 files drawn as safe were flagged (0.27%; 95% interval 0.14–0.52%);
   2 contained attacks, leaving 7 apparent false alarms (0.21%; 0.10–0.44%).

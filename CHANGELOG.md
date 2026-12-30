@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (wild skill test, set 2: ClawHub Security Signals, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-set-2.md](bench/reports/2026-12-30-wild-skills-set-2.md): the skill rules frozen at `881b2107` scored one time on the ClawHub registry's skills as OpenClaw and NVIDIA published them ([arXiv 2606.01494](https://arxiv.org/abs/2606.01494)). **Cigua catches 18 of 129 unseen malicious skills (14.0%), Cisco's skill-scanner 10 (7.8%); Cigua flags 249 of 5,000 safe ones (5.0%), Cisco 94 to 100 (1.9% to 2.0%).** The labels are automated. No rule changed.
+- **It ranks no scanner:** the data set's `SKILL.md` texts have no line breaks. A control on seen data shows that this alone doubles the safe skills Cigua flags (101 to 208 of 1,962) and cuts its catches of code attacks in a `SKILL.md` alone from 101 to 23 of 141. Known gaps says that such a skill is read badly.
+- `hack/eval/wildskills/`: [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md), written before the download, `set2.py`, `refs.py` and `near/`, with tests; `runset.py run` takes `--jobs` and can leave agent-audit out.
+- **Decided by the maintainer:** the nine wild-attack rules stay; the next rule round is developed from set 1's test half and set 2's half to read; on both wild sets a round passes when it catches at least as many as the best other scanner run and flags no more safe skills than before, and the 63% stays the aim on MalSkillBench's wild half only.
+
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
 
 - **Every cluster row of the `compat` components job has passed**, by hand with its script and versions: Envoy Gateway v1.9.5, v1.10.0 and v1.10.1, Kyverno charts 3.9.2 and 3.10.0, Argo Workflows v4.0.16 and v4.1.7, and Istio 1.31.5 and 1.32.1 in ambient mode (hosts of 2 CPUs and 8 GB, Docker 29.1.3, Kubernetes 1.37.0; not yet on a GitHub runner).

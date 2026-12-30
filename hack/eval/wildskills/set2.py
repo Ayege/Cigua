@@ -8,6 +8,9 @@
     python3 -I set2.py timing CAND SET                    # the skills the tools are timed on
     python3 -I set2.py scores SET/labels.tsv PEERS.tsv FIRST.tsv SCORES.tsv
     python3 -I set2.py tables SCORES.tsv [CIGUA.raw.jsonl]
+    python3 -I set2.py flatten MSB OUT                    # the control: MalSkillBench's development half, OUT/asis and OUT/flat
+    python3 -I set2.py pair ASIS.tsv FLAT.tsv CONTROL.tsv # both answers of each scanner to each of its skills
+    python3 -I set2.py control CONTROL.tsv                # what the lost line breaks change
 
 DATA holds the four files of the data set, whose digests are checked first. Nothing of a skill is run and no text of one is
 printed or put in a table: rows are named by the data set's id. REFS.tsv has a line for each skill of the sets the rules
@@ -355,6 +358,53 @@ def rules(rows: list[Row], raw: str) -> list[str]:
     return out
 
 
+def flatten(msb: str, out: str) -> None:
+    """The skills of the development half twice: as released, and with SKILL.md's white space collapsed as the data set has it."""
+    half = [r for r in skills.read(os.path.join(msb, "manifest.tsv")) if r["half"] == "dev"]
+    for kind in ("asis", "flat"):
+        manifest = []
+        for n, r in enumerate(half):
+            rel = os.path.join(f"b{n // skills.BATCH:03d}", f"{n:05d}", os.path.basename(r["dir"]))
+            dest = os.path.join(out, kind, "skills", rel)
+            shutil.copytree(os.path.join(msb, "skills", r["dir"]), dest, symlinks=True)
+            md = os.path.join(dest, "SKILL.md")
+            if kind == "flat" and os.path.isfile(md):
+                with open(md, encoding="utf-8", errors="replace") as f:
+                    text = " ".join(f.read().split())
+                with open(md, "w", encoding="utf-8") as f:
+                    f.write(text)
+            content, files, size = skills.content(dest)
+            manifest.append(r | {"row": str(n), "content": content, "files": str(files), "bytes": str(size), "dir": rel})
+        save(os.path.join(out, kind, "manifest.tsv"), skills.FIELDS, manifest)
+
+
+CONTROLLED = ("cigua", "cisco", "cisco-flow")
+CONTROL = ("set", "vector", "content", "files", *CONTROLLED, *(t + "-flattened" for t in CONTROLLED))
+
+
+def pair(asis: str, flat: str, out: str) -> None:
+    a, b = skills.read(asis), skills.read(flat)
+    if [(r["row"], r["name"]) for r in a] != [(r["row"], r["name"]) for r in b]:
+        raise SystemExit("the two tables are not of the same skills")
+    save(out, CONTROL, [x | {t + "-flattened": y[t] for t in CONTROLLED} for x, y in zip(a, b)])
+
+
+def control(rows: list[Row]) -> list[str]:
+    out = ["skills\tscanner\tas released\tflattened\tonly as released\tonly flattened\tMcNemar p"]
+    groups = [(k, lambda r, k=k: r["set"] == k) for k in ("generated", "wild", "benign")]
+    groups += [(f"generated {v}", lambda r, v=v: r["set"] == "generated" and r["vector"] == v) for v in ("CI", "PI", "MIXED")]
+    for alone in (False, True):
+        for name, keep in groups:
+            part = [r for r in rows if keep(r) and (not alone or r["files"] == "1")]
+            for t in CONTROLLED if part else ():
+                was, now = ([r[c] == "flagged" for r in part] for c in (t, t + "-flattened"))
+                lost, gained = sum(x and not y for x, y in zip(was, now)), sum(y and not x for x, y in zip(was, now))
+                p = model_tables.mcnemar(lost, gained)
+                out.append(f"{name}{', SKILL.md alone' if alone else ''}\t{t}\t{model_tables.wilson(sum(was), len(part))}\t"
+                           f"{model_tables.wilson(sum(now), len(part))}\t{lost}\t{gained}\t{'< 0.0001' if p < 0.00005 else f'{p:.4f}'}")
+    return out
+
+
 def main(argv: list[str]) -> int:
     cmd, a = (argv[0], argv[1:]) if argv else ("", [])
     if cmd == "gather" and len(a) == 2:
@@ -372,6 +422,12 @@ def main(argv: list[str]) -> int:
     elif cmd == "tables" and len(a) in (1, 2):
         rows = skills.read(a[0])
         print(*report(rows), *(rules(rows, a[1]) if a[1:] else []), sep="\n")
+    elif cmd == "flatten" and len(a) == 2:
+        flatten(*a)
+    elif cmd == "pair" and len(a) == 3:
+        pair(*a)
+    elif cmd == "control" and len(a) == 1:
+        print(*control(skills.read(a[0])), sep="\n")
     else:
         print(__doc__, file=sys.stderr)
         return 2

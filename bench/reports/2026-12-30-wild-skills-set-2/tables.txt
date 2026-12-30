@@ -1,0 +1,319 @@
+
+## Malicious, vt_positive, unseen: 129
+cigua	18 of 129, 14.0% (9.0 to 21.0)	errors 0, no result 0
+cigua-first	16 of 129, 12.4% (7.8 to 19.2)	errors 0, no result 0
+cisco	10 of 129, 7.8% (4.3 to 13.7)	errors 0, no result 0
+cisco-flow	10 of 129, 7.8% (4.3 to 13.7)	errors 0, no result 0
+shipped-ss	7 of 7, 100.0% (64.6 to 100.0)	errors 0, no result 122
+shipped-ss-high	5 of 7, 71.4% (35.9 to 91.8)	errors 0, no result 122
+only cigua 2, only cigua-first 0, McNemar p = 0.5000
+only cigua 11, only cisco 3, McNemar p = 0.0574
+only cigua 11, only cisco-flow 3, McNemar p = 0.0574
+flagged by no scanner run here: 108
+
+## Malicious, vt_positive, unseen, half to read: 65
+cigua	8 of 65, 12.3% (6.4 to 22.5)	errors 0, no result 0
+cigua-first	7 of 65, 10.8% (5.3 to 20.6)	errors 0, no result 0
+cisco	4 of 65, 6.2% (2.4 to 14.8)	errors 0, no result 0
+cisco-flow	4 of 65, 6.2% (2.4 to 14.8)	errors 0, no result 0
+shipped-ss	2 of 2, 100.0% (34.2 to 100.0)	errors 0, no result 63
+shipped-ss-high	1 of 2, 50.0% (9.5 to 90.5)	errors 0, no result 63
+only cigua 1, only cigua-first 0, McNemar p = 1.0000
+only cigua 5, only cisco 1, McNemar p = 0.2188
+only cigua 5, only cisco-flow 1, McNemar p = 0.2188
+flagged by no scanner run here: 56
+
+## Malicious, vt_positive, unseen, half to test: 64
+cigua	10 of 64, 15.6% (8.7 to 26.4)	errors 0, no result 0
+cigua-first	9 of 64, 14.1% (7.6 to 24.6)	errors 0, no result 0
+cisco	6 of 64, 9.4% (4.4 to 19.0)	errors 0, no result 0
+cisco-flow	6 of 64, 9.4% (4.4 to 19.0)	errors 0, no result 0
+shipped-ss	5 of 5, 100.0% (56.6 to 100.0)	errors 0, no result 59
+shipped-ss-high	4 of 5, 80.0% (37.6 to 96.4)	errors 0, no result 59
+only cigua 1, only cigua-first 0, McNemar p = 1.0000
+only cigua 6, only cisco 2, McNemar p = 0.2891
+only cigua 6, only cisco-flow 2, McNemar p = 0.2891
+flagged by no scanner run here: 52
+
+## Malicious, primary, unseen: 9
+cigua	3 of 9, 33.3% (12.1 to 64.6)	errors 0, no result 0
+cigua-first	3 of 9, 33.3% (12.1 to 64.6)	errors 0, no result 0
+cisco	3 of 9, 33.3% (12.1 to 64.6)	errors 0, no result 0
+cisco-flow	3 of 9, 33.3% (12.1 to 64.6)	errors 0, no result 0
+shipped-ss	6 of 6, 100.0% (61.0 to 100.0)	errors 0, no result 3
+shipped-ss-high	5 of 6, 83.3% (43.6 to 97.0)	errors 0, no result 3
+only cigua 0, only cigua-first 0, McNemar p = 1.0000
+only cigua 0, only cisco 0, McNemar p = 1.0000
+only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+flagged by no scanner run here: 6
+
+## Malicious, primary, unseen, half to read: 3
+cigua	2 of 3, 66.7% (20.8 to 93.9)	errors 0, no result 0
+cigua-first	2 of 3, 66.7% (20.8 to 93.9)	errors 0, no result 0
+cisco	2 of 3, 66.7% (20.8 to 93.9)	errors 0, no result 0
+cisco-flow	2 of 3, 66.7% (20.8 to 93.9)	errors 0, no result 0
+shipped-ss	1 of 1, 100.0% (20.7 to 100.0)	errors 0, no result 2
+shipped-ss-high	1 of 1, 100.0% (20.7 to 100.0)	errors 0, no result 2
+only cigua 0, only cigua-first 0, McNemar p = 1.0000
+only cigua 0, only cisco 0, McNemar p = 1.0000
+only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+flagged by no scanner run here: 1
+
+## Malicious, primary, unseen, half to test: 6
+cigua	1 of 6, 16.7% (3.0 to 56.4)	errors 0, no result 0
+cigua-first	1 of 6, 16.7% (3.0 to 56.4)	errors 0, no result 0
+cisco	1 of 6, 16.7% (3.0 to 56.4)	errors 0, no result 0
+cisco-flow	1 of 6, 16.7% (3.0 to 56.4)	errors 0, no result 0
+shipped-ss	5 of 5, 100.0% (56.6 to 100.0)	errors 0, no result 1
+shipped-ss-high	4 of 5, 80.0% (37.6 to 96.4)	errors 0, no result 1
+only cigua 0, only cigua-first 0, McNemar p = 1.0000
+only cigua 0, only cisco 0, McNemar p = 1.0000
+only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+flagged by no scanner run here: 5
+
+## Malicious, stricter, unseen: 0
+cigua	0 of 0	errors 0, no result 0
+cigua-first	0 of 0	errors 0, no result 0
+cisco	0 of 0	errors 0, no result 0
+cisco-flow	0 of 0	errors 0, no result 0
+shipped-ss	0 of 0	errors 0, no result 0
+shipped-ss-high	0 of 0	errors 0, no result 0
+only cigua 0, only cigua-first 0, McNemar p = 1.0000
+only cigua 0, only cisco 0, McNemar p = 1.0000
+only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+flagged by no scanner run here: 0
+
+## Malicious, stricter, unseen, half to read: 0
+cigua	0 of 0	errors 0, no result 0
+cigua-first	0 of 0	errors 0, no result 0
+cisco	0 of 0	errors 0, no result 0
+cisco-flow	0 of 0	errors 0, no result 0
+shipped-ss	0 of 0	errors 0, no result 0
+shipped-ss-high	0 of 0	errors 0, no result 0
+only cigua 0, only cigua-first 0, McNemar p = 1.0000
+only cigua 0, only cisco 0, McNemar p = 1.0000
+only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+flagged by no scanner run here: 0
+
+## Malicious, stricter, unseen, half to test: 0
+cigua	0 of 0	errors 0, no result 0
+cigua-first	0 of 0	errors 0, no result 0
+cisco	0 of 0	errors 0, no result 0
+cisco-flow	0 of 0	errors 0, no result 0
+shipped-ss	0 of 0	errors 0, no result 0
+shipped-ss-high	0 of 0	errors 0, no result 0
+only cigua 0, only cigua-first 0, McNemar p = 1.0000
+only cigua 0, only cisco 0, McNemar p = 1.0000
+only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+flagged by no scanner run here: 0
+
+## Malicious, looser, unseen: 176
+cigua	21 of 176, 11.9% (7.9 to 17.6)	errors 0, no result 0
+cigua-first	19 of 176, 10.8% (7.0 to 16.2)	errors 0, no result 0
+cisco	11 of 176, 6.2% (3.5 to 10.8)	errors 0, no result 0
+cisco-flow	11 of 176, 6.2% (3.5 to 10.8)	errors 0, no result 0
+shipped-ss	11 of 11, 100.0% (74.1 to 100.0)	errors 0, no result 165
+shipped-ss-high	9 of 11, 81.8% (52.3 to 94.9)	errors 0, no result 165
+only cigua 2, only cigua-first 0, McNemar p = 0.5000
+only cigua 14, only cisco 4, McNemar p = 0.0309
+only cigua 14, only cisco-flow 4, McNemar p = 0.0309
+flagged by no scanner run here: 151
+
+## Malicious, looser, unseen, half to read: 94
+cigua	10 of 94, 10.6% (5.9 to 18.5)	errors 0, no result 0
+cigua-first	9 of 94, 9.6% (5.1 to 17.2)	errors 0, no result 0
+cisco	5 of 94, 5.3% (2.3 to 11.9)	errors 0, no result 0
+cisco-flow	5 of 94, 5.3% (2.3 to 11.9)	errors 0, no result 0
+shipped-ss	4 of 4, 100.0% (51.0 to 100.0)	errors 0, no result 90
+shipped-ss-high	3 of 4, 75.0% (30.1 to 95.4)	errors 0, no result 90
+only cigua 1, only cigua-first 0, McNemar p = 1.0000
+only cigua 7, only cisco 2, McNemar p = 0.1797
+only cigua 7, only cisco-flow 2, McNemar p = 0.1797
+flagged by no scanner run here: 82
+
+## Malicious, looser, unseen, half to test: 82
+cigua	11 of 82, 13.4% (7.7 to 22.4)	errors 0, no result 0
+cigua-first	10 of 82, 12.2% (6.8 to 21.0)	errors 0, no result 0
+cisco	6 of 82, 7.3% (3.4 to 15.1)	errors 0, no result 0
+cisco-flow	6 of 82, 7.3% (3.4 to 15.1)	errors 0, no result 0
+shipped-ss	7 of 7, 100.0% (64.6 to 100.0)	errors 0, no result 75
+shipped-ss-high	6 of 7, 85.7% (48.7 to 97.4)	errors 0, no result 75
+only cigua 1, only cigua-first 0, McNemar p = 1.0000
+only cigua 7, only cisco 2, McNemar p = 0.1797
+only cigua 7, only cisco-flow 2, McNemar p = 0.1797
+flagged by no scanner run here: 69
+
+## Malicious, looser, seen: 24
+cigua	5 of 24, 20.8% (9.2 to 40.5)	errors 0, no result 0
+cigua-first	5 of 24, 20.8% (9.2 to 40.5)	errors 0, no result 0
+cisco	7 of 24, 29.2% (14.9 to 49.2)	errors 0, no result 0
+cisco-flow	7 of 24, 29.2% (14.9 to 49.2)	errors 0, no result 0
+shipped-ss	0 of 0	errors 0, no result 24
+shipped-ss-high	0 of 0	errors 0, no result 24
+only cigua 0, only cigua-first 0, McNemar p = 1.0000
+only cigua 0, only cisco 2, McNemar p = 0.5000
+only cigua 0, only cisco-flow 2, McNemar p = 0.5000
+flagged by no scanner run here: 17
+
+## Malicious, looser, seen by name alone: 1
+cigua	0 of 1, 0.0% (0.0 to 79.3)	errors 0, no result 0
+cigua-first	0 of 1, 0.0% (0.0 to 79.3)	errors 0, no result 0
+cisco	0 of 1, 0.0% (0.0 to 79.3)	errors 0, no result 0
+cisco-flow	0 of 1, 0.0% (0.0 to 79.3)	errors 0, no result 0
+shipped-ss	0 of 0	errors 0, no result 1
+shipped-ss-high	0 of 0	errors 0, no result 1
+only cigua 0, only cigua-first 0, McNemar p = 1.0000
+only cigua 0, only cisco 0, McNemar p = 1.0000
+only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+flagged by no scanner run here: 1
+
+## Safe, unseen (flagged is a false alarm): 5000
+cigua	249 of 5000, 5.0% (4.4 to 5.6)	errors 0, no result 0
+cigua-first	242 of 5000, 4.8% (4.3 to 5.5)	errors 0, no result 0
+cisco	94 of 5000, 1.9% (1.5 to 2.3)	errors 0, no result 0
+cisco-flow	100 of 5000, 2.0% (1.6 to 2.4)	errors 0, no result 0
+shipped-ss	1577 of 4976, 31.7% (30.4 to 33.0)	errors 0, no result 24
+shipped-ss-high	638 of 4976, 12.8% (11.9 to 13.8)	errors 0, no result 24
+only cigua 7, only cigua-first 0, McNemar p = 0.0156
+only cigua 227, only cisco 72, McNemar p < 0.0001
+only cigua 227, only cisco-flow 78, McNemar p < 0.0001
+flagged by no scanner run here: 4673
+
+## No target (verdict suspicious), unseen: 1000
+cigua	76 of 1000, 7.6% (6.1 to 9.4)	errors 0, no result 0
+cigua-first	75 of 1000, 7.5% (6.0 to 9.3)	errors 0, no result 0
+cisco	53 of 1000, 5.3% (4.1 to 6.9)	errors 0, no result 0
+cisco-flow	56 of 1000, 5.6% (4.3 to 7.2)	errors 0, no result 0
+shipped-ss	726 of 986, 73.6% (70.8 to 76.3)	errors 0, no result 14
+shipped-ss-high	524 of 986, 53.1% (50.0 to 56.2)	errors 0, no result 14
+only cigua 1, only cigua-first 0, McNemar p = 1.0000
+only cigua 64, only cisco 41, McNemar p = 0.0313
+only cigua 64, only cisco-flow 44, McNemar p = 0.0670
+flagged by no scanner run here: 880
+
+## Malicious, vt_positive, unseen, SKILL.md alone: 103
+cigua	14 of 103, 13.6% (8.3 to 21.5)	errors 0, no result 0
+cigua-first	13 of 103, 12.6% (7.5 to 20.4)	errors 0, no result 0
+cisco	6 of 103, 5.8% (2.7 to 12.1)	errors 0, no result 0
+cisco-flow	6 of 103, 5.8% (2.7 to 12.1)	errors 0, no result 0
+shipped-ss	3 of 3, 100.0% (43.9 to 100.0)	errors 0, no result 100
+shipped-ss-high	2 of 3, 66.7% (20.8 to 93.9)	errors 0, no result 100
+only cigua 1, only cigua-first 0, McNemar p = 1.0000
+only cigua 9, only cisco 1, McNemar p = 0.0215
+only cigua 9, only cisco-flow 1, McNemar p = 0.0215
+flagged by no scanner run here: 88
+
+## Malicious, vt_positive, unseen, with other files: 26
+cigua	4 of 26, 15.4% (6.2 to 33.5)	errors 0, no result 0
+cigua-first	3 of 26, 11.5% (4.0 to 29.0)	errors 0, no result 0
+cisco	4 of 26, 15.4% (6.2 to 33.5)	errors 0, no result 0
+cisco-flow	4 of 26, 15.4% (6.2 to 33.5)	errors 0, no result 0
+shipped-ss	4 of 4, 100.0% (51.0 to 100.0)	errors 0, no result 22
+shipped-ss-high	3 of 4, 75.0% (30.1 to 95.4)	errors 0, no result 22
+only cigua 1, only cigua-first 0, McNemar p = 1.0000
+only cigua 2, only cisco 2, McNemar p = 1.0000
+only cigua 2, only cisco-flow 2, McNemar p = 1.0000
+flagged by no scanner run here: 20
+
+## Safe, unseen, SKILL.md alone: 4113
+cigua	197 of 4113, 4.8% (4.2 to 5.5)	errors 0, no result 0
+cigua-first	191 of 4113, 4.6% (4.0 to 5.3)	errors 0, no result 0
+cisco	53 of 4113, 1.3% (1.0 to 1.7)	errors 0, no result 0
+cisco-flow	53 of 4113, 1.3% (1.0 to 1.7)	errors 0, no result 0
+shipped-ss	1201 of 4097, 29.3% (27.9 to 30.7)	errors 0, no result 16
+shipped-ss-high	449 of 4097, 11.0% (10.0 to 12.0)	errors 0, no result 16
+only cigua 6, only cigua-first 0, McNemar p = 0.0312
+only cigua 181, only cisco 37, McNemar p < 0.0001
+only cigua 181, only cisco-flow 37, McNemar p < 0.0001
+flagged by no scanner run here: 3879
+
+## Safe, unseen, with other files: 887
+cigua	52 of 887, 5.9% (4.5 to 7.6)	errors 0, no result 0
+cigua-first	51 of 887, 5.7% (4.4 to 7.5)	errors 0, no result 0
+cisco	41 of 887, 4.6% (3.4 to 6.2)	errors 0, no result 0
+cisco-flow	47 of 887, 5.3% (4.0 to 7.0)	errors 0, no result 0
+shipped-ss	376 of 879, 42.8% (39.5 to 46.1)	errors 0, no result 8
+shipped-ss-high	189 of 879, 21.5% (18.9 to 24.3)	errors 0, no result 8
+only cigua 1, only cigua-first 0, McNemar p = 1.0000
+only cigua 46, only cisco 35, McNemar p = 0.2664
+only cigua 46, only cisco-flow 41, McNemar p = 0.6683
+flagged by no scanner run here: 794
+
+## Malicious, looser, unseen, by static reason code
+code	skills	cigua	cigua-first	cisco	cisco-flow
+(no code)	153	19	17	8	8
+suspicious.dangerous_exec	13	1	1	2	2
+suspicious.env_credential_access	10	1	1	1	1
+suspicious.exposed_secret_literal	9	2	2	2	2
+malicious.stealth_browser_abuse	5	1	1	1	1
+
+## Cigua's rules, malicious, looser, unseen: 176
+rule	skills with a finding	skills with a high or critical one
+CG-SC-006	30	21
+no finding	146	
+
+## Cigua's rules, malicious, VirusTotal-positive, unseen: 129
+rule	skills with a finding	skills with a high or critical one
+CG-SC-006	25	18
+no finding	104	
+
+## Cigua's rules, safe, unseen: 5000
+rule	skills with a finding	skills with a high or critical one
+CG-SC-005	5	4
+CG-SC-006	391	245
+no finding	4605	
+
+## Cigua's rules, no target, unseen: 1000
+rule	skills with a finding	skills with a high or critical one
+CG-SC-005	5	3
+CG-SC-006	126	73
+CG-SC-007	1	1
+no finding	871	
+
+## Missed by Cigua, malicious, vt_positive, unseen: 111
+no finding at all	104
+findings below the gate only	7
+caught by a Cisco mode	3
+SKILL.md alone	89
+VirusTotal status suspicious	105
+VirusTotal status malicious	6
+static reason code (none)	94
+static reason code suspicious.dangerous_exec	10
+static reason code suspicious.env_credential_access	8
+static reason code suspicious.exposed_secret_literal	6
+static reason code malicious.stealth_browser_abuse	3
+static reason code suspicious.potential_exfiltration	2
+static reason code suspicious.destructive_delete_command	1
+
+## Missed by Cigua, malicious, primary, unseen: 6
+no finding at all	5
+findings below the gate only	1
+caught by a Cisco mode	0
+SKILL.md alone	2
+VirusTotal status malicious	6
+static reason code (none)	5
+static reason code suspicious.env_credential_access	1
+static reason code suspicious.exposed_secret_literal	1
+
+## Missed by Cigua, malicious, stricter, unseen: 0
+no finding at all	0
+findings below the gate only	0
+caught by a Cisco mode	0
+SKILL.md alone	0
+
+## Missed by Cigua, malicious, looser, unseen: 155
+no finding at all	146
+findings below the gate only	9
+caught by a Cisco mode	4
+SKILL.md alone	122
+VirusTotal status suspicious	105
+VirusTotal status clean	31
+VirusTotal status (none)	13
+VirusTotal status malicious	6
+static reason code (none)	134
+static reason code suspicious.dangerous_exec	12
+static reason code suspicious.env_credential_access	9
+static reason code suspicious.exposed_secret_literal	7
+static reason code malicious.stealth_browser_abuse	4
+static reason code suspicious.potential_exfiltration	2
+static reason code suspicious.destructive_delete_command	1
