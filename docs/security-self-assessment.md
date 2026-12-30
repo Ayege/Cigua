@@ -1,7 +1,9 @@
 # Cigua security self-assessment
 
-Format: CNCF TAG Security self-assessment. Status: draft for the CNCF Sandbox
-application (2026-12-01).
+Format: CNCF TAG Security self-assessment. Status: draft (2026-12-01). It was
+written for a CNCF Sandbox application, which was dropped on 2026-12-23
+([ADR-0082](adr/0082-license-agpl-and-commercial-plan.md)); the format is kept
+because it is a useful public account of the project's own security.
 
 ## Metadata
 

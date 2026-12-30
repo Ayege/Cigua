@@ -49,11 +49,13 @@ func sevLabel(s string) string {
 	}
 }
 
-// Status tones: ok is verified passing (green), bad is a failure (red),
-// warn needs a look (amber), off is not measured or not applicable (gray)
-// and neutral is a plain fact.
+// Status tones: ok is verified passing (green), rule is decided by a rule and
+// not measured (teal, never the green of a pass), bad is a failure (red),
+// warn needs a look (amber), off is not measured or not applicable (gray
+// streaks) and neutral is a plain fact.
 const (
 	toneOK      = "ok"
+	toneRule    = "rule"
 	toneBad     = "bad"
 	toneWarn    = "warn"
 	toneOff     = "off"
@@ -64,7 +66,7 @@ const (
 // status looks the same on every page.
 var statusTones = map[string]string{
 	// detection coverage (ADR-0018): never green without evidence
-	StatusMeets: toneOK, StatusDeterministic: toneOK, StatusBelow: toneWarn, StatusUnmeasured: toneOff,
+	StatusMeets: toneOK, StatusDeterministic: toneRule, StatusBelow: toneWarn, StatusUnmeasured: toneOff,
 	"not deployed": toneBad, "disabled": toneBad,
 	// posture results
 	"pass": toneOK, "fail": toneBad, resultWarn: toneWarn, "error": toneBad, "skip": toneOff,
@@ -84,8 +86,11 @@ var statusTones = map[string]string{
 }
 
 // statusWords are status labels that are not the status key in sentence case.
+// A detection decided by a deterministic control reads "Rule-based" on every
+// page; the key stays "deterministic" in links, downloads and the API.
 var statusWords = map[string]string{
 	"not-applicable": "Not applicable", "never": "Never fired", "reevaluate": "Re-evaluate", "used": "Approved and used",
+	StatusDeterministic: "Rule-based", "evidence": "Evidence found",
 }
 
 // tone is the tone of a status word; an unknown word is neutral.

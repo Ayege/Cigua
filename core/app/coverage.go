@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -61,7 +62,22 @@ type CoverageSource struct {
 	// from a floor, or lowers its floor to the guard's `report_floor`
 	// attribute.
 	ReportsFrom float64
+	// NotAdmitted is why the plugin index does not admit the source (not
+	// listed, or not reference; ADR-0079), "" when it does or for a
+	// built-in.
+	NotAdmitted string
+	// Acknowledged is the operator's recorded reason for running a
+	// bring-your-own detector (bringYourOwn on its plugins-file entry).
+	Acknowledged string
+	// Kind is the plugin's kind: "Scanner" for a Scanner plugin; "" or
+	// "Detector" for a detector, built in or a plugin. Only a detector is
+	// under spec.detectors.source (Switched).
+	Kind string
 }
+
+// BringYourOwn returns why s is a bring-your-own detector, or "" when
+// Cigua admits it (domain.BringYourOwn).
+func (s CoverageSource) BringYourOwn() string { return domain.BringYourOwn(s.NotAdmitted, s.Version) }
 
 // CoverageInput is everything the report is computed from.
 type CoverageInput struct {
@@ -89,9 +105,19 @@ type CoverageRow struct {
 	// Detector evidence (best source for the id).
 	Detector, Version, Suite string
 	F1, Recall, FPR          float64
-	InternalOnly             bool // measured only on Cigua's own suites
-	Stale                    bool // scorecard for another version than the one running
-	Reason                   string
+	// NoRecall (and F1) and NoFPR mark rates no scorecard measured: no
+	// attack sample, or no benign sample.
+	NoRecall, NoFPR bool
+	InternalOnly    bool // measured only on Cigua's own suites
+	Stale           bool // scorecard for another version than the one running
+	// BringYourOwn is why the rated detector is bring your own (ADR-0079),
+	// "" when Cigua admits it. Its numbers, if any, are the operator's.
+	BringYourOwn string
+	// Refused marks a row whose only detectors the profile refuses
+	// (spec.detectors.source: admitted): Detector names the first of
+	// them and Reason says why.
+	Refused bool
+	Reason  string
 }
 
 // CoverageReport is the result.
@@ -115,6 +141,8 @@ func (r CoverageReport) Counts() map[string]int {
 // handle that direction, as the guard counts them.
 func ComputeCoverage(in CoverageInput) CoverageReport {
 	in.Profile = SelectDetectors(in)
+	var refused []CoverageSource
+	in.Sources, refused = admittedSources(in.Profile, in.Sources)
 	var rep CoverageReport
 	for _, e := range in.Catalog.All() {
 		if !in.Profile.Rule(e.ID).Enabled || e.Category == domain.CategoryPosture || e.Category == domain.CategoryRedTeam {
@@ -132,6 +160,13 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 			if slices.ContainsFunc(in.Sources, func(s CoverageSource) bool { return hasID(s.IDs, e.ID) }) {
 				row.Reason = "no detector handles " + joinDirections(entryDirections(e))
 			}
+			for _, s := range refused {
+				if hasID(s.IDs, e.ID) {
+					row.Detector, row.Version, row.BringYourOwn, row.Refused = s.Name, s.Version, s.BringYourOwn(), true
+					row.Reason = Refused(Refusal(in.Profile, s))
+					break
+				}
+			}
 		default:
 			row = best
 			row.Severity = e.DefaultSeverity
@@ -139,6 +174,7 @@ func ComputeCoverage(in CoverageInput) CoverageReport {
 		if row.Status == CovDeterministic && found {
 			// Detection still adds signal; keep its numbers visible.
 			row.Detector, row.Version, row.Suite, row.F1, row.Recall, row.FPR = best.Detector, best.Version, best.Suite, best.F1, best.Recall, best.FPR
+			row.NoRecall, row.NoFPR = best.NoRecall, best.NoFPR
 		}
 		rep.Rows = append(rep.Rows, row)
 		rep.Findings = append(rep.Findings, coverageFindings(row)...)
@@ -206,6 +242,9 @@ func joinReason(reason, note string) string {
 	if reason == "" {
 		return note
 	}
+	if note == "" {
+		return reason
+	}
 	return reason + "; " + note
 }
 
@@ -215,7 +254,7 @@ func joinReason(reason, note string) string {
 // source). When the profile pins the id to a source that implements it and
 // handles d, only that source counts; otherwise every one does, as the guard
 // counts them (pinned).
-func bestEvidence(in CoverageInput, e domain.CatalogEntry, d domain.Direction, qualifies func(*domain.Scorecard) bool) (best CoverageRow, found bool) {
+func bestEvidence(in CoverageInput, e domain.CatalogEntry, d domain.Direction, qualifies func(CoverageSource, *domain.Scorecard) bool) (best CoverageRow, found bool) {
 	pin := in.Profile.Rule(e.ID).Pin()
 	if pin != "" && !slices.ContainsFunc(in.Sources, func(s CoverageSource) bool { return s.serves(e.ID, d) && s.Name == pin }) {
 		pin = ""
@@ -225,7 +264,7 @@ func bestEvidence(in CoverageInput, e domain.CatalogEntry, d domain.Direction, q
 			continue
 		}
 		row, sc := evidence(in, e, src)
-		if qualifies != nil && !qualifies(sc) || found && !better(row, best) {
+		if qualifies != nil && !qualifies(src, sc) || found && !better(row, best) {
 			continue
 		}
 		best, found = row, true
@@ -244,18 +283,63 @@ func (s CoverageSource) serves(id domain.DetectionID, d domain.Direction) bool {
 func evidence(in CoverageInput, e domain.CatalogEntry, src CoverageSource) (CoverageRow, *domain.Scorecard) {
 	target := in.Targets.For(e.Category)
 	row := CoverageRow{ID: e.ID, Detector: src.Name, Version: src.Version, Status: CovBelowTarget, Reason: "no Bench scorecard (unmeasured)"}
-	var sc *domain.Scorecard
+	// A bring-your-own detector (ADR-0079) counts only a scorecard of its
+	// exact build: Cigua ships scorecards only for what it admits, so such a
+	// scorecard is the operator's own Bench run.
+	byo := src.BringYourOwn()
+	if byo != "" {
+		row.BringYourOwn = byo
+		row.Reason = "bring your own: no scorecard for this exact build (Cigua scores only what it admits; measure it with `cigua bench`)"
+	}
+	// A suite of benign rows only measures false alarms and nothing else
+	// (its recall and F1 are not numbers), so it is the evidence only where
+	// no suite has an attack sample; over the target it makes the id below
+	// target beside any other evidence. A suite of attacks only is the other
+	// half: its false-positive rate comes from rates, a suite that has
+	// benign rows, and without one the id is not covered.
+	var sc, alarms, benignOnly, rates *domain.Scorecard
 	for i := range in.Scorecards {
 		s := &in.Scorecards[i]
-		if s.Detector != src.Name {
+		if s.Detector != src.Name || byo != "" && (src.Version == "" || s.Version != src.Version) {
 			continue
 		}
-		if _, ok := s.Score(e.ID); !ok {
+		d, ok := s.Score(e.ID)
+		if !ok {
+			continue
+		}
+		if !staleFor(src.Version, s.Version) && d.FP+d.TN > 0 && (rates == nil || preferRates(*s, *rates, in.Targets, e.ID)) {
+			rates = s
+		}
+		if d.BenignOnly() {
+			if benignOnly == nil || preferCard(*s, *benignOnly, src.Version, in.Targets, e.ID, target) {
+				benignOnly = s
+			}
+			if !staleFor(src.Version, s.Version) && d.FPR > target.MaxFPR && (alarms == nil || louder(*s, *alarms, e.ID)) {
+				alarms = s
+			}
 			continue
 		}
 		if sc == nil || preferCard(*s, *sc, src.Version, in.Targets, e.ID, target) {
 			sc = s
 		}
+	}
+	if sc == nil {
+		sc = benignOnly
+		if alarms != nil {
+			sc = alarms
+		}
+	} else if alarms != nil && !unversioned(alarms.Version) && !unversioned(sc.Version) &&
+		domain.CompareVersions(alarms.Version, sc.Version) < 0 {
+		alarms = nil // version unknown: the newest release decides here too
+	}
+	if rates != nil && sc != nil && !unversioned(rates.Version) && !unversioned(sc.Version) &&
+		domain.CompareVersions(rates.Version, sc.Version) < 0 {
+		rates = nil
+	}
+	var over string
+	if alarms != nil {
+		d, _ := alarms.Score(e.ID)
+		over = fmt.Sprintf("false alarms on %s (benign samples only): FPR %.1f%%, target at most %.1f%%", alarms.Suite, 100*d.FPR, 100*target.MaxFPR)
 	}
 	if sc == nil {
 		return row, nil
@@ -276,8 +360,37 @@ func evidence(in CoverageInput, e domain.CatalogEntry, src CoverageSource) (Cove
 			row.Status = CovConfigured
 			row.Reason = joinReason("plugin not verified to answer", row.Reason)
 		}
+	case d.BenignOnly():
+		row.Reason = "no scorecard has an attack sample: " + sc.Suite + " measures false alarms only"
 	default:
 		row.Reason = "below target on " + sc.Suite
+	}
+	row.NoRecall = d.BenignOnly()
+	if d.AttackOnly() {
+		rated := row.Status == CovCovered || row.Status == CovConfigured
+		if rates == nil {
+			row.NoFPR = true
+			if rated {
+				row.Status = CovBelowTarget
+			}
+			row.Reason = joinReason(row.Reason, "false alarms not measured: no scorecard has a benign sample")
+		} else {
+			x, _ := rates.Score(e.ID)
+			row.FPR = x.FPR
+			if rated && x.FPR > target.MaxFPR {
+				row.Status = CovBelowTarget
+			}
+			if alarms == nil || alarms.Suite != rates.Suite {
+				row.Reason = joinReason(row.Reason, fmt.Sprintf("false alarms measured on %s: FPR %.1f%%, target at most %.1f%%", rates.Suite, 100*x.FPR, 100*target.MaxFPR))
+			}
+		}
+	}
+	if over != "" {
+		row.Status = CovBelowTarget
+		row.Reason = joinReason(row.Reason, over)
+	}
+	if byo != "" {
+		row.Reason = joinReason(row.Reason, "scorecard of this exact build; Cigua does not admit the detector, so the numbers are the operator's to stand behind")
 	}
 	return row, sc
 }
@@ -308,6 +421,32 @@ func better(a, b CoverageRow) bool {
 		return !a.InternalOnly
 	}
 	return a.F1 > b.F1
+}
+
+// louder reports whether the false alarms of a say more about id than those
+// of b: the newer release, then the higher rate, then the suite's name so
+// that the order of the files does not decide.
+func louder(a, b domain.Scorecard, id domain.DetectionID) bool {
+	if !unversioned(a.Version) && !unversioned(b.Version) {
+		if c := domain.CompareVersions(a.Version, b.Version); c != 0 {
+			return c > 0
+		}
+	}
+	x, _ := a.Score(id)
+	y, _ := b.Score(id)
+	if x.FPR != y.FPR {
+		return x.FPR > y.FPR
+	}
+	return a.Suite < b.Suite
+}
+
+// preferRates reports whether the false-positive rate of a stands for id
+// before that of b: an external suite's, then the louder one.
+func preferRates(a, b domain.Scorecard, targets domain.QualityTargets, id domain.DetectionID) bool {
+	if ea, eb := !targets.Internal[a.Suite], !targets.Internal[b.Suite]; ea != eb {
+		return ea
+	}
+	return louder(a, b, id)
 }
 
 // preferCard reports whether scorecard a is better evidence than b for id on
@@ -394,6 +533,10 @@ type QualityIndex struct {
 	Targets    domain.QualityTargets
 	// Versions are the running versions per detector name.
 	Versions func(detector string) string
+	// NotAdmitted is why the plugin index does not admit a detector ("":
+	// it does, or nil: not known); a bring-your-own detector is rated only
+	// on scorecards of its exact build (ADR-0079).
+	NotAdmitted func(detector string) string
 }
 
 // Quality returns the measured quality of detector for id.
@@ -409,10 +552,15 @@ func (q *QualityIndex) Quality(detector string, id domain.DetectionID) (domain.D
 	if q.Versions != nil {
 		ver = q.Versions(detector)
 	}
-	row, _ := evidence(CoverageInput{Scorecards: q.Scorecards, Targets: q.Targets}, e, CoverageSource{Name: detector, Version: ver})
+	src := CoverageSource{Name: detector, Version: ver}
+	if q.NotAdmitted != nil {
+		src.NotAdmitted = q.NotAdmitted(detector)
+	}
+	row, _ := evidence(CoverageInput{Scorecards: q.Scorecards, Targets: q.Targets}, e, src)
 	st := row.Status
 	if row.Suite == "" {
 		st = "unmeasured"
 	}
-	return domain.DetectorQuality{Detector: detector, Version: ver, Recall: row.Recall, FPR: row.FPR, Status: st}, true
+	return domain.DetectorQuality{Detector: detector, Version: ver, Recall: row.Recall, FPR: row.FPR,
+		NoRecall: row.NoRecall, NoFPR: row.NoFPR, Status: st}, true
 }

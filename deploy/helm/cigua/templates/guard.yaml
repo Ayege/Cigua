@@ -1,3 +1,23 @@
+{{/* The guard's plugins file, read once at start: its hash rolls the pods. */}}
+{{- define "cigua.guardPlugins" -}}
+{{- if .Values.plugins.tls -}}
+tls: {{ include "cigua.svidFiles" . }}
+{{- end }}
+plugins:
+{{- range .Values.guard.detectors }}
+  - {name: {{ .name }}, kind: Detector, endpoint: {{ .endpoint | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" .endpoint "identity" .identity "plaintext" .plaintext) }}{{ with .bringYourOwn }}, bringYourOwn: {{ . | quote }}{{ end }}}
+{{- end }}
+{{- if .Values.mlDetectors.enabled }}
+{{- range .Values.guard.detectors }}{{ if eq .name "ml-detectors" }}{{ fail "mlDetectors.enabled deploys and registers ml-detectors: remove it from guard.detectors" }}{{ end }}{{ end }}
+  - {name: ml-detectors, kind: Detector, endpoint: "cigua-ml-detectors:50062", {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" "cigua-ml-detectors:50062") }}}
+{{- end }}
+{{- range $name, $x := .Values.extractors }}
+{{- if $x.enabled }}
+{{- $ep := printf "cigua-%s:%v" $name $x.port }}
+  - {name: {{ $name }}, kind: Extractor, endpoint: {{ $ep | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" $ep) }}}
+{{- end }}
+{{- end }}
+{{- end -}}
 {{- if .Values.guard.enabled }}
 {{- $pb := .Values.guard.policyBundle }}
 {{- if $pb.configMap }}
@@ -17,10 +37,18 @@
 {{- end }}
 {{- $svid := or .Values.broker.enabled $tls.enabled }}
 {{- $fs := .Values.guard.flowStore }}
-{{- if not (has $fs.backend (list "memory" "jetstream")) }}
-{{- fail (printf "guard.flowStore.backend=%q: use memory or jetstream" $fs.backend) }}
+{{- $backend := include "cigua.flowBackend" . }}
+{{- if not (has $backend (list "memory" "jetstream")) }}
+{{- fail (printf "guard.flowStore.backend=%q: use memory or jetstream" $backend) }}
 {{- end }}
-{{- if and (eq $fs.backend "jetstream") (or (not $fs.url) (not $fs.hmacKeySecret)) }}
+{{- if not (has .Values.guard.flowRouting (list "" "session-affine" "accept-split")) }}
+{{- fail (printf "guard.flowRouting=%q: use \"\", session-affine or accept-split" .Values.guard.flowRouting) }}
+{{- end }}
+{{- /* What one guard marks or taints in its own memory, another does not see. */}}
+{{- if and (eq $backend "memory") (include "cigua.guardReplicated" .) (not .Values.guard.flowRouting) }}
+{{- fail "more than one guard can run (guard.replicas, guard.autoscaling) on the in-memory flow store, so a session one replica marks or taints is not seen by the others. Set guard.flowStore.url and guard.flowStore.hmacKeySecret (a NATS server 2.14 or later with JetStream; the chart deploys none, ADR-0041), or set guard.flowRouting=accept-split to accept per-replica state. One replica (guard.replicas=1, autoscaling off) needs neither." }}
+{{- end }}
+{{- if and (eq $backend "jetstream") (or (not $fs.url) (not $fs.hmacKeySecret)) }}
 {{- fail "guard.flowStore.backend=jetstream needs guard.flowStore.url (NATS server 2.14 or later) and guard.flowStore.hmacKeySecret (ADR-0041)" }}
 {{- end }}
 {{- $rs := .Values.guard.reasoning }}
@@ -79,19 +107,7 @@ data:
   # Plugin transport (ADR-0046 decision 1): mTLS with each plugin's identity
   # pinned, or plaintext stated per plugin with plugins.tls=false.
   plugins.yaml: |
-    {{- if .Values.plugins.tls }}
-    tls: {{ include "cigua.svidFiles" . }}
-    {{- end }}
-    plugins:
-    {{- range .Values.guard.detectors }}
-      - {name: {{ .name }}, kind: Detector, endpoint: {{ .endpoint | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" .endpoint "identity" .identity "plaintext" .plaintext) }}}
-    {{- end }}
-    {{- range $name, $x := .Values.extractors }}
-    {{- if $x.enabled }}
-    {{- $ep := printf "cigua-%s:%v" $name $x.port }}
-      - {name: {{ $name }}, kind: Extractor, endpoint: {{ $ep | quote }}, {{ include "cigua.pluginTransport" (dict "root" $ "endpoint" $ep) }}}
-    {{- end }}
-    {{- end }}
+    {{- include "cigua.guardPlugins" . | nindent 4 }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -106,10 +122,12 @@ spec:
   template:
     metadata:
       labels: {app.kubernetes.io/name: cigua-guard, app.kubernetes.io/part-of: cigua}
-      {{- if and $pb.configMap $pb.publicKey }}
-      # The guard reads the trusted key at start: a new key (rotation) rolls it.
-      annotations: {cigua.dev/policy-key-sha256: {{ $pb.publicKey | trim | sha256sum }}}
-      {{- end }}
+      annotations:
+        checksum/plugins: {{ include "cigua.guardPlugins" . | sha256sum }}
+        {{- if and $pb.configMap $pb.publicKey }}
+        # The guard reads the trusted key at start: a new key (rotation) rolls it.
+        cigua.dev/policy-key-sha256: {{ $pb.publicKey | trim | sha256sum }}
+        {{- end }}
     spec:
       serviceAccountName: cigua-guard
       # The drain, then queued playbook actions and quarantine releases (up
@@ -137,9 +155,13 @@ spec:
             {{- if .Values.guard.sessionHeader }}
             - -session-header={{ .Values.guard.sessionHeader }}
             {{- end }}
+            {{- if .Values.guard.sessionFromConnection }}
+            - -session-from-connection
+            {{- end }}
             {{- if .Values.guard.sessionKeysSecret }}
             - -session-keys=/var/run/cigua/session-keys
             {{- end }}
+            - -decision-log={{ .Values.guard.decisionLog }}
             - -require-agent-policy={{ .Values.guard.requireAgentPolicy }}
             - -state={{ .Values.guard.state }}
             {{- if eq .Values.guard.state "kubernetes" }}
@@ -157,7 +179,7 @@ spec:
             - -max-request-bytes={{ int64 .Values.guard.maxRequestBytes }}
             - -drain-delay={{ int $drain.delaySeconds }}s
             - -grace={{ int $drain.graceSeconds }}s
-            {{- if eq $fs.backend "jetstream" }}
+            {{- if eq $backend "jetstream" }}
             # Flow state and plans shared through NATS JetStream (ADR-0041).
             - -flow-store=jetstream
             - -flow-store-url={{ $fs.url }}
@@ -262,6 +284,9 @@ spec:
           readinessProbe: {grpc: {port: 9002}, periodSeconds: 5}
           {{- end }}
           livenessProbe: {httpGet: {path: /healthz, port: http}}
+          # The guard listens once it has its shared state; a NATS cluster
+          # that has only just formed takes a while to give it.
+          startupProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 2, failureThreshold: 45}
           volumeMounts:
             - {name: config, mountPath: /etc/cigua/config, readOnly: true}
             - {name: plugins, mountPath: /etc/cigua/plugins, readOnly: true}
@@ -290,7 +315,7 @@ spec:
             {{- with include "cigua.sinkCAMount" $sink }}
             {{- . | nindent 12 }}
             {{- end }}
-            {{- if eq $fs.backend "jetstream" }}
+            {{- if eq $backend "jetstream" }}
             - {name: flow-keys, mountPath: /var/run/cigua/flow-keys, readOnly: true}
             {{- if $fs.credentialsSecret }}
             - {name: flow-store, mountPath: /var/run/cigua/flow-store, readOnly: true}
@@ -303,7 +328,8 @@ spec:
           {{- include "cigua.securityContext" . | nindent 10 }}
       volumes:
         # Owned by the operator (rendered from SecurityProfile/GatewayPolicy/
-        # AgentPolicy CRs); optional so the guard starts before the first render.
+        # AgentPolicy CRs). Optional, so the pod is created before the first
+        # render; the guard exits until the files are there and is restarted.
         - {name: config, configMap: {name: cigua-guard-config, optional: true}}
         - {name: plugins, configMap: {name: cigua-guard-plugins}}
         {{- if .Values.intel.enabled }}
@@ -343,7 +369,7 @@ spec:
         {{- with include "cigua.sinkCAVolume" $sink }}
         {{- . | nindent 8 }}
         {{- end }}
-        {{- if eq $fs.backend "jetstream" }}
+        {{- if eq $backend "jetstream" }}
         - {name: flow-keys, secret: {secretName: {{ $fs.hmacKeySecret }}}}
         {{- if $fs.credentialsSecret }}
         - {name: flow-store, secret: {secretName: {{ $fs.credentialsSecret }}}}
@@ -474,9 +500,6 @@ roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: cigua-guard-plu
 subjects: [{kind: ServiceAccount, name: cigua-guard, namespace: {{ .Release.Namespace }}}]
 {{- else if gt (int .Values.guard.replicas) 1 }}
 {{- fail "guard.state=memory with more than one replica splits approvals, grants and quarantines across replicas; use guard.state=kubernetes or guard.replicas=1" }}
-{{- end }}
-{{- if not (has .Values.guard.flowRouting (list "" "session-affine" "accept-split")) }}
-{{- fail (printf "guard.flowRouting=%q: use \"\", session-affine or accept-split" .Values.guard.flowRouting) }}
 {{- end }}
 {{- if .Values.guard.autoscaling.enabled }}
 ---

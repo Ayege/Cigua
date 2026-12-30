@@ -8,7 +8,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -19,6 +21,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/adapters/outbound/events"
 	"github.com/ayege/cigua/adapters/outbound/findingstore"
 	"github.com/ayege/cigua/adapters/outbound/flowstore"
 	"github.com/ayege/cigua/adapters/outbound/intel"
@@ -33,6 +36,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
+	"github.com/ayege/cigua/plugins/agent-config-scanner/rules"
 )
 
 // GuardOptions configure the runtime guard.
@@ -58,6 +62,9 @@ type GuardOptions struct {
 	// Sink publishes findings as CloudEvents (Knative Broker, SIEM endpoint),
 	// with the headers SinkHeadersEnv names (SinkPublisher).
 	Sink string
+	// DecisionLines, when set, gets one JSON line for every decision that is
+	// not allow (events.DecisionLines), beside Sink and StoreDir.
+	DecisionLines io.Writer
 	// Getenv resolves the sink's header and CA variables (nil: os.Getenv).
 	Getenv  func(string) string
 	Version string
@@ -73,6 +80,11 @@ type GuardOptions struct {
 	// $CIGUA_SCORECARDS, bench/scorecards, /usr/share/cigua/scorecards
 	// that exists (ScorecardDir).
 	ScorecardDir string
+	// PluginIndex is the plugin index that says which plugins Cigua admits
+	// (ADR-0079): the others are labelled bring your own, and a profile
+	// with spec.detectors.source: admitted sends them no traffic. Empty:
+	// PluginIndexPath's lookup; none found: no plugin counts as admitted.
+	PluginIndex string
 	// NoBuiltinDetectors disables the built-in rules (CG-EXF-001,
 	// CG-CODE-001..004, CG-AG-006, CG-SPL-001).
 	NoBuiltinDetectors bool
@@ -82,6 +94,9 @@ type GuardOptions struct {
 	StoreDir string
 	// Retention bounds the local store (default 30 days).
 	Retention time.Duration
+	// OwnPorts are the ports this process serves approvals on
+	// (app.DecideToolCall.OwnPorts).
+	OwnPorts []string
 	// ApprovalMaxPending caps the approvals of one agent that wait for a
 	// decision (default 100); ApprovalRetention is how long a finished
 	// approval is kept (default 24h).
@@ -148,6 +163,10 @@ type GuardOptions struct {
 	// with the deployment's key, so the core hashes without a key of its
 	// own.
 	FlowStores *FlowStores
+	// NoResponseInspection says that the adapter in front of the guard passes
+	// replies unread, tool calls in them included: a finding in untrusted
+	// content then blocks, since no held call could stop it (ADR-0088).
+	NoResponseInspection bool
 	// MaxRequestBytes is the largest request the guard inspects, as
 	// received or decoded (default guard.DefaultMaxRequestBytes).
 	MaxRequestBytes int64
@@ -265,7 +284,8 @@ type snapshot struct {
 	def          domain.Profile
 	routeProfile map[string]domain.Profile
 	policies     []domain.AgentPolicy
-	budget       map[string]int
+	budget       map[string]int // route -> tokens per minute
+	requests     map[string]int // route -> requests per minute
 	prices       map[string]guard.Price
 	bundle       *v1alpha1.Bundle
 	fingerprint  string
@@ -366,6 +386,8 @@ func (g *Guard) Reload() (bool, error) {
 	g.snap.Store(sn)
 	g.selection(sn) // resolve `detector: auto` now, and say what it chose
 	g.Engine.Budget.SetLimits(sn.budget)
+	g.Engine.Requests.SetLimits(sn.requests)
+	g.injectionNotes(sn)
 	return true, nil
 }
 
@@ -435,7 +457,7 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		}
 		profiles[name] = dp
 	}
-	sn := &snapshot{def: domain.DefaultProfile(), routeProfile: map[string]domain.Profile{}, budget: map[string]int{},
+	sn := &snapshot{def: domain.DefaultProfile(), routeProfile: map[string]domain.Profile{}, budget: map[string]int{}, requests: map[string]int{},
 		cards:  loadScorecards(o),
 		prices: map[string]guard.Price{}, bundle: b, mcpAuth: map[string]*guard.MCPAuthPolicy{}, credAud: map[string]string{},
 		protocols: map[string][]domain.Protocol{}}
@@ -484,6 +506,9 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 			if gp.Spec.TokensPerMinute > 0 {
 				sn.budget[key] = gp.Spec.TokensPerMinute
 			}
+			if gp.Spec.RequestsPerMinute > 0 {
+				sn.requests[key] = gp.Spec.RequestsPerMinute
+			}
 			if p, ok := profiles[gp.Spec.Profile]; ok {
 				sn.routeProfile[key] = p
 			}
@@ -498,10 +523,8 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 			}
 		}
 		for _, pr := range gp.Spec.Providers {
-			in, _ := strconv.ParseFloat(pr.CostPer1KInput, 64)
-			out, _ := strconv.ParseFloat(pr.CostPer1KOutput, 64)
-			if pr.Name != "" && (in > 0 || out > 0) {
-				sn.prices[pr.Name] = guard.Price{In: in, Out: out}
+			if price := priceOf(pr); pr.Name != "" && (price.In > 0 || price.Out > 0) {
+				sn.prices[pr.Name] = price
 			}
 		}
 	}
@@ -513,6 +536,26 @@ func loadSnapshot(o GuardOptions) (*snapshot, error) {
 		sn.policies = append(sn.policies, dp)
 	}
 	return sn, nil
+}
+
+// priceOf is a provider's prices. One that no cost can be added with is as
+// unset: a cost counter cannot go down.
+func priceOf(pr v1alpha1.Provider) guard.Price {
+	usd := func(s string) *float64 {
+		v, err := strconv.ParseFloat(s, 64)
+		if err != nil || !(v >= 0) || math.IsInf(v, 0) {
+			return nil
+		}
+		return &v
+	}
+	p := guard.Price{CacheRead: usd(pr.CostPer1KCacheRead), CacheWrite: usd(pr.CostPer1KCacheWrite)}
+	if in := usd(pr.CostPer1KInput); in != nil {
+		p.In = *in
+	}
+	if out := usd(pr.CostPer1KOutput); out != nil {
+		p.Out = *out
+	}
+	return p
 }
 
 // routeKeys are the routes a GatewayPolicy applies to. The ext_proc server
@@ -546,6 +589,11 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	if err != nil {
 		return nil, err
 	}
+	index, err := readIndex(PluginIndexPath(o.PluginIndex))
+	if err != nil {
+		return nil, err
+	}
+	pluginrt.MarkAdmission(&cfg, index)
 	dets, err := pluginrt.NewGRPCDetectors(ctx, cfg.OfKind("Detector"))
 	if err != nil {
 		return nil, err
@@ -579,21 +627,23 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	// `detector: auto` is resolved against the detectors that run and the
 	// scorecards of the snapshot in force (Guard.selection), and
 	// verdicts carry the measured quality from the same scorecards.
-	versionOf := func(name string) string {
+	refOf := func(name string) ports.DetectorRef {
 		for _, r := range runner.Detectors() {
 			if r.Name == name {
-				return r.Version
+				return r
 			}
 		}
-		return ""
+		return ports.DetectorRef{}
 	}
+	versionOf := func(name string) string { return refOf(name).Version }
+	notAdmitted := func(name string) string { return refOf(name).NotAdmitted }
 	var current func() *snapshot
 	inspect.Quality = func(detector string, id domain.DetectionID) (domain.DetectorQuality, bool) {
 		cards := current().cards
 		if len(cards) == 0 {
 			return domain.DetectorQuality{}, false
 		}
-		return (&app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: targets, Versions: versionOf}).Quality(detector, id)
+		return (&app.QualityIndex{Catalog: cat, Scorecards: cards, Targets: targets, Versions: versionOf, NotAdmitted: notAdmitted}).Quality(detector, id)
 	}
 	pubs, err := publishers(o, cat)
 	if err != nil {
@@ -627,7 +677,7 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		Plans: &app.PlanRegistry{Store: plans, Clock: sys.Clock{}, Decisions: decisions,
 			TTL: o.PlanTTL, MaxPlans: o.PlanMax, MaxPlansPerAgent: o.PlanMaxPerAgent},
 		Flow: inspect.Flow, Grants: &app.GrantLedger{Clock: sys.Clock{}, IDs: sys.IDGen{}, Decisions: decisions},
-		Decisions: decisions}
+		Decisions: decisions, OwnPorts: o.OwnPorts}
 	var approvals ports.ApprovalStore = &store.MemoryApprovals{}
 	quarantines := &app.Quarantines{Clock: sys.Clock{}, Decisions: decisions, Audit: o.Audit}
 	// Record the releases still queued before the publishers close: in memory
@@ -729,6 +779,10 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 		// The owner's AgentPolicy may list delegates (ADR-0048 amendment 3).
 		a2a.Policy = g.agentPolicy
 	}
+	if !o.NoResponseInspection {
+		inspect.AgentPolicy = g.agentPolicy
+	}
+	g.injectionNotes(sn)
 	// Policy bundles: a refused reload counts, and every load reports its
 	// unsigned directories as coverage gaps (ADR-0045, ADR-0018).
 	pol.onLoad = func(bs []opa.Bundle) {
@@ -750,7 +804,9 @@ func BuildGuard(ctx context.Context, o GuardOptions) (*Guard, error) {
 	g.Engine = &guard.Engine{
 		Inspect: inspect, ToolCalls: tools, Metrics: metrics,
 		PriceFor:   func(m string) (guard.Price, bool) { p, ok := g.snap.Load().prices[m]; return p, ok },
-		Budget:     &guard.TokenBudget{Limits: sn.budget},
+		Budget:     &guard.MinuteLimit{Limits: sn.budget},
+		Requests:   &guard.MinuteLimit{Limits: sn.requests},
+		Decisions:  decisions,
 		Extract:    &app.ExtractParts{Extractors: exts},
 		Quarantine: quarantines,
 		A2A:        a2a,
@@ -808,7 +864,8 @@ func (g *Guard) PolicyGrants() map[string]string {
 
 // BuiltinDetectors returns the built-in rules: exfiltration URLs
 // (CG-EXF-001), system-prompt leaks (CG-SPL-001), dangerous commands
-// (CG-CODE-001, CG-AG-006) and package installs (CG-CODE-002/003/004)
+// (CG-CODE-001, CG-AG-006), orders in tool descriptions (CG-PI-003, the rules
+// of the agent-config scanner) and package installs (CG-CODE-002/003/004)
 // checked against the AI package watchlist and, when intelDir is set, the
 // local threat-intel cache and registry-name snapshots.
 func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
@@ -820,11 +877,11 @@ func BuiltinDetectors(intelDir string) *app.BuiltinDetectors {
 		go func() { _ = names.Load() }() // in the background: startup does not wait for millions of names
 		pg.Names = names
 	}
-	return &app.BuiltinDetectors{Packages: pg}
+	return &app.BuiltinDetectors{Packages: pg, ToolOrder: func(text string) string { return rules.ToolOrder([]byte(text)) }}
 }
 
 // guardPublishers are where findings and decisions go: the bus (Sink), a
-// local store (StoreDir), or both.
+// local store (StoreDir), or both. Decisions can also go to DecisionLines.
 type guardPublishers struct {
 	findings  ports.FindingPublisher
 	decisions ports.DecisionPublisher
@@ -854,8 +911,14 @@ func publishers(o GuardOptions, cat *domain.Catalog) (guardPublishers, error) {
 		p.store = st
 		fs, ds = append(fs, st), append(ds, st)
 	}
+	if o.DecisionLines != nil {
+		ds = append(ds, &events.DecisionLines{W: o.DecisionLines})
+	}
 	if len(fs) > 0 {
-		p.findings, p.decisions = fs, ds
+		p.findings = fs
+	}
+	if len(ds) > 0 {
+		p.decisions = ds
 	}
 	return p, nil
 }

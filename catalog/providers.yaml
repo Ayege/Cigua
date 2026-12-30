@@ -10,7 +10,8 @@
 # including `/`. A JSON-RPC body is MCP or A2A on every path.
 # Prices are not shipped here: they go stale and would make cost metrics
 # wrong without notice. Operators set them per provider in GatewayPolicy
-# (spec.providers[].costPer1KInput/Output).
+# (spec.providers[].costPer1kInput, costPer1kOutput, costPer1kCacheRead and
+# costPer1kCacheWrite).
 #
 # auth: bearer | x-api-key | api-key | x-goog-api-key | sigv4 | none
 # redteam: openai | responses | anthropic | azure | bedrock | gemini | cohere | "" (none)

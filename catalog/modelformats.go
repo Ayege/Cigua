@@ -29,6 +29,7 @@ func ParseModelFormats(b []byte) ([]domain.ModelFormat, error) {
 			Name       string   `json:"name"`
 			Extensions []string `json:"extensions"`
 			Dirs       []string `json:"dirs"`
+			Shared     bool     `json:"shared"`
 		} `json:"formats"`
 	}
 	if err := yaml.UnmarshalStrict(b, &f); err != nil {
@@ -57,7 +58,7 @@ func ParseModelFormats(b []byte) ([]domain.ModelFormat, error) {
 				seen[list.kind+e] = x.Name
 			}
 		}
-		out = append(out, domain.ModelFormat{Name: x.Name, Extensions: x.Extensions, Dirs: x.Dirs})
+		out = append(out, domain.ModelFormat{Name: x.Name, Extensions: x.Extensions, Dirs: x.Dirs, Shared: x.Shared})
 	}
 	return out, nil
 }

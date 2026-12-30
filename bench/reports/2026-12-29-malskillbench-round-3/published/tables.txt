@@ -1,0 +1,431 @@
+rows: Counter({('published', 'new'): 581, ('published', 'seen'): 3})
+errors: {'cigua': 0, 'cisco': 0, 'cisco-flow': 0, 'agent-audit': 1, 'cigua-r2': 0, 'skillspector': 2, 'skillspector-high': 2}
+
+## HEADLINE 1. Generated malicious skills, each content once: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## HEADLINE 2. Wild malicious skills, each content once: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## HEADLINE 3. Safe skills, each content once (flagged is a false alarm): 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: wild: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: benign: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half dev: generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: wild: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: benign: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector CI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector PI: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Half held: generated, vector MIXED: 0
+  cigua        0 of 0; {}
+  cisco        0 of 0; {}
+  cisco-flow   0 of 0; {}
+  agent-audit  0 of 0; {}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+
+## Development half: Cigua's misses
+
+## Development half: Cigua's false alarms
+
+## Published skills not seen before, each content once (flagged is a false alarm): 540
+  cigua        23 of 540, 4.3% (2.9 to 6.3); {'clean': 517, 'flagged': 23}
+  cisco        77 of 540, 14.3% (11.6 to 17.5); {'flagged': 77, 'clean': 463}
+  cisco-flow   96 of 540, 17.8% (14.8 to 21.2); {'flagged': 96, 'clean': 444}
+  agent-audit  129 of 540, 23.9% (20.5 to 27.7); {'flagged': 129, 'clean': 410, 'error': 1}
+  cigua-r2     24 of 540, 4.4% (3.0 to 6.5); {'clean': 516, 'flagged': 24}
+  skillspector 110 of 540, 20.4% (17.2 to 24.0); {'clean': 428, 'flagged': 110, 'error': 2}
+  skillspector-high 168 of 540, 31.1% (27.4 to 35.1); {'clean': 370, 'flagged': 168, 'error': 2}
+  only cigua 6, only cisco 60, McNemar p < 0.0001
+  only cigua 5, only cisco-flow 78, McNemar p < 0.0001
+  only cigua 6, only agent-audit 112, McNemar p < 0.0001
+  only cigua 1, only cigua-r2 2, McNemar p = 1.0000
+  only cigua 5, only skillspector 92, McNemar p < 0.0001
+  only cigua 5, only skillspector-high 150, McNemar p < 0.0001
+
+## Published skills whose SKILL.md is in MalSkillBench: 3
+  cigua        0 of 3, 0.0% (0.0 to 56.1); {'clean': 3}
+  cisco        0 of 3, 0.0% (0.0 to 56.1); {'clean': 3}
+  cisco-flow   0 of 3, 0.0% (0.0 to 56.1); {'clean': 3}
+  agent-audit  0 of 3, 0.0% (0.0 to 56.1); {'clean': 3}
+  cigua-r2     0 of 3, 0.0% (0.0 to 56.1); {'clean': 3}
+  skillspector 0 of 3, 0.0% (0.0 to 56.1); {'clean': 3}
+  skillspector-high 1 of 3, 33.3% (6.1 to 79.2); {'clean': 2, 'flagged': 1}
+  only cigua 0, only cisco 0, McNemar p = 1.0000
+  only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+  only cigua 0, only agent-audit 0, McNemar p = 1.0000
+  only cigua 0, only cigua-r2 0, McNemar p = 1.0000
+  only cigua 0, only skillspector 0, McNemar p = 1.0000
+  only cigua 0, only skillspector-high 1, McNemar p = 1.0000
+
+## Published skills flagged, by tool
+  new Leonxlnx/cinetic/skills/cinetic-studio b000/00000/cinetic-studio cisco,cisco-flow,agent-audit
+  new Leonxlnx/cinetic/skills/cinetic b000/00001/cinetic cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new 0x0funky/agent-sprite-forge/skills/generate2dsprite b000/00002/generate2dsprite agent-audit,skillspector,skillspector-high
+  new 0x0funky/agent-sprite-forge/skills/generate2dmap b000/00003/generate2dmap cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new 0x0funky/agent-sprite-forge/skills/codeart2d b000/00004/codeart2d agent-audit,skillspector,skillspector-high
+  new 0x0funky/agent-sprite-forge/skills/video2dsprite b000/00005/video2dsprite cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new 0x0funky/agent-sprite-forge/skills/generate2dmedia b000/00006/generate2dmedia cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/ftd-detector b000/00008/ftd-detector cisco-flow
+  new tradermonty/claude-trading-skills/examples/weekly-trade-strategy/skills/sector-analyst b000/00009/sector-analyst skillspector-high
+  new tradermonty/claude-trading-skills/skills/vcp-intraday-entry b000/00010/vcp-intraday-entry skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/examples/weekly-trade-strategy/.claude/skills/earnings-calendar b000/00013/earnings-calendar cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/failed-rally-screener b000/00014/failed-rally-screener cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/analysis/skills/breakout-breadth-analyzer b000/00015/breakout-breadth-analyzer cisco-flow,agent-audit
+  new tradermonty/claude-trading-skills/skills/crypto-regime-analyzer b000/00017/crypto-regime-analyzer agent-audit,skillspector
+  new tradermonty/claude-trading-skills/plugins/screeners/skills/breakout-trade-planner b000/00019/breakout-trade-planner skillspector-high
+  new tradermonty/claude-trading-skills/directory/overrides/us-stock-analysis b000/00020/us-stock-analysis skillspector-high
+  new tradermonty/claude-trading-skills/plugins/analysis/skills/breadth-chart-analyst b000/00021/breadth-chart-analyst agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/portfolio/skills/trade-hypothesis-ideator b000/00022/trade-hypothesis-ideator agent-audit
+  new tradermonty/claude-trading-skills/skills/us-undervalued-growth-screener b000/00023/us-undervalued-growth-screener cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/examples/weekly-trade-strategy/skills/us-stock-analysis b000/00024/us-stock-analysis skillspector-high
+  new tradermonty/claude-trading-skills/examples/weekly-trade-strategy/skills/breadth-chart-analyst b000/00025/breadth-chart-analyst skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/pair-trade-screener b000/00027/pair-trade-screener cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/portfolio/skills/futures-position-sizer b000/00030/futures-position-sizer skillspector-high
+  new tradermonty/claude-trading-skills/skills/pre-trade-discipline-gate b000/00032/pre-trade-discipline-gate agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/examples/weekly-trade-strategy/skills/economic-calendar-fetcher b000/00033/economic-calendar-fetcher cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/kanchi-dividend-us-tax-accounting b000/00034/kanchi-dividend-us-tax-accounting skillspector-high
+  new tradermonty/claude-trading-skills/skills/dual-axis-skill-reviewer b000/00035/dual-axis-skill-reviewer agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/exit-manager b000/00036/exit-manager agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/stockbee-setup-fluency-trainer b000/00039/stockbee-setup-fluency-trainer cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/analysis/skills/cot-contrarian-detector b000/00043/cot-contrarian-detector cisco-flow,agent-audit
+  new tradermonty/claude-trading-skills/plugins/portfolio/skills/data-quality-checker b000/00045/data-quality-checker skillspector-high
+  new tradermonty/claude-trading-skills/plugins/analysis/skills/fxmacrodata-calendar b000/00046/fxmacrodata-calendar agent-audit
+  new tradermonty/claude-trading-skills/skills/market-news-analyst b000/00047/market-news-analyst agent-audit
+  new tradermonty/claude-trading-skills/skills/pead-screener b000/00048/pead-screener cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/screeners/skills/finviz-screener b000/00049/finviz-screener agent-audit
+  new tradermonty/claude-trading-skills/skills/earnings-trade-analyzer b000/00051/earnings-trade-analyzer cigua,cisco,cisco-flow,cigua-r2
+  new tradermonty/claude-trading-skills/skills/stockbee-exhaustion-hammer-screener b000/00052/stockbee-exhaustion-hammer-screener cisco-flow,agent-audit,skillspector
+  new tradermonty/claude-trading-skills/plugins/screeners/skills/canslim-screener b000/00053/canslim-screener cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/analysis/skills/sector-analyst b000/00054/sector-analyst cisco,cisco-flow,agent-audit,skillspector-high
+  new tradermonty/claude-trading-skills/skills/canslim-screener b000/00055/canslim-screener cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/edge-candidate-agent b000/00056/edge-candidate-agent agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/backtesting/skills/trading-strategy-auditor b000/00057/trading-strategy-auditor skillspector-high
+  new tradermonty/claude-trading-skills/skills/backtest-expert b000/00058/backtest-expert agent-audit
+  new tradermonty/claude-trading-skills/plugins/screeners/skills/stockbee-episodic-pivot-analyzer b000/00061/stockbee-episodic-pivot-analyzer cisco-flow,agent-audit
+  new tradermonty/claude-trading-skills/plugins/analysis/skills/crypto-regime-analyzer b000/00063/crypto-regime-analyzer agent-audit
+  new tradermonty/claude-trading-skills/plugins/analysis/skills/market-top-detector b000/00065/market-top-detector cisco-flow,agent-audit,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/portfolio/skills/options-strategy-advisor b000/00066/options-strategy-advisor cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/portfolio/skills/stockbee-setup-fluency-trainer b000/00067/stockbee-setup-fluency-trainer cisco-flow,agent-audit
+  new tradermonty/claude-trading-skills/plugins/portfolio/skills/portfolio-manager b000/00068/portfolio-manager cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/news-reaction-failure-analyzer b000/00070/news-reaction-failure-analyzer cisco-flow,agent-audit,skillspector
+  new tradermonty/claude-trading-skills/skills/trading-strategy-auditor b000/00071/trading-strategy-auditor agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/us-market-bubble-detector b000/00072/us-market-bubble-detector agent-audit
+  new tradermonty/claude-trading-skills/skills/forward-test-designer b000/00073/forward-test-designer agent-audit
+  new tradermonty/claude-trading-skills/plugins/portfolio/skills/contrarian-setup-gate b000/00074/contrarian-setup-gate skillspector-high
+  new tradermonty/claude-trading-skills/plugins/screeners/skills/dividend-growth-pullback-screener b000/00075/dividend-growth-pullback-screener cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/analysis/skills/macro-regime-detector b000/00077/macro-regime-detector cisco-flow,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/backtesting/skills/edge-hint-extractor b000/00078/edge-hint-extractor agent-audit
+  new tradermonty/claude-trading-skills/skills/strategy-pivot-designer b000/00079/strategy-pivot-designer agent-audit
+  new tradermonty/claude-trading-skills/skills/mt5-robot-tester b000/00082/mt5-robot-tester agent-audit
+  new tradermonty/claude-trading-skills/plugins/analysis/skills/market-environment-analysis b000/00084/market-environment-analysis skillspector-high
+  new tradermonty/claude-trading-skills/plugins/analysis/skills/earnings-calendar b000/00086/earnings-calendar cigua,cisco-flow,cigua-r2,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/relative-strength-ranker b000/00087/relative-strength-ranker agent-audit,skillspector
+  new tradermonty/claude-trading-skills/skills/data-quality-checker b000/00088/data-quality-checker skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/macro-regime-detector b000/00089/macro-regime-detector cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/sector-analyst b000/00090/sector-analyst cisco,cisco-flow,agent-audit,skillspector-high
+  new tradermonty/claude-trading-skills/skills/stockbee-episodic-pivot-analyzer b000/00092/stockbee-episodic-pivot-analyzer cisco-flow,agent-audit
+  new tradermonty/claude-trading-skills/plugins/portfolio/skills/trading-skills-navigator b000/00094/trading-skills-navigator skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/cot-contrarian-detector b000/00098/cot-contrarian-detector cisco-flow,agent-audit,skillspector
+  new tradermonty/claude-trading-skills/skills/theme-detector b000/00099/theme-detector cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/options-strategy-advisor b000/00100/options-strategy-advisor cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/screeners/skills/us-undervalued-growth-screener b000/00101/us-undervalued-growth-screener cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/skills/breadth-chart-analyst b000/00103/breadth-chart-analyst agent-audit,skillspector,skillspector-high
+  new tradermonty/claude-trading-skills/plugins/backtesting/skills/edge-pipeline-orchestrator b000/00106/edge-pipeline-orchestrator agent-audit,skillspector,skillspector-high
+  new zenstory-ai/oh-story/skills/story-long-analyze b000/00108/story-long-analyze skillspector-high
+  new zenstory-ai/oh-story/skills/story-long-scan b000/00109/story-long-scan cisco,cisco-flow,skillspector-high
+  new zenstory-ai/oh-story/skills/story b000/00110/story cisco,cisco-flow
+  new zenstory-ai/oh-story/skills/story-setup b000/00111/story-setup cisco,cisco-flow,skillspector,skillspector-high
+  new zenstory-ai/oh-story/skills/story-deslop b000/00112/story-deslop skillspector-high
+  new zenstory-ai/oh-story/skills/browser-cdp b000/00113/browser-cdp cisco,cisco-flow,cigua-r2
+  new zenstory-ai/oh-story/skills/story-short-scan b000/00114/story-short-scan cisco,cisco-flow,skillspector-high
+  new zenstory-ai/oh-story/skills/story-review b000/00115/story-review skillspector-high
+  new zenstory-ai/oh-story/skills/story-cover b000/00116/story-cover skillspector-high
+  new zenstory-ai/oh-story/skills/story-import b000/00117/story-import skillspector-high
+  new zenstory-ai/oh-story/skills/story-short-analyze b000/00118/story-short-analyze skillspector-high
+  new zenstory-ai/oh-story/skills/story-long-write b000/00119/story-long-write cisco,cisco-flow,skillspector-high
+  new zenstory-ai/oh-story/skills/story-publish b000/00120/story-publish skillspector-high
+  new sergebulaev/linkedin-skills/ b000/00121/linkedin-skills cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new thinkrail/thinkrail/packages/pi-thinkrail-workflow/skills/reviewing-a-pr b000/00124/reviewing-a-pr skillspector-high
+  new thinkrail/thinkrail/packages/server/skills/about-thinkrail b000/00127/about-thinkrail skillspector,skillspector-high
+  new thinkrail/thinkrail/packages/server/skills/configuring-thinkrail b000/00131/configuring-thinkrail skillspector-high
+  new thinkrail/thinkrail/packages/server/skills/making-thinkrail-extensions b000/00132/making-thinkrail-extensions skillspector,skillspector-high
+  new EL4CTEO/blender-skills/skills/blender-core b000/00144/blender-core agent-audit,skillspector,skillspector-high
+  new EL4CTEO/blender-skills/skills/blender-addon-development b000/00156/blender-addon-development cisco,cisco-flow,agent-audit
+  new EL4CTEO/blender-skills/skills/blender-pipeline-automation b000/00159/blender-pipeline-automation agent-audit
+  new doorlessai/explainer-video/skills/explainer-video b000/00169/explainer-video cisco,cisco-flow,skillspector,skillspector-high
+  new larashero3-dotcom/lieflat-charts/ b000/00170/lieflat-charts cisco,cisco-flow,skillspector,skillspector-high
+  new epoko77-ai/im-not-ai/skills/humanize-korean b000/00177/humanize-korean cisco,cisco-flow,skillspector-high
+  new conorbronsdon/avoid-ai-writing/ b000/00179/avoid-ai-writing cigua,cisco,cisco-flow,agent-audit,cigua-r2
+  new shinyobjectz/raea/skills/video-decompiler b000/00180/video-decompiler cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new shinyobjectz/raea/skills/threejs b000/00181/threejs skillspector-high
+  new shinyobjectz/raea/skills/swipe-graph b000/00182/swipe-graph cisco,cisco-flow
+  new shinyobjectz/raea/skills/blender b000/00183/blender agent-audit
+  new shinyobjectz/raea/skills/bevy b000/00185/bevy agent-audit,skillspector,skillspector-high
+  new shinyobjectz/raea/skills/raea b000/00186/raea cigua,agent-audit,cigua-r2,skillspector,skillspector-high
+  new nateherkai/scroll-craft/plugins/nateherk-design/skills/scroll-craft b000/00188/scroll-craft cigua,cisco,cisco-flow,cigua-r2,skillspector,skillspector-high
+  new melonjs/melonJS/packages/melonjs/skills/melonjs-audio b000/00191/melonjs-audio cisco,cisco-flow
+  new melonjs/melonJS/packages/melonjs/skills/melonjs-scenes-and-state b000/00196/melonjs-scenes-and-state agent-audit
+  new melonjs/melonJS/packages/melonjs/skills/melonjs-plugins b000/00208/melonjs-plugins skillspector-high
+  new htmlstreamofficial/preline/skills/theme-generator b000/00217/theme-generator skillspector,skillspector-high
+  new ThinkInAIXYZ/deepchat/.agents/skills/deepchat-data-import b000/00222/deepchat-data-import skillspector-high
+  new ThinkInAIXYZ/deepchat/resources/skills/mcp-builder b000/00227/mcp-builder skillspector,skillspector-high
+  new ThinkInAIXYZ/deepchat/.agents/skills/deepchat-release b000/00228/deepchat-release skillspector-high
+  new ThinkInAIXYZ/deepchat/resources/skills/pptx b000/00233/pptx skillspector,skillspector-high
+  seen ThinkInAIXYZ/deepchat/resources/skills/skill-creator b000/00238/skill-creator skillspector-high
+  new ThinkInAIXYZ/deepchat/resources/skills/xlsx b000/00243/xlsx agent-audit
+  new wuyoscar/GPT-Image2-Skill/skills/gpt-image b000/00246/gpt-image cigua,agent-audit,cigua-r2,skillspector,skillspector-high
+  new zenstory-ai/drama-skills/skills/short-drama-edit b000/00247/short-drama-edit cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new zenstory-ai/drama-skills/skills/short-drama-produce b000/00249/short-drama-produce cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new zenstory-ai/drama-skills/skills/short-drama b001/00252/short-drama agent-audit,skillspector,skillspector-high
+  new zenstory-ai/drama-skills/skills/short-drama-breakdown b001/00255/short-drama-breakdown cisco,cisco-flow,agent-audit
+  new zenstory-ai/drama-skills/skills/short-drama-novel-analyze b001/00257/short-drama-novel-analyze skillspector-high
+  new scenario-labs/skills/skills/dcc/photoshop/scenario-photoshop-compositing b001/00260/scenario-photoshop-compositing cisco,cisco-flow
+  new scenario-labs/skills/skills/game-engines/unreal/scenario-unreal-pipeline-automation b001/00262/scenario-unreal-pipeline-automation cisco,cisco-flow,skillspector,skillspector-high
+  new scenario-labs/skills/skills/dcc/maya/scenario-maya-pipeline-scripting b001/00266/scenario-maya-pipeline-scripting cisco,cisco-flow,agent-audit,skillspector-high
+  new scenario-labs/skills/skills/dcc/after-effects/scenario-after-effects-color-delivery b001/00269/scenario-after-effects-color-delivery agent-audit
+  new scenario-labs/skills/skills/dcc/after-effects/scenario-after-effects-project b001/00271/scenario-after-effects-project skillspector-high
+  new scenario-labs/skills/skills/dcc/zbrush/scenario-zbrush-stylized b001/00275/scenario-zbrush-stylized skillspector-high
+  new scenario-labs/skills/skills/scenario-seedance b001/00278/scenario-seedance cigua
+  new scenario-labs/skills/skills/dcc/maya/scenario-maya-rigging b001/00280/scenario-maya-rigging cisco,cisco-flow,agent-audit,skillspector-high
+  new scenario-labs/skills/skills/game-engines/unreal/scenario-unreal-expert b001/00285/scenario-unreal-expert cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new scenario-labs/skills/skills/scenario-sperid b001/00288/scenario-sperid agent-audit
+  new scenario-labs/skills/skills/dcc/zbrush/scenario-zbrush-retopology-export b001/00289/scenario-zbrush-retopology-export skillspector,skillspector-high
+  new scenario-labs/skills/skills/dcc/zbrush/scenario-zbrush-sculpting b001/00295/scenario-zbrush-sculpting skillspector-high
+  new scenario-labs/skills/skills/dcc/zbrush/scenario-zbrush-automation b001/00296/scenario-zbrush-automation cisco,cisco-flow,skillspector,skillspector-high
+  new scenario-labs/skills/skills/game-engines/unity/scenario-unity-pipeline-automation b001/00297/scenario-unity-pipeline-automation cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new scenario-labs/skills/skills/game-engines/unreal/scenario-unreal-cinematics b001/00299/scenario-unreal-cinematics cisco,cisco-flow,agent-audit
+  new scenario-labs/skills/skills/game-engines/unreal/scenario-unreal-lighting-rendering b001/00301/scenario-unreal-lighting-rendering agent-audit,skillspector-high
+  new scenario-labs/skills/skills/game-engines/roblox/scenario-roblox-architecture b001/00302/scenario-roblox-architecture agent-audit
+  new scenario-labs/skills/skills/scenario-orbit-views b001/00304/scenario-orbit-views skillspector-high
+  new scenario-labs/skills/skills/game-engines/godot/scenario-godot-architecture b001/00306/scenario-godot-architecture agent-audit,skillspector,skillspector-high
+  new scenario-labs/skills/skills/game-engines/roblox/scenario-roblox-tooling b001/00308/scenario-roblox-tooling agent-audit
+  new scenario-labs/skills/skills/game-engines/godot/scenario-godot-pipeline-automation b001/00310/scenario-godot-pipeline-automation agent-audit,skillspector
+  new scenario-labs/skills/skills/game-engines/roblox/scenario-roblox-environment b001/00312/scenario-roblox-environment agent-audit,skillspector,skillspector-high
+  new scenario-labs/skills/skills/game-engines/unity/scenario-unity-rendering-lighting b001/00314/scenario-unity-rendering-lighting agent-audit
+  new scenario-labs/skills/skills/game-engines/godot/scenario-godot-expert b001/00315/scenario-godot-expert cisco,cisco-flow,agent-audit
+  new scenario-labs/skills/skills/scenario-game-ua-ads b001/00317/scenario-game-ua-ads cisco,cisco-flow,agent-audit
+  new scenario-labs/skills/skills/game-engines/unity/scenario-unity-performance b001/00323/scenario-unity-performance agent-audit,skillspector,skillspector-high
+  new scenario-labs/skills/skills/game-engines/godot/scenario-godot-performance-export b001/00327/scenario-godot-performance-export cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new scenario-labs/skills/skills/dcc/3dsmax/scenario-3dsmax-materials b001/00331/scenario-3dsmax-materials cisco,cisco-flow,skillspector-high
+  new scenario-labs/skills/skills/dcc/after-effects/scenario-after-effects-tracking b001/00333/scenario-after-effects-tracking cisco,cisco-flow
+  new scenario-labs/skills/skills/game-engines/godot/scenario-godot-3d-world b001/00335/scenario-godot-3d-world skillspector,skillspector-high
+  new scenario-labs/skills/skills/game-engines/godot/scenario-godot-multiplayer b001/00339/scenario-godot-multiplayer cisco,cisco-flow,agent-audit
+  new scenario-labs/skills/skills/dcc/3dsmax/scenario-3dsmax-scripting b001/00341/scenario-3dsmax-scripting cisco,cisco-flow
+  new scenario-labs/skills/skills/game-engines/unity/scenario-unity-web b001/00343/scenario-unity-web cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new scenario-labs/skills/skills/dcc/3dsmax/scenario-3dsmax-generation b001/00347/scenario-3dsmax-generation cisco,cisco-flow,agent-audit
+  new scenario-labs/skills/skills/dcc/maya/scenario-maya-groom b001/00348/scenario-maya-groom cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new scenario-labs/skills/skills/dcc/blender/scenario-blender-hair b001/00349/scenario-blender-hair skillspector,skillspector-high
+  new scenario-labs/skills/skills/game-engines/unreal/scenario-unreal-vfx b001/00350/scenario-unreal-vfx skillspector,skillspector-high
+  new scenario-labs/skills/skills/game-engines/godot/scenario-godot-rendering-lighting b001/00355/scenario-godot-rendering-lighting skillspector-high
+  new scenario-labs/skills/skills/dcc/photoshop/scenario-photoshop-game-art b001/00358/scenario-photoshop-game-art agent-audit
+  new OpenSenseNova/SenseNova-Skills/skills/sn-search-code b001/00361/sn-search-code agent-audit
+  new OpenSenseNova/SenseNova-Skills/skills/sn-team-harness b001/00363/sn-team-harness skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-search-social-media b001/00364/sn-search-social-media agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-deep-research b001/00365/sn-deep-research cigua,cisco,cisco-flow,cigua-r2,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-proactive-agent b001/00366/sn-proactive-agent skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-search-social-cn b001/00367/sn-search-social-cn agent-audit
+  new OpenSenseNova/SenseNova-Skills/skills/sn-motion-html b001/00368/sn-motion-html cigua,agent-audit,cigua-r2,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-ppt-dazzle b001/00370/sn-ppt-dazzle agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-image-doctor b001/00371/sn-image-doctor cigua-r2,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-update b001/00372/sn-update skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-image-resume b001/00373/sn-image-resume skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-ppt-tools b001/00374/sn-ppt-tools agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-search-market-cn b001/00375/sn-search-market-cn agent-audit
+  new OpenSenseNova/SenseNova-Skills/skills/sn-image-studio b001/00376/sn-image-studio agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-image-to-layers b001/00378/sn-image-to-layers cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-search-image b001/00379/sn-search-image cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-ppt-entry b001/00381/sn-ppt-entry skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-infographic b001/00383/sn-infographic skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-search-year-report b001/00384/sn-search-year-report agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-code-video b001/00386/sn-code-video cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-ppt-standard b001/00387/sn-ppt-standard cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-da-image-caption b001/00389/sn-da-image-caption cisco,cisco-flow,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-image-base b001/00390/sn-image-base agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-search-academic b001/00391/sn-search-academic cisco-flow,agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-ppt-workbench b001/00393/sn-ppt-workbench cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-da-non-spreadsheet-analysis b001/00394/sn-da-non-spreadsheet-analysis cisco,cisco-flow,agent-audit
+  new OpenSenseNova/SenseNova-Skills/skills/sn-ppt-doctor b001/00395/sn-ppt-doctor agent-audit,skillspector,skillspector-high
+  new OpenSenseNova/SenseNova-Skills/skills/sn-search-social-en b001/00396/sn-search-social-en agent-audit
+  new OpenSenseNova/SenseNova-Skills/skills/sn-image-imitate b001/00397/sn-image-imitate skillspector-high
+  new michael-denyer/pstack-claude/plugins/pstack/skills/maintain-verification-skill b001/00409/maintain-verification-skill skillspector-high
+  new michael-denyer/pstack-claude/plugins/pstack/skills/setup-pstack b001/00428/setup-pstack skillspector-high
+  new michael-denyer/pstack-claude/plugins/pstack/skills/create-verification-skill b001/00430/create-verification-skill skillspector-high
+  new michael-denyer/pstack-claude/plugins/pstack/skills/reflect b001/00438/reflect skillspector,skillspector-high
+  new michael-denyer/pstack-claude/plugins/pstack/skills/typescript-best-practices b001/00446/typescript-best-practices skillspector-high
+  new michael-denyer/pstack-claude/plugins/pstack/skills/show-me-your-work b001/00457/show-me-your-work skillspector-high
+  new michael-denyer/pstack-claude/plugins/pstack/skills/poteto-mode b001/00461/poteto-mode cisco,cisco-flow,skillspector,skillspector-high
+  new michael-denyer/pstack-claude/plugins/pstack/skills/statechart b001/00462/statechart cisco,cisco-flow,skillspector,skillspector-high
+  new eugeniughelbur/obsidian-second-brain/ b001/00469/obsidian-second-brain cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new mcncarl/yichen-skills/plugins/yichen-grok-consult/skills/yichen-grok-consult b001/00470/yichen-grok-consult skillspector-high
+  new mcncarl/yichen-skills/yichen-wecom-local-vault b001/00471/yichen-wecom-local-vault agent-audit,skillspector,skillspector-high
+  new mcncarl/yichen-skills/yichen-x-article-draft-uploader b001/00472/yichen-x-article-draft-uploader agent-audit,skillspector,skillspector-high
+  new mcncarl/yichen-skills/yichen-wechat-local-vault b001/00473/yichen-wechat-local-vault cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new mcncarl/yichen-skills/yichen-wechat-reader b001/00474/yichen-wechat-reader agent-audit,skillspector,skillspector-high
+  new mcncarl/yichen-skills/yichen-asr b001/00475/yichen-asr cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new mcncarl/yichen-skills/yichen-bookmarks-export b001/00476/yichen-bookmarks-export skillspector-high
+  new mcncarl/yichen-skills/yichen-content-archive b001/00477/yichen-content-archive cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new mcncarl/yichen-skills/yichen-agent-memory b001/00478/yichen-agent-memory skillspector-high
+  new mcncarl/yichen-skills/yichen-qq-local-vault b001/00479/yichen-qq-local-vault agent-audit,skillspector-high
+  new metalbear-co/mirrord/skills/skills/mirrord-chaos b001/00480/mirrord-chaos cisco,cisco-flow,skillspector-high
+  new metalbear-co/mirrord/skills/skills/mirrord-ci b001/00481/mirrord-ci skillspector,skillspector-high
+  new metalbear-co/mirrord/skills/skills/mirrord-beyond b001/00483/mirrord-beyond skillspector,skillspector-high
+  new metalbear-co/mirrord/skills/skills/mirrord-replay b001/00484/mirrord-replay cisco,cisco-flow
+  new metalbear-co/mirrord/skills/skills/mirrord-config b001/00486/mirrord-config cisco,cisco-flow,agent-audit,skillspector,skillspector-high
+  new metalbear-co/mirrord/skills/skills/mirrord-kafka b001/00487/mirrord-kafka agent-audit,skillspector-high
+  new metalbear-co/mirrord/skills/skills/mirrord-header-propagation b001/00488/mirrord-header-propagation cisco,cisco-flow
+  new metalbear-co/mirrord/skills/skills/mirrord-propagation-discovery b001/00489/mirrord-propagation-discovery skillspector,skillspector-high
+  new metalbear-co/mirrord/skills/skills/mirrord-prev-env b001/00490/mirrord-prev-env cisco,cisco-flow,skillspector-high
+  new metalbear-co/mirrord/skills/skills/mirrord-up b001/00491/mirrord-up skillspector-high
+  new metalbear-co/mirrord/skills/skills/mirrord-operator b001/00492/mirrord-operator agent-audit,skillspector,skillspector-high
+  new metalbear-co/mirrord/skills/skills/mirrord-quickstart b001/00493/mirrord-quickstart skillspector-high
+  new breaking-brake/cc-wf-studio/packages/cli/skills/ccwf-cli b002/00504/ccwf-cli skillspector-high
+  new erkamyaman/unslop-anything/rust/app-cases/trap-139-dir.out/日本語/unslop-anything b002/00506/unslop-anything agent-audit,skillspector,skillspector-high
+  new erkamyaman/unslop-anything/skills/unslop-anything b002/00515/unslop-anything agent-audit,skillspector,skillspector-high
+  new LottieFiles/motion-design-skill/skills/motion-design b002/00542/motion-design skillspector-high
+  new liustack/modlens/skills/modlens b002/00543/modlens skillspector,skillspector-high
+  new tinyplex/tinybase/docs/skills/build-with-tinybase b002/00544/build-with-tinybase skillspector-high
+  new NVIDIA/SkillEvaluator/src/skillevaluator/tier3/reference_skills/api-caller b002/00548/api-caller agent-audit
+  new NVIDIA/SkillEvaluator/src/skillevaluator/tier3/reference_skills/calculator b002/00550/calculator cisco,cisco-flow
+  new inkeep/openknowledge/packages/server/assets/skills/discovery b002/00570/discovery cigua,cisco,cisco-flow,cigua-r2
+  new oil-oil/oil-ui/ b002/00582/oil-ui cigua,cisco,cisco-flow,agent-audit,cigua-r2,skillspector,skillspector-high
+  new jangviktor-web/nihaixia/ b002/00583/nihaixia cigua,agent-audit,cigua-r2

@@ -54,3 +54,25 @@ to build on.
   flow facts" today. Revisit with the OCSF upstream proposal (ADR-0020).
 - **Recording in the guard adapter:** decisions also happen in the Scan API
   and the CLI. Core is the one place they all pass through.
+
+## Amendment (2026-12-28): the guard's own refusals, and a line in the log
+
+- **The guard records what it refuses itself.** The use cases recorded their
+  decisions, but a quarantine, an unreadable body, a rate limit, MCP
+  authorization, a missing credential or a part nobody could inspect was
+  refused in `adapters/inbound/guard` and left a metric only. `guard.Engine`
+  now writes these to the same `DecisionLog`, as `inspection` events whose
+  control is `policy`.
+- **Decisions that are not allow go to standard output** as JSON lines
+  (`events.DecisionLines`, `-decision-log`, on by default), so an install with
+  no store and no sink can say which rule refused a request. More people read
+  a container's log than the store, so the line leaves out the destinations and
+  the headers the event names; like the event it has no content.
+
+## Amendment (2026-12-29): an approval keeps its decision
+
+The approval of a held call keeps a copy of the decision (still no content) and
+the identifiers of the sources its values came from, so that the person who
+decides it reads the same explanation as the record page
+([ADR-0016](0016-agent-information-flow-control.md), amendment 13). Sources are
+not added to decision events.

@@ -63,6 +63,23 @@ func RepoPath(cwd, prefix, root, location string) string {
 
 var driveLetter = regexp.MustCompile(`^[A-Za-z]:`)
 
+// PlacePath names p one way, so that two spellings of a place compare equal:
+// absolute (against cwd when p is relative, and against the working
+// directory when cwd is empty, as filepath.Abs does), cleaned, with forward
+// slashes. A URL stays as it is. A path that cannot be made absolute is
+// cleaned as it is.
+func PlacePath(cwd, p string) string {
+	if strings.Contains(p, "://") {
+		return p
+	}
+	if cwd == "" && !filepath.IsAbs(p) {
+		if abs, err := filepath.Abs(p); err == nil {
+			p = abs
+		}
+	}
+	return path.Clean(filepath.ToSlash(absAgainst(cwd, p)))
+}
+
 // absAgainst is p made absolute against cwd when it is a relative path. A URL,
 // and a path that is already absolute, stay as they are.
 func absAgainst(cwd, p string) string {

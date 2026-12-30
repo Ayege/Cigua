@@ -121,6 +121,16 @@ spec:
                 items:
                   description: Provider is an upstream LLM provider route.
                   properties:
+                    costPer1kCacheRead:
+                      description: |-
+                        CostPer1KCacheRead and CostPer1KCacheWrite price the input tokens the
+                        provider reads from and writes to its prompt cache, as decimal strings
+                        in USD. Unset, they cost CostPer1KInput.
+                      maxLength: 32
+                      type: string
+                    costPer1kCacheWrite:
+                      maxLength: 32
+                      type: string
                     costPer1kInput:
                       description: CostPer1KInput/Output are decimal strings in USD
                         for cost accounting.
@@ -144,6 +154,9 @@ spec:
                 maxItems: 32
                 type: array
               requestsPerMinute:
+                description: |-
+                  RequestsPerMinute limits the route's requests over a sliding minute, per
+                  guard replica; past it the guard answers 429. Zero is no limit.
                 type: integer
               targetRef:
                 description: TargetRef names the Gateway API HTTPRoute (Envoy Gateway,
@@ -151,6 +164,10 @@ spec:
                 maxLength: 253
                 type: string
               tokensPerMinute:
+                description: |-
+                  TokensPerMinute limits the tokens the route's requests and replies use
+                  over a sliding minute, per guard replica; past it the guard answers 429.
+                  Zero is no limit.
                 type: integer
             required:
             - profile
@@ -269,6 +286,16 @@ spec:
                 items:
                   description: Provider is an upstream LLM provider route.
                   properties:
+                    costPer1kCacheRead:
+                      description: |-
+                        CostPer1KCacheRead and CostPer1KCacheWrite price the input tokens the
+                        provider reads from and writes to its prompt cache, as decimal strings
+                        in USD. Unset, they cost CostPer1KInput.
+                      maxLength: 32
+                      type: string
+                    costPer1kCacheWrite:
+                      maxLength: 32
+                      type: string
                     costPer1kInput:
                       description: CostPer1KInput/Output are decimal strings in USD
                         for cost accounting.
@@ -292,6 +319,9 @@ spec:
                 maxItems: 32
                 type: array
               requestsPerMinute:
+                description: |-
+                  RequestsPerMinute limits the route's requests over a sliding minute, per
+                  guard replica; past it the guard answers 429. Zero is no limit.
                 type: integer
               targetRef:
                 description: TargetRef names the Gateway API HTTPRoute (Envoy Gateway,
@@ -299,6 +329,10 @@ spec:
                 maxLength: 253
                 type: string
               tokensPerMinute:
+                description: |-
+                  TokensPerMinute limits the tokens the route's requests and replies use
+                  over a sliding minute, per guard replica; past it the guard answers 429.
+                  Zero is no limit.
                 type: integer
             required:
             - profile

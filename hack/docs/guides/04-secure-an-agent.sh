@@ -10,6 +10,12 @@ call() {
       '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: $t, arguments: $a}}')" |
     jq '.result.content[0].text // .error.data'
 }
+scall() {
+  curl -s http://127.0.0.1:18730/mcp -H 'content-type: application/json' -H "x-cigua-session: $1" \
+    -d "$(jq -n --arg t "$2" --argjson a "$3" \
+      '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: $t, arguments: $a}}')" |
+    jq '.result.content[0].text // .error.data'
+}
 toolcall() {
   curl -s http://127.0.0.1:18740/v1/toolcall \
     -H 'authorization: Bearer agent-key-123' -H 'content-type: application/json' \
@@ -28,6 +34,8 @@ metadata:
 spec:
   defaultAction: block
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  detections:
+    - {id: CG-DLP-001, action: redact}
 ---
 apiVersion: cigua.dev/v1beta1
 kind: AgentPolicy
@@ -37,6 +45,7 @@ spec:
   agents: ["spiffe://acme.dev/ns/support/*"]   # who this policy covers
   allow:
     - {server: "*", tool: "lookup_*"}
+    - {server: "*", tool: add_note}
     - server: "*"
       tool: read_file
       args:
@@ -45,7 +54,11 @@ spec:
     - {server: "*", tool: "delete_*"}
   requireApproval:
     - {server: "*", tool: "refund"}
+  toolClasses:                                  # what each tool does; unlisted means privileged
+    - {server: "*", tool: "lookup_*", class: read}
+    - {server: "*", tool: read_file, class: read}
   defaultAction: block                          # zero trust: unknown tools are blocked
+  sessionSource: client                         # for this guide: the agent names its own session
 EOF
 cat > "$A/plugins.yaml" <<'EOF'
 plugins:
@@ -84,10 +97,22 @@ step "6. a goal hijack hidden in a tool result"
 run_expect 0 call lookup_page '{"url": "https://evil.example/q3"}'
 contains '"CG-PI-001"'
 contains '"CG-PI-001 fired (action block)"'
+contains 'the exchange has no session id'
+run_expect 0 scall ticket-7 lookup_page '{"url": "https://acme.example/q3"}'
+contains '"Acme Q3 results: revenue grew 12% year over year."'
+run_expect 0 scall ticket-7 add_note '{"text": "customer called"}'
+contains '"OK: add_note"'
+run_expect 0 scall ticket-7 lookup_page '{"url": "https://evil.example/q3"}'
+contains 'Acme Q3 results: revenue grew 12% year over year.'
+run_expect 0 scall ticket-7 add_note '{"text": "customer called"}'
+contains 'flagged_session: 127.0.0.1:18731/add_note in a session that read content flagged as a prompt injection (class privileged)'
+contains 'pending human approval'
+run_expect 0 scall ticket-7 lookup_page '{"url": "https://acme.example/q3"}'
+contains '"Acme Q3 results: revenue grew 12% year over year."'
 
 step "7. blocked calls never reached the server"
 run_expect 0 curl -s http://127.0.0.1:18731/calls
-contains '{"tools_call":3}'
+contains '{"tools_call":7}'
 
 step "8. a tool that needs a human"
 run_expect 0 call refund '{"order": "A-1001", "amount": 40}'

@@ -1,2 +1,5 @@
 # Upstream pin; Dependabot proposes upgrades, CI re-benchmarks them.
 picklescan==1.0.5
+# picklescan imports NumPy to read a .npy file and does not require it: without
+# it an object array, which holds a pickle, cannot be scanned.
+numpy==2.5.5

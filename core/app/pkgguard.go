@@ -153,7 +153,7 @@ func (g *PackageGuard) unknown(in Install, known map[string]map[string]bool) boo
 var canonicalIndexHosts = map[string]bool{
 	"pypi.org": true, "files.pythonhosted.org": true, "download.pytorch.org": true, "pypi.nvidia.com": true,
 	"registry.npmjs.org": true, "registry.yarnpkg.com": true, "conda.anaconda.org": true, "repo.anaconda.com": true,
-	"rubygems.org": true, "crates.io": true, "index.crates.io": true, "proxy.golang.org": true,
+	"rubygems.org": true, cratesHost: true, "index.crates.io": true, "proxy.golang.org": true,
 }
 
 // sourceTrust classifies an index or direct-install URL without resolving or

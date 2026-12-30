@@ -8,6 +8,8 @@ same check in a pre-commit hook and in GitHub Actions.
 The same profile file works on your laptop, in CI and in the cluster, so a
 change that passes locally passes in CI for the same reasons.
 
+> **Status:** part of v0.1, the scanner and the CI gate. v0.1 is not tagged yet.
+>
 > **Time:** 20 minutes
 >
 > **You need:** Cigua built (`make build`, see [Get started](01-getting-started.md)); for step 8, [pre-commit](https://pre-commit.com) or [uv](https://docs.astral.sh/uv/) to run it
@@ -19,6 +21,12 @@ change that passes locally passes in CI for the same reasons.
 > - how to turn the gate on in a repository that already has findings
 
 Run every command from the root of your Cigua clone.
+
+**Short path.** For a first read, follow steps 1 to 4 (without the section on
+the LLM judge), then step 9. At the end you have a scan that fails on a
+threshold you chose, a finding you fixed and a GitHub Actions workflow that
+runs the gate on every pull request. Step 10 is for a repository that already
+has findings. The other steps are optional.
 
 ## 1. Create a sample repository
 
@@ -83,6 +91,17 @@ You should see:
 > `cigua ci .` from the repository root so that code scanning can link each
 > result to a file.
 
+A finding at its detection's catalog severity has the detection id as its
+`ruleId`. One that is more or less severe has a rule of its own,
+`CG-SC-006.critical` for example, because GitHub ranks an alert by its
+rule. Code scanning takes a rule with another id for another alert, so the
+alert of such a finding is new when its severity changes, and after an
+upgrade from a release that used one rule per detection the old alert closes
+as fixed and a new one opens, without the old one's dismissal. A
+[baseline or an exception](#10-turn-the-gate-on-in-an-existing-repository)
+names the detection (`CG-SC-006`, without the severity), and fingerprints do
+not change.
+
 ## 3. Tighten the gate with a SecurityProfile
 
 Your team may want unpinned MCP servers to fail the build. The gate
@@ -118,7 +137,8 @@ runtime behavior for the guard, which the
 [runtime guard reference](../runtime-guard.md) describes.
 
 A scan also lists the model files that no scanner read (a Core ML or
-TensorFlow Lite model, a `.bin` that is neither a pickle nor an archive) as
+TensorFlow Lite model, a `pytorch_model.bin` that is neither a pickle nor an
+archive) as
 `CG-SC-011`, severity `low`: the default gate passes it, and `strict.yaml`
 raises it to `medium` with `severity`, which fails the scan.
 `{id: CG-SC-011, severity: medium}` does the same in a profile of your own.
@@ -126,6 +146,14 @@ A `severity` only raises: written below the scanner's it changes nothing,
 and the scan's own lines show the severity that counted, while the table and
 SARIF show the scanner's. To accept a finding, give its id an `action`
 (`flag` or `allow`), which every output reports.
+
+The hooks of coding assistants (`.claude/settings.json` and the hook files of
+Gemini CLI, Cursor, Codex and plugins) are read with the shell, Python and Node
+programs that they name inside the scanned folder. A program that runs a part
+of its JSON input as a command is a `CG-SC-004` finding, a static risk that you
+should check and not a confirmed exploit. Programs that were not read, such as
+an installed formatter or a script in your home folder, are listed as
+`CG-SC-015`, severity `low`, which neither ready-made profile fails.
 
 To let one detection pass without loosening the gate for the rest, add a rule
 for its id. The finding is still reported, and the output says that the rule
@@ -143,6 +171,89 @@ finding too, so treat a change to the profile like a change to the code, and
 have a second person review it.
 [One profile at every stage](../one-policy.md) lists what each field does in a
 scan, at admission and in the guard.
+
+### An opt-in LLM judge for skills
+
+*Optional: not part of the short path.*
+
+The skill check has an opt-in second pass, an LLM judge
+([ADR-0077](../adr/0077-llm-skill-judge.md)). It has never called the API, so
+nothing about its accuracy or cost is measured yet.
+`cigua scan --judge claude --judge-budget-usd 1 PATH` (also `ci` and
+`skill evaluate`) sends each skill's text files and the rules' findings to a
+Claude model (`claude-haiku-5-5` by default) and adds `CG-SC-012` (rated
+malicious) or `CG-SC-013` (rated suspicious) with the model's reasons. It only
+raises: it never removes, lowers or waives a finding of a rule, and a skill
+that the rules already flag critical is not sent.
+
+- **It is data egress.** The skill's text leaves the machine. It is off
+  unless you pass the flag, and it needs a dollar cap and `ANTHROPIC_API_KEY`
+  or `ANTHROPIC_AUTH_TOKEN`.
+- **What is never sent:** secret-like files, files a rule found a secret in,
+  files that a detection outside Cigua's catalog names (it may be a secret),
+  binaries and links. A file that is held back is held back under every
+  name that a skill lists for it (a hard link), and a file that changed
+  after the judge listed it, which it does before the scanners run (another
+  file under the name, another size, or the same size with other bytes),
+  is not sent, so a file is sent only as the scanners were given it. The
+  judge is told their names, and the skill counts as judged in part (`CG-SC-014`).
+- **What is redacted in the text that is sent:** the values that the secret
+  rules' patterns match (a token in a service's own form, a key or
+  password in double or single quotes, or with no quotes when it is a
+  literal with a digit, a literal `Authorization` header, the password of
+  a URL) and tokens that look random (24 or more letters and digits, 32 or
+  more hex or base64 characters), whether a rule reported them or not, and
+  whatever the profile turns off. Each becomes `[REDACTED]`, in a file's
+  text, in a name and in a finding's message, and each text is redacted
+  whole before it is cut to its length. The judge is told how many per
+  file, per finding and for the names, `--judge-report` lists them as
+  `files_redacted` (a file's path, `.` for the skill's name, `(scanner
+  findings)` for the findings), and the skill counts as judged in part: a
+  hash or a sample token is redacted too, and the model did not see what
+  was there. A digest stays only in its hash's own form (`sha256:` and 64
+  hex digits, `sha384-` and 64 base64 characters), with a go.sum hash and
+  a commit that an action is pinned by (`uses: owner/action@` and 40 hex
+  digits). A secret finding is told by its detection,
+  severity and file only, since a scanner's message can quote the match; a
+  detection outside the catalog is told as "a scanner's own detection",
+  without its id or message.
+- **How a finding is matched to its file:** both sides are made absolute
+  (against the working directory, and against the scanned folder for a
+  relative location), links are followed as the system follows them (a `..`
+  after a link climbs from where the link points), `~`, backslashes,
+  `file://` and a line suffix (`:12`, `#L12`) are read, and names are
+  compared in Unicode NFC and without regard to case. A secret finding that
+  names no listed file holds back the whole skill it falls in. One that
+  cannot be placed in or above any skill (an empty location, a URL, an
+  archive member, a file outside every skill, a place that a link inside a
+  skill takes out of the skills, a location that holds a second path in
+  another skill, such as `s1/run.sh s2/notes.md` or `s1/xs2/notes.md`, or
+  `s1/xnotes.md` when the scanned folder is the skill that holds
+  `notes.md` or the scan was started inside it, or a relative place that
+  is not there and that reads as a place outside every skill from the
+  working directory or from the scanned folder) holds back every skill.
+  What is still sent is in [known gaps](../known-gaps.md).
+- **The cap:** each request is reserved at a worst case of one token a byte.
+  A reply that costs more than its reservation stops the judge, so the cap
+  can be passed only by the requests already in flight.
+- **Failures:** a refusal, a timeout or a cut reply leaves the rules' verdict
+  standing and is counted.
+- **Price first:** `cigua skill judge-estimate PATH` prices the worst case
+  from file sizes with no key and no request (about $0.011 for a skill of
+  10 KB, $0.16 for 200 KB). The figure is at least what a run reserves,
+  also when a finding holds back a file and a larger one is sent in its
+  room: the files are counted at the most that any choice of them under
+  the size limit can hold.
+
+The redaction is a second net, not a promise: a secret written in words (a
+passphrase), a token shorter than 24 characters, a key split over two
+strings or lines, an encoded one, a password of letters with no quotes, or
+a value in the exact form of a digest after the digest's name (`md5=` and
+32 hex digits), in a file that no rule reports, still leaves with the
+skill. Keep secrets out of a skill folder before you send it.
+No score of the judge is published yet; its
+[protocol](../../hack/eval/skill-judge/PROTOCOL.md) was written before any
+run.
 
 ## 4. Fix the finding
 
@@ -165,6 +276,8 @@ exit code: 0
 ```
 
 ## 5. Add a custom rule
+
+*Optional: not part of the short path.*
 
 Some rules don't fit a severity threshold. Say your team requires every MCP
 server to be pinned, including container images, which Cigua reports as
@@ -239,6 +352,8 @@ For another example, see
 which allowlists the Python globals a pickle model may import.
 
 ## 6. Unit-test the rule
+
+*Optional: not part of the short path.*
 
 A rule that silently matches nothing is worse than no rule. Add a test next
 to it:
@@ -321,6 +436,8 @@ pull request cannot weaken the gate that checks it.
 
 ## 7. Choose your outputs
 
+*Optional: not part of the short path.*
+
 `cigua ci` always prints a table and exits `0` (pass), `1` (fail) or `2`
 (could not run). Add outputs as you need them:
 
@@ -358,6 +475,8 @@ Profile `default`, fail on `high`.
 ```
 
 ## 8. Scan before each commit
+
+*Optional: not part of the short path.*
 
 Cigua ships two [pre-commit](https://pre-commit.com) hooks in
 [`.pre-commit-hooks.yaml`](../../.pre-commit-hooks.yaml):
@@ -415,7 +534,18 @@ The [`actions/scan`](../../actions/scan/action.yml) action builds Cigua
 from the pinned source, runs `cigua ci` (the same command as step 5),
 uploads SARIF to code scanning, and fails the job when the gate fails.
 
-Add a workflow such as `.github/workflows/cigua.yml`:
+Let `cigua init` write the workflow, from the top of your repository:
+
+```sh
+cigua init
+```
+
+It writes `.github/workflows/cigua.yml` and a starter profile,
+`.cigua/profile.yaml`, and never overwrites a file (`--force` does, and
+`--dry-run` shows the files without writing them). A release build of Cigua
+pins the Action to its own release commit; `--action-ref <40-character SHA>`
+names another. A tag or a short SHA is refused, because a tag can be moved. The
+workflow is this one, with the least permissions the job needs:
 
 ```yaml
 name: cigua
@@ -424,18 +554,34 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: read
-  security-events: write   # SARIF upload to code scanning
+permissions: {}
 
 jobs:
   scan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # SARIF upload to code scanning
     steps:
       - uses: actions/checkout@<sha>
+        with: {persist-credentials: false, fetch-depth: 0}
       - uses: Ayege/Cigua/actions/scan@<sha>
         with:
           profile: .cigua/profile.yaml
+```
+
+The checkout keeps no token in `.git` (`persist-credentials: false`), so
+nothing later in the job can push or fetch with it. On a pull request the
+Action reads the gate files of the base commit (`inputs-from-base`), and
+`new-only` compares with it; `fetch-depth: 0` checks out the whole history,
+so that commit is already there and nothing is fetched. With
+`persist-credentials: false` and the default `fetch-depth: 1`, the Action
+would have to fetch the base commit without a token, which a private
+repository refuses (exit 2).
+
+Add inputs under `with:` as you need them, for example custom rules:
+
+```yaml
           policy-dir: policies
           policy-key: .cigua/policy.pub
 ```
@@ -466,6 +612,8 @@ Pin both actions to a full commit SHA, not a tag. The action's inputs:
 > `examples/vulnerable-agent-repo` and passes on `examples/clean-agent-repo`.
 
 ## 10. Turn the gate on in an existing repository
+
+*For an existing repository: not part of the short path.*
 
 A repository that has run for a year already has findings. Turn the gate on
 and every pull request fails on something it did not write, and the gate is

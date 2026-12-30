@@ -1,5 +1,11 @@
-# AI posture rules (M6). Input contract: core/app/inventory.go (RulePosture).
+# AI posture rules (M6). Input contract: core/app.PostureInput, type-checked
+# against policies/schemas/posture_input.json; an asset's properties are open.
 # Each violation: {asset_id, detection_id, message, remediation}.
+
+# METADATA
+# scope: package
+# schemas:
+#   - input: schema.posture_input
 package cigua.posture
 
 import rego.v1

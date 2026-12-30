@@ -37,11 +37,11 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | Key | Default | Description |
 |---|---|---|
 | `guard.enabled` | `true` |  |
-| `guard.replicas` | `2` |  |
+| `guard.replicas` | `1` | One guard keeps its flow state in memory. More need flowStore.url, or flowRouting. |
 | `guard.state` | `"kubernetes"` | Where approvals, runtime grants and runtime quarantines live (ADR-0027). kubernetes: shared by every replica (cigua.dev resources, namespaced RBAC). memory: process memory; only valid with replicas: 1. |
-| `guard.flowRouting` | `""` | With flowStore.backend: memory, information-flow state (ADR-0016) and task plans stay in each replica's memory (ADR-0040). With more than one replica, every request of an agent session must then reach one replica, or a tool call on another replica does not see the untrusted content its session read. "": not set (the install notes warn); session-affine: you route every session to one replica yourself. MEASURED 2026-12-07 (hack/e2e/affinity.sh, Envoy 1.40.2): ring\_hash and maglev on the ext\_proc cluster give NO affinity (10 of 10 sessions reached both replicas; the side call carries no hash), nor does grpc\_initial\_metadata. Only one route per session with an ExtProcPerRoute cluster override pins a session (static; docs/operations.md). This value changes nothing in the chart, it records your claim. With more than one replica, use flowStore.backend: jetstream, or one replica. accept-split: run without affinity and accept the gap (not for agents with flow control). Ignored with flowStore.backend: jetstream. |
-| `guard.flowStore` |  | Where flow state, task plans, A2A bindings, encrypted reasoning items and session features live (ADR-0041, ADR-0036). memory (default): each replica's own memory; one replica, or see flowRouting. jetstream: NATS JetStream key-value buckets every replica shares. It needs NATS server 2.14 or later with JetStream on three servers; the guard creates the buckets (file storage, `replicas` copies, allow\_direct off), so its NATS user needs JetStream API access to KV\_&lt;bucket&gt;, KV\_&lt;bucket&gt;-plans, KV\_&lt;bucket&gt;-a2a, KV\_&lt;bucket&gt;-reasoning and KV\_&lt;bucket&gt;-sessions. Session records carry their own TTL; session store errors fail open (the turn is decided on its own). Every write is compare-and-swap, so records from two replicas union; keys and value hashes are HMAC-SHA256 under the key in hmacKeySecret. A record that NATS lost while it should be live fails closed. Measured added latency: docs/operations.md#load-baseline. |
-| `guard.flowStore.backend` | `"memory"` |  |
+| `guard.flowRouting` | `""` | With the memory flow store, information-flow state (ADR-0016) and task plans stay in each replica's memory (ADR-0040): every request of an agent session must then reach one replica, or a tool call on another replica does not see the untrusted content its session read. So with more than one replica, or autoscaling, the chart refuses the memory store unless this says otherwise. "": refused; session-affine: you route every session to one replica yourself; accept-split: run without affinity and accept the gap (not for agents with flow control). MEASURED 2026-12-07 (hack/e2e/affinity.sh, Envoy 1.40.2): ring\_hash and maglev on the ext\_proc cluster give NO affinity (10 of 10 sessions reached both replicas; the side call carries no hash), nor does grpc\_initial\_metadata. Only one route per session with an ExtProcPerRoute cluster override pins a session (static; docs/operations.md). This value changes nothing else in the chart. Ignored with the jetstream store. |
+| `guard.flowStore` |  | Where flow state, task plans, A2A bindings, encrypted reasoning items and session features live (ADR-0041, ADR-0036). backend "": jetstream when more than one replica can run and url is set, else memory. memory: each replica's own memory; one replica, or see flowRouting. jetstream: NATS JetStream key-value buckets every replica shares. The chart deploys no NATS. It needs NATS server 2.14 or later with JetStream on three servers; the guard creates the buckets (file storage, `replicas` copies, allow\_direct off), so its NATS user needs JetStream API access to KV\_&lt;bucket&gt;, KV\_&lt;bucket&gt;-plans, KV\_&lt;bucket&gt;-a2a, KV\_&lt;bucket&gt;-reasoning and KV\_&lt;bucket&gt;-sessions. Session records carry their own TTL; session store errors fail open (the turn is decided on its own). Every write is compare-and-swap, so records from two replicas union; keys and value hashes are HMAC-SHA256 under the key in hmacKeySecret. A record that NATS lost while it should be live fails closed. Measured added latency: docs/operations.md#load-baseline. |
+| `guard.flowStore.backend` | `""` | "", memory or jetstream |
 | `guard.flowStore.url` | `""` | nats://nats.nats.svc:4222, or tls:// |
 | `guard.flowStore.bucket` | `"cigua-flow"` | plans use &lt;bucket&gt;-plans, A2A bindings &lt;bucket&gt;-a2a, reasoning items &lt;bucket&gt;-reasoning, session features &lt;bucket&gt;-sessions |
 | `guard.flowStore.replicas` | `3` | JetStream replicas of each bucket |
@@ -66,6 +66,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `guard.autoscaling` | `{"cpuUtilization":70,"enabled":false,"maxReplicas":10,"minReplicas":2}` | CPU-based HorizontalPodAutoscaler. Requires metrics-server; state must be kubernetes (every replica shares state). |
 | `guard.identityHeader` | `""` | Header the gateway sets from authenticated identity (JWT claimToHeaders), e.g. x-cigua-agent. Off by default: callers are identified by mTLS (x-forwarded-client-cert). Set it only when the gateway overwrites the header on every request, including requests whose token lacks the claim. Envoy Gateway's claimToHeaders needs Envoy 1.40.0 or later (changelog, 2026-10-13; Envoy Gateway v1.10.0 runs Envoy 1.40.2): before it, a request that skipped JWT verification, or that another provider authenticated, kept the caller's own copy of the header, so the caller could act as any agent. The value must be a SPIFFE id to match an AgentPolicy. |
 | `guard.sessionHeader` | `""` | Header the gateway sets from a session claim it verified (JWT sid via claimToHeaders), e.g. x-cigua-gateway-session (ADR-0044). Off by default; the same rule as identityHeader applies: set it only when the gateway overwrites the header on every request. Never x-cigua-session, which clients set themselves. |
+| `guard.sessionFromConnection` | `false` | One session per downstream connection of the gateway, where no signed claim or sessionHeader gave one (-session-from-connection, ADR-0044 amendment 4). Off by default: an agent that reconnects starts a new session, so use it only where the agent does not control its connections, and prefer signed session claims (sessionKeysSecret). The gateway's ext\_proc filter must send the request attributes connection.id, source.address and source.port, and the guard must authenticate the gateway (extprocTLS). |
 | `guard.sessionKeysSecret` | `""` | Secret holding session keys, one key per entry (key name = key id, value = at least 32 random bytes), mounted for -session-keys (ADR-0044). The guard verifies the session claims an SDK hook signs for AgentPolicies whose spec.sessionKeys name one of them; the hook gets the same key (CIGUA\_SESSION\_KEY, CIGUA\_SESSION\_KEY\_ID). |
 | `guard.extprocTLS` |  | mTLS on ext\_proc (ADR-0042). The guard reads identity headers (XFCC, identityHeader) and x-cigua-\* headers only from a peer whose client certificate carries gatewayID. Off (the default), ext\_proc is plaintext (-insecure-extproc-plaintext) and the guard trusts no peer: no request has an identity, so once an AgentPolicy exists every tool call is blocked (CG-AG-004), and no credential is minted. It is off by default because a new cluster has no certificate source the chart can rely on (cert-manager csi-driver-spiffe or SPIRE), and turning it on also needs the gateway configured to present its certificate (deploy/gateway/envoy-gateway/gateway.yaml). Turn it on before you use agent identity. |
 | `guard.extprocTLS.enabled` | `false` |  |
@@ -89,6 +90,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `guard.auditLog.checkpointEvery` | `"5m"` |  |
 | `guard.auditLog.rekor` | `""` | Rekor URL: anchor every signed checkpoint (needs keySecret) |
 | `guard.credentialRoutes` | `[]` | With broker.enabled: routes whose upstream credential the guard injects (the agent never holds it). Example: \[{route: crm, audience: api.crm.example}\] |
+| `guard.decisionLog` | `"stdout"` | One JSON line on the guard's standard output for every decision that is not allow (block, redact, flag, approval): request id, route, agent, detections, rule and reasons, never prompt text or argument values. Read it with <code>kubectl logs deploy/cigua-guard &#124; grep '"msg":"decision"'</code>. "off" writes none. It is not searchable and ends with the pod's log: for a record that stays, set guard.sink or store.enabled. |
 | `guard.sink` | `""` | CloudEvents sink for findings (Knative Broker URL) |
 | `guard.sinkHeaders` | `{}` | Headers sent with every event to guard.sink, each value from a key of a Secret: {Header: {secret: NAME, key: KEY}}. For the SIEM collector (deploy/otel/siem): {Authorization: {secret: cigua-siem, key: authorization}}. Use this, not user:password in the sink URL, which puts the credential in the Helm values; the guard refuses an Authorization header next to URL credentials. Needs guard.sink: the headers never go to the store. |
 | `guard.sinkCA` | `{}` | The CA that signs an https guard.sink's certificate, when it is your own: the images trust only public CAs. One of secret or configMap, and the key holding the PEM bundle (default ca.crt), e.g. for the collector in deploy/otel/siem/kubernetes: {configMap: cigua-siem-ca, key: ca.crt}. The guard checks the sink's host name against the certificate and re-reads the bundle on every new connection, so a rotated CA needs no restart. |
@@ -101,7 +103,7 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `guard.networkPolicy.metricsFromAnySource` | `false` |  |
 | `guard.networkPolicy.egressTo` | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"knative-eventing"}}}]` |  |
 | `guard.networkPolicy.apiServerTo` | `[]` |  |
-| `guard.detectors` | `[{"endpoint":"cigua-coraza:50061","name":"coraza-crs"}]` | Detector plugins reachable from the guard. With plugins.tls the guard pins each one's identity: identity (SPIFFE ids or DNS names), else the SPIFFE id of the service account named like the endpoint's Service. plaintext: true reaches one plugin without TLS (development only). |
+| `guard.detectors` | `[{"endpoint":"cigua-coraza:50061","name":"coraza-crs"}]` | Detector plugins reachable from the guard. With plugins.tls the guard pins each one's identity: identity (SPIFFE ids or DNS names), else the SPIFFE id of the service account named like the endpoint's Service. plaintext: true reaches one plugin without TLS (development only). A detector Cigua does not admit (not a reference plugin of the plugin index, or a +byo build) runs labelled as bring your own (ADR-0079): set bringYourOwn: "&lt;why&gt;" on its entry to record the choice, which turns the review's CG-POS-030 finding into information. A profile with spec.detectors.source: admitted refuses it whatever is recorded. |
 
 ## worker
 
@@ -112,10 +114,11 @@ Cigua Helm values. Images must be pinned by digest in production (set image.dige
 | `worker.image.repository` | `"ghcr.io/ayege/cigua-worker"` |  |
 | `worker.image.tag` | `""` |  |
 | `worker.image.digest` | `""` |  |
-| `worker.sink` | `""` |  |
+| `worker.sink` | `""` | Where scan findings go. For the chart's own store (http://cigua-store), admit the worker in store.allowFrom as well: without it the store's NetworkPolicy drops them, and every scan request is answered with 500. |
 | `worker.sinkHeaders` | `{}` | headers for worker.sink, from Secrets (as guard.sinkHeaders) |
 | `worker.sinkCA` | `{}` | CA for an https worker.sink (as guard.sinkCA) |
 | `worker.sinkClientCert` | `{}` | client certificate for worker.sink (as guard.sinkClientCert) |
+| `worker.resources` | `{"requests":{"cpu":"100m","memory":"128Mi"}}` | CPU and memory the pod asks for. |
 | `worker.allowFrom` | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"knative-eventing"}}}]` | NetworkPolicy (with networkPolicies.enabled): pods in the release namespace may deliver events; add the namespace that delivers them (the Knative broker) and where K\_SINK points if it is outside the namespace. |
 | `worker.egressTo` | `[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"knative-eventing"}}}]` |  |
 | `worker.keda.enabled` | `false` | KEDA (CNCF Graduated) ScaledObject on the worker |
@@ -174,7 +177,7 @@ Plugin transport (ADR-0046 decision 1). Plugins read every inspected byte, and t
 
 ## extractors
 
-Extractor plugins (Phase 15): media and documents become text for the detectors. Disabled by default; enable the ones you need. No egress (cigua-plugins NetworkPolicy). The release builds and signs the images (plugins/\*-extractor/Dockerfile) and pins them in values-digests.yaml.
+Extractor plugins (Phase 15): media and documents become text for the detectors. Disabled by default; enable the ones you need. Without one, HTML is inspected as raw markup and flagged (CG-PI-006), and other files are refused in tool results. No egress (cigua-plugins NetworkPolicy). The release builds and signs the images (plugins/\*-extractor/Dockerfile) and pins them in values-digests.yaml.
 
 | Key | Default | Description |
 |---|---|---|
@@ -235,16 +238,33 @@ Scheduled Bench checks (ADR-0035): nightly `cigua bench check` against the runni
 | `coraza.image.tag` | `""` |  |
 | `coraza.image.digest` | `""` |  |
 | `coraza.paranoia` | `1` |  |
+| `coraza.resources` | `{"requests":{"cpu":"100m","memory":"128Mi"}}` | CPU and memory the pod asks for. No CPU limit: a large document is many windows, each inside detectorTimeoutMs (docs/operations.md#large-documents). |
+
+## mlDetectors
+
+Prompt injection, personal data, secrets, toxicity, topics, grounding and URL checks on live traffic (plugins/ml-detectors: Presidio and open classifiers, on the CPU). Without it, or a detector of your own in guard.detectors, none of these is detected: Coraza reads for SQL and command injection only. Off by default because of its size: the image holds the model weights (no egress is needed), and each pod loads all of them. detectorTimeoutMs: while this is on, the default profile waits at least this long for a detector (a higher defaultProfile.spec.detectorTimeoutMs wins). The profile lets a prompt pass, flagged, when a detector runs out of time, and 8,000 characters took 11 s on 4 CPUs. Keep it under the gateway's ext\_proc message timeout (30 s in the shipped configs). Profiles of your own set their own: measure on your nodes (docs/runtime-guard.md).
+
+| Key | Default | Description |
+|---|---|---|
+| `mlDetectors.enabled` | `false` |  |
+| `mlDetectors.replicas` | `1` |  |
+| `mlDetectors.image` | `{"digest":"","repository":"ghcr.io/ayege/cigua-ml-detectors","tag":""}` |  |
+| `mlDetectors.detectorTimeoutMs` | `20000` |  |
+| `mlDetectors.env` | `[]` | e.g. \[{name: CIGUA\_TORCH\_THREADS, value: "4"}\] |
+| `mlDetectors.resources` | `{"limits":{"memory":"6Gi"},"requests":{"cpu":"2","memory":"4Gi"}}` |  |
 
 ## defaultProfile
 
 | Key | Default | Description |
 |---|---|---|
-| `defaultProfile.create` | `true` |  |
+| `defaultProfile.create` | `true` | false: apply your own SecurityProfile named as guard.defaultProfile; the guard pods do not start until it exists. |
 | `defaultProfile.spec.defaultAction` | `"block"` |  |
 | `defaultProfile.spec.failOn` | `"high"` |  |
 | `defaultProfile.spec.failureModes` | `{"PROMPT":"open","RESPONSE":"open","TOOL_CALL":"closed","TOOL_RESULT":"closed"}` |  |
 | `defaultProfile.spec.detectorTimeoutMs` | `1000` |  |
+| `defaultProfile.spec.detectors` | `{"source":"any"}` | any: bring-your-own detectors run, labelled (ADR-0079); admitted: only detectors Cigua admits decide, and the ids only a refused one checks take the failure mode. |
+| `defaultProfile.spec.injection.userPrompts` | `"trusted"` | Who writes the prompts (ADR-0088). trusted: people you know, such as your own staff; a prompt injection or jailbreak in their prompt is only flagged. untrusted: strangers, such as the users of a public chatbot; it blocks. SET untrusted FOR A PUBLIC-FACING APPLICATION. |
+| `defaultProfile.spec.injection.untrustedContent` | `"restrict"` | A finding in a tool result, a page or a document. restrict: holds the session's privileged and egress calls, or blocks when no AgentPolicy can hold one. block: always blocks. |
 | `defaultProfile.spec.detections` | `[{"action":"redact","id":"CG-DLP-001","threshold":"0.6"}]` |  |
 
 ## broker
@@ -274,7 +294,8 @@ Credential broker (Phase 17): mints short-lived, audience-bound upstream credent
 | Key | Default | Description |
 |---|---|---|
 | `networkPolicies.enabled` | `true` |  |
-| `networkPolicies.ambient` | `false` | Istio ambient mode. With the namespace enrolled (istio.io/dataplane-mode=ambient), ztunnel carries pod-to-pod traffic as HBONE on TCP 15008 and sends the kubelet's probes from 169.254.7.127, so a policy that names only the application ports blocks both: the pods never become ready and calls between them time out. true adds, to every Cigua policy that limits ingress, an ingress rule for 15008 and for the probe address, and to the guard's policy an egress rule for 15008. All of a peer's traffic then arrives on 15008, so a policy's port rules no longer tell its ports apart: the console, plugin, store and worker policies admit 15008 only from the peers they already admit (the broker's: the guard and metricsFrom), and so does the guard's when guard.networkPolicy.scanAPIFrom is set; without it the Scan API is open to any peer, so the guard's admits 15008 from any peer and any meshed pod reaches its metrics (9090) as well. ztunnel's mTLS authenticates the caller's mesh identity and authorizes nothing, so the guard's "ext\_proc only from the gateway" (T9) and "metrics only for the scraper" then rest on scanAPIFrom, guard.extprocTLS or an Istio AuthorizationPolicy of your own, and the guard's egress on 15008 reaches any meshed pod. Off by default: outside ambient mode it only opens a port nothing listens on. |
+| `networkPolicies.ambient` | `false` | Istio ambient mode. With the namespace enrolled (istio.io/dataplane-mode=ambient), ztunnel carries pod-to-pod traffic as HBONE on TCP 15008 and sends the kubelet's probes from 169.254.7.127, so a policy that names only the application ports blocks both: the pods never become ready and calls between them time out. true adds, to every Cigua policy that limits ingress, an ingress rule for 15008 and for the probe address, and to the guard's policy an egress rule for 15008. All of a peer's traffic then arrives on 15008, so a policy's port rules no longer tell its ports apart: the console, plugin, store and worker policies admit 15008 only from the peers they already admit (the broker's: the guard and metricsFrom), and so does the guard's: from extprocFrom, scanAPIFrom, the console and metricsFrom. The chart therefore refuses ambient with scanAPIFrom empty or metricsFromAnySource true, where the guard's policy would admit 15008 from any pod and any meshed pod would reach ext\_proc (9002, T9), the Scan API and the metrics. Even with scanAPIFrom, every peer named there or in metricsFrom reaches every guard port: ztunnel's mTLS authenticates the caller's mesh identity and authorizes nothing, so separating the ports takes guard.extprocTLS or an Istio AuthorizationPolicy of your own. The guard's egress on 15008 reaches any meshed pod. Off by default: outside ambient mode it only opens a port nothing listens on. |
+| `networkPolicies.ambientOpensGuardToAnyMeshPod` | `false` | Installs ambient although any meshed pod reaches every guard port, ext\_proc included. Only where something else restricts the guard (an Istio AuthorizationPolicy, guard.extprocTLS for ext\_proc). |
 
 ## prometheusRule
 

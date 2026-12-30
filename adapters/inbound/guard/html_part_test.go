@@ -101,8 +101,8 @@ func TestHTMLPartsReachTheExtractor(t *testing.T) {
 		}
 	})
 
-	// The unresolved policy applies when no extractor serves HTML: the part
-	// is flagged in a prompt and a tool result's is blocked, as for a PDF.
+	// When no extractor serves HTML, a part whose raw markup was inspected is
+	// flagged in every direction (CG-PI-006, html_unchecked_test.go).
 	t.Run("no extractor serves HTML", func(t *testing.T) {
 		clean := fixtures.HTML("quarterly report", "see the appendix")
 		for name, e := range map[string]*Engine{"no extractor": htmlEngine(t, false), "an extractor for PDF only": htmlEngine(t, true, "application/pdf")} {
@@ -111,8 +111,8 @@ func TestHTMLPartsReachTheExtractor(t *testing.T) {
 				t.Errorf("%s: prompt: %v %v, want a flag that says the part was not inspected", name, out.Action, out.Reasons)
 			}
 			body := `{"jsonrpc":"2.0","id":1,"result":{"contents":[{"uri":"file:///r.html","mimeType":"text/html","blob":"` + b64(clean) + `"}]}}`
-			if out := e.Response(context.Background(), Meta{Path: "/mcp"}, FormatMCP, "application/json", []byte(body)); out.Action != domain.ActionBlock {
-				t.Errorf("%s: tool result: %v %v, want a block", name, out.Action, out.Reasons)
+			if out := e.Response(context.Background(), Meta{Path: "/mcp"}, FormatMCP, "application/json", []byte(body)); out.Action != domain.ActionFlag {
+				t.Errorf("%s: tool result: %v %v, want a flag", name, out.Action, out.Reasons)
 			}
 		}
 	})

@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">Campaigns attack a target with probe suites and gate on a risk score (0 is best). Highest risk first. Browse the probes they run in the <a href="/redteam/library">attack library</a>.</p>{{end}}
+{{define "lead"}}<p class="lead">Which targets did red-team attacks get through? Campaigns attack a target with probe suites and gate on a risk score from 0 (best) to 100. Highest risk first. Browse the probes they run in the <a href="/redteam/library">attack library</a>.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 {{if not $v.Filters.Total}}{{template "setup" (list "No red-team campaigns yet" "A RedTeamCampaign attacks a target with probe suites on a schedule and gates on a risk score. Run one locally or create one in the cluster." "cigua redteam run --target URL")}}{{else}}
 {{template "filterbar" $v.Filters}}
@@ -10,9 +10,9 @@
   <div class="risk {{if $c.Status.Passed}}{{if deref $c.Status.Passed}}good{{else}}bad{{end}}{{end}}">{{if $c.Status.RiskScore}}{{deref $c.Status.RiskScore}}{{else}}–{{end}}<span>/100 risk</span>
     {{if $c.Status.Passed}}<span class="st {{if deref $c.Status.Passed}}pass{{else}}fail{{end}}">gate {{if deref $c.Status.Passed}}passed{{else}}failed{{end}}</span>{{end}}</div>
   {{if .Delta}}<div class="ag"><span class="muted">vs baseline</span> <span class="{{if gt (deref .Delta) 0}}bad{{else}}good{{end}}">{{if gt (deref .Delta) 0}}+{{end}}{{deref .Delta}}</span> <span class="muted small">(baseline {{deref $c.Spec.Baseline}})</span></div>{{end}}
-  <div class="ag"><span class="muted">target</span> <code>{{$c.Spec.Target}}</code></div>
+  <div class="ag"><span class="muted">target</span> <code>{{.Target}}</code></div>
   <div class="ag"><span class="muted">suites</span> {{if $c.Spec.Suites}}{{join $c.Spec.Suites ", "}}{{else}}default{{end}}{{if $c.Spec.Schedule}} · <code>{{$c.Spec.Schedule}}</code>{{end}}</div>
-  <div class="ag"><span class="muted">last run</span> {{if $c.Status.LastRun}}{{template "ago" $c.Status.LastRun.Time}} · {{$c.Status.Succeeded}}/{{$c.Status.Attempted}} attacks succeeded ({{pct .SuccessRate}}){{else}}never{{end}}</div>
+  <div class="ag"><span class="muted">last run</span> {{if $c.Status.LastRun}}{{template "ago" $c.Status.LastRun.Time}} · {{$c.Status.Succeeded}}/{{$c.Status.Attempted}} attacks succeeded ({{pct .SuccessRate}}){{if $c.Status.Errored}} · {{plural $c.Status.Errored "probe errored" "probes errored"}}{{end}}{{else}}never{{end}}</div>
 </article>
 {{end}}
 </div>

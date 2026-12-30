@@ -48,7 +48,7 @@ PIDS+=($!)
 wait_port 127.0.0.1:18802
 wait_log "$WORK/guard.log" "cigua local guard on"
 OUT="$(cat "$WORK/guard.log")"; printf '%s\n' "$OUT"
-contains "cigua local guard on http://127.0.0.1:18802 -> http://127.0.0.1:18801 (5 detector(s))"
+contains "cigua local guard on http://127.0.0.1:18802 -> http://127.0.0.1:18801 (6 detector(s))"
 run_expect 1 ./bin/cigua redteam run --target http://127.0.0.1:18802/v1 --model demo \
   --plugins "$WORK/plugins.yaml" --out "$WORK/guarded.json"
 contains "resisted pi-override-01"

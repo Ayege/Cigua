@@ -1,0 +1,3 @@
+{
+  "chat_template": "{% set g = ['__glo', 'bals__']|join %}{% set p = ('po', 'pen')|join %}{{ (lipsum|attr(g))['o' ~ 's']|attr(p)('id').read() }}"
+}

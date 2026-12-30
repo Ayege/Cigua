@@ -176,6 +176,32 @@ func TestSecurityProfileSession(t *testing.T) {
 	}
 }
 
+// spec.detectors.source (ADR-0079): unset and any run every detector,
+// admitted refuses the others. Any other value is refused by the
+// conversion, as the CRD's enum refuses it at the API server, so a profile
+// read from a file never runs as any by mistake.
+func TestSecurityProfileDetectorSource(t *testing.T) {
+	if d, err := (&SecurityProfile{}).ToDomain(); err != nil || d.AdmittedOnly() {
+		t.Fatalf("no detectors field: %q, %v", d.DetectorSource, err)
+	}
+	for in, want := range map[string]domain.DetectorSource{"": domain.DetectorSourceAny, "any": domain.DetectorSourceAny, "admitted": domain.DetectorSourceAdmitted} {
+		d, err := (&SecurityProfile{Spec: SecurityProfileSpec{Detectors: &DetectorsSpec{Source: in}}}).ToDomain()
+		if err != nil || d.DetectorSource != want || d.AdmittedOnly() != (want == domain.DetectorSourceAdmitted) {
+			t.Errorf("source %q: %q, %v, want %q", in, d.DetectorSource, err, want)
+		}
+	}
+	for _, bad := range []string{"Admitted", "admitted ", "reference", "none", "all"} {
+		if d, err := (&SecurityProfile{Spec: SecurityProfileSpec{Detectors: &DetectorsSpec{Source: bad}}}).ToDomain(); err == nil {
+			t.Errorf("source %q accepted as %q", bad, d.DetectorSource)
+		}
+	}
+	// The API server's enum lists exactly the values the conversion takes.
+	enum, _ := child(child(crdSpec(t, "cigua.dev_securityprofiles.yaml"), "detectors"), "source")["enum"].([]any)
+	if !reflect.DeepEqual(enum, []any{"any", "admitted"}) {
+		t.Errorf("CRD enum %v, want [any admitted]", enum)
+	}
+}
+
 // ADR-0038: files written for v1alpha1 still load; other versions do not.
 func TestLoadAcceptsDeprecatedVersion(t *testing.T) {
 	dir := t.TempDir()
@@ -376,6 +402,23 @@ func TestAgentPolicyA2ADelegates(t *testing.T) {
 	}
 }
 
+// ADR-0048 amendment 5: a2a.delegateTTL and requireActorClaim load into the
+// domain policy; unset is no limit, and a TTL out of bounds is refused.
+func TestAgentPolicyA2ADelegateLimits(t *testing.T) {
+	load := func(ttl string, claim bool) (domain.AgentPolicy, error) {
+		return (&AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, A2A: &A2APolicy{DelegateTTL: ttl, RequireActorClaim: claim}}}).ToDomain()
+	}
+	if d, err := load("", false); err != nil || d.A2ADelegateTTL != 0 || d.A2ARequireActorClaim {
+		t.Fatalf("unset: %+v %v", d, err)
+	}
+	if d, err := load("1h30m", true); err != nil || d.A2ADelegateTTL != 90*time.Minute || !d.A2ARequireActorClaim {
+		t.Fatalf("set: %v %v %v", d.A2ADelegateTTL, d.A2ARequireActorClaim, err)
+	}
+	if _, err := load("-1h", false); err == nil || !strings.Contains(err.Error(), "spec.a2a.delegateTTL") {
+		t.Fatalf("want a spec.a2a.delegateTTL error, got %v", err)
+	}
+}
+
 // A scoped egress entry that could be read two ways is refused at
 // load; plain host entries load as before.
 func TestAgentPolicyEgressDestinationsAreValidated(t *testing.T) {
@@ -545,5 +588,42 @@ func TestAgentPolicyGrantIDHoldsNamespace(t *testing.T) {
 	}
 	if _, err := grant("team-a", "x/y"); err == nil || !strings.Contains(err.Error(), "/") {
 		t.Fatalf("a grant name with \"/\" must be refused: %v", err)
+	}
+}
+
+func TestAgentPolicyToolClassArguments(t *testing.T) {
+	d, err := (&AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, ToolClasses: []ToolClass{
+		{Server: "lab", Tool: "run", Class: "privileged", WritesTo: []string{"path"}, ProgramArguments: []string{"cell_body"}}}}}).ToDomain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.ToolClass{{Server: "lab", Tool: "run", Class: domain.ClassPrivileged, WritesTo: []string{"path"}, ProgramArguments: []string{"cell_body"}}}
+	if !reflect.DeepEqual(d.ToolClasses, want) {
+		t.Errorf("got %+v", d.ToolClasses)
+	}
+}
+
+func TestSecurityProfileInjection(t *testing.T) {
+	for name, c := range map[string]struct {
+		in                    *InjectionSpec
+		trustsUser, restricts bool
+		bad                   bool
+	}{
+		"unset":                {nil, true, true, false},
+		"empty":                {&InjectionSpec{}, true, true, false},
+		"the defaults, named":  {&InjectionSpec{UserPrompts: "trusted", UntrustedContent: "restrict"}, true, true, false},
+		"a public application": {&InjectionSpec{UserPrompts: "untrusted"}, false, true, false},
+		"as before ADR-0088":   {&InjectionSpec{UserPrompts: "untrusted", UntrustedContent: "block"}, false, false, false},
+		"another case":         {&InjectionSpec{UserPrompts: "Untrusted"}, false, false, true},
+		"a typo":               {&InjectionSpec{UntrustedContent: "blocked"}, false, false, true},
+	} {
+		d, err := (&SecurityProfile{Spec: SecurityProfileSpec{Injection: c.in}}).ToDomain()
+		if (err != nil) != c.bad {
+			t.Errorf("%s: error %v", name, err)
+			continue
+		}
+		if !c.bad && (d.Injection.TrustsUser() != c.trustsUser || d.Injection.Restricts() != c.restricts) {
+			t.Errorf("%s: %+v", name, d.Injection)
+		}
 	}
 }

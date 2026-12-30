@@ -1,0 +1,58 @@
+keras.src.callbacks.backup_and_restore.BackupAndRestore	__init__ reaches importlib.import_module
+keras.src.callbacks.callback_list.CallbackList	__init__ reaches importlib.import_module
+keras.src.callbacks.lambda_callback.LambdaCallback	constructor takes on_epoch_begin, on_epoch_end, on_train_batch_begin, on_train_batch_end, on_train_begin, on_train_end
+keras.src.callbacks.learning_rate_scheduler.LearningRateScheduler	constructor takes schedule
+keras.src.callbacks.orbax_checkpoint.OrbaxCheckpoint	__init__ reaches importlib.import_module
+keras.src.callbacks.tensorboard.TensorBoard	__init__ reaches importlib.import_module
+keras.src.callbacks.tensorboard._FileUtilsRecordWriter	__init__ reaches builtins.open, importlib.import_module
+keras.src.legacy.preprocessing.image.DirectoryIterator	__init__ reaches .listdir, multiprocessing.pool, multiprocessing.pool.ThreadPool, os.listdir, os.walk
+keras.src.legacy.preprocessing.image.ImageDataGenerator	constructor takes preprocessing_function
+keras.src.metrics.accuracy_metrics.Accuracy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.accuracy_metrics.BinaryAccuracy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.accuracy_metrics.CategoricalAccuracy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.accuracy_metrics.SparseCategoricalAccuracy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.accuracy_metrics.SparseTopKCategoricalAccuracy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.accuracy_metrics.TopKCategoricalAccuracy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.AUC	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.FalseNegatives	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.FalsePositives	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.Precision	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.PrecisionAtRecall	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.Recall	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.RecallAtPrecision	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.SensitivityAtSpecificity	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.SensitivitySpecificityBase	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.SpecificityAtSensitivity	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.TrueNegatives	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics.TruePositives	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.confusion_metrics._ConfusionMatrixConditionCount	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.correlation_metrics.ConcordanceCorrelation	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.correlation_metrics.PearsonCorrelation	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.f_score_metrics.F1Score	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.f_score_metrics.FBetaScore	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.hinge_metrics.CategoricalHinge	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.hinge_metrics.Hinge	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.hinge_metrics.SquaredHinge	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.iou_metrics.BinaryIoU	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.iou_metrics.IoU	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.iou_metrics.MeanIoU	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.iou_metrics.OneHotIoU	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.iou_metrics.OneHotMeanIoU	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.iou_metrics._IoUBase	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.metric.Metric	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.probabilistic_metrics.BinaryCrossentropy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.probabilistic_metrics.CategoricalCrossentropy	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.probabilistic_metrics.KLDivergence	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.probabilistic_metrics.Poisson	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.probabilistic_metrics.SparseCategoricalCrossentropy	__init__ reaches <module-attr>, builtins.globals, importlib.import_module, marshal.loads, weakref.finalize
+keras.src.metrics.reduction_metrics.Mean	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.reduction_metrics.MeanMetricWrapper	constructor takes fn
+keras.src.metrics.reduction_metrics.Sum	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.regression_metrics.CosineSimilarity	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.regression_metrics.LogCoshError	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.regression_metrics.MeanAbsoluteError	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.regression_metrics.MeanAbsolutePercentageError	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.regression_metrics.MeanSquaredError	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.regression_metrics.MeanSquaredLogarithmicError	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.regression_metrics.R2Score	__init__ reaches builtins.globals, importlib.import_module, marshal.loads
+keras.src.metrics.regression_metrics.RootMeanSquaredError	__init__ reaches builtins.globals, importlib.import_module, marshal.loads

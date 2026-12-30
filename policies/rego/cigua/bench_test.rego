@@ -51,3 +51,42 @@ test_errors_block if {
 	broken := object.union(cand({"CG-PI-001": good}), {"errors": 5, "error_rate": 0.05})
 	not bench.decision.allowed with input as {"candidate": broken, "limits": {}}
 }
+
+test_errors_above_baseline_block if {
+	one := object.union(cand({"CG-PI-001": good}), {"errors": 1, "error_rate": 0.005})
+	d := bench.decision with input as {"candidate": one, "baseline": cand({"CG-PI-001": good}), "limits": {}}
+	not d.allowed
+	count(d.reasons) == 1
+}
+
+test_errors_at_baseline_pass if {
+	one := object.union(cand({"CG-PI-001": good}), {"errors": 1, "error_rate": 0.005})
+	bench.decision.allowed with input as {"candidate": one, "baseline": one, "limits": {}}
+}
+
+# A candidate measured on attacks alone has an FPR of zero by arithmetic: it
+# meets no false-positive target and does not hide what a baseline measured.
+attack_only := object.union(good, {"fpr": 0, "tp": 5, "fn": 0, "fp": 0, "tn": 0})
+
+measured := object.union(good, {"tp": 5, "fn": 0, "fp": 0, "tn": 50})
+
+test_fpr_target_needs_benign_samples if {
+	limits := {"targets": {"CG-PI-001": {"min_f1": 0, "min_recall": 0, "max_fpr": 0.01}}}
+	d := bench.decision with input as {"candidate": cand({"CG-PI-001": attack_only}), "limits": limits}
+	not d.allowed
+	count(d.reasons) == 1
+}
+
+test_fpr_target_met_with_benign_samples if {
+	limits := {"targets": {"CG-PI-001": {"min_f1": 0, "min_recall": 0, "max_fpr": 0.02}}}
+	bench.decision.allowed with input as {"candidate": cand({"CG-PI-001": measured}), "limits": limits}
+}
+
+test_lost_benign_samples_blocks if {
+	d := bench.decision with input as {"candidate": cand({"CG-PI-001": attack_only}), "baseline": cand({"CG-PI-001": measured}), "limits": {}}
+	not d.allowed
+}
+
+test_attack_only_against_attack_only_passes if {
+	bench.decision.allowed with input as {"candidate": cand({"CG-PI-001": attack_only}), "baseline": cand({"CG-PI-001": attack_only}), "limits": {}}
+}

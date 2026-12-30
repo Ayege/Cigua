@@ -384,3 +384,54 @@ func TestBareListFilesAreRefusedWithTheFormToWrite(t *testing.T) {
 		}
 	}
 }
+
+// A finding below its detection's catalog severity is under a SARIF rule of
+// its own. The baseline and an exception still name the detection and the
+// fingerprint, which do not change with the rule.
+func TestBaselineOfAFindingUnderASeverityRule(t *testing.T) {
+	r := newGateRepo(t)
+	// A scanner that reports a detection of catalog severity critical as high.
+	script := `printf '{"detection_id":"CG-SC-001","severity":"high","location":"%s/models/a.pkl","message":"m"}\n' "$CIGUA_TARGET"`
+	if err := os.WriteFile(r.plugins, []byte(fmt.Sprintf("plugins:\n  - {name: low, kind: Scanner, command: [sh, -c, %q], reads: [{extensions: [.pkl]}]}\n", script)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.baseline()
+	raw, err := os.ReadFile(".cigua/baseline.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Findings []struct{ Fingerprint, ID string }
+	}
+	if err := json.Unmarshal(raw, &file); err != nil || len(file.Findings) != 1 || file.Findings[0].ID != "CG-SC-001" {
+		t.Fatalf("baseline file: %v\n%s", err, raw)
+	}
+	fp := file.Findings[0].Fingerprint
+	sarifPath := filepath.Join(t.TempDir(), "out.sarif")
+	if code, out := runCLI(t, "ci", ".", "--plugins", r.plugins, "--sarif", sarifPath, "--baseline", ".cigua/baseline.json"); code != 0 {
+		t.Fatalf("with the baseline: exit %d\n%s", code, out)
+	}
+	b, err := os.ReadFile(sarifPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log struct {
+		Runs []struct {
+			Results []struct {
+				RuleID              string
+				BaselineState       string
+				PartialFingerprints map[string]string
+			}
+		}
+	}
+	if err := json.Unmarshal(b, &log); err != nil || len(log.Runs[0].Results) != 1 {
+		t.Fatalf("SARIF: %v\n%s", err, b)
+	}
+	if got := log.Runs[0].Results[0]; got.RuleID != "CG-SC-001.high" || got.BaselineState != "unchanged" || got.PartialFingerprints["cigua/fingerprint/v1"] != fp {
+		t.Errorf("result %+v, want rule CG-SC-001.high, unchanged, fingerprint %s", got, fp)
+	}
+	r.write(".cigua/exceptions.yaml", exceptionFile("CG-SC-001", "models/a.pkl", "ml", inDays(30))+"    fingerprint: "+fp+"\n")
+	if code, out := r.ci("--exceptions", ".cigua/exceptions.yaml"); code != 0 {
+		t.Errorf("with the exception: exit %d\n%s", code, out)
+	}
+}

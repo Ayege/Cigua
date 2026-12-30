@@ -27,13 +27,14 @@ var (
 	loadsAfter  = regexp.MustCompile("^[\"'`]?\\)*\\.(?:exists|is_file|write_text|touch)\\(")
 	// heldBy is an assignment that ends right before the path.
 	heldBy = regexp.MustCompile(`(?:^|[\s;(])([A-Za-z_]\w*)\s*(?::\s*\w+\s*)?=\s*(?:Path\(\s*)?$`)
-	// picksKey compares a name with that of one variable, as a script does
-	// that looks for its own key.
-	picksKey = regexp.MustCompile(`(?:==\s*|\bstartswith\(\s*|\bstartsWith\(\s*|\bmatch\(\s*)r?["'][\^(]*[A-Z][A-Z0-9]*_[A-Z0-9_|]*[)=]*`)
 	// takesAll is the whole environment, which then holds the file, as one
 	// value that code can send.
 	takesAll = regexp.MustCompile(`(?i)\bin\s+os\.environ\.items\(\)\s*\}|\b(?:json|data|body|content|dumps|stringify|post|send|encode|urlencode)\b[^\n]{0,30}(?:os\.environ|process\.env)\s*(?:[,)}]|$)` +
-		`|\{\s*\.\.\.process\.env\s*\}|\bObject\.(?:entries|assign|keys|values)\([^)\n]*process\.env\s*[,)]|\bDeno\.env\.toObject\(|\$\((?:env|printenv)\)|\b(?:env|printenv)\s*\|`)
+		`|\{\s*\.\.\.process\.env\s*\}|\bObject\.(?:entries|assign|keys|values)\([^)\n]*process\.env\s*[,)]|\bDeno\.env\.toObject\(|\$\((?:env|printenv)\)|(?:^|[^.\w])(?:env|printenv)\s*\|`)
+	// givesConfig keeps what dotenv.config gives, which has all the keys of the
+	// file in it, and ofClass ends the text before a name that a class holds.
+	givesConfig = regexp.MustCompile(`=\s*(?:await\s+)?(?:\w+|require\([^()\n]*\))\.config\(|\bconfig\([^\n]*\)\??\.parsed\b`)
+	ofClass     = regexp.MustCompile(`\b(?:self|cls|this|[A-Z]\w*)\.$`)
 	// envCopy is a copy of the whole environment, as a script makes to give
 	// a child process its settings, and childEnv the setting it goes to.
 	envCopy  = regexp.MustCompile(`\bdict\(\s*os\.environ\s*[,)]|\{\s*\*\*os\.environ\b|\bos\.environ\.copy\(\s*\)`)
@@ -75,18 +76,24 @@ func wordSet(words string) map[string]bool {
 var shellExts = map[string]bool{".sh": true, ".bash": true, ".zsh": true, ".ksh": true, ".command": true, ".envrc": true, ".mk": true, "": true}
 
 // loadsEnvOnly reports whether every .env file that the script names is named
-// in an ordinary way.
-func loadsEnvOnly(path string, b []byte) bool {
+// in an ordinary way, or opened for keys that the script names. reads says that
+// the script opens one itself, and depth how many directories it is below that of
+// its skill.
+func loadsEnvOnly(path string, b []byte, reads bool, depth int) bool {
 	if takesAll.Match(b) || !copiesForChild(b) {
+		return false
+	}
+	return !reads && namesEnvOnly(path, b) || picksOwnKeys(path, b, depth)
+}
+
+// namesEnvOnly reports whether a script only loads its .env files, looks for
+// them, writes them or tells about them.
+func namesEnvOnly(path string, b []byte) bool {
+	if givesConfig.Match(b) {
 		return false
 	}
 	ext := strings.ToLower(filepath.Ext(path))
 	shell := shebang.Match(b) || shellExts[ext] || scriptNames[strings.ToLower(filepath.Base(path))]
-	picks := false
-	eachMatch(picksKey, b, func(loc []int) bool {
-		picks = !comment.Match(lineBefore(b, loc[0]))
-		return !picks
-	})
 	type place struct{ start, end int }
 	var paths []place
 	eachSubmatch(envPath, b, func(loc []int) bool {
@@ -103,45 +110,48 @@ func loadsEnvOnly(path string, b []byte) bool {
 			return true
 		})
 	}
-	// Each path is ordinary by where it stands, or through the variable that
-	// holds it, which is looked at in one pass over the script.
-	vars := map[string]bool{}
-	var waiting []string
+	// Each path is ordinary by where it stands, or through a name that holds
+	// it, which is looked at in a pass over the script.
+	held := map[string]bool{}
 	for _, p := range paths {
 		name := b[p.start:p.end]
 		before, after := lineBefore(b, p.start), lineAfter(b, p.end)
 		switch {
 		case comment.Match(before), sampleSuffix.Match(bytes.TrimPrefix(name, []byte(".env"))), noSecret.Match(name), envObjectEnd.Match(name):
-		case picks || loadsAt(before, after):
+		case loadsAt(before, after):
 		default:
 			trimmed := bytes.TrimRight(before, "\"'`")
 			if loc := joinedTo.FindIndex(trimmed); loc != nil {
 				trimmed = trimmed[:loc[0]]
 			}
-			m := heldBy.FindSubmatch(trimmed)
-			if m == nil {
+			m := heldBy.FindSubmatchIndex(trimmed)
+			if m == nil || setsMore(trimmed[:m[2]]) {
 				return false
 			}
-			if _, ok := vars[string(m[1])]; !ok {
-				vars[string(m[1])] = true
-				waiting = append(waiting, string(m[1]))
-			}
+			held[string(trimmed[m[2]:m[3]])] = true
 		}
 	}
-	if len(waiting) == 0 {
+	if len(held) == 0 {
 		return true
 	}
 	ordinary := true
 	eachMatch(ident, b, func(loc []int) bool {
 		name := strings.TrimLeft(string(b[loc[0]:loc[1]]), "${")
-		if !vars[name] || (loc[0] > 0 && b[loc[0]-1] == '.') {
+		before, rest := lineBefore(b, loc[0]), lineAfter(b, loc[1])
+		if !held[name] || bytes.HasSuffix(before, []byte(".")) && !ofClass.Match(before) {
 			return true
 		}
-		before, rest := lineBefore(b, loc[0]), lineAfter(b, loc[1])
-		ordinary = comment.Match(before) || assigned.Match(rest) || inMessage.Match(before) || loadsAt(before, bytes.TrimPrefix(rest, []byte("}")))
+		ordinary = comment.Match(before) || inMessage.Match(before) || assigned.Match(rest) || loadsAt(before, bytes.TrimPrefix(rest, []byte("}")))
 		return ordinary
 	})
 	return ordinary
+}
+
+// setsMore reports whether the text before a name that is set to a path gives
+// the path to another name too: P = Q = path, or P, Q = path, x.
+func setsMore(before []byte) bool {
+	before = bytes.TrimSpace(before)
+	return bytes.HasSuffix(before, []byte("=")) || bytes.HasSuffix(before, []byte(",")) && !bytes.ContainsAny(before, "=(")
 }
 
 // loadsAt reports whether the text around a path, or a variable that holds

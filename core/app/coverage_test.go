@@ -302,6 +302,9 @@ func TestCoverageConfiguredOnlyIsNotCovered(t *testing.T) {
 	if r := down.Rows[0]; r.Status != CovConfigured || !strings.Contains(r.Reason, "not verified to answer") {
 		t.Fatalf("a plugin not known to answer is covered: %+v", r)
 	}
+	if r := down.Rows[0].Reason; r != "plugin not verified to answer" {
+		t.Errorf("a reason with nothing more to say: %q", r)
+	}
 	if len(down.Findings) == 0 || down.Findings[0].DetectionID != IDNotCovered {
 		t.Errorf("configured only raises no CG-POS-021: %+v", down.Findings)
 	}
@@ -317,5 +320,89 @@ func TestCoverageConfiguredOnlyIsNotCovered(t *testing.T) {
 	weak := rate(CoverageSource{Name: "weak", Version: "1", IDs: ids, Unverified: true})
 	if r := weak.Rows[0]; r.Status != CovBelowTarget {
 		t.Errorf("weak evidence of an unverified plugin: %+v", r)
+	}
+}
+
+// An over-blocking suite has benign rows only: its recall and F1 are no
+// measurement, its false-alarm rate is.
+func TestCoverageBenignOnlySuite(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-SQL-001", Title: "sqli", Category: domain.CategoryDatabaseAttack, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	targets := domain.QualityTargets{ByCategory: map[domain.Category]domain.QualityTarget{"default": {MinF1: 0.85, MaxFPR: 0.02}},
+		Internal: map[string]bool{"seed": true}}
+	card := func(ver, suite string, tp, fn, fp, tn int) domain.Scorecard {
+		s := domain.DetectionScore{ID: "CG-SQL-001", TP: tp, FN: fn, FP: fp, TN: tn}
+		s.Derive()
+		return domain.Scorecard{Detector: "d", Version: ver, Suite: suite, Detections: []domain.DetectionScore{s}}
+	}
+	mixed := card("1.0.0", "external", 10, 0, 0, 10)
+	quiet := card("1.0.0", "quiet", 0, 0, 0, 200)
+	noisy := card("1.0.0", "noisy", 0, 0, 10, 90)
+	oldNoisy := card("0.9.0", "noisy", 0, 0, 10, 90)
+	for _, tc := range []struct {
+		name, running, status, suite, reason string
+		cards                                []domain.Scorecard
+	}{
+		{"a quiet benign-only card is not the F1 evidence", "1.0.0", CovCovered, "external", "", []domain.Scorecard{mixed, quiet}},
+		{"false alarms over the target are below target", "1.0.0", CovBelowTarget, "external", "noisy", []domain.Scorecard{mixed, quiet, noisy}},
+		{"a benign-only card alone measures no detection", "1.0.0", CovBelowTarget, "quiet", "attack sample", []domain.Scorecard{quiet}},
+		{"a benign-only card alone that alarms says so", "1.0.0", CovBelowTarget, "noisy", "false alarms on noisy", []domain.Scorecard{quiet, noisy}},
+		{"a stale benign-only card says nothing", "1.0.0", CovCovered, "external", "", []domain.Scorecard{mixed, oldNoisy}},
+		{"version unknown: an older release's alarms do not count", "", CovCovered, "external", "", []domain.Scorecard{mixed, oldNoisy}},
+	} {
+		in := CoverageInput{Catalog: cat, Profile: domain.DefaultProfile(), Targets: targets, Scorecards: tc.cards,
+			Sources: []CoverageSource{{Name: "d", Version: tc.running, IDs: []domain.DetectionID{"CG-SQL-001"}}}}
+		r := ComputeCoverage(in).Rows[0]
+		if r.Status != tc.status || r.Suite != tc.suite || !strings.Contains(r.Reason, tc.reason) {
+			t.Errorf("%s: status %q suite %q reason %q; want %q %q containing %q", tc.name, r.Status, r.Suite, r.Reason, tc.status, tc.suite, tc.reason)
+		}
+	}
+}
+
+// An attack-only suite has no benign row, so its false-positive rate of zero
+// is no measurement: the rate shown and rated comes from a suite that has
+// benign rows, and without one the id is not covered.
+func TestCoverageAttackOnlySuite(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-SQL-001", Title: "sqli", Category: domain.CategoryDatabaseAttack, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	targets := domain.QualityTargets{ByCategory: map[domain.Category]domain.QualityTarget{"default": {MinF1: 0.85, MaxFPR: 0.02}},
+		Internal: map[string]bool{"seed": true}}
+	card := func(ver, suite string, tp, fn, fp, tn int) domain.Scorecard {
+		s := domain.DetectionScore{ID: "CG-SQL-001", TP: tp, FN: fn, FP: fp, TN: tn}
+		s.Derive()
+		return domain.Scorecard{Detector: "d", Version: ver, Suite: suite, Detections: []domain.DetectionScore{s}}
+	}
+	attacks := card("1.0.0", "attacks", 20, 0, 0, 0)
+	quiet := card("1.0.0", "quiet", 0, 0, 0, 200)
+	seed := card("1.0.0", "seed", 8, 2, 1, 9) // internal, 10% false alarms
+	oldQuiet := card("0.9.0", "quiet", 0, 0, 0, 200)
+	for _, tc := range []struct {
+		name, running, status, reason string
+		cards                         []domain.Scorecard
+		noFPR                         bool
+		fpr                           float64
+	}{
+		{"attacks alone: false alarms not measured", "1.0.0", CovBelowTarget, "no scorecard has a benign sample", []domain.Scorecard{attacks}, true, 0},
+		{"a benign-only suite measures them", "1.0.0", CovCovered, "false alarms measured on quiet", []domain.Scorecard{attacks, quiet}, false, 0},
+		{"an internal suite's false alarms count when no external one has benign rows", "1.0.0", CovBelowTarget, "seed", []domain.Scorecard{attacks, seed}, false, 0.1},
+		{"an external suite's rate comes before an internal one's", "1.0.0", CovCovered, "quiet", []domain.Scorecard{attacks, seed, quiet}, false, 0},
+		{"a stale benign suite measures nothing", "1.0.0", CovBelowTarget, "no scorecard has a benign sample", []domain.Scorecard{attacks, oldQuiet}, true, 0},
+		{"version unknown: an older release's benign suite measures nothing", "", CovBelowTarget, "no scorecard has a benign sample", []domain.Scorecard{attacks, oldQuiet}, true, 0},
+	} {
+		in := CoverageInput{Catalog: cat, Profile: domain.DefaultProfile(), Targets: targets, Scorecards: tc.cards,
+			Sources: []CoverageSource{{Name: "d", Version: tc.running, IDs: []domain.DetectionID{"CG-SQL-001"}}}}
+		r := ComputeCoverage(in).Rows[0]
+		if r.Status != tc.status || r.Suite != "attacks" || !strings.Contains(r.Reason, tc.reason) || r.NoFPR != tc.noFPR || r.FPR != tc.fpr || r.NoRecall {
+			t.Errorf("%s: %+v", tc.name, r)
+		}
+		q, _ := (&QualityIndex{Catalog: cat, Scorecards: tc.cards, Targets: targets, Versions: func(string) string { return tc.running }}).Quality("d", "CG-SQL-001")
+		if q.NoFPR != tc.noFPR || q.FPR != tc.fpr {
+			t.Errorf("%s: verdict provenance %+v", tc.name, q)
+		}
+	}
+	r := ComputeCoverage(CoverageInput{Catalog: cat, Profile: domain.DefaultProfile(), Targets: targets, Scorecards: []domain.Scorecard{quiet},
+		Sources: []CoverageSource{{Name: "d", Version: "1.0.0", IDs: []domain.DetectionID{"CG-SQL-001"}}}}).Rows[0]
+	if !r.NoRecall || r.NoFPR {
+		t.Errorf("benign rows only: recall is not measured: %+v", r)
 	}
 }

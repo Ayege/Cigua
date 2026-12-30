@@ -155,9 +155,10 @@ content.
   recorded or documented reply shapes (fakes), not live accounts.
   - Real Bedrock, Gemini, Azure, Cohere and guardrail calls need cloud
     accounts.
-  - The collector pipelines have not been run locally. That needs Docker or the
-    collector binary, and neither was available in this session. The CI job
-    runs them.
+  - The Splunk, Elastic and Datadog pipelines run against fakes in CI, and
+    ran locally in Docker on 2026-12-28 (`hack/e2e/siem.sh`). The run showed
+    that the `datadog` exporter does not keep an event on disk until Datadog
+    has it (`deploy/otel/siem/datadog.yaml`).
 - Streamed replies in the new formats are buffered (inspected whole). Windowed
   release (ADR-0031) covers only the OpenAI, Responses and Anthropic formats.
   Since 2026-12-10 it covers Gemini and Cohere SSE and Bedrock event
@@ -247,7 +248,8 @@ parameter has no default.
   gives files a tar media type whatever they hold; ORAS's packed directories
   (`io.deis.oras.content.unpack`) are unpacked. zstd and encrypted layers
   are refused: the standard library has no zstd decoder, and a compressed
-  layer stored as it is would pass a scan without being read.
+  layer stored as it is would pass a scan without being read. (zstd layers are
+  decoded since 2026-12-28, [ADR-0084](0084-zstd-layers-decode-only.md).)
 - **Docker credential helpers** are run as Docker runs them
   (`docker-credential-NAME get`, server URL on stdin), without a shell and
   with a timeout, from the docker config file Cigua already read

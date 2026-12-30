@@ -1,0 +1,682 @@
+[
+  {
+    "ID": "agents_md-af3126d2bb31",
+    "Kind": "agents_md",
+    "Name": "AGENTS.md",
+    "Location": "site/AGENTS.md",
+    "Digest": "sha256:4338a231c6c709806839881a3f4eb8bf59616a21243e9668fb7c2a0ce70146f5",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "agents_md-f813d53a0bd9",
+    "Kind": "agents_md",
+    "Name": "agents.md",
+    "Location": "site/docs/cli/agents.md",
+    "Digest": "sha256:9396334ebdd7977dad18b5f8719085ae75eeb9ce232aef53e7b1febfdddf100a",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-03eaff4b5719",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini-tts",
+    "Location": "internal/apischema/openai/openai.go#gpt-4o-mini-tts",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "9121",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-1f8494f00ceb",
+    "Kind": "endpoint",
+    "Name": "openai/gpt-4o-mini",
+    "Location": "internal/testing/real_provider_models.go#openai/gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "42",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-2a19b4ec352f",
+    "Kind": "endpoint",
+    "Name": "gpt-5-nano",
+    "Location": "internal/apischema/openai/openai.go#gpt-5-nano",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "53",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-2c6a6f3d5d11",
+    "Kind": "endpoint",
+    "Name": "babbage-002",
+    "Location": "internal/apischema/openai/openai.go#babbage-002",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "47",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-303c9dfc8d4f",
+    "Kind": "endpoint",
+    "Name": "tts-1-hd",
+    "Location": "internal/apischema/openai/openai.go#tts-1-hd",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "9120",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-319f034b22f8",
+    "Kind": "endpoint",
+    "Name": "qwen2.5:0.5b",
+    "Location": ".env.ollama#qwen2.5:0.5b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".env.ollama",
+      "line": "1",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-3a860e921181",
+    "Kind": "endpoint",
+    "Name": "grok-3",
+    "Location": "internal/testing/real_provider_models.go#grok-3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "36",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-3b8445a4c745",
+    "Kind": "endpoint",
+    "Name": "gemini-3.1-flash-lite",
+    "Location": "internal/testing/real_provider_models.go#gemini-3.1-flash-lite",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "32",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-3d7eb03d8bff",
+    "Kind": "endpoint",
+    "Name": "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "Location": "internal/testing/real_provider_models.go#global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "63",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-3eff08a4391d",
+    "Kind": "endpoint",
+    "Name": "o1",
+    "Location": "internal/testing/real_provider_models.go#o1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-41e6c0f168c0",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "internal/testing/real_provider_models.go#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "47",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-46488a3f4338",
+    "Kind": "endpoint",
+    "Name": "docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Location": "examples/provider_fallback/base.yaml#docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/provider_fallback/base.yaml",
+      "line": "176",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-4896abdd19df",
+    "Kind": "endpoint",
+    "Name": "docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Location": "examples/stream_idle_timeout/backends.yaml#docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/stream_idle_timeout/backends.yaml",
+      "line": "232",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-5de12234a940",
+    "Kind": "endpoint",
+    "Name": "gemini-embedding-001",
+    "Location": "internal/testing/real_provider_models.go#gemini-embedding-001",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "51",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-5e4490486807",
+    "Kind": "endpoint",
+    "Name": "${CHAT_MODEL}",
+    "Location": "examples/mcp/agent.py#${CHAT_MODEL}",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/mcp/agent.py",
+      "line": "74",
+      "named_model": "true",
+      "unresolved": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-648fd0f28a80",
+    "Kind": "endpoint",
+    "Name": "llama-3.1-8b-instant",
+    "Location": "internal/testing/real_provider_models.go#llama-3.1-8b-instant",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "34",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-6ab3ba56e39d",
+    "Kind": "endpoint",
+    "Name": "converse-stream",
+    "Location": "internal/apischema/awsbedrock/model_path.go#converse-stream",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/awsbedrock/model_path.go",
+      "line": "21",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-6bdb242fcee8",
+    "Kind": "endpoint",
+    "Name": "docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Location": "examples/access-log/basic.yaml#docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/access-log/basic.yaml",
+      "line": "166",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-6dab4007859b",
+    "Kind": "endpoint",
+    "Name": "all-minilm:33m",
+    "Location": ".env.ollama#all-minilm:33m",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".env.ollama",
+      "line": "4",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-7062d2d55321",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini-search-preview",
+    "Location": "internal/apischema/openai/openai.go#gpt-4o-mini-search-preview",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "61",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-72e380140c0c",
+    "Kind": "endpoint",
+    "Name": "gpt-image-1-mini",
+    "Location": "internal/apischema/openai/openai.go#gpt-image-1-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "68",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-747b7a23ba40",
+    "Kind": "endpoint",
+    "Name": "gpt-6-luna",
+    "Location": "internal/testing/real_provider_models.go#gpt-6-luna",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "26",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-7a4b329eeec7",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini-audio-preview",
+    "Location": "internal/apischema/openai/openai.go#gpt-4o-mini-audio-preview",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-7f3fc026a662",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "internal/apischema/openai/openai.go#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "64",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-7fdea4872e18",
+    "Kind": "endpoint",
+    "Name": "amazon.titan-embed-text-v2:0",
+    "Location": "internal/testing/real_provider_models.go#amazon.titan-embed-text-v2:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "49",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-80153857ff37",
+    "Kind": "endpoint",
+    "Name": "alpine/ollama",
+    "Location": "cmd/aigw/docker-compose-otel.yaml#alpine/ollama",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "cmd/aigw/docker-compose-otel.yaml",
+      "line": "45",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-82390a4e377b",
+    "Kind": "endpoint",
+    "Name": "us.amazon.nova-micro-v1:0",
+    "Location": "internal/testing/real_provider_models.go#us.amazon.nova-micro-v1:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "28",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-8671109a0ddc",
+    "Kind": "endpoint",
+    "Name": "gpt-3.5-turbo-instruct",
+    "Location": "internal/apischema/openai/openai.go#gpt-3.5-turbo-instruct",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "50",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-8c2fdd14564b",
+    "Kind": "endpoint",
+    "Name": "meta-llama/Meta-Llama-3-8B-Instruct",
+    "Location": "internal/testing/real_provider_models.go#meta-llama/Meta-Llama-3-8B-Instruct",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "40",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-8e65bccc824d",
+    "Kind": "endpoint",
+    "Name": "envoyproxy/ai-gateway-cli:latest",
+    "Location": "cmd/aigw/docker-compose-otel.yaml#envoyproxy/ai-gateway-cli:latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "cmd/aigw/docker-compose-otel.yaml",
+      "line": "59",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-8f339d39e6e1",
+    "Kind": "endpoint",
+    "Name": "Meta-Llama-3.1-8B-Instruct",
+    "Location": "internal/testing/real_provider_models.go#Meta-Llama-3.1-8B-Instruct",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "38",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-93e5b9698711",
+    "Kind": "endpoint",
+    "Name": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "Location": "internal/testing/real_provider_models.go#us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "66",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-9525a926d159",
+    "Kind": "endpoint",
+    "Name": "qwen3:1.7b",
+    "Location": ".env.ollama#qwen3:1.7b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": ".env.ollama",
+      "line": "2",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-ad1ea5ec2d56",
+    "Kind": "endpoint",
+    "Name": "BAAI/bge-base-en-v1.5",
+    "Location": "internal/testing/real_provider_models.go#BAAI/bge-base-en-v1.5",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-b3a930e506d8",
+    "Kind": "endpoint",
+    "Name": "meta-llama/Llama-3.1-8B-Instruct",
+    "Location": "examples/inference-pool/base.yaml#meta-llama/Llama-3.1-8B-Instruct",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/inference-pool/base.yaml",
+      "line": "499",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-b846d6b00a9b",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-audio-preview",
+    "Location": "internal/apischema/openai/openai.go#gpt-4o-audio-preview",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "58",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-ba5c0e95c0c8",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini-tts-2025-12-15",
+    "Location": "internal/apischema/openai/openai.go#gpt-4o-mini-tts-2025-12-15",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "9122",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-bb6363fa5d32",
+    "Kind": "endpoint",
+    "Name": "docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Location": "examples/inference-pool/with-annotations.yaml#docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/inference-pool/with-annotations.yaml",
+      "line": "42",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-bcc741a8e5c2",
+    "Kind": "endpoint",
+    "Name": "alpine/ollama",
+    "Location": "cmd/aigw/docker-compose.yaml#alpine/ollama",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "cmd/aigw/docker-compose.yaml",
+      "line": "22",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-bf5dbb129ee9",
+    "Kind": "endpoint",
+    "Name": "docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Location": "examples/basic/basic.yaml#docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/basic/basic.yaml",
+      "line": "105",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-c7403a21df88",
+    "Kind": "endpoint",
+    "Name": "tts-1",
+    "Location": "internal/apischema/openai/openai.go#tts-1",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/apischema/openai/openai.go",
+      "line": "9119",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-ceaf2c07b1e7",
+    "Kind": "endpoint",
+    "Name": "envoyproxy/ai-gateway-cli:latest",
+    "Location": "cmd/aigw/docker-compose.yaml#envoyproxy/ai-gateway-cli:latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "cmd/aigw/docker-compose.yaml",
+      "line": "35",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-cf18fcd07b05",
+    "Kind": "endpoint",
+    "Name": "docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Location": "examples/inference-pool/base.yaml#docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/inference-pool/base.yaml",
+      "line": "38",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-d43622efea65",
+    "Kind": "endpoint",
+    "Name": "E5-Mistral-7B-Instruct",
+    "Location": "internal/testing/real_provider_models.go#E5-Mistral-7B-Instruct",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "53",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-d7a8722e47c3",
+    "Kind": "endpoint",
+    "Name": "claude-sonnet-5-5",
+    "Location": "internal/testing/real_provider_models.go#claude-sonnet-5-5",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "internal/testing/real_provider_models.go",
+      "line": "60",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "endpoint-efe9b82c5958",
+    "Kind": "endpoint",
+    "Name": "docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Location": "examples/token_ratelimit/token_ratelimit.yaml#docker.io/envoyproxy/ai-gateway-testupstream:latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/token_ratelimit/token_ratelimit.yaml",
+      "line": "227",
+      "serves_models": "true"
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  },
+  {
+    "ID": "package-c7a66acb9ca8",
+    "Kind": "package",
+    "Name": "openai",
+    "Location": "tests/internal/testopeninference/requirements.txt#openai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "tests/internal/testopeninference/requirements.txt",
+      "package": "openai",
+      "version": ""
+    },
+    "Discovered": "2026-12-28T16:22:57.460088-04:00"
+  }
+]

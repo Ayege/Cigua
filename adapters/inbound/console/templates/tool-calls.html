@@ -1,12 +1,12 @@
-{{define "lead"}}<p class="lead">Every tool call an agent tried, grouped by tool, server and agent, with how many were blocked or held for a person. Click a row for those calls in the decision log.</p>{{end}}
+{{define "lead"}}<p class="lead">Which tools do your agents call, and how many of those calls were blocked or held for a person? Select a row to open its calls in Activity.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 {{if not $v.Configured}}{{template "search-unconfigured"}}{{else}}
 <div class="row head"><div class="seg" role="group" aria-label="Time range">{{range $v.Ranges}}<a href="{{.Href}}"{{if .Current}} class="on" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
-<a class="small" href="/activity?q=kind%3Atool_call+since%3A{{$v.Since}}">All tool calls in the decision log →</a></div>
+<a class="small" href="/activity?q=kind%3Atool_call+since%3A{{$v.Since}}">Every tool call in Activity →</a></div>
 {{if $v.Error}}<div class="warn" role="alert"><strong>Store:</strong> {{$v.Error}}</div>{{end}}
 <section class="kpis small" aria-label="Tool calls, last {{$v.Since}}">
   <div class="kpi"><div class="k">Tool calls</div><div class="v">{{$v.Total}}</div><div class="s">last {{$v.Since}}</div></div>
-  <div class="kpi"><div class="k">Blocked</div><div class="v {{if $v.Blocked}}bad{{else}}good{{end}}">{{$v.Blocked}}</div><div class="s">by policy, flow or a detector</div></div>
+  <div class="kpi"><div class="k">Blocked</div><div class="v {{if $v.Blocked}}bad{{else}}good{{end}}">{{$v.Blocked}}</div><div class="s">by a policy, a flow rule or a detector</div></div>
   <div class="kpi"><div class="k">After untrusted content</div><div class="v {{if $v.Untrusted}}warnc{{end}}">{{$v.Untrusted}}</div><div class="s">the session had read untrusted input</div></div>
   <div class="kpi"><div class="k">Off plan</div><div class="v {{if $v.OffPlan}}warnc{{end}}">{{$v.OffPlan}}</div><div class="s">outside the declared plan</div></div>
 </section>
@@ -18,15 +18,15 @@
 <div class="grid2">
 {{template "toolrows" (list "Agents" "agent" $v.Agents $.Query "agents")}}
 <div class="card"><h2>By tool class and deciding control</h2>
-  <h3>Class</h3><ul class="bars">{{range $v.Classes}}<li><a href="{{.Href}}">{{.Value}}</a><span class="num">{{.Count}}</span></li>{{else}}<li class="muted">No class recorded.</li>{{end}}</ul>
-  <h3 class="sub">Control</h3><ul class="bars">{{range $v.Controls}}<li><a href="{{.Href}}">{{.Value}}</a><span class="num">{{.Count}}</span></li>{{else}}<li class="muted">No control recorded.</li>{{end}}</ul>
+  <h3>Class</h3><ul class="bars">{{range $v.Classes}}<li><a href="{{.Href}}">{{classLabel .Value}}</a><span class="num">{{.Count}}</span></li>{{else}}<li class="muted">No class recorded.</li>{{end}}</ul>
+  <h3 class="sub">Control</h3><ul class="bars">{{range $v.Controls}}<li><a href="{{.Href}}">{{controlLabel .Value}}</a><span class="num">{{.Count}}</span></li>{{else}}<li class="muted">No control recorded.</li>{{end}}</ul>
 </div>
 </div>
-<p class="muted small">Top values only (8 per group). Counts come from the findings store's facets over <code>kind:tool_call since:{{$v.Since}}</code>.</p>
+<p class="muted small">Each group shows its 8 most frequent values, counted in the findings store with <code>kind:tool_call since:{{$v.Since}}</code>.</p>
 {{end}}{{end}}
 {{end}}
 {{define "toolrows"}}<div class="card"><h2>{{index . 0}} <span class="muted small">most blocked first</span></h2>
-{{with index . 2}}<div class="tw" {{template "tw" (index $ 0)}}><table><caption class="sr">Tool calls by {{index $ 1}}</caption>
-<thead><tr><th scope="col">{{index $ 1}}</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Blocked</th><th scope="col" class="num">Held</th></tr></thead><tbody>
-{{range .}}<tr><td><a href="{{.Href}}" title="{{.Name}}">{{short .Name 44}}</a></td><td class="num">{{.Total}}</td><td class="num{{if .Blocked}} bad{{end}}">{{.Blocked}}</td><td class="num{{if .Approval}} warnc{{end}}">{{.Approval}}</td></tr>{{end}}
+{{with index . 2}}<div class="tw" {{template "tw" (index $ 0)}}><table class="tally"><caption class="sr">Tool calls by {{index $ 1}}</caption>
+<thead><tr><th scope="col">{{cap (index $ 1)}}</th><th scope="col" class="num">Calls</th><th scope="col" class="num">Blocked</th><th scope="col" class="num">Held</th></tr></thead><tbody>
+{{range .}}<tr><td><a class="path" href="{{.Href}}" title="{{.Name}}">{{template "path" .Name}}</a></td><td class="num">{{.Total}}</td><td class="num{{if .Blocked}} bad{{end}}">{{.Blocked}}</td><td class="num{{if .Approval}} warnc{{end}}">{{.Approval}}</td></tr>{{end}}
 </tbody></table></div>{{template "export" (list (index $ 3) (index $ 4) (index $ 4))}}{{else}}<p class="empty">None recorded.</p>{{end}}</div>{{end}}

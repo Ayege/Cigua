@@ -1,0 +1,24 @@
+EnumBase.__pyx_unpickle___Pyx_EnumMeta	names no class of its module (__Pyx_EnumMeta)
+View.MemoryView.__pyx_unpickle_Enum	names no class of its module (Enum)
+sklearn.callback._progressbar.RichProgressMonitor	not read: its base threading.Thread is not read
+sklearn.callback._scoring_monitor.ScoringMonitor	__init__ reaches multiprocessing.AuthenticationError, multiprocessing.connection.Client, multiprocessing.connection.Listener, threading.Thread, weakref.finalize
+sklearn.callback._transport.Channel	__init__ reaches multiprocessing.AuthenticationError, multiprocessing.connection.Client, multiprocessing.connection.Listener, threading.Thread, weakref.finalize
+sklearn.compose._target.TransformedTargetRegressor	constructor takes func, inverse_func
+sklearn.linear_model._ridge._XT_CenterStackOp	not read: its base scipy.sparse.linalg.LinearOperator is not read
+sklearn.linear_model._ridge._X_CenterStackOp	not read: its base scipy.sparse.linalg.LinearOperator is not read
+sklearn.metrics._scorer._BaseScorer	constructor takes score_func
+sklearn.metrics._scorer._CurveScorer	constructor takes score_func
+sklearn.metrics._scorer._PredictScorer	constructor takes score_func
+sklearn.metrics._scorer._ProbaScorer	constructor takes score_func
+sklearn.metrics._scorer._Scorer	constructor takes score_func
+sklearn.metrics._scorer._ThresholdScorer	constructor takes score_func
+sklearn.model_selection._classification_threshold._CurveScorer	constructor takes score_func
+sklearn.preprocessing._function_transformer.FunctionTransformer	constructor takes func, inverse_func
+sklearn.utils._available_if._AvailableIfDescriptor	constructor takes fn
+sklearn.utils._pprint._EstimatorPrettyPrinter	not read: its base pprint.PrettyPrinter is not read
+sklearn.utils.fixes._FuncWrapper	constructor takes function
+sklearn.utils.metaestimators._AvailableIfDescriptor	constructor takes fn
+sklearn.utils.metaestimators._IffHasAttrDescriptor	constructor takes fn
+sklearn.utils.parallel.Parallel	not read: its base joblib.Parallel is not read
+sklearn.utils.parallel._FuncWrapper	constructor takes function
+sklearn.utils.parallel_backend	not read: its base joblib.parallel_backend is not read

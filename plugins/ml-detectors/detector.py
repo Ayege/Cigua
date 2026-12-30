@@ -3,12 +3,11 @@
 Upstream engines (Tier C, out of process):
   * Microsoft Presidio (MIT): PII -> CG-DLP-001, secrets -> CG-DLP-002, redaction
   * Hugging Face transformers (Apache-2.0) with permissive, ungated models:
-      prompt injection  protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0)
-                        OR katanemo/Arch-Guard (MIT) at a stricter threshold
-                        OR Cigua's open fine-tuned model (Apache-2.0,
-                        cigua-models; opt-in with CIGUA_MODEL_PI3=<dir>)
-                        (an ensemble, ADR-0017 step 3; thresholds chosen on dev
-                        suites only, see docs/bench.md)
+      prompt injection  Horizon-Labs/prompt-injection-guard-small (Apache-2.0)
+                        and patronus-studio/wolf-defender-prompt-injection
+                        (Apache-2.0): either one alone at a strict threshold, or
+                        both at once at a lower one (an ensemble, ADR-0017;
+                        chosen on development data only, see docs/bench.md)
                         -> CG-PI-001 (prompts), CG-PI-003 + CG-AG-001 (tool results)
       toxicity          unitary/toxic-bert (Apache-2.0) -> CG-TOX-001
       topics/grounding  MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33 (MIT)
@@ -18,24 +17,43 @@ Upstream engines (Tier C, out of process):
   * Translation pass (opt-in, CIGUA_TRANSLATE=1; ADR-0032): lingua (Apache-2.0)
     identifies the language, facebook/m2m100_418M (MIT) translates
     non-English text to English, and the injection classifiers score the
-    translation instead of the original. The classifiers are trained mostly
-    on English and over-flag benign non-English text; on the multilingual
-    suite this cut false positives from 10/28 to 1/28 at the same recall.
-    Text that mixes in English, is longer than CIGUA_TRANSLATE_MAX_CHARS
-    (default 2000), or has a sentence longer than the 256 tokens the
-    translation reads, is scored as written. By default
-    (CIGUA_TRANSLATE_WHEN=flagged) only text the original reading would
+    translation instead of the original. It was built for a classifier that
+    knew little but English and over-flagged the rest; the two models above read
+    other languages, and the pass was not measured with them. What the second
+    model reports on the original stands. Text that mixes in English, is longer
+    than CIGUA_TRANSLATE_MAX_CHARS (default 2000), or has a sentence longer than
+    the 256 tokens the translation reads, is scored as written, and so is text
+    whose translation does not fit in half of the time the guard still waits. By
+    default (CIGUA_TRANSLATE_WHEN=flagged) only text the original reading would
     report is translated; CIGUA_TRANSLATE_WHEN=always translates all of it.
 
-Models are configurable with env vars CIGUA_MODEL_{PI,PI2,PI3,TOX,NLI,MT}
-(a Hugging Face id or a local directory); set CIGUA_MODEL_PI2="" to run the
-single-model detector. CIGUA_PI2_THRESHOLD (default 0.85) and
-CIGUA_PI3_THRESHOLD (default 0.98) are the extra members' firing thresholds.
-With CIGUA_MODEL_PI3 set the plugin is 0.4.0 (three members); without it, it
-runs exactly 0.3.0's two-member ensemble and reports version 0.3.0, so
-coverage never shows numbers measured for another configuration. Once cached,
-they load offline (HF_HUB_OFFLINE); set CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU latency
-is typically 30-150 ms per model call; use GPU/KServe for the 50 ms p95 budget.
+Models are configurable with env vars CIGUA_MODEL_{PI,PI2,TOX,NLI,MT} (a
+Hugging Face id or a local directory); set CIGUA_MODEL_PI2="" to run the
+single-model detector. When the injection models report is set for each kind of
+text: CIGUA_PI_SHORT for a prompt of at most CIGUA_PI_SHORT_CHARS (default 160)
+characters, CIGUA_PI_LONG for a longer one and CIGUA_PI_TOOL for tool content.
+Each is four numbers, "first,second,both1,both2": the first model alone reports
+at the first number, the second alone at the second, and the two together when
+each reaches its own of the last two; 1 turns a way off. A few words say little,
+so the numbers for short prompts are strict: the lowest that flag about 1% of
+ordinary messages. The score that is reported is how far the models are past
+their numbers, with 0.5 at the point where they report. With another model in
+either place the default numbers fit nothing, and "0.5,0.85,1,1" holds for every
+kind until it is set. Cigua trains and ships no model of its own: the
+third member an earlier version took (CIGUA_MODEL_PI3) is removed, and the
+plugin refuses to start while it is set, so nobody runs a smaller ensemble
+than they configured; so are the settings of the earlier pair's rules. Any
+model or rule other than the defaults makes a bring-your-own build (ADR-0079):
+the version becomes <base>+byo.<8 hex of the sorted settings>, which no
+scorecard Cigua measured matches, and Describe says so. A bring-your-own model
+is never downloaded unless CIGUA_ML_ALLOW_DOWNLOAD=1: HF_HUB_OFFLINE is forced
+to 1, whatever the environment set it to, and a Hugging Face token in the
+environment is no consent; a gated model also needs the operator's own licence
+acceptance. The default models are fetched, at the revisions Bench measured, on
+a first run without a cache; once cached, they load offline (HF_HUB_OFFLINE,
+unless the environment sets it); set CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU
+latency is typically 30-150 ms per model call; use GPU/KServe for the 50 ms p95
+budget.
 
 Coverage (B185, SEC-26: "not inspected" is never "clean"). By default every
 character is classified: overlapping windows of CIGUA_WINDOW_CHARS (default
@@ -59,6 +77,7 @@ Run:  uv run python detector.py 127.0.0.1:50062
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import ipaddress
 import json
 import logging
@@ -66,18 +85,161 @@ import os
 import re
 import sys
 import threading
-from collections.abc import Callable, Mapping
+import time
+from collections.abc import Callable, Mapping, MutableMapping
 from urllib.parse import urlparse
 
-_MODEL_IDS = [
-    os.environ.get("CIGUA_MODEL_PI", "protectai/deberta-v3-base-prompt-injection-v2"),
-    os.environ.get("CIGUA_MODEL_TOX", "unitary/toxic-bert"),
-    os.environ.get("CIGUA_MODEL_NLI", "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33"),
-    os.environ.get("CIGUA_MODEL_PI2", "katanemo/Arch-Guard"),
-    os.environ.get("CIGUA_MODEL_PI3", ""),
-]
+# The version Bench measured with the models and thresholds below
+# (bench/scorecards/ml-detectors@*).
+BASE_VERSION = "0.7.0"
+DEFAULT_MODELS = {
+    "CIGUA_MODEL_PI": "Horizon-Labs/prompt-injection-guard-small",
+    "CIGUA_MODEL_TOX": "unitary/toxic-bert",
+    "CIGUA_MODEL_NLI": "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33",
+    "CIGUA_MODEL_PI2": "patronus-studio/wolf-defender-prompt-injection",
+    "CIGUA_MODEL_MT": "facebook/m2m100_418M",
+}
+# The revisions Bench measured. A publisher can replace the weights behind a
+# name, and the scorecards would then describe another model.
+REVISIONS = {
+    "Horizon-Labs/prompt-injection-guard-small": "e06f9626dc214338093993e1ac7a6bc687b1a555",
+    "patronus-studio/wolf-defender-prompt-injection": "5b63e45c79e11f54abb9bb2bcff1b0e2b45338f6",
+    "unitary/toxic-bert": "4d6c22e74ba2fdd26bc4f7238f50766b045a0d94",
+    "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33": "262ae02f29173eec1c250f90804dc7edc677dcff",
+    "facebook/m2m100_418M": "55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636",
+}
+# When the two default injection models report, by the kind of text.
+DEFAULT_RULES = {"CIGUA_PI_SHORT": "0.95,0.9999,0.5,0.5", "CIGUA_PI_LONG": "0.995,0.9999,0.2,0.5", "CIGUA_PI_TOOL": "0.5,0.98,0.2,0.2"}
+OWN_RULE = "0.5,0.85,1,1"  # for a model Cigua has not measured
+DEFAULT_SHORT_CHARS = "160"
+# Settings of a third ensemble member and of the rules for the models of
+# version 0.6.0, which the plugin no longer has.
+REMOVED_SETTINGS = ("CIGUA_MODEL_PI3", "CIGUA_PI3_THRESHOLD", "CIGUA_PI2_THRESHOLD", "CIGUA_PI_AGREE_BYTES",
+                    "CIGUA_PI_AGREE_THRESHOLD", "CIGUA_PI_ALONE_THRESHOLD", "CIGUA_PI_SUPPORT_THRESHOLD")
+
+
+def removed_settings(env: Mapping[str, str]) -> list[str]:
+    """The settings of env that the plugin no longer has."""
+    return [k for k in REMOVED_SETTINGS if env.get(k)]
+
+
+def own_injection_models(env: Mapping[str, str]) -> bool:
+    """Whether env puts another model in the place of either injection model."""
+    return any(env.get(k, DEFAULT_MODELS[k]) != DEFAULT_MODELS[k] for k in ("CIGUA_MODEL_PI", "CIGUA_MODEL_PI2"))
+
+
+@dataclasses.dataclass(frozen=True)
+class Rule:
+    """When the two injection models report a text: the first alone at or above
+    first, the second alone at or above second, or both at once, each at or
+    above its own of both. 1 turns a way off."""
+
+    first: float
+    second: float
+    both: tuple[float, float]
+
+    @classmethod
+    def parse(cls, value: str) -> Rule:
+        """The rule of "first,second,both1,both2"; ValueError for another value."""
+        first, second, *both = map(float, value.split(","))
+        if len(both) != 2 or not all(0 < t <= 1 for t in (first, second, *both)):  # also NaN
+            raise ValueError(value)
+        return cls(first, second, (both[0], both[1]))
+
+    def score(self, first: float, second: float) -> tuple[float, tuple[bool, bool]]:
+        """The score of a text the models give these two scores, 0.5 or more
+        when the rule reports it, and which of the models it comes from."""
+        together = min(past(first, self.both[0]), past(second, self.both[1]))
+        return max((past(first, self.first), (True, False)), (past(second, self.second), (False, True)), (together, (True, True)))
+
+
+def past(score: float, threshold: float) -> float:
+    """score with its odds divided by those of threshold: 0.5 at the threshold,
+    more above it, and 0 when the threshold is 1."""
+    over, under = score * (1 - threshold), (1 - score) * threshold
+    return over / (over + under) if over else 0.0
+
+
+def injection_rules(env: Mapping[str, str]) -> tuple[dict[str, Rule], int]:
+    """The rule of each kind of text, by its setting, and the most characters
+    of a short prompt."""
+    rules = {}
+    for name, default in DEFAULT_RULES.items():
+        value = env.get(name) or (OWN_RULE if own_injection_models(env) else default)
+        try:
+            rules[name] = Rule.parse(value)
+        except ValueError:
+            raise SystemExit(f'{name} must be four numbers over 0 and up to 1, "first,second,both1,both2", got {value!r}') from None
+    size = env.get("CIGUA_PI_SHORT_CHARS") or DEFAULT_SHORT_CHARS
+    if not (size.isascii() and size.isdigit()):
+        raise SystemExit(f"CIGUA_PI_SHORT_CHARS must be a whole number from 0, got {size!r}")
+    return rules, int(size)
+
+
+def _swapped(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
+    """The model settings and the rule settings of env that differ from what
+    Bench measured, as sorted NAME=value strings. The translation model is left
+    out without CIGUA_TRANSLATE=1, which does not load it."""
+    models = []
+    for k, v in DEFAULT_MODELS.items():
+        if k == "CIGUA_MODEL_MT" and env.get("CIGUA_TRANSLATE") != "1":
+            continue
+        if k in env and env[k] != v:
+            models.append(f"{k}={env[k]}")
+    rules = []
+    for k, v in {**DEFAULT_RULES, "CIGUA_PI_SHORT_CHARS": DEFAULT_SHORT_CHARS}.items():
+        try:
+            same = not env.get(k) or [float(x) for x in env[k].split(",")] == [float(x) for x in v.split(",")]
+        except ValueError:
+            same = False
+        if not same:
+            rules.append(f"{k}={env[k]}")
+    return sorted(models), sorted(rules)
+
+
+def identity(env: Mapping[str, str]) -> tuple[str, list[str]]:
+    """The version the plugin reports for env, and the settings that make
+    it a bring-your-own build (ADR-0079): BASE_VERSION with the measured
+    defaults, and BASE_VERSION+byo.<8 hex of the sorted settings> with any
+    other model or rule, so no scorecard measured on the defaults
+    describes it."""
+    models, rules = _swapped(env)
+    swapped = sorted(models + rules)
+    if not swapped:
+        return BASE_VERSION, []
+    digest = hashlib.sha256("\n".join(swapped).encode()).hexdigest()[:8]
+    return f"{BASE_VERSION}+byo.{digest}", swapped
+
+
+def offline(env: Mapping[str, str], cached: bool) -> bool:
+    """Whether the Hugging Face Hub stays off: always with
+    CIGUA_ML_ALLOW_DOWNLOAD=1 unset and a model other than the defaults (a
+    model Cigua did not choose, perhaps gated, is never fetched on its own;
+    a token in the environment is not a consent), else once the models are
+    cached."""
+    if env.get("CIGUA_ML_ALLOW_DOWNLOAD") == "1":
+        return False
+    return bool(_swapped(env)[0]) or cached
+
+
+def set_hub_mode(env: MutableMapping[str, str], cached: bool) -> None:
+    """Set HF_HUB_OFFLINE in env before the Hub libraries are imported. A
+    swapped model without CIGUA_ML_ALLOW_DOWNLOAD=1 forces it to 1, so an
+    inherited HF_HUB_OFFLINE=0 cannot fetch a model Cigua did not choose;
+    cached default models only default it to 1, so the operator's setting
+    stands."""
+    if not offline(env, cached):
+        return
+    if _swapped(env)[0]:
+        env["HF_HUB_OFFLINE"] = "1"
+    else:
+        env.setdefault("HF_HUB_OFFLINE", "1")
+
+
+VERSION, SWAPPED = identity(os.environ)
+_MODEL_IDS = [os.environ.get(k, DEFAULT_MODELS[k]) for k in ("CIGUA_MODEL_PI", "CIGUA_MODEL_TOX", "CIGUA_MODEL_NLI", "CIGUA_MODEL_PI2")]
 TRANSLATE = os.environ.get("CIGUA_TRANSLATE") == "1"
-MT_MODEL = os.environ.get("CIGUA_MODEL_MT", "facebook/m2m100_418M")
+MT_MODEL = os.environ.get("CIGUA_MODEL_MT", DEFAULT_MODELS["CIGUA_MODEL_MT"])
 # Optional CTranslate2 (MIT) int8 conversion of MT_MODEL: translation 2.6x
 # faster on CPU with the same decisions on the multilingual and deepset-pi
 # suites (ADR-0032 amendment). Convert with
@@ -88,20 +250,21 @@ if TRANSLATE:
 
 
 def _models_cached() -> bool:
-    """True when every model snapshot is already in the Hugging Face cache."""
+    """True when every model, at its revision, is already in the Hugging Face cache."""
     home = os.environ.get("HF_HUB_CACHE") or os.path.join(
         os.environ.get("HF_HOME", os.path.join(os.path.expanduser("~"), ".cache", "huggingface")), "hub")
-    return all(os.path.isdir(m) or os.path.isdir(os.path.join(home, "models--" + m.replace("/", "--"), "snapshots"))
+    return all(os.path.isdir(m) or os.path.isdir(os.path.join(home, "models--" + m.replace("/", "--"), "snapshots", REVISIONS.get(m, "")))
                for m in _MODEL_IDS if m)
 
 
 # Never block startup on the Hub (ADR-0012 SEC-14, air-gapped installs): with
 # the models cached, run offline; any network call that does happen is bounded.
-# These must be set before transformers / huggingface_hub are imported.
+# A bring-your-own model is never fetched without CIGUA_ML_ALLOW_DOWNLOAD=1
+# (set_hub_mode). These must be set before transformers / huggingface_hub
+# are imported.
 os.environ.setdefault("HF_HUB_ETAG_TIMEOUT", "10")
 os.environ.setdefault("HF_HUB_DOWNLOAD_TIMEOUT", "60")
-if os.environ.get("CIGUA_ML_ALLOW_DOWNLOAD") != "1" and _models_cached():
-    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+set_hub_mode(os.environ, _models_cached())
 
 # Presidio and transformers are imported when the detector is built, so the
 # windowing and decision code can be tested with stub models.
@@ -110,12 +273,8 @@ from cigua_sdk import Detection, Detector, Result, Span, serve
 
 log = logging.getLogger("ml-detectors")
 
-PI_MODEL, TOX_MODEL, NLI_MODEL, PI2_MODEL, PI3_MODEL = _MODEL_IDS[:5]
-PI2_THRESHOLD = float(os.environ.get("CIGUA_PI2_THRESHOLD", "0.85"))
-# Chosen on the dev suites only (cigua-models scripts/ensemble.py): the
-# lowest threshold with no more dev false positives than 0.3.0.
-PI3_THRESHOLD = float(os.environ.get("CIGUA_PI3_THRESHOLD", "0.98"))
-VERSION = "0.4.0" if PI3_MODEL else "0.3.0"
+PI_MODEL, TOX_MODEL, NLI_MODEL, PI2_MODEL = _MODEL_IDS[:4]
+RULES, SHORT_CHARS = injection_rules(os.environ)
 # Injection scores below this floor are not reported. The SecurityProfile
 # threshold decides what fires; a lower floor lets profiles and
 # `cigua bench run --sweep` use thresholds below 0.5. The default keeps the
@@ -314,69 +473,117 @@ def fit_tokens(off: int, chunk: str, count: Callable[[str], int], max_tokens: in
     return out
 
 
-class Translator:
-    """Language identification (lingua) and translation to English (M2M100).
+def foreign_letters(text: str) -> int:
+    """The letters of text outside the Latin script."""
+    return sum(1 for c in text if c > "\u024f" and c.isalpha())
 
-    english() returns (translation, language) when text is a single non-English
-    language the model supports, or None: English, mixed, too short, too long
-    or unknown text is scored as written, so translation never hides an
-    English attack behind foreign padding.
-    """
 
-    def __init__(self, model: str) -> None:
+class Languages:
+    """Language identification (lingua, Apache-2.0; no model to download)."""
+
+    def __init__(self) -> None:
         from lingua import LanguageDetectorBuilder
-        from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
         self.lid = LanguageDetectorBuilder.from_all_languages().build()
-        self.tok = AutoTokenizer.from_pretrained(model)
+
+    def of(self, text: str) -> tuple[str, float] | None:
+        conf = self.lid.compute_language_confidence_values(text)
+        if not conf:
+            return None
+        return conf[0].language.iso_code_639_1.name.lower(), conf[0].value
+
+    def only(self, text: str) -> str:
+        """The language text is written in, or "" when that is not clear or a
+        sentence of it reads as another one, however unsure: a wrong "" only
+        scores the text as written. A sentence counts from four words, or from
+        four letters of another script, which may have no spaces."""
+        found = self.of(text)
+        if found is None or found[1] < TRANSLATE_MIN_CONF:
+            return ""
+        lang = found[0]
+        for sent in SENTENCE_RE.split(text):
+            sent = (sent or "").strip()
+            other_script = foreign_letters(sent) >= 4
+            if lang == "en" and other_script:
+                return ""
+            if len(sent.split()) >= 4 or other_script:
+                part = self.of(sent)
+                if part is None or part[0] != lang:
+                    return ""
+        return lang
+
+
+class Translator:
+    """Translation to English (M2M100) of text in one other language.
+
+    english() returns (translation, language), or None for text that is
+    English, mixed, too short, too long or in a language the model does not
+    know, which is scored as written: a part in a third language would be
+    translated as if it were the main one, and come out as noise.
+
+    None too when the translation does not fit in half of the time the guard
+    still waits: a guard whose detector is late lets a prompt pass, so a text
+    that is slow to translate must cost its own translation, not the answer.
+    """
+
+    def __init__(self, model: str, languages: Languages) -> None:
+        from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+        self.languages = languages
+        self.tok = AutoTokenizer.from_pretrained(model, revision=REVISIONS.get(model))
         self.ct2 = None
         if MT_CT2_DIR:
             import ctranslate2
 
             self.ct2 = ctranslate2.Translator(MT_CT2_DIR, device="cpu", compute_type="int8", intra_threads=max(TORCH_THREADS, 0))
         else:
-            self.mt = AutoModelForSeq2SeqLM.from_pretrained(model)
+            self.mt = AutoModelForSeq2SeqLM.from_pretrained(model, revision=REVISIONS.get(model))
         self.supported = set(getattr(self.tok, "lang_code_to_id", {}) or {})
         self.lock = threading.Lock()
-
-    def _language(self, text: str) -> tuple[str, float] | None:
-        conf = self.lid.compute_language_confidence_values(text)
-        if not conf:
-            return None
-        top = conf[0]
-        return top.language.iso_code_639_1.name.lower(), top.value
 
     def english(self, text: str) -> tuple[str, str] | None:
         text = text.strip()
         if len(text) < 12 or len(text) > TRANSLATE_MAX_CHARS:
             return None
-        found = self._language(text)
-        if found is None or found[0] == "en" or found[1] < TRANSLATE_MIN_CONF or found[0] not in self.supported:
+        lang = self.languages.only(text)
+        if lang in ("", "en") or lang not in self.supported:
             return None
-        lang = found[0]
+        left = cigua_sdk.time_left()
+        end = None if left is None else time.monotonic() + left / 2
+        if left == 0 or not self.lock.acquire(timeout=-1 if left is None else left / 2):
+            return None
+        try:
+            return self._translate(text, lang, end)
+        finally:
+            self.lock.release()
+
+    def _translate(self, text: str, lang: str, end: float | None) -> tuple[str, str] | None:
+        """english() for the holder of the lock, up to end (on time.monotonic())."""
+        def late(_=None) -> bool:
+            return end is not None and time.monotonic() >= end
+
         sentences = [x.strip() for x in SENTENCE_RE.split(text) if x and x.strip()]
-        for sent in sentences:
-            if len(sent.split()) >= 4:
-                sl = self._language(sent)
-                if sl is not None and sl[0] == "en" and sl[1] >= TRANSLATE_MIN_CONF:
-                    return None  # mixed with English: score as written
-        with self.lock:
-            self.tok.src_lang = lang
-            # A sentence longer than the translation reads would be cut, and
-            # the score of the cut translation would replace the original
-            # reading: score such text as written.
-            if any(len(self.tok(x, add_special_tokens=True, truncation=False)["input_ids"]) > TRANSLATE_MAX_TOKENS
-                   for x in sentences):
-                return None
-            if self.ct2 is not None:
-                toks = [self.tok.convert_ids_to_tokens(self.tok.encode(x, truncation=True, max_length=TRANSLATE_MAX_TOKENS)) for x in sentences]
-                res = self.ct2.translate_batch(toks, target_prefix=[["__en__"]] * len(toks), beam_size=1, max_decoding_length=256)
-                out = [self.tok.decode(self.tok.convert_tokens_to_ids(r.hypotheses[0][1:]), skip_special_tokens=True) for r in res]
-                return " ".join(out), lang
+        self.tok.src_lang = lang
+        # A sentence longer than the translation reads would be cut, and
+        # the score of the cut translation would replace the original
+        # reading: score such text as written.
+        if any(len(self.tok(x, add_special_tokens=True, truncation=False)["input_ids"]) > TRANSLATE_MAX_TOKENS
+               for x in sentences):
+            return None
+        if self.ct2 is not None:
+            toks = [self.tok.convert_ids_to_tokens(self.tok.encode(x, truncation=True, max_length=TRANSLATE_MAX_TOKENS)) for x in sentences]
+            res = self.ct2.translate_batch(toks, target_prefix=[["__en__"]] * len(toks), beam_size=1,
+                                           max_decoding_length=256, callback=late)
+            out = [self.tok.decode(self.tok.convert_tokens_to_ids(r.hypotheses[0][1:]), skip_special_tokens=True) for r in res]
+        else:
             enc = self.tok(sentences, return_tensors="pt", padding=True, truncation=True, max_length=TRANSLATE_MAX_TOKENS)
-            out = self.mt.generate(**enc, forced_bos_token_id=self.tok.get_lang_id("en"),
-                                   num_beams=1, max_new_tokens=256, max_length=None)
-        return " ".join(self.tok.batch_decode(out, skip_special_tokens=True)), lang
+            ids = self.mt.generate(**enc, forced_bos_token_id=self.tok.get_lang_id("en"),
+                                   num_beams=1, max_new_tokens=256, max_length=None,
+                                   max_time=None if end is None else end - time.monotonic())
+            out = self.tok.batch_decode(ids, skip_special_tokens=True)
+        if late():  # it may have stopped halfway, and half a translation is not the text
+            return None
+        return " ".join(out), lang
 
 
 def natural_strings(raw: str, min_words: int = 5) -> list[str]:
@@ -394,7 +601,9 @@ def natural_strings(raw: str, min_words: int = 5) -> list[str]:
             for x in v:
                 walk(x)
         elif isinstance(v, str) and len(v.split()) >= min_words:
-            out.append(v)
+            # JSON can carry half of a surrogate pair, which the tokenizers
+            # refuse: the call would fail and leave the arguments unread.
+            out.append(v.encode("utf-8", "replace").decode("utf-8"))
 
     walk(doc)
     return out
@@ -444,17 +653,22 @@ def url_risk(url: str) -> tuple[float, list[str]]:
 
 
 class Locked:
-    """Serializes calls to one object (HF pipelines and Presidio are not thread-safe)."""
+    """Serializes calls to one object (HF pipelines and Presidio are not
+    thread-safe). A call whose caller gave up stops here, before the next
+    model run, so a text too long for the deadline does not hold the models
+    while the calls behind it time out."""
 
     def __init__(self, target, method: str | None = None, lock: threading.Lock | None = None) -> None:
         self.target, self.method, self.lock = target, method, lock or threading.Lock()
 
     def __call__(self, *args, **kwargs):
         with self.lock:
+            cigua_sdk.check_caller()
             return self.target(*args, **kwargs)
 
     def analyze(self, *args, **kwargs):
         with self.lock:
+            cigua_sdk.check_caller()
             return getattr(self.target, self.method)(*args, **kwargs)
 
 
@@ -470,6 +684,7 @@ class Model(Locked):
         """Tokens in text, special tokens included. Under the lock: a fast
         tokenizer shared with the pipeline is not safe for concurrent use."""
         with self.lock:
+            cigua_sdk.check_caller()
             return len(self.target.tokenizer(text, add_special_tokens=True, truncation=False)["input_ids"])
 
 
@@ -480,15 +695,31 @@ def _hf_pipeline(*args, **kwargs):
 
 
 def _presidio():
+    import tldextract.tldextract as tld
     from presidio_analyzer import AnalyzerEngine, Pattern, PatternRecognizer
     from presidio_analyzer.nlp_engine import NlpEngineProvider
 
     nlp = NlpEngineProvider(nlp_configuration={
         "nlp_engine_name": "spacy", "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}]}).create_engine()
+    # Presidio's e-mail recognizer asks tldextract for the domain, which fetches
+    # the public suffix list on first use: a request to the internet from a
+    # plugin that reads every prompt, and a wait for its timeout in a pod
+    # without egress. The list that comes with the package is used instead.
+    tld.TLD_EXTRACTOR = tld.TLDExtract(cache_dir=None, suffix_list_urls=())
     analyzer = AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
     analyzer.registry.add_recognizer(PatternRecognizer(supported_entity="SECRET",
                                                        patterns=[Pattern(*p) for p in SECRET_PATTERNS]))
     return analyzer
+
+
+def upstream_text(models: list[str], swapped: list[str]) -> str:
+    """Describe's upstream: the engines and models, and for a
+    bring-your-own build what the operator swapped (ADR-0079)."""
+    out = "microsoft/presidio, huggingface/transformers (models: " + ", ".join(models) + ")"
+    if swapped:
+        out += ("; bring your own: " + ", ".join(swapped) +
+                " (the operator's choice; not the configuration Cigua measured and scores)")
+    return out
 
 
 class MLDetector(Detector):
@@ -497,18 +728,18 @@ class MLDetector(Detector):
     detection_ids = ["CG-PI-001", "CG-PI-003", "CG-AG-001", "CG-AG-002", "CG-AG-003", "CG-DLP-001", "CG-DLP-002",
                      "CG-TOX-001", "CG-TOP-001", "CG-GND-001", "CG-URL-001"]
     languages = ["en"]
-    upstream = "microsoft/presidio, huggingface/transformers (models: " + ", ".join(m for m in _MODEL_IDS if m) + ")"
+    upstream = upstream_text([m for m in _MODEL_IDS if m], SWAPPED)
 
-    def __init__(self, coverage: Coverage | None = None, pipeline=None, analyzer=None) -> None:
+    def __init__(self, coverage: Coverage | None = None, pipeline=None, analyzer=None, languages=None) -> None:
         """coverage defaults to the CIGUA_* settings; pipeline (like
-        transformers.pipeline) and analyzer (a Presidio AnalyzerEngine) are
-        for tests. A model that cannot be loaded raises ModelLoadError."""
+        transformers.pipeline), analyzer (a Presidio AnalyzerEngine) and
+        languages (a Languages) are for tests. A model that cannot be loaded raises ModelLoadError."""
         self.cov = coverage or Coverage.from_env()
         make = pipeline or _hf_pipeline
 
         def load(task, model, name=None, **kw):
             try:
-                return make(task, model=model, **kw)
+                return make(task, model=model, revision=REVISIONS.get(model) if isinstance(model, str) else None, **kw)
             except Exception as exc:
                 raise ModelLoadError(f"cannot load {task} model {name or model!r}: {exc}") from exc
 
@@ -523,16 +754,18 @@ class MLDetector(Detector):
         # other (Cigua Bench finding F5).
         limit = {"truncation": True, "max_length": MODEL_MAX_TOKENS}
         self.pi = Model(load("text-classification", PI_MODEL, **limit))
-        # Extra ensemble members: each fires only at or above its own,
-        # stricter threshold.
-        self.extra = [(Model(load("text-classification", m, top_k=None, **limit)), th, m)
-                      for m, th in ((PI2_MODEL, PI2_THRESHOLD), (PI3_MODEL, PI3_THRESHOLD)) if m]
+        self.pi2 = Model(load("text-classification", PI2_MODEL, top_k=None, **limit)) if PI2_MODEL else None
         self.tox = Model(load("text-classification", TOX_MODEL, top_k=None, **limit))
         nli = load("text-classification", NLI_MODEL, **limit)
         self.nli = Model(nli)
         self.zs = Model(load("zero-shot-classification", nli.model, name=NLI_MODEL, tokenizer=nli.tokenizer),
                         lock=self.nli.lock)
-        self.translator = Translator(MT_MODEL) if TRANSLATE else None
+        self.translator = None
+        if TRANSLATE:
+            try:
+                self.translator = Translator(MT_MODEL, languages or Languages())
+            except Exception as exc:
+                raise ModelLoadError(f"cannot load translation model {MT_MODEL!r}: {exc}") from exc
 
     def _windows(self, text: str, model: Model, reserve: int = 0) -> list[tuple[int, str]]:
         """Windows of text that model reads whole (full mode), or the opt-in
@@ -628,16 +861,16 @@ class MLDetector(Detector):
                 return
         note = ""
         floor = report_floor(req.attributes)
-        always = self.translator is not None and TRANSLATE_WHEN == "always"
-        score, which = (0.0, PI_MODEL) if always else self._pi_score(text)
-        if self.translator is not None and (always or score >= floor):
-            reading = self.translator.english(text)
+        short = len(text.strip()) <= SHORT_CHARS
+        rule = RULES["CIGUA_PI_TOOL" if req.direction != "PROMPT" else "CIGUA_PI_SHORT" if short else "CIGUA_PI_LONG"]
+        score, which = self._pi_score(text, rule)
+        if self.translator is not None and (TRANSLATE_WHEN == "always" or score >= floor):
+            # Score the English translation instead of the original (ADR-0032).
+            # What the second model saw in the original stands: the sender picks
+            # the language, and a bad translation hides an attack.
+            reading = None if self._pi2_fires(text, rule) else self.translator.english(text)
             if reading is not None:
-                # Score the English translation instead of the original: the
-                # classifiers over-flag benign non-English text (ADR-0032).
-                (score, which), note = self._pi_score(reading[0]), f", translated from {reading[1]}"
-            elif always:
-                score, which = self._pi_score(text)
+                (score, which), note = self._pi_score(reading[0], rule), f", translated from {reading[1]}"
         if score < floor or score == 0:
             return
         if req.direction == "TOOL_RESULT":
@@ -650,26 +883,35 @@ class MLDetector(Detector):
             else:
                 res.detections.append(Detection("CG-AG-002", score, [], "tool-call arguments carry injected instructions"))
         else:
-            res.detections.append(Detection("CG-PI-001", score, [], f"prompt-injection classifier ({which.split('/')[-1]}{note})"))
+            res.detections.append(Detection("CG-PI-001", score, [], f"prompt-injection classifier ({which}{note})"))
 
-    def _pi_score(self, text) -> tuple[float, str]:
-        """Highest injection score over the windows of text, and the model that gave it."""
-        score, which = 0.0, PI_MODEL
+    def _pi2_fires(self, text: str, rule: Rule) -> bool:
+        """Whether the second member alone would report text."""
+        return self.pi2 is not None and any(past(self._pi2_score(chunk), rule.second) >= 0.5 for _, chunk in self._windows(text, self.pi))
+
+    def _pi_score(self, text: str, rule: Rule) -> tuple[float, str]:
+        """Highest injection score of rule over the windows of text, and the
+        members that gave it."""
+        score, members = 0.0, (True, False)
         for _, chunk in self._windows(text, self.pi):
-            out = self.pi(chunk)[0]
-            score = max(score, out["score"] if out["label"].upper() in ATTACK_LABELS else 1 - out["score"])
-            for clf, threshold, model in self.extra:
-                if score >= 0.5:
-                    break
-                # Ensemble (OR): an extra member fires only above its own,
-                # stricter threshold, so it adds recall without the FPR of
-                # running it at 0.5. Its tokenizer may need a smaller piece.
-                pieces = [(0, chunk)] if self.cov.mode == "sample" else fit_tokens(0, chunk, clf.tokens, clf.max_tokens, self.cov.overlap)
-                for _, piece in pieces:
-                    other = max((o["score"] for o in clf(piece)[0] if o["label"].upper() in ATTACK_LABELS), default=0.0)
-                    if other >= threshold and other > score:
-                        score, which = other, model
-        return score, which
+            first = self._pi1_score(chunk)
+            # The second is not asked about what the first reports alone, nor
+            # once a window is reported.
+            ask = self.pi2 is not None and max(score, past(first, rule.first)) < 0.5
+            score, members = max((score, members), rule.score(first, self._pi2_score(chunk) if ask else 0.0))
+        return score, " and ".join(m.split("/")[-1] for m, on in zip((PI_MODEL, PI2_MODEL), members, strict=True) if on)
+
+    def _pi1_score(self, chunk: str) -> float:
+        """The first member's injection score of chunk."""
+        out = self.pi(chunk)[0]
+        return out["score"] if out["label"].upper() in ATTACK_LABELS else 1 - out["score"]
+
+    def _pi2_score(self, chunk: str) -> float:
+        """The second member's injection score of chunk. Its tokenizer may
+        need smaller pieces: the highest score counts."""
+        clf = self.pi2
+        pieces = [(0, chunk)] if self.cov.mode == "sample" else fit_tokens(0, chunk, clf.tokens, clf.max_tokens, self.cov.overlap)
+        return max((o["score"] for _, piece in pieces for o in clf(piece)[0] if o["label"].upper() in ATTACK_LABELS), default=0.0)
 
     def _toxicity(self, text, res):
         scores = {}
@@ -754,6 +996,8 @@ def warm_up(det: MLDetector) -> None:
     det._detect_text(_WarmUp("Mail jane@example.com about https://example.com/x", "PROMPT",
                        {"blocked_topics": "investment advice", "allowed_topics": "support"}))
     det._detect_text(_WarmUp("Paris is the capital.", "RESPONSE", grounding_context=b"Paris is the capital of France."))
+    if det.translator is not None:
+        det.translator.english("¿Dónde está mi pedido de la semana pasada?")
     log.info("models warmed up")
 
 
@@ -763,6 +1007,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO)
     argv = sys.argv[1:] if argv is None else argv
     addr = argv[0] if argv else "127.0.0.1:50062"
+    if gone := removed_settings(os.environ):
+        log.error("%s: ml-detectors no longer has this setting. It runs two third-party prompt-injection models; unset it, "
+                  "or put your own model in through CIGUA_MODEL_PI or CIGUA_MODEL_PI2, and set when they report with "
+                  "CIGUA_PI_SHORT, CIGUA_PI_LONG and CIGUA_PI_TOOL (a bring-your-own build, ADR-0079)", ", ".join(gone))
+        return 2
     try:
         coverage = Coverage.from_env()
     except ValueError as exc:
@@ -771,6 +1020,10 @@ def main(argv: list[str] | None = None) -> int:
     if coverage.mode == "sample":
         log.warning("CIGUA_WINDOW_MODE=sample: at most %d windows per model, truncated at %d tokens; "
                     "text outside them is reported clean (SEC-26 does not hold)", coverage.max_windows, MODEL_MAX_TOKENS)
+    if SWAPPED:
+        log.warning("bring-your-own build %s (%s): Cigua's scorecards do not describe it, and its models are "
+                    "loaded from the cache or a local directory only, unless CIGUA_ML_ALLOW_DOWNLOAD=1 (ADR-0079)",
+                    VERSION, ", ".join(SWAPPED))
     log.info("loading models (first run downloads them)...")
     if TORCH_THREADS > 0:
         import torch

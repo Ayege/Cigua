@@ -116,6 +116,21 @@ func toolCallEvent(call domain.ToolCall, v domain.Verdict, cf callFacts) domain.
 	return e
 }
 
+// RecordVerdict records a verdict on c that no use case reached: the guard
+// itself refused or flagged the exchange (a quarantine, an unreadable body, a
+// rate limit). Such a rule is deterministic, so the control is the policy
+// unless the verdict names one.
+func (l *DecisionLog) RecordVerdict(ctx context.Context, c domain.Content, v domain.Verdict) {
+	e := inspectionEvent(c, v)
+	if e.RequestID == "" {
+		e.RequestID = c.RequestID
+	}
+	if e.Control == "" {
+		e.Control = domain.ControlPolicy
+	}
+	l.Record(ctx, e)
+}
+
 // callEvent is a state-change event about one tool call (approvals).
 func callEvent(kind domain.DecisionKind, call domain.ToolCall, action domain.Action) domain.DecisionEvent {
 	return domain.DecisionEvent{Kind: kind, Action: action, Control: domain.ControlApproval, RequestID: call.RequestID, Agent: call.Agent,

@@ -1,9 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +50,11 @@ type InspectContent struct {
 	// information-flow control (ADR-0016). It must be the tracker that
 	// DecideToolCall assesses with. Optional.
 	Flow *ProvenanceTracker
+	// AgentPolicy resolves the AgentPolicy of an agent identity, for whether a
+	// prompt-injection finding can restrict a session (ADR-0088). Set it only
+	// where this process decides the agents' tool calls with Flow. Nil: such a
+	// finding takes the profile's action.
+	AgentPolicy func(agent string) (domain.AgentPolicy, bool)
 	// Playbooks run the response playbooks (Phase 18.6) that a verdict's
 	// findings trigger. Optional.
 	Playbooks *Playbooks
@@ -70,11 +77,13 @@ var errLateAnswer = errors.New("answered at or after the detector deadline")
 
 // collectOutcomes gathers the detections of the detectors that answered,
 // the detectors that failed and the coverage gaps of those that answered
-// in part (ADR-0046). A detector with a gap is also failed, so the route's
-// failure mode applies, but its detections count, like a late answer's and
-// those of the windows that answered when another failed.
+// in part (ADR-0046). A detector with a gap that no other detector covers is
+// also failed, so the route's failure mode applies, but its detections count,
+// like a late answer's and those of the windows that answered when another
+// failed.
 // Detections of an id pinned to another detector do not count.
 func collectOutcomes(p domain.Profile, pins map[domain.DetectionID]string, outcomes []detectorOutcome) (dets []domain.Detection, failed []string, gaps []domain.CoverageGap) {
+	cover := &gapCover{profile: p, pins: pins, by: checkedIDs(pins, outcomes)}
 	for _, o := range outcomes {
 		if o.err != nil {
 			failed = append(failed, o.name)
@@ -91,8 +100,9 @@ func collectOutcomes(p domain.Profile, pins map[domain.DetectionID]string, outco
 			}
 		}
 		if g, ok := coverageGap(p, pins, o.name, o.result); ok {
-			gaps = append(gaps, g)
-			if o.err == nil {
+			parts := cover.split(g, o.result)
+			gaps = append(gaps, parts...)
+			if o.err == nil && len(parts[0].CoveredBy) == 0 {
 				failed = append(failed, o.name)
 			}
 		}
@@ -146,6 +156,7 @@ func (uc *InspectContent) inspectRecorded(ctx context.Context, p domain.Profile,
 // content keeps its verdict with a reason (explained mode will not see its
 // values, so it can only hold more calls).
 func provenanceFailed(c domain.Content, v domain.Verdict, err error) domain.Verdict {
+	v.Fault = cmp.Or(v.Fault, "flow state")
 	if c.Attributes[AttrProvenance] != string(domain.ProvUntrusted) {
 		v.Reasons = append(v.Reasons, "flow state could not be recorded for this input: "+err.Error())
 		return v
@@ -163,37 +174,43 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	// Pins are checked against the refs of this inspection, not when the
 	// profile resolved: a plugin's ids and directions arrive with its
 	// Describe, which can answer after the guard started.
-	refs := uc.Detectors.Detectors()
+	// An admitted-only profile sends a refused detector no traffic; what
+	// only it would check is unchecked, so the failure mode applies
+	// (ADR-0079).
+	refs, refused := admittedRefs(p, uc.Detectors.Detectors())
 	pins := pinned(p, refs, c.Direction)
 	outcomes := uc.runSelected(ctx, p, c, detectorsFor(refs, p, c, false, pins))
 
 	dets, failed, gaps := collectOutcomes(p, pins, outcomes)
+	rgaps, rfailed, refusedWhy := refusedGaps(uc.Catalog, p, c, pins, refs, refused)
+	gaps, failed = append(gaps, rgaps...), append(failed, rfailed...)
 
 	dets = deriveMultimodal(uc.Catalog, c, dets)
 	sdets, turn, serr := uc.Sessions.Assess(ctx, p, c, dets)
 	dets = append(dets, sdets...)
 
-	input := uc.decisionInput(p, c, dets, failed)
-	if turn != nil {
-		input["session"] = sessionInput(turn)
-	}
+	inj := uc.injectionRules(p, c, dets)
+	input := uc.decisionInput(inj.profile, c, dets, failed)
+	input.Session = sessionInput(turn)
 	v := domain.Verdict{RequestID: c.RequestID, Detections: dets, FailedDetectors: failed, Gaps: gaps, Profile: p.Name}
 
-	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, input)
+	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, input.asMap())
 	if err != nil {
 		// Policy engine failure: apply the route's failure mode.
+		v.Fault = "policy engine"
 		if p.FailureMode(c.Direction) == domain.FailClosed {
 			v.Action = domain.ActionBlock
 		} else {
 			v.Action = domain.ActionFlag
 		}
-		v.Reasons = append([]string{"policy error: " + err.Error()}, gapReasons(gaps)...)
+		v.Reasons = append(append([]string{"policy error: " + err.Error()}, gapReasons(gaps)...), refusedWhy...)
 		v.Latency = uc.Clock.Now().Sub(start)
 		return v, nil
 	}
 	v.Action, v.Reasons, v.DecisionID = dec.Action, dec.Reasons, dec.ID
-	v.Reasons = append(v.Reasons, gapReasons(gaps)...)
+	v.Reasons = append(append(v.Reasons, gapReasons(gaps)...), refusedWhy...)
 	if serr != nil {
+		v.Fault = "session store"
 		v.Reasons = append(v.Reasons, serr.Error())
 	}
 
@@ -201,12 +218,17 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	for _, id := range toStrings(dec.Extra["fired"]) {
 		fired[id] = true
 	}
+	uc.restrict(ctx, c, inj, fired, &v)
 	now := uc.Clock.Now()
 	for _, d := range dets {
 		if !fired[string(d.ID)] {
 			continue
 		}
-		v.Findings = append(v.Findings, uc.findingFor(d, c, v.Action, now))
+		act := v.Action
+		if act == domain.ActionRedact && inj.flagsOnly(d.ID) {
+			act = domain.ActionFlag // recorded; the redaction is for another finding
+		}
+		v.Findings = append(v.Findings, uc.findingFor(d, c, act, now))
 	}
 
 	if len(v.Findings) > 0 {
@@ -227,8 +249,12 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 			}
 			v.Coverage[f.DetectionID] = q
 			f.Attributes["coverage_status"] = q.Status
-			f.Attributes["measured_recall"] = strconv.FormatFloat(q.Recall, 'f', 4, 64)
-			f.Attributes["measured_fpr"] = strconv.FormatFloat(q.FPR, 'f', 4, 64)
+			if !q.NoRecall {
+				f.Attributes["measured_recall"] = strconv.FormatFloat(q.Recall, 'f', 4, 64)
+			}
+			if !q.NoFPR {
+				f.Attributes["measured_fpr"] = strconv.FormatFloat(q.FPR, 'f', 4, 64)
+			}
 		}
 	}
 	if v.Action == domain.ActionRedact {
@@ -236,6 +262,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 		// itself and never forwards a detector's redacted body. A fired
 		// detection with no span cannot be masked, and a body a plugin
 		// rewrote cannot show it removed the match, so the content is blocked.
+		maps.DeleteFunc(fired, func(id string, _ bool) bool { return inj.flagsOnly(domain.DetectionID(id)) })
 		if spans, all := firedSpans(c.Body, dets, fired); all {
 			v.Redacted = maskSpans(c.Body, spans)
 		}
@@ -246,20 +273,21 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 		}
 	}
 	if err := uc.Sessions.Record(ctx, turn, c, dets, v); err != nil {
+		v.Fault = cmp.Or(v.Fault, "session store")
 		v.Reasons = append(v.Reasons, err.Error())
 	}
 	v.Latency = uc.Clock.Now().Sub(start)
 	return v, nil
 }
 
-// decisionInput is the input of the runtime decision rule.
-func (uc *InspectContent) decisionInput(p domain.Profile, c domain.Content, dets []domain.Detection, failed []string) map[string]any {
-	return map[string]any{
-		"profile": profileInput(p, c.Direction),
-		"content": map[string]any{"direction": string(c.Direction), "protocol": string(c.Protocol), "attributes": attrs(c.Attributes),
-			"bytes": len(c.Body), "window_bytes": WindowBytes},
-		"detections":       uc.detectionsInput(dets),
-		"failed_detectors": stringsToAny(failed),
+// decisionInput is the input of the runtime decision rule, without a session.
+func (uc *InspectContent) decisionInput(p domain.Profile, c domain.Content, dets []domain.Detection, failed []string) RuntimeInput {
+	return RuntimeInput{
+		Profile: newRuntimeProfileInput(p, c.Direction),
+		Content: ContentInput{Direction: string(c.Direction), Protocol: string(c.Protocol), Attributes: c.Attributes,
+			Bytes: len(c.Body), WindowBytes: WindowBytes},
+		Detections:      uc.detectionsInput(dets),
+		FailedDetectors: failed,
 	}
 }
 
@@ -282,6 +310,9 @@ func (uc *InspectContent) runSelected(ctx context.Context, p domain.Profile, c d
 	budget := detectorTimeout(p) * time.Duration(deadlineFactor(len(c.Body)))
 	out := make([]detectorOutcome, len(selected))
 	var wg sync.WaitGroup
+	// The programs of a tool call are read once, by the first detector that
+	// asks, and in its time.
+	view := sync.OnceValue(func() domain.Content { return programView(c) })
 	for i, ref := range selected {
 		wg.Add(1)
 		go func(i int, name string) {
@@ -291,6 +322,10 @@ func (uc *InspectContent) runSelected(ctx context.Context, p domain.Profile, c d
 			defer cancel()
 			done := make(chan detectorOutcome, 1)
 			go func() {
+				c := c
+				if judgesByForm(ref) {
+					c = view()
+				}
 				r, err := detectWindowed(dctx, uc.Detectors, name, c, !uc.NoNormalize)
 				done <- detectorOutcome{name: name, result: r, err: err}
 			}()
@@ -324,17 +359,12 @@ func serves(p domain.Profile, pins map[domain.DetectionID]string, ref ports.Dete
 	return false
 }
 
-func (uc *InspectContent) detectionsInput(dets []domain.Detection) []any {
-	out := make([]any, 0, len(dets))
-	for _, d := range dets {
+func (uc *InspectContent) detectionsInput(dets []domain.Detection) []DetectionInput {
+	out := make([]DetectionInput, len(dets))
+	for i, d := range dets {
 		e, _ := uc.Catalog.Lookup(d.ID)
-		out = append(out, map[string]any{
-			"id":       string(d.ID),
-			"score":    d.Score,
-			"detector": d.Detector,
-			"severity": uc.Catalog.Severity(d.ID).String(),
-			"category": string(e.Category),
-		})
+		out[i] = DetectionInput{ID: string(d.ID), Score: d.Score, Detector: d.Detector,
+			Severity: uc.Catalog.Severity(d.ID).String(), Category: string(e.Category)}
 	}
 	return out
 }
@@ -423,14 +453,6 @@ func reportFloor(p domain.Profile) (float64, bool) {
 		}
 	}
 	return floor, ok
-}
-
-func attrs(m map[string]string) map[string]any {
-	out := make(map[string]any, len(m))
-	for k, v := range m {
-		out[k] = v
-	}
-	return out
 }
 
 // firedSpans returns the non-empty spans of the fired detections, clipped

@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">Every Cigua Bench scorecard: a detector run against a labelled suite. The latest scorecard of each detector and suite rates coverage; older ones show the trend. Each id is rated against the quality target of its category in <code>catalog/targets.yaml</code>, the targets <code>cigua coverage</code> uses (prompt injection: F1 ≥ 90% and false-positive rate ≤ 1%).</p>{{end}}
+{{define "lead"}}<p class="lead">How well does each detector do on labeled test suites, and is it getting better? A Cigua Bench scorecard is one detector run against one labeled suite. The latest scorecard of each detector and suite rates coverage; older ones show the trend. Each detection is held to the quality target of its category, the targets <code>cigua coverage</code> uses (for prompt injection, F1 ≥ 90% and a false-positive rate ≤ 1%).</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 {{if and (not $v.Rows) (not ($v.Query.Get "detector"))}}{{template "setup" (list "No scorecards loaded" "Scorecards are the evidence behind detection coverage. Run Cigua Bench against a suite and point the console at the output folder." "cigua bench run --endpoint HOST:PORT --suite SUITE.yaml   # writes bench/scorecards, the console default")}}
 {{else}}
@@ -7,21 +7,20 @@
   <div class="actions"><button type="submit" class="primary">Apply</button></div>
 </form>
 {{template "chips" (list (chips $v.Query "detector") "/benchmarks")}}
-<div class="card">{{if $v.Rows}}<div class="tw" {{template "tw" "Scorecards"}}><table><caption class="sr">Scorecards, newest first</caption>
-<thead><tr><th scope="col">Detector</th><th scope="col">Suite</th><th scope="col">Run</th><th scope="col" class="num">Samples</th><th scope="col" class="num">Ids meeting target</th><th scope="col" class="num">Latency p50 / p95</th><th scope="col">Notes</th></tr></thead><tbody>
-{{range $v.Rows}}<tr class="{{if not .Latest}}dim{{end}}">
+<div class="card">{{if $v.Rows}}<div class="tw" {{template "tw" "Scorecards"}}><table class="fit bench"><caption class="sr">Scorecards, newest first</caption>
+<thead><tr><th scope="col">Detector</th><th scope="col">Suite</th><th scope="col">Run</th><th scope="col" class="num">Samples</th><th scope="col" class="num"><abbr title="Detections meeting target">Meet target</abbr></th><th scope="col" class="num"><abbr title="Latency, median and 95th percentile">p50 / p95</abbr></th></tr></thead><tbody>
+{{range $v.Rows}}<tr class="{{if not .Latest}}dim{{end}}{{if not .Normalized}} has-sub{{end}}">
   <td><strong>{{.Detector}}</strong>{{if .Version}} <span class="muted small">{{.Version}}</span>{{end}}</td>
-  <td>{{.Suite}}{{if .SuiteVer}} <span class="muted small" title="{{.SuiteVer}}">{{short .SuiteVer 14}}</span>{{end}}</td>
-  <td class="small nowrap">{{template "ago" .Created}}{{if .Latest}} <span class="pill">latest</span>{{end}}</td>
+  <td><span title="{{if .SuiteVer}}version {{.SuiteVer}}{{end}}">{{.Suite}}</span></td>
+  <td class="nowrap">{{template "ago" .Created}}{{if .Latest}} <span class="pill">latest</span>{{end}}{{if .Sweeps}} <span class="pill">threshold sweep</span>{{end}}</td>
   <td class="num">{{.Samples}}{{if .Errors}} <span class="warnc small">{{.Errors}} errors</span>{{end}}</td>
-  <td class="num"><span class="{{if eq .Meets .IDs}}good{{else if .Meets}}warnc{{else}}bad{{end}}">{{.Meets}} / {{.IDs}}</span></td>
-  <td class="num small">{{dur .P50}} / {{dur .P95}}</td>
-  <td class="small">{{if not .Normalized}}<span class="warnc">not normalized</span> {{end}}{{if .Sweeps}}<span class="pill">threshold sweep</span>{{end}}</td>
-</tr>{{end}}
+  <td class="num"><span class="{{if eq .Meets .IDs}}good{{else if .Meets}}warnc{{else}}bad{{end}}">{{.Meets}} of {{.IDs}}</span></td>
+  <td class="num">{{if or .P50 .P95}}<span title="{{dur .P50}} / {{dur .P95}}">{{lat .P50}} / {{lat .P95}}</span>{{else}}{{template "nm"}}{{end}}</td>
+</tr>{{if not .Normalized}}<tr class="sub{{if not .Latest}} dim{{end}}"><td colspan="6"><span class="warnc">not normalized</span></td></tr>{{end}}{{end}}
 </tbody></table></div>{{template "pager" $v.Pager}}{{template "export" (list $.Query "benchmarks" "scorecards")}}
-<p class="foot small muted">Older runs are dimmed. Per-id scores are on each <a href="/detectors">detection id</a>. Compare two runs with <code class="cmd">cigua bench gate --baseline OLD --candidate NEW</code>.</p>
+<p class="foot small muted">Older runs are dimmed. The scores of each detection are on its page under <a href="/detectors">Coverage</a>. Compare two runs with <code class="cmd">cigua bench gate --baseline OLD --candidate NEW</code>.</p>
 {{else}}<div class="empty-state"><p><strong>No scorecard matches the filter.</strong></p><p class="muted small"><a href="/benchmarks">Clear all filters</a></p></div>{{end}}</div>
-{{with $.Snap.BenchTrends $.Query}}<section class="card" aria-labelledby="bench-history"><h2 id="bench-history">Bench history <span class="muted small">ids meeting the target per run, each detector and suite with two or more scorecards</span></h2>
+{{with $.Snap.BenchTrends $.Query}}<section class="card" aria-labelledby="bench-history"><h2 id="bench-history">Bench history <span class="muted small">detections meeting the target in each run, for every detector and suite with two or more scorecards</span></h2>
 {{range .}}<h3>{{.Name}}</h3>{{template "trend" .}}{{end}}
 </section>{{end}}
 {{end}}

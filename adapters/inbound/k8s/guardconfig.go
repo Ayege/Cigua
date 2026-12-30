@@ -2,6 +2,7 @@ package k8s
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
@@ -9,8 +10,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -44,6 +47,9 @@ type GuardConfigReconciler struct {
 	// upgrade (docs/compatibility.md): a watch set up on a kind that is not
 	// served would stop the manager.
 	playbooks *optionalWatch
+	// playbookReader lists them from a cache of the policy namespaces; nil
+	// (a reconciler set up without the manager) reads through Client.
+	playbookReader client.Reader
 }
 
 // GuardChecks are the checks a guard runs on each object when it loads its
@@ -146,7 +152,11 @@ func (r *GuardConfigReconciler) render(ctx context.Context, prev map[string]stri
 			return nil, err
 		}
 	}
-	pbs, err := inNamespaces(ctx, r.Client, nss, func(l *v1alpha1.ResponsePlaybookList) []v1alpha1.ResponsePlaybook { return l.Items })
+	pbr := r.playbookReader
+	if pbr == nil {
+		pbr = r.Client
+	}
+	pbs, err := inNamespaces(ctx, pbr, nss, func(l *v1alpha1.ResponsePlaybookList) []v1alpha1.ResponsePlaybook { return l.Items })
 	if meta.IsNoMatchError(err) {
 		pbs, err = nil, nil // the CRD is not applied yet: there can be no playbooks
 	}
@@ -260,6 +270,33 @@ func (r *GuardConfigReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err != nil {
 		return err
 	}
-	r.playbooks = watchWhenServed(mgr, c, mgr.GetCache(), v1alpha1.GroupVersion.WithKind("ResponsePlaybook"), one)
+	// Its own cache: the manager's cannot be limited to the policy namespaces
+	// for a kind whose CRD may be missing (the manager would not start), and
+	// unlimited it lists every namespace. The chart grants the kind by a Role
+	// in the policy namespaces only, so that list is refused, and the reconcile
+	// that waits for it never renders the guards' config.
+	pbs, err := playbookCache(mgr.GetConfig(), cache.Options{Scheme: mgr.GetScheme(), Mapper: mgr.GetRESTMapper(), HTTPClient: mgr.GetHTTPClient()},
+		policyNamespaces(r.PolicyNamespaces, r.Namespace))
+	if err != nil {
+		return err
+	}
+	if err := mgr.Add(pbs); err != nil {
+		return err
+	}
+	r.playbookReader = pbs
+	r.playbooks = watchWhenServed(mgr, c, pbs, v1alpha1.GroupVersion.WithKind("ResponsePlaybook"), one)
 	return nil
+}
+
+// playbookCache reads the given namespaces only. It reads nothing until it is
+// asked for a kind, so a kind that is not served does not stop it.
+func playbookCache(cfg *rest.Config, opts cache.Options, namespaces []string) (cache.Cache, error) {
+	if len(namespaces) == 0 {
+		return nil, errors.New("no policy namespaces: a cache without namespaces reads every one")
+	}
+	opts.DefaultNamespaces = make(map[string]cache.Config, len(namespaces))
+	for _, n := range namespaces {
+		opts.DefaultNamespaces[n] = cache.Config{}
+	}
+	return cache.New(cfg, opts)
 }

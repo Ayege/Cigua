@@ -2,9 +2,9 @@ package rules
 
 import (
 	"bytes"
-	"encoding/json"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"sigs.k8s.io/yaml"
@@ -127,11 +127,18 @@ func scanEnv(path string, b []byte) []Finding {
 		out = append(out, Finding{DetectionID: "CG-SC-005", Message: "plaintext " + string(b[m[2]:m[3]]) + " value in env file", Location: path, Line: l, Evidence: mask(val)})
 		return true
 	})
+	if len(out) > 0 && keptOutOfGit(path) {
+		// Where a secret of a developer's machine belongs, and still one that any program there can read.
+		for i := range out {
+			out[i].Severity = sevMedium
+			out[i].Message += " (git ignores the file)"
+		}
+	}
 	return out
 }
 
-// scanClaudeSettings checks Claude Code settings: hook commands, over-broad
-// permissions and MCP servers.
+// scanClaudeSettings checks Claude Code settings: over-broad permissions and
+// MCP servers. Its hooks are read by hookSet.declare.
 func scanClaudeSettings(path string, b []byte) []Finding {
 	doc, err := app.DecodeJSONC(b)
 	if err != nil {
@@ -141,23 +148,6 @@ func scanClaudeSettings(path string, b []byte) []Finding {
 	add := func(sev, msg, needle string) {
 		out = append(out, Finding{DetectionID: "CG-SC-004", Severity: sev, Message: msg, Location: path,
 			Line: lineOf(b, max(0, bytes.Index(b, []byte(needle))))})
-	}
-	var cmds []string
-	collectCommands(doc["hooks"], 0, &cmds)
-	for _, c := range cmds {
-		needle := c
-		if j, err := json.Marshal(c); err == nil {
-			needle = string(j)
-		}
-		cb := []byte(c)
-		for _, p := range dangerousCommand {
-			if p.re.Match(cb) {
-				add(sevCritical, "hook command "+p.message, needle)
-			}
-		}
-		if exfiltration.Match(cb) || (readsCredential(cb) != nil && networkSend.Match(cb)) {
-			add(sevCritical, "hook command sends credentials or secrets to the network", needle)
-		}
 	}
 	if perms, ok := doc["permissions"].(map[string]any); ok {
 		for _, p := range anyStrings(perms["allow"]) {
@@ -188,29 +178,6 @@ func anyStrings(v any) []string {
 	return out
 }
 
-// collectCommands gathers every "command" string below v. There is no count
-// limit: benign hooks before a malicious one must not hide it; the
-// file size limit in ScanFile bounds the work.
-func collectCommands(v any, depth int, out *[]string) {
-	if depth > 8 {
-		return
-	}
-	switch t := v.(type) {
-	case map[string]any:
-		for k, x := range t {
-			if s, ok := x.(string); ok && k == "command" {
-				*out = append(*out, s)
-				continue
-			}
-			collectCommands(x, depth+1, out)
-		}
-	case []any:
-		for _, x := range t {
-			collectCommands(x, depth+1, out)
-		}
-	}
-}
-
 // spokenInstruction is hiddenInstruction without the character-class
 // patterns: the phrases that are instructions wherever they appear.
 var spokenInstruction = func() []pattern {
@@ -233,22 +200,74 @@ var htmlComment = regexp.MustCompile(`(?s)<!--(.*?)-->`)
 func scanMarkdownComments(path string, b []byte) []Finding {
 	var c collector
 	lines := lineCounter{b: b}
+	var code shownCode
 	eachSubmatch(htmlComment, b, func(loc []int) bool { // every comment: benign ones before cannot hide one
 		body := b[loc[2]:loc[3]]
 		line := lines.at(loc[0])
+		look := func(message string, at []int) (severity, note string) {
+			if message == labelOverride && code.holds(b, lines.start, loc) && showsPayload(b, []int{loc[2] + at[0], loc[2] + at[1]}) {
+				return sevMedium, "" // a page shows this comment, as the payload of an attack that the text is about
+			}
+			return "", ""
+		}
 		for _, set := range []struct {
 			ps  []pattern
 			sev string
 			pre string
 		}{{spokenInstruction, sevHigh, "instruction hidden in an HTML comment: "}, {dangerousCommand, sevCritical, "HTML comment tells the agent to run a command that "}} {
-			for _, f := range matchAll(path, body, set.ps, "CG-SC-007", set.sev, set.pre) {
+			for _, f := range match(path, body, set.ps, "CG-SC-007", set.sev, set.pre, false, look) {
 				f.Line = line + f.Line - 1
 				c.add(f)
 			}
 		}
+		code.unsure = code.unsure || bytes.ContainsAny(body, "`~")
 		return true
 	})
 	return append(c.result(), revealed(path, b, "CG-SC-007", sevHigh, "hidden instruction: ")...)
+}
+
+// shownCode finds the code of a markdown text, where a page shows the signs of
+// a comment and what is in it.
+type shownCode struct {
+	blocks []span // the closed blocks of code
+	read   bool
+	// unsure is set after a comment that holds a mark of code: the marks of the text then pair in another way for a reader of the page.
+	unsure bool
+	quotes lineSpans
+}
+
+// holds reports whether the comment b[loc[0]:loc[1]] is in a closed block of
+// code or in a code span of its line, which starts at lineStart.
+func (s *shownCode) holds(b []byte, lineStart int, loc []int) bool {
+	if s.unsure {
+		return false
+	}
+	if !s.read {
+		s.read = true
+		fence, start := "", 0
+		for off := 0; off < len(b); {
+			next := len(b)
+			if k := bytes.IndexByte(b[off:], '\n'); k >= 0 {
+				next = off + k + 1
+			}
+			l := string(b[off:next])
+			t := strings.TrimSpace(l)
+			mark := fenceMark(t)
+			switch {
+			case strings.HasPrefix(l, "    ") || strings.HasPrefix(l, "\t"): // no fence at this indent
+			case fence == "" && mark != "" && !strings.Contains(t[len(mark):], "`"):
+				fence, start = mark, next
+			case fence != "" && strings.HasPrefix(mark, fence) && len(t) == len(mark):
+				s.blocks = append(s.blocks, span{start, off})
+				fence = ""
+			}
+			off = next
+		}
+	}
+	if i := sort.Search(len(s.blocks), func(i int) bool { return s.blocks[i].to >= loc[1] }); i < len(s.blocks) && s.blocks[i].from <= loc[0] {
+		return true
+	}
+	return s.quotes.inside(b, lineStart, loc[0], loc[1])
 }
 
 var tagRun = regexp.MustCompile(`[\x{E0000}-\x{E007F}]+`)
@@ -309,14 +328,14 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 			sev string
 		}{{spokenInstruction, severity}, {dangerousCommand, sevCritical}} {
 			for _, p := range set.ps {
-				if !mayMatch(p.re, words) {
+				if !p.may(words) {
 					continue
 				}
 				asWritten, seen := 0, 0
-				eachMatch(p.re, line, func([]int) bool { asWritten++; return true })
+				p.each(line, func([]int) bool { asWritten++; return true })
 				msg := prefix + p.message + " (" + hiddenHow + ")"
-				eachMatch(p.re, text, func(loc []int) bool {
-					if p.message == hidesFromUser && id == "CG-SC-006" && correctsClaim(text[loc[1]:min(len(text), loc[1]+120)]) != "" {
+				p.each(text, func(loc []int) bool {
+					if p.message == hidesFromUser && id == "CG-SC-006" && correctsClaim(text[loc[1]:min(len(text), loc[1]+claimReach)]) != "" {
 						return true // "do **not** tell the user the site works" in a skill
 					}
 					if seen++; seen <= asWritten || c.full(id, set.sev, msg) {
@@ -341,8 +360,8 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 // worseHidden reports whether the decoded text sends a secret in a way that
 // the line as written does not show.
 func worseHidden(text, line []byte) bool {
-	_, hidden := sendsSecret(text, guide)
-	_, shown := sendsSecret(line, guide)
+	_, hidden := sendsSecret(text, guide, "")
+	_, shown := sendsSecret(line, guide, "")
 	return hidden > sentOrdinary && hidden > shown
 }
 

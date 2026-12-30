@@ -12,7 +12,8 @@ const (
 	AttrHidden    = "hidden"    // "true" when all of the text is invisible when rendered (see Content.Hidden)
 	AttrRole      = "role"      // "system" for trusted developer instructions
 	// AttrProvenance is set by InspectContent (ProvenanceOf). A caller may
-	// send "untrusted" to mark retrieved text; any other value is replaced.
+	// send "untrusted" to mark retrieved text and "unknown" for a prompt that
+	// may hold some; any other value is replaced.
 	AttrProvenance = "provenance"
 	// AttrSessionSource is where AttrSession came from (domain.SessionOrigin).
 	// Inbound adapters set it from the resolved session; a caller's value
@@ -25,6 +26,9 @@ const (
 	IDMediaInjection  domain.DetectionID = "CG-PI-004" // injection in an image or audio
 	IDHiddenText      domain.DetectionID = "CG-PI-005" // hidden text in a document
 	IDSensitiveInFile domain.DetectionID = "CG-DLP-003"
+	// IDHTMLUnchecked is reported by the guard on an HTML part it inspected
+	// as raw markup and no extractor checked for hidden elements.
+	IDHTMLUnchecked domain.DetectionID = "CG-PI-006"
 )
 
 // deriveMultimodal adds the multimodal ids for detections on the text of a

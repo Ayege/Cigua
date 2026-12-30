@@ -406,11 +406,11 @@ func capTimes(ts []time.Time) []time.Time {
 }
 
 // sessionInput is the Rego input.session for facts (nil when not assessed).
-func sessionInput(t *sessionTurn) map[string]any {
+func sessionInput(t *sessionTurn) *SessionInput {
 	if t == nil {
 		return nil
 	}
 	f := t.facts
-	return map[string]any{"turns": f.Turns, "suspicious": f.Suspicious, "rise": f.Rise, "blocks": f.Blocks,
-		"identity_blocks": f.IdentityBlocks, "exfil": f.Exfil, "anonymous": t.agent == ""}
+	return &SessionInput{Turns: f.Turns, Suspicious: f.Suspicious, Rise: f.Rise, Blocks: f.Blocks,
+		IdentityBlocks: f.IdentityBlocks, Exfil: f.Exfil, Anonymous: t.agent == ""}
 }

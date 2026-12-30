@@ -230,7 +230,7 @@ made on them either.
   way: a skill is the directory of a `SKILL.md`, a skill counts once per text
   of its `SKILL.md`, and it is flagged when a finding in it is high or
   critical. Whether a skill was seen before is taken from
-  [published-third.tsv](../../bench/reports/2026-12-20-malicious-skill-bench/published-third.tsv).
+  [published-third.tsv](../../../bench/reports/2026-12-20-malicious-skill-bench/published-third.tsv).
 - A skill a tool gives no answer for is scanned again alone. One still without
   an answer counts as an error, apart from the number.
 - The number: skills flagged, of the 2,687 not seen before, for each tool,
@@ -241,4 +241,96 @@ made on them either.
 ```sh
 python3 -I published.py third REPOS OUT --cisco CMD --seen-tsv published-third.tsv
 python3 -I published.py third REPOS OUT --audit CMD --seen-tsv published-third.tsv
+```
+
+## Sixth measurement: a second look at the test split
+
+Written on 2026-12-30, before any file of the split was fetched again, and
+approved by the maintainer on that day. The README and the report still quote
+the rules of 2026-12-20 on this set (43 of 839 caught, 34 of 545 harmless
+flagged). The skill rules have changed a great deal since, and nobody has
+measured the current ones on it.
+
+**This is not a held-out result.** The split has been seen:
+
+- It was scored with `2fb76ede` on 2026-12-20, and again the same day with
+  `d1ae3f56`, marked as a known set (43 caught, 18 harmless flagged).
+- Rules were written from it. Rows B667 and B668 were filed from the first
+  report: B667 from the causes of its 34 false alarms (a `.env` match inside
+  `process.env`, sample values taken for secrets, a token in a header,
+  official installers), B668 from 15 packages of missed attacks (deep scripts
+  and documents were not read). The first fix round (`0bee1a31` to `95447970`)
+  fixed both. So the false alarms on the 545 are expected to flatter Cigua.
+- The notes of the later rounds (MalSkillBench, published skills, the wild
+  sets) name no use of this split's skills.
+
+Rules:
+
+1. The scanner is `main` at `8a675233` (tree
+   `85f8830170696e7cf303b3990aec161956955b31` of
+   `plugins/agent-config-scanner`), frozen for the run. No rule changes.
+2. Same dataset and repository revisions, same split, same `fetch.py`,
+   `score.py` and `report.py`, same counting. The seen-before comparison also
+   takes in the Markdown files of this repository as of today.
+3. Only Cigua is run. The figures of Cisco's skill-scanner 2.3.3 (rules only)
+   and agent-audit 0.20.0 are their severities of 2026-12-20 for the same
+   files, from `test.tsv` and `development.tsv`. No paid or model mode.
+4. `second.py` joins the new severities with those, so `report.py` gives the
+   exact McNemar tests against the first look (`cigua_first`) and the other
+   two tools, and counts by rule id which rules fire. Its output holds ids,
+   labels, rule ids and severities, and no text.
+5. The result is published whatever it shows.
+6. The first look kept severities and no rule ids. To say which rules moved,
+   `2fb76ede` is built again and run on the same files only for its rule ids;
+   its severities are compared with the kept ones as a check that the files
+   are the same. The table of the first look stays the kept one.
+
+Added after the scores were read: `rules.tsv` holds only the high and critical
+findings, each with Cigua's own reason for it and with what the reason quotes
+taken out, because one rule id (`CG-SC-006`) covers most of the skill check.
+No score or count changed.
+
+```sh
+python3 -I score.py FILES test RUN --cigua BIN
+python3 -I score.py FILES development RUN --cigua BIN
+python3 -I second.py FILES RUN FIRST OUT --cigua BIN --first-cigua OLDBIN
+python3 -I report.py OUT/development.tsv OUT/test.tsv
+```
+
+## Seventh: the whole package, without Cisco's unreadable-file failures
+
+Written on 2026-12-30, after the second look and before anything below was
+computed. It was asked for because the first report says that 95 of Cisco's 173
+whole-package catches are for `LOW_ANALYZABILITY` alone, which leaves 78 to set
+against Cigua's 63, but the kept files hold severities only. **The totals 63,
+173 and 95 were known when this was written.** What was not: which skills each
+of the two catches, any split by collection, and what Cigua lists as unread.
+So this is a look made after the result, not a planned test.
+
+- The files are the 839 whole packages of the test split, from the same
+  `fetch.py`. Cisco skill-scanner 2.3.3 with rules only is run on them again,
+  with the pins of the first run, no key and the network denied, because the
+  first run kept no output. Cigua is the frozen `8a675233`.
+- Before any reason is used, each tool's worst severity for each package has to
+  be the one in the kept `test.tsv`. One difference stops the run.
+- **Failed by Cisco only for `LOW_ANALYZABILITY`:** the package has a high or
+  critical finding of Cisco, and every one of them has that rule id.
+- **Cisco without those:** the packages with a high or critical Cisco finding
+  of any other rule. Compared with Cigua's second look, skill by skill, at high
+  or critical, with an exact McNemar test, on all 839 and by collection:
+  SkillHarm (`SRC009`, planted), SkillFortifyBench (`SRC012`), ATR (`SRC011`).
+- **Cigua lists a file it could not read and passes the gate:** it has no high
+  or critical finding on the package, and a finding that begins "the skill
+  sends the agent to files this scan cannot read" (a file the skill names) or
+  "files of the skill were not read" (one it does not name). Counted on the
+  packages failed only for `LOW_ANALYZABILITY`, the two kinds apart.
+- The kept `test.tsv` of the second look gets one column, `cisco_reason`: the
+  rule ids of Cisco's high and critical findings on each package.
+
+**Limit, whatever the numbers are:** the benchmark has no harmless packages
+with PDFs or archives. What it would cost in false alarms to fail a package for
+a file that cannot be read cannot be counted on it.
+
+```sh
+python3 -I packages.py FILES SECOND OUT --cigua BIN --cisco CMD
 ```

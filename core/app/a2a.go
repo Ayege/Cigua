@@ -49,25 +49,65 @@ type A2ABindings struct {
 type A2ACaller struct {
 	Agent, Session string
 	PerSession     bool
-	Exchange       domain.Content
+	// Lineage is the session's parent and earlier actors, for an owner that
+	// asks its delegates for a signed claim (a2a.requireActorClaim).
+	Lineage  domain.Lineage
+	Exchange domain.Content
 }
 
 func (c A2ACaller) owns(b domain.A2ABinding) bool {
 	return c.Agent != "" && b.Agent == c.Agent && (!c.PerSession || b.Session == c.Session)
 }
 
-// delegatedBy returns the name of the AgentPolicy of b's owner when it lists
-// c, another identity, as a delegate. Only the owner's policy counts, so a
-// delegate cannot pass the ids on (one hop).
-func (uc *A2ABindings) delegatedBy(c A2ACaller, b domain.A2ABinding) (string, bool) {
+// actsFor reports whether c's session claim, signed with a key the owner's
+// policy names too (SessionIdentity), has b's owner in its actor chain: as
+// the parent or an earlier actor. When b belongs to a session (perSession),
+// the actor is the owner in that session. A parent from any other source is
+// not signed and does not count.
+func (c A2ACaller) actsFor(b domain.A2ABinding, perSession bool) bool {
+	if c.Lineage.ParentSource != domain.SessionFromClaim {
+		return false
+	}
+	owner := func(a domain.ProvenanceKey) bool {
+		return a.Agent == b.Agent && (!perSession || a.Session == b.Session)
+	}
+	return owner(domain.ProvenanceKey{Agent: c.Lineage.ParentAgent, Session: c.Lineage.ParentSession}) ||
+		slices.ContainsFunc(c.Lineage.Ancestors, owner)
+}
+
+// A2ARefused is a binding a caller may not use. Delegate says why when the
+// owner's policy does list the caller as a delegate (DelegateLapsed,
+// DelegateNoActor); it is empty for any other identity.
+type A2ARefused struct {
+	domain.A2ABinding
+	Delegate string
+}
+
+// Why a listed delegate is refused.
+const (
+	DelegateLapsed  = "the time a delegate may use it has passed (a2a.delegateTTL)"
+	DelegateNoActor = "a delegate needs a session claim whose actor chain names that identity (a2a.requireActorClaim)"
+)
+
+// delegatedBy returns the name of the AgentPolicy of b's owner when it lets
+// c, another identity, use b at now as a delegate, or why it does not
+// although it lists c. Only the owner's policy counts, so a delegate cannot
+// pass the ids on (one hop). The TTL runs from b.Created, which only a new
+// binding sets: the stores keep it when the owner's use renews one.
+func (uc *A2ABindings) delegatedBy(c A2ACaller, b domain.A2ABinding, now time.Time) (policy string, ok bool, refused string) {
 	if uc.Policy == nil || c.Agent == "" || c.Agent == b.Agent {
-		return "", false
+		return "", false, ""
 	}
 	p, ok := uc.Policy(b.Agent)
-	if !ok || !domain.AgentMatchesAny(p.A2ADelegates, c.Agent) {
-		return "", false
+	switch {
+	case !ok || !domain.AgentMatchesAny(p.A2ADelegates, c.Agent):
+		return "", false, ""
+	case p.A2ADelegateTTL > 0 && now.Sub(b.Created) >= p.A2ADelegateTTL:
+		return "", false, DelegateLapsed
+	case p.A2ARequireActorClaim && !c.actsFor(b, p.A2ABinding == domain.A2ABindSession):
+		return "", false, DelegateNoActor
 	}
-	return p.Name, true
+	return p.Name, true, ""
 }
 
 // a2aUse is a delegated use: a binding of another identity and the owner's
@@ -92,12 +132,12 @@ func (uc *A2ABindings) failed(op string, err error) error {
 // use as a delegate, and binds nothing: a ListTasks reply names tasks the
 // caller did not use. An error means the check could not be made:
 // the caller fails closed.
-func (uc *A2ABindings) Check(ctx context.Context, c A2ACaller, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
+func (uc *A2ABindings) Check(ctx context.Context, c A2ACaller, refs []domain.A2ARef) ([]A2ARefused, error) {
 	others, _, err := uc.check(ctx, c, refs)
 	return others, err
 }
 
-func (uc *A2ABindings) check(ctx context.Context, c A2ACaller, refs []domain.A2ARef) (others []domain.A2ABinding, delegated []a2aUse, err error) {
+func (uc *A2ABindings) check(ctx context.Context, c A2ACaller, refs []domain.A2ARef) (others []A2ARefused, delegated []a2aUse, err error) {
 	if uc == nil || uc.Store == nil || len(refs) == 0 {
 		return nil, nil, nil
 	}
@@ -108,21 +148,21 @@ func (uc *A2ABindings) check(ctx context.Context, c A2ACaller, refs []domain.A2A
 			return nil, nil, uc.failed("get", err)
 		}
 		if ok {
-			others, delegated = uc.sort(c, b, others, delegated)
+			others, delegated = uc.sort(c, b, now, others, delegated)
 		}
 	}
 	return others, delegated, nil
 }
 
 // sort files b, a live binding: nowhere when c owns it, as a delegated use
-// when its owner's policy lists c, else among the others.
-func (uc *A2ABindings) sort(c A2ACaller, b domain.A2ABinding, others []domain.A2ABinding, delegated []a2aUse) ([]domain.A2ABinding, []a2aUse) {
-	switch policy, ok := uc.delegatedBy(c, b); {
+// when its owner's policy lets c use it, else among the others.
+func (uc *A2ABindings) sort(c A2ACaller, b domain.A2ABinding, now time.Time, others []A2ARefused, delegated []a2aUse) ([]A2ARefused, []a2aUse) {
+	switch policy, ok, refused := uc.delegatedBy(c, b, now); {
 	case c.owns(b):
 	case ok:
 		delegated = append(delegated, a2aUse{binding: b, policy: policy})
 	default:
-		others = append(others, b)
+		others = append(others, A2ARefused{A2ABinding: b, Delegate: refused})
 	}
 	return others, delegated
 }
@@ -134,7 +174,7 @@ func (uc *A2ABindings) sort(c A2ACaller, b domain.A2ABinding, others []domain.A2
 // owner policy. An anonymous caller, or a PerSession caller without a
 // session, binds nothing. An error means the check could not be made: the
 // caller fails closed.
-func (uc *A2ABindings) Claim(ctx context.Context, c A2ACaller, refs []domain.A2ARef) ([]domain.A2ABinding, error) {
+func (uc *A2ABindings) Claim(ctx context.Context, c A2ACaller, refs []domain.A2ARef) ([]A2ARefused, error) {
 	if uc == nil || uc.Store == nil || len(refs) == 0 {
 		return nil, nil
 	}
@@ -155,7 +195,7 @@ func (uc *A2ABindings) Claim(ctx context.Context, c A2ACaller, refs []domain.A2A
 		if err != nil {
 			return nil, uc.failed("bind", err)
 		}
-		others, delegated = uc.sort(c, b, others, delegated)
+		others, delegated = uc.sort(c, b, now, others, delegated)
 	}
 	if len(others) == 0 {
 		uc.recordDelegated(ctx, c, delegated)

@@ -30,6 +30,27 @@ func TestDefault(t *testing.T) {
 	}
 }
 
+// The skill judge withholds a file by the catalog's holds_secret flag, so the
+// embedded catalog must carry it on the detections that say a file holds a
+// secret in plain text, and not on any other.
+func TestHoldsSecretDetections(t *testing.T) {
+	c := Default()
+	want := map[domain.DetectionID]bool{"CG-SC-005": true, "CG-POS-003": true, "CG-DLP-002": true}
+	for id := range want {
+		if !c.HoldsSecret(id) {
+			t.Errorf("%s must hold a secret", id)
+		}
+	}
+	if c.HoldsSecret("CG-SC-006") {
+		t.Error("CG-SC-006 (a malicious skill) holds no secret")
+	}
+	for _, e := range c.All() {
+		if e.HoldsSecret && !want[e.ID] {
+			t.Errorf("%s carries holds_secret: add it here when that is meant", e.ID)
+		}
+	}
+}
+
 // The id an imported finding takes when its tool names no detection
 // is in the catalog.
 func TestImportedDetectionIsInTheCatalog(t *testing.T) {
@@ -220,7 +241,7 @@ func TestAIPackages(t *testing.T) {
 		}
 		seen[p.Key()] = true
 	}
-	if !seen["PyPI/langchain-community"] || !seen["npm/@modelcontextprotocol/sdk"] {
+	if !seen["PyPI/langchain-community"] || !seen["npm/@modelcontextprotocol/sdk"] || !seen["PyPI/claude-agent-sdk"] || !seen["Go/github.com/modelcontextprotocol/go-sdk"] {
 		t.Fatal("watchlist misses core AI packages")
 	}
 }

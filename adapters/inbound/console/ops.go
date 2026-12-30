@@ -207,12 +207,12 @@ var sourceMeta = map[string]struct {
 	pages               []string
 	warn                []string // snapshot warnings that start with one of these belong to the source
 }{
-	"config":       {"Policies and campaigns", "SecurityProfiles, AgentPolicies, GatewayPolicies, ScanPolicies, CiguaPlugins, RedTeamCampaigns", "--config DIR (local) or --cluster", []string{pageAgents, pageRoutes, pageRedteam, pageDetectors, pagePlugins}, []string{"config", "SecurityProfiles", "AgentPolicies", "RedTeamCampaigns", "GatewayPolicies", "ScanPolicies", "CiguaPlugins"}},
-	pageInventory:  {"Inventory and posture", "AIAssets and posture results", "--cluster, or --inventory PATH (local mode)", []string{pageInventory, pageSupply, pageAgents}, []string{"AIAssets", "PolicyReport", "ClusterPolicyReport"}},
-	"scorecards":   {"Bench scorecards", "measured F1 and false-positive rate per detection id", "--scorecards DIR", []string{pageDetectors, pageBenchmarks, pageRoutes}, []string{"scorecards"}},
-	"metrics":      {"Prometheus", "guard verdict and detection counts, verdicts per hour", "--prometheus URL", []string{pageOverview}, []string{"prometheus"}},
-	"scanapi":      {"Guard Scan API", "approvals and the quarantine list", "--scan-api URL with CIGUA_CONSOLE_APPROVER_KEY", []string{pageApprovals, pageQuarantines}, nil},
-	"store":        {"Findings store", "findings, the decision log, agent timelines, alert rules and suppressions", "--store-api URL with CIGUA_CONSOLE_QUERY_KEY", []string{collFindings, pageActivity, "tool-calls", "alerts"}, nil},
+	"config":       {"Policies and campaigns", "security profiles, agent policies, routes (GatewayPolicies), admission policies (ScanPolicies), plugins and red-team campaigns", "--config DIR (local) or --cluster", []string{pageAgents, pageRoutes, pageRedteam, pageDetectors, pagePlugins}, []string{"config", "SecurityProfiles", "AgentPolicies", "RedTeamCampaigns", "GatewayPolicies", "ScanPolicies", "CiguaPlugins"}},
+	pageInventory:  {"Inventory and posture", "AI assets (AIAssets) and posture results", "--cluster, or --inventory PATH (local mode)", []string{pageInventory, pageSupply, pageAgents}, []string{"AIAssets", "PolicyReport", "ClusterPolicyReport"}},
+	"scorecards":   {"Bench scorecards", "the measured F1 and false-positive rate of each detection", "--scorecards DIR", []string{pageDetectors, pageBenchmarks, pageRoutes}, []string{"scorecards"}},
+	"metrics":      {"Prometheus", "counts of guard verdicts and detections, and verdicts per hour", "--prometheus URL", []string{pageOverview}, []string{"prometheus"}},
+	"scanapi":      {"Guard Scan API", "approvals, the quarantine list and how the guard is deployed", "--scan-api URL with CIGUA_CONSOLE_APPROVER_KEY", []string{pageApprovals, pageQuarantines}, []string{"guard status"}},
+	"store":        {"Findings store", "findings, the guard's decisions (Activity), agent timelines, alert rules and mutes (suppressions)", "--store-api URL with CIGUA_CONSOLE_QUERY_KEY", []string{collFindings, pageActivity, "tool-calls", "alerts"}, nil},
 	pageIntel:      {"Threat intel", "OSV advisories for AI packages and MCP servers, including malicious packages", "cigua intel sync, then --intel DIR (default: the CLI cache)", []string{pageIntel, pageSupply}, nil},
 	"trust":        {"Skill trust", "trust decisions for Agent Skills and MCP servers", "cigua skill evaluate (local), or SkillTrust resources (--cluster)", []string{pageSupply}, []string{"SkillTrust"}},
 	pageCompliance: {"Compliance evidence", "OSCAL reports from cigua compliance report", "--compliance DIR", []string{pageCompliance}, nil},
@@ -223,6 +223,7 @@ var sourceMeta = map[string]struct {
 type SourcesView struct {
 	Sources    []Source
 	Configured int
+	Deployment DeploymentCard // how the guard is deployed
 }
 
 // BuildSources describes each source with the snapshot warnings it raised.
@@ -254,7 +255,9 @@ func BuildSources(infos []SourceInfo, warnings []string) SourcesView {
 }
 
 func (s *Server) sources(_ *http.Request, snap *Snapshot, _ user) any {
-	return BuildSources(s.Data.Sources(), snap.Warnings)
+	v := BuildSources(s.Data.Sources(), snap.Warnings)
+	v.Deployment = BuildDeployment(*snap)
+	return v
 }
 
 // Attention is one item of the overview's "needs attention" list.
@@ -356,7 +359,7 @@ func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attentio
 	case high > 0:
 		detail := "The inventory page names the fix for each."
 		if o.FailingTotal > high {
-			detail = plural(o.FailingTotal, "failure", "failures") + " in all."
+			detail = plural(o.FailingTotal, "posture check fails", "posture checks fail") + " in all."
 		}
 		add(lvlUrgent, plural(high, "critical or high posture check fails", "critical or high posture checks fail"), detail, "/inventory?result=fail", "Fix posture")
 	case o.FailingTotal > 0:
@@ -364,7 +367,7 @@ func BuildAttention(o Overview, snap Snapshot, l live, now time.Time) []Attentio
 	}
 	if l.rulesErr == nil {
 		if v := BuildAlerts(l.rules, nil, nil, now); v.Firing > 0 {
-			add(lvlSoon, plural(v.Firing, "alert is", "alerts are")+" firing", "Fired within the rule's time window.", "/alerts", "Open alerts")
+			add(lvlSoon, plural(v.Firing, "alert rule is", "alert rules are")+" firing", "A rule fires when at least its threshold of matching records arrive within its time window.", "/alerts", "Open alerts")
 		}
 	}
 	expired := 0

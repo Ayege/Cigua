@@ -12,13 +12,17 @@ import (
 // SelectDetectors resolves `detector: auto`: each rule of in.Profile
 // that asks for it is pinned to the source with the best Bench evidence for
 // its id (bestEvidence, as coverage ranks them) among those that implement
-// the id and have a scorecard for it whose p95 latency fits the profile's
-// per-detector timeout. Unmeasured sources do not qualify: their latency is
-// unknown. When none qualifies the rule stays auto, and every detector that
-// reports the id counts, as without the field. The profile passed in is not
-// changed.
+// the id and have a scorecard for it, measured for the version that runs,
+// whose p95 latency fits the profile's per-detector timeout. Unmeasured
+// sources do not qualify: their latency is unknown; nor does a scorecard of
+// another version, nor, for a bring-your-own detector, any scorecard but
+// one of its exact build (evidence, ADR-0079). A profile that admits only
+// admitted detectors never picks a refused one. When none qualifies the
+// rule stays auto, and every detector that reports the id counts, as
+// without the field. The profile passed in is not changed.
 func SelectDetectors(in CoverageInput) domain.Profile {
 	p := in.Profile
+	in.Sources, _ = admittedSources(p, in.Sources)
 	budget := detectorTimeout(p)
 	resolved := false
 	for id, rule := range in.Profile.Detections {
@@ -29,7 +33,9 @@ func SelectDetectors(in CoverageInput) domain.Profile {
 		if !ok {
 			continue
 		}
-		best, ok := bestEvidence(in, e, "", func(sc *domain.Scorecard) bool { return sc != nil && sc.P95 <= budget })
+		best, ok := bestEvidence(in, e, "", func(src CoverageSource, sc *domain.Scorecard) bool {
+			return sc != nil && sc.P95 <= budget && !staleFor(src.Version, sc.Version)
+		})
 		if !ok {
 			continue
 		}
@@ -48,7 +54,8 @@ func DetectorSources(refs []ports.DetectorRef) []CoverageSource {
 	var out []CoverageSource
 	for _, r := range refs {
 		if !r.Shadow {
-			out = append(out, CoverageSource{Name: r.Name, Version: r.Version, IDs: r.Detections, Directions: r.Directions})
+			out = append(out, CoverageSource{Name: r.Name, Version: r.Version, IDs: r.Detections, Directions: r.Directions,
+				NotAdmitted: r.NotAdmitted, Unverified: len(r.Detections) == 0})
 		}
 	}
 	return out

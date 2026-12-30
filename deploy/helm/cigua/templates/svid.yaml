@@ -12,6 +12,7 @@ broker's mTLS.
 {{- $sas := list }}
 {{- if .Values.guard.enabled }}{{ $sas = append $sas "cigua-guard" }}{{ end }}
 {{- if .Values.coraza.enabled }}{{ $sas = append $sas "cigua-coraza" }}{{ end }}
+{{- if .Values.mlDetectors.enabled }}{{ $sas = append $sas "cigua-ml-detectors" }}{{ end }}
 {{- range $name, $x := .Values.extractors }}{{ if $x.enabled }}{{ $sas = append $sas (printf "cigua-%s" $name) }}{{ end }}{{ end }}
 {{- if .Values.bench.enabled }}{{ $sas = append $sas "cigua-bench" }}{{ end }}
 {{- if and .Values.store.enabled .Values.store.feedback.maskEndpoint }}{{ $sas = append $sas "cigua-store" }}{{ end }}

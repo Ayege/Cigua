@@ -1,0 +1,22 @@
+# Written by `cigua init --profile strict`: fails the gate on medium findings and
+# on model files no scanner read. Use it with: cigua scan --profile .cigua/profile.yaml .
+apiVersion: cigua.dev/v1beta1
+kind: SecurityProfile
+metadata:
+  name: strict
+spec:
+  defaultAction: block
+  failOn: medium
+  failureModes: {PROMPT: closed, RESPONSE: closed, TOOL_CALL: closed, TOOL_RESULT: closed}
+  # In a guard, a prompt injection blocks whoever wrote the text. By default the
+  # user's own is flagged, and one in a tool result holds later calls instead.
+  injection: {userPrompts: untrusted, untrustedContent: block}
+  detections:
+    - {id: CG-DLP-001, action: block, threshold: "0.5"}
+    # A model file that no scanner read is low by default; here it fails the build.
+    - {id: CG-SC-011, severity: medium}
+    # HTML in a tool call or result that no extractor checked for hidden
+    # elements passes flagged by default; here it is blocked, as other files are.
+    - {id: CG-PI-006, action: block}
+  maxRiskScore: 20
+  maxRiskRegression: 0

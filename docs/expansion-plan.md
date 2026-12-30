@@ -19,7 +19,7 @@ How to read this plan:
 | [3. Open-source component register](#3-open-source-component-register) | Every component, its license, its governance, its tier and how it runs |
 | [4. Phase plans](#4-phase-plans) | One block per phase with the same structure: goal, dependencies, work packages, contracts, threats and controls, security gates, tests, exit criteria, docs |
 | [5. Milestones and order](#5-milestones-and-order) | What ships before v1.0 and what ships after |
-| [6. Decisions needed](#6-decisions-needed) | Open choices for the maintainers |
+| [6. Decisions](#6-decisions-resolved-2026-12-02) | The choices the maintainers made on 2026-12-02 |
 
 ---
 
@@ -129,7 +129,9 @@ Rejected or excluded:
 - TruffleHog (AGPL).
 - Hosted OCR, ASR and VLM APIs as defaults (SEC-14).
 - Single-maintainer brotli and zstd Go libraries in core. Envoy decodes those
-  encodings; the Scan API answers `415` for them.
+  encodings; the Scan API answers `415` for them. (The `cigua` CLI decodes
+  zstd OCI layers since 2026-12-28; no server links the decoder,
+  [ADR-0084](adr/0084-zstd-layers-decode-only.md).)
 
 ## 4. Phase plans
 
@@ -377,7 +379,7 @@ baselines); HA store decision (Phase 14).
 | 18.2 | Session correlation from W3C trace context and session headers. The guard emits OTel GenAI spans **without content** by default. | guard, OTel |
 | 18.3 | `AssessSession` use case: risk accumulator with decay, severity-escalation sequences, split-payload re-scan over a window of user turns (reusing normalization), cumulative DLP count (slow exfiltration), probing after blocks. Exposed as Rego input `session` so policy can step up: flag, then approval, then block. | `core/app`, Rego |
 | 18.4 | Behavioral baselines per agent and route (Prometheus recording rules plus EWMA and z-scores in the worker). `CG-AG-007` is flag-only by default; baseline windows are frozen and changes are reviewed. | worker, `deploy/` |
-| 18.5 | Correlation into OCSF Incident Findings (class 2005) with an attack-chain graph and ATLAS and OWASP mappings | core, presenters |
+| 18.5 | Correlation into OCSF Incident Findings (class 2005) with an attack-chain graph and ATLAS and OWASP mappings. Refined in [ADR-0081](adr/0081-correlation.md) (accepted 2026-12-22, not built) into four slices: 18.5a entity resolution by digest and identity across scan, inventory, trust and runtime, plus incidents for one session; 18.5b Sigma-schema rules over time in `cigua-store`; 18.5c the bounded entity graph and toxic combinations; 18.5d chains across stages and services (with the trace-context half of 18.2) | core, presenters, `cigua-store` |
 | 18.6 | `ResponsePlaybook` CRD: Rego trigger and actions (quarantine agent, revoke skill, block session, ticket or notify webhook, red-team replay; secret rotation only with approval). Dry-run mode, rate limits per playbook, scope limits. Built 2026-12-10 (B28): the CRD with a detection trigger, quarantine and ticket actions, dry run by default, rate limits and scope, run in the guard (ADR-0036 amendment); the Rego trigger and the other actions are open. | `api/v1alpha1`, worker (Argo/Knative) |
 | 18.7 | Forensic replay: a signed, redacted session bundle and `cigua replay --policy <bundle>` on the red-team runner | CLI, core |
 | 18.8 | Model abuse: extraction patterns (volume and diversity of systematic queries) and denial of wallet (cost anomaly per identity) | core, Rego |
@@ -580,7 +582,7 @@ alongside the phases above.
 | WP | Deliverable | Phase home |
 |---|---|---|
 | S.1 | Coverage honesty ([ADR-0018](adr/0018-coverage-honesty.md)): verdict provenance (`control`, measured recall and FPR); `cigua coverage`; posture `CG-POS-020` (detection-only critical id) and `CG-POS-021` (not covered or below target); `cigua ci --require-coverage`; console coverage view | 12 (data), 22 (console) |
-| S.2 | Detector strategy ([ADR-0017](adr/0017-detector-strategy.md)): external-suite scorecards published per release; `below-target` labels; the `cigua-models` project when no upstream meets a target | 9/10 (Bench), then separate repo |
+| S.2 | Detector strategy ([ADR-0017](adr/0017-detector-strategy.md)): external-suite scorecards published per release; `below-target` labels. The `cigua-models` project was dropped on 2026-12-28: Cigua trains no model | 9/10 (Bench) |
 | S.3 | Plugin lifecycle ([ADR-0019](adr/0019-plugin-lifecycle.md)): `tier` and `owner` in `plugins/index.yaml`; at most 2 supported plugins per category; deprecation triggers; automatic quarantine and a `degraded` runtime state | 10, 14 |
 | S.4 | Standards posture ([ADR-0020](adr/0020-standards-posture.md)): OCSF upstream proposal; contract framed as an interface; `cigua.` OTel attributes proposed upstream | 14 |
 | S.5 | Beachhead proof points ([strategy.md](strategy.md)): AgentDojo attack success with and without Cigua, and with flow control; public leaderboard page | 17 exit, 14 |

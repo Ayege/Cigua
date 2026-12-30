@@ -19,23 +19,38 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   whole and streamed, which it reads for `app.ReasoningBindings`, ADR-0049),
   k8s reconcilers (the guard config holds SecurityProfiles, GatewayPolicies,
   AgentPolicies, AgentQuarantines and ResponsePlaybooks), and the
-  web console (`console/`: server-rendered pages, no JavaScript, filters and
+  web console (`console/`: server-rendered pages, no JavaScript, one embedded font (ADR-0092), filters and
   CSV/JSON downloads on every list; ADR-0025,
-  ADR-0033).
+  ADR-0033; coverage rated with each profile's `spec.detectors.source`, as
+  `cigua coverage` rates it, ADR-0079).
 - `outbound/`: plugin runtime (gRPC plugins, local commands and
   containers, and `JobScanners`, which runs Scanner plugins as sandboxed
-  Jobs in the cluster, B274), opa, knative, otel, cosign, k8s, oci,
+  Jobs in the cluster, B274; the plugin index's admission of each plugin,
+  `pluginrt.NotAdmitted`, ADR-0079), opa, kyverno, argo, attest, registries,
   inventory (the inventory sources: Kubernetes, files, OTLP traffic, Cloud
   Custodian output, which includes AWS, Azure and Google Cloud identities
   with broad roles, and the CycloneDX AI-BOMs Cisco AI BOM and k8s-aibom
   write, `AIBOM`, B272; and `AIAssets`, the `ports.AssetStore` the operator's
-  inventory loop keeps the AIAsset resources through, B214),
+  inventory loop keeps the AIAsset resources through, B214; it sets its
+  own labels and keeps the ones others add),
   unreadfiles (the files of a scanned folder that are of a known model format
   and that no scanner reads, `ports.UnreadFiles`, B673),
+  skillsource (the walk and the read of a skill folder's files for the LLM
+  judge, no link followed, nothing outside the folder, each listed file
+  with an identity that its other names share (device and inode on Unix,
+  volume and file index on Windows) and with a stamp of its last change and
+  the sum of its bytes, and a read that refuses a file that is not the one
+  that was listed or that changed since, also to the same size; `ports.SkillSource`, ADR-0077),
+  skilljudge (the opt-in LLM judge of skills: the Messages API without an SDK,
+  the rubric, prices and the spending ledger; `ports.SkillJudge`, ADR-0077),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
+  indicators (the feed of known malicious skills: its one byte form, the
+  signature check with cosign or a key, and the cache; `ports.IndicatorSource`
+  and `ports.IndicatorStore`, ADR-0086),
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
   OCI registries and https, behind `ports.ArtifactFetcher`, with OCI tar
-  layers such as modelcars and KitOps ModelKits unpacked, docker credential
+  layers such as modelcars and KitOps ModelKits unpacked (gzip, and zstd
+  decoded with the one package ADR-0084 allows here), docker credential
   helpers and `HTTPS_PROXY`; ADR-0037; and
   `HFProvenance`, the `ports.InventorySource` that lists Hub models with
   their author, gating, last change and pickle files over the same client,
@@ -53,10 +68,11 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   holds test fixtures and `FIPSOnly`, which runs a test again under
   `GODEBUG=fips140=only`), containment (Tetragon, Falco and NetworkPolicy
   rendering), audit (hash-chained audit log), evidence (compliance evidence
-  collectors), consoledata (the console's read model: Kubernetes, scorecards,
+  collectors; detection evidence credits only the detectors Cigua admits,
+  `app.Uncredited`, ADR-0079), consoledata (the console's read model: Kubernetes, scorecards,
   Prometheus, Scan API, findings store with alert rules and suppressions,
   compliance reports, audit log, threat-intel cache, skill trust),
-  scanapi (Scan API and store client), feedbackfile (reported misses and
+  scanapi (Scan API and store client: https or loopback only unless told otherwise, no redirects, capped answers), feedbackfile (reported misses and
   false positives awaiting review, JSON Lines, ADR-0035), sessionstore
   (per-session features for session assessment, in memory, with a
   contract suite in `sessionstoretest`; ADR-0036),

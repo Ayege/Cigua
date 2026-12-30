@@ -1021,6 +1021,7 @@ components:
         require_agent_policy: {type: boolean, description: "`-require-agent-policy`."}
         response_inspection: {type: boolean, description: Replies are inspected (not `-no-response-inspection`).}
         broker_enabled: {type: boolean, description: Upstream credential injection through the broker (`-broker`).}
+        approval_decided_by: {type: boolean, description: "An approval decision records `decided_by`. A guard that leaves it out ignores that field."}
 
     ExtprocStatus:
       description: How ext_proc trusts its peer (ADR-0042, ADR-0043).
@@ -1123,13 +1124,18 @@ components:
           description: The text to inspect.
           type: string
         direction:
-          description: Default PROMPT. Any other value than the four is refused with 400.
+          description: >-
+            Any other value than the four is refused with 400. PROMPT says that the user wrote the
+            text. Without a direction the text is inspected as a prompt of unknown origin, as with
+            `provenance: unknown`.
           $ref: "#/components/schemas/Direction"
         protocol:
           description: Default LLM_CHAT. Any other value than the three is refused with 400.
           $ref: "#/components/schemas/Protocol"
         grounding_context:
-          description: Source text a response is checked against.
+          description: |
+            Source text a response is checked against. One detector call
+            carries at most its first 64 KiB.
           type: string
         attributes:
           description: |
@@ -1137,8 +1143,11 @@ components:
             Attributes a profile owns are overwritten by the profile. A key
             bound to agents may only name an agent it may act for (403
             otherwise); a key bound to one literal identity scans as it when
-            `spiffe_id` is empty. `provenance: untrusted` marks retrieved text;
-            the guard sets `provenance` itself and ignores other values.
+            `spiffe_id` is empty. `provenance: untrusted` marks retrieved text
+            and `provenance: unknown` a prompt that may hold some, such as a
+            formatted template: a prompt injection in it counts as one in
+            untrusted content (ADR-0088). The guard sets `provenance` itself
+            and ignores other values.
             Untrusted content (a TOOL_RESULT, or text marked untrusted) is
             recorded in the agent's session for information-flow control.
             `session` counts only under the AgentPolicy's `sessionSource:
@@ -1207,6 +1216,12 @@ components:
           description: >-
             The request's model, for a response scanned on its own: its encrypted reasoning items
             are bound to this model (CG-AG-009). Default: the model the response names.
+          type: string
+        prompt_origin:
+          description: >-
+            Says that the prompt of a request holds text the user did not write: `untrusted`, or
+            `unknown` when it may. Any other value counts as `unknown`; it never raises the trust.
+            Through a gateway, header `X-Cigua-Prompt-Origin` says the same (ADR-0088).
           type: string
 
     ToolCallRequest:
@@ -1309,6 +1324,11 @@ components:
         approval_id:
           description: The approval a tool call used (allow) or waits for (require_approval).
           type: string
+        uninspected:
+          description: >-
+            Set on the verdict of an image, audio clip or file that nothing could inspect (no extractor, a type none
+            reads, over the budget, a failed extraction): the profile's multimodal policy decided, not a detector.
+          type: boolean
         coverage:
           description: Detector quality by detection id.
           type: object
@@ -1470,6 +1490,12 @@ components:
         reason:
           description: Why. Required to deny; it is kept in the audit record.
           type: string
+        decided_by:
+          description: >-
+            The person who made the decision through this approver key, such as
+            a console user. Recorded beside the approver on the key holder's
+            word; control characters are replaced and a long value is cut.
+          type: string
 
     Approval:
       type: object
@@ -1485,6 +1511,9 @@ components:
           additionalProperties: true
         reason: {type: string}
         approver: {type: string}
+        decided_by:
+          description: The person the approver key named as deciding (see DecisionRequest). Absent when none was named.
+          type: string
         created: {type: string, format: date-time}
         decided: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}

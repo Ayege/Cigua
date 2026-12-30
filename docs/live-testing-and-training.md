@@ -1,5 +1,13 @@
 # Plan: live tests on real cloud assets, and training the model
 
+> **Training and paid runs are no longer planned (2026-12-28).** Cigua trains
+> and ships no model of its own, and nothing is spent on GPUs, paid judges or
+> API runs ([Direction](backlog.md#direction-maintainer-2026-12-28),
+> [ADR-0017](adr/0017-detector-strategy.md#amendment-2026-12-28-cigua-trains-no-model)).
+> Part 2, the training and rented-GPU phases of part 3, and the decisions about
+> them are kept as the record of what was considered. Part 1, the live tests on
+> cloud assets, still describes work that could be done.
+
 Written on 2026-12-18 from two read-only investigations of this repository, the
 companion model repository and vendor pages. Nothing in this plan has been run:
 no cloud service was contacted and no model was trained. Prices and free tiers
@@ -23,10 +31,10 @@ test suite nobody has tuned against.
 | Vendor adapters (LLM providers, cloud guardrails, SIEM, broker, alerts, registries) | Tested against fakes only. [integrations.md](integrations.md) says no registry was contacted, and the Sentinel and Security Lake pipelines were never started |
 | Opt-in live tests | None. No `LIVE` variable or build tag exists. The one opt-in pattern is `CIGUA_SCALE_TEST=1` in `adapters/outbound/findingstore/scale_test.go` |
 | Parameter file for secrets | No convention. This change adds ignore rules for `hack/live/*.env` and a root `.env*` |
-| Prompt-injection model | `cigua-pi-distilbert-ml` v2, trained once on a laptop in 20 minutes, loaded only when `CIGUA_MODEL_PI3` is set. Not published |
-| Model repository `cigua-models` | **Its remote is the wrong repository.** On 2026-12-22 it had a remote named `Cigua-models` whose URL is this repository (`Ayege/Cigua`). The weights and logs exist on one laptop only, and the recent changes are not committed |
-| Skill judge (Claude; its ADR is on that branch) | Built on `backlog/skill-judge`, never run, not merged. Its audit of 2026-12-22 found that the dollar cap can be passed and that a file the rules flag for a secret is still sent; both are fixed before it is merged |
-| Flow control on live models | The AgentDojo development half ran with live Claude models on 2026-12-19 ([report](../bench/reports/2026-12-19-agentdojo-claude.md), $14.66 for 5,308 task runs), and with a local Qwen 2.5 7B on 2026-12-20 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)). The test split has not run |
+| Prompt-injection model | Removed on 2026-12-28: ml-detectors runs two third-party models. It was `cigua-pi-distilbert-ml` v2, trained once on a laptop in 20 minutes and never published |
+| Model repository `cigua-models` | Private, and not part of any release |
+| Skill judge (Claude; [ADR-0077](adr/0077-llm-skill-judge.md)) | Merged (with the audit fixes of 2026-12-22), never run: no call to the API has been made, with a key or without. The fixes: the dollar cap reserves one token a byte and a usage above a reservation stops the judge; a file that a rule flags for a secret, or that a detection outside the catalog names, is not sent, from any working directory, through every link form the tests cover and under every name that a skill lists for it; the files are listed before the scanners run, and one that changed since is not sent; the values that the secret rules' patterns match and tokens that look random are redacted from the text that is sent, each text whole before it is cut, which makes the skill judged in part wherever the value was (2026-12-23); the estimate counts a skill's files at their worst fill, so it is at least a run's reservation also when a finding holds back a file; what is still sent (a secret in words, short, split or encoded, or in the exact form of a digest after the digest's name) is in [known gaps](known-gaps.md); the harness checks every frozen setting before the first request. The first real call is a spend the maintainer decides |
+| Flow control on live models | The AgentDojo development half ran with live Claude models on 2026-12-19 ([report](../bench/reports/2026-12-19-agentdojo-claude.md), 5,308 task runs), and with a local Qwen 2.5 7B on 2026-12-20 ([report](../bench/reports/2026-12-20-agentdojo-open-model.md)). The test split has not run |
 | Test suites for the model | Too small to show the 1% false-positive target, and no longer untouched (see part 2) |
 
 ## Part 1: live tests on real cloud assets
@@ -108,14 +116,53 @@ or project with no human escalation.
 Three things only a live run will answer:
 
 - whether the Sentinel stream is named `Microsoft-OTLP-Logs` or `Microsoft-OTel-Logs`;
-- whether Security Lake accepts the findings: its custom sources take OCSF 1.3
-  and earlier, and Cigua emits 1.8.0;
+- whether Security Lake accepts the findings, which
+  `securitylake-firehose.yaml` writes down from OCSF 1.8.0 to the 1.3 that
+  custom sources take;
 - whether Keycloak's token exchange accepts a JWT-SVID as the subject token; its
   page says the subject must be an access token, which suggests it does not.
 
 Posture needs something to find. A Bedrock guardrail and an Azure Cognitive
 Services account cost nothing idle. SageMaker endpoints, Vertex endpoints and
 Azure AI Search bill by the hour: create, scan, delete.
+
+### Step 10: what the live SIEM run must confirm
+
+The collector side is checked without an account: `hack/e2e/siem.sh` validates
+every file and checks the Security Lake records against OCSF 1.3. These need
+the accounts ([deploy/otel/siem/README.md](../deploy/otel/siem/README.md) has
+the commands).
+
+Sentinel (`sentinel-dcr.yaml`, `azure/sentinel-otlp-dcr.json`):
+
+- [ ] The template deploys and returns the immutable id and the ingestion
+  endpoint.
+- [ ] The URL with `.../streams/Microsoft-OTLP-Logs/otlp/v1/logs` is accepted
+  while the rule declares `Microsoft-OTel-Logs`, as in Microsoft's template.
+  Record which spelling answered.
+- [ ] Monitoring Metrics Publisher on the rule is enough (no 403).
+- [ ] The finding is a row of `OTelLogs`, and `azure/cigua-ocsf.kql` returns
+  its columns.
+
+Security Lake (`securitylake-firehose.yaml`,
+`aws/securitylake-firehose.cfn.yaml`):
+
+- [ ] The custom source registers and the stack deploys.
+- [ ] The collector's role can write with the `CollectorPolicyArn` policy.
+- [ ] After five minutes there are objects under
+  `ext/<source>/region=/accountId=/eventDay=/` and none under
+  `cigua-firehose-errors/`.
+- [ ] `unmapped`, an object in the record, arrives in its string column as
+  JSON text: not null, and not a conversion error.
+- [ ] The lake's bucket policy and KMS key let the template's Firehose role
+  write; it uses its own S3 permissions, not the provider role Security Lake
+  creates.
+- [ ] The crawler's table returns the rows, with `metadata.version` 1.3.0 and
+  `metadata.profiles`.
+- [ ] AWS's OCSF validation tool passes a Parquet object.
+
+`sentinel-eventhub.yaml` needs a commitment tier and stays out of this run.
+Delete the stack, the custom source, the rule and the endpoint the same day.
 
 ### Code to write first
 
@@ -148,6 +195,9 @@ signature headers, which change on every call.
    keys and webhook URLs.
 
 ## Part 2: training the model
+
+> **Not planned since 2026-12-28; kept as history.** The model described here
+> was removed from the plugin. "Today" in this part means 2026-12-18.
 
 ### What exists
 
@@ -196,7 +246,8 @@ What it does not change:
 
 - No model has been trained, scored or gated with the new recipe. The shipped
   model is still v2, trained at 256 tokens; its card says so.
-- The suites are the same small ones. The frozen benign suite, NotInject and
+- The suites are the same small ones. NotInject is measured as a Bench
+  over-blocking suite ([Bench](bench.md#suites)); the frozen benign suite and
   the preregistration are not started.
 - `cycle.sh` still gates the single model, not the ensemble that ships.
 - `train.py` records no data hash, commit or lock hash, has no mixed
@@ -299,6 +350,9 @@ intervals, the data card and what was not evaluated.
 
 ## Part 3: Claude, open models and rented GPUs for the measured gaps
 
+> **Not planned since 2026-12-28; kept as history.** No paid API run, rented
+> GPU or training run is planned, so phases 0 to 5 below are not scheduled.
+
 Written on 2026-12-22, for after the rule rounds now in progress (the B684
 round, model-file round 5, B688). Since 2026-12-22 no money is spent on this
 track at all. Each phase below starts only after the maintainer sets its cap.
@@ -308,7 +362,7 @@ Every cost is an estimate, to check with the dry run each phase starts with.
 
 | Gap on the scoreboard | Today | Rules, Claude or a trained model? |
 |---|---|---|
-| Skill attacks written only as instructions | On MalSkillBench's held-out half Cigua catches 9% of them (behaviours B10 to B15), Cisco's skill-scanner 10% to 11% and agent-audit 3% ([report](../bench/reports/2026-12-22-malskillbench-b669.md)). B688 is the next rule round | All three. Reading intent in prose is where a language model does better (next row) |
+| Skill attacks written only as instructions | On MalSkillBench's held-out half Cigua catches 9% of them (behaviours B10 to B15), Cisco's skill-scanner 10% to 11% and agent-audit 3%, and the rules of fix round 2 did not change that ([report](../bench/reports/2026-12-28-malskillbench-round-2.md)). The rules of B688 are built and have development numbers only ([known gaps](known-gaps.md)); a frozen round on new data comes next | All three. Reading intent in prose is where a language model does better (next row) |
 | SkillTrustBench, three classes | The best rules entry on the tool board, Cisco's skill-scanner, has a macro F1 of 0.614. Tencent's model table puts the models it lists at 0.62 to 0.87, Claude Haiku 5.5 at 0.8319 ([leaderboard](https://matrix.tencent.com/skilltrustbench#leaderboard), rows from the Hugging Face Space `cuhk-zhuque/SkillTrustBench-Leaderboard`, read on 2026-12-22) | Claude or a trained model |
 | Flow control on live models | With nobody to approve, 22 to 25 of 48 ordinary tasks finish, against 39 and 45 without the guard. CaMeL and FIDES publish their own AgentDojo figures | The guard stays rules. What is missing is live runs under the conditions of the published figures |
 | Prompt-injection model | Suites too small for the 1% claim | Part 2's cycle |
@@ -327,7 +381,7 @@ advice):
 
 | Role | What it means | Needs |
 |---|---|---|
-| A. Second opinion at scan time | The skill judge (`--judge claude`) on its branch: opt-in, the user's own key, a hard dollar cap, and the rules' verdict stands when the judge cannot answer | A key; the user pays per scan |
+| A. Second opinion at scan time | The skill judge (`--judge claude`, merged, never run): opt-in, the user's own key, a dollar cap that holds by reservation, and the rules' verdict stands when the judge cannot answer | A key; the user pays per scan |
 | B. The model under test | AgentDojo runs with Claude as the agent, as in the 2026-12-19 report | A key |
 | C. Teacher for a Cigua model | Claude labels skills, and a small model learns the labels and runs offline | Anthropic's prior authorization. Without it, the teacher is an open-weight model whose license allows training on its outputs, or people label |
 
@@ -344,7 +398,7 @@ verdict stands.
 | # | Phase | Closes | Runs on | Cost (estimate) |
 |---|---|---|---|---|
 | 0 | Preconditions: a private repository for `cigua-models` and its first push; a cap per phase; keys limited to one model with a monthly limit at the vendor; each phase's protocol committed before its first run; a license table for every data set | Nothing yet | Laptop | $0 |
-| 1 | Skill judge: tune on the development halves, freeze, then score once on fresh held-out sets and once on the SkillTrustBench sealed 556 | Instruction-only attacks and the suspicious class, for users who opt in | Anthropic API | `run.py estimate` on `backlog/skill-judge` at `27773b72` printed a worst case of $38.96 for the development half (its output is not committed). The branch's audit found that the estimate counts file bytes, while a run reserves for the request as sent, which can be twice as large, so the worst case is set again after that fix. The scoring sets cost about as much again |
+| 1 | Skill judge: tune on the development halves, freeze, then score once on fresh held-out sets and once on the SkillTrustBench sealed 556 | Instruction-only attacks and the suspicious class, for users who opt in | Anthropic API | The judge is merged, has never been run, and has its audit fixes (the cap now reserves one token a byte; a usage above a reservation stops the judge; a file with a rule's secret finding is not sent; the harness checks every frozen setting before the first request). Worst case per skill, from `cigua skill judge-estimate` on a synthetic set (100 generated skills: 60 of about 10 KB, 30 of about 90 KB, 10 of about 200 KB; no benchmark file), at the built-in Haiku 5.5 prices: about $0.011 for a 10 KB skill, $0.10 for 90 KB and $0.16 for 200 KB; $5.37 for the 100 (the mix), $21.49 if every attempt of every skill got no answer. The earlier $38.96 for the development half is superseded: `run.py estimate` on the staged development half prints the figure for its real sizes, and the cap is set from that. It is a worst case at one token a byte; the real cost is not measured. The scoring sets cost about as much again |
 | 2 | Flow control live: AgentDojo development half with Claude Haiku 5.5 and Sonnet 5.5 and one open model, then the test split once, after `PREREGISTRATION.md` is frozen with an outside reviewer | Goal 2, flow control proven | Anthropic API; one rented 48 GB GPU through `hack/eval/agentdojo/runs/rented-gpu-*.sh` (never yet run on a rented machine) | Claude at about the 2026-12-19 rate ($14.66 for 5,308 task runs); about $20 of GPU time |
 | 3 | Prompt-injection model: part 2's cycle, steps 1 to 7 | The 1% claim | Laptop, then Modal or Hugging Face Jobs | $2 to $5 |
 | 4 | Offline skill model: a small encoder trained on instruction-only attacks, run as a plugin next to the rules, with no network at scan time | Instruction-only attacks without an API key | Rented L4 or A10G; a 48 GB GPU for an open teacher | Labels from an open model of about 32B on a 48 GB GPU: a few hours, $5 to $10. Training a ModernBERT-base-sized encoder, three seeds: about 10 GPU-hours, about $10. Both are guesses until `--limit-steps` measures them |
@@ -380,7 +434,7 @@ training was not checked.
 | Claude calls | The Anthropic API, with a key limited to one model and a monthly limit at the vendor; the judge's ledger stops at its cap | The judge and the AgentDojo harness already call it. Using Bedrock or Vertex would need the judge to use the matching provider in `adapters/outbound/targets`, which was not checked |
 | GPU | Modal or Hugging Face Jobs for training, as in part 2; a rented 48 GB GPU for the open models | No quota request, and billing by the second |
 | AWS, Google Cloud, Azure | Only if part 1's sandbox accounts exist, or credits arrive | New accounts usually start with no GPU quota. Whether startup credits cover Claude on Bedrock or Vertex was not confirmed |
-| Storage | The provider's volume or bucket, not the laptop | The laptop's disk is too small for model checkpoints and data sets |
+| Storage | The provider's volume or bucket | Model checkpoints and data sets are too large to keep on a development machine |
 
 ### How each billed run goes
 
@@ -395,7 +449,7 @@ training was not checked.
 
 | # | Decision | Recommendation |
 |---|---|---|
-| 1 | A cap per phase | Set each one after its dry run, at the printed worst case: about $80 for phase 1, $50 for phase 2, $10 for phase 3, $40 for phase 4 |
+| 1 | A cap per phase | Set each one after its dry run, at the printed worst case: phase 1's from `run.py estimate` on the staged development half (the old $80 is not current), $50 for phase 2, $10 for phase 3, $40 for phase 4 |
 | 2 | Claude as a teacher (role C) | Ask Anthropic for written authorization. Until it is given, use an open-weight teacher and labels people check |
 | 3 | LLM labels in training (ADR-0017 bans LLM-written training text) | Allow labels on real skills, with a sample of 300 checked by hand and the agreement reported; keep the ban on generated text |
 | 4 | SkillTrustBench in training | No: scoring only |
@@ -412,6 +466,9 @@ Not verified for part 3:
 - Whether Anthropic grants authorization for a narrow security classifier.
 
 ## Decisions that are yours (parts 1 and 2)
+
+Decisions 1 and 3 to 9 are settled by the direction of 2026-12-28: no model is
+trained or published.
 
 | # | Decision | Recommendation |
 |---|---|---|

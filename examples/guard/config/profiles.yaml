@@ -6,6 +6,9 @@ spec:
   defaultAction: block
   failOn: high
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  # Strangers use this support chat, so a prompt injection by the user blocks.
+  # For an assistant of your own staff, leave it out (trusted, ADR-0088).
+  injection: {userPrompts: untrusted}
   detectorTimeoutMs: 3000          # CPU inference; use GPU/KServe for the 50 ms budget
   blockedTopics: ["financial investment advice", "medical diagnosis"]
   detections:
@@ -36,6 +39,9 @@ spec:
   agents: ["spiffe://local/*", "spiffe://acme.dev/ns/support/*"]
   allow:
     - {server: "*", tool: "lookup_*"}
+    # goose and some other agents put the extension's name before the tool's,
+    # so the guard in front of the model sees crm__lookup_customer.
+    - {server: "*", tool: "*__lookup_*"}
     # A2A messages need an allow rule too; allowedPeers then limits who.
     - {server: "*", tool: "message/*"}
     - server: "*"
@@ -44,7 +50,19 @@ spec:
         path: {deny: ["..", "/etc/", ".ssh/", ".aws/", ".env", "id_rsa"], maxLength: 200}
   deny:
     - {server: "*", tool: "delete_*"}
+    - {server: "*", tool: "*__delete_*"}
   requireApproval:
     - {server: "*", tool: "refund"}
+    - {server: "*", tool: "*__refund"}
+  # What each tool does. A tool that is not listed counts as privileged, so after
+  # the first tool result each of its calls that names something new waits for a
+  # human; a read call never does.
+  # flow.match is not set, so it is taint, the recommended mode: a call is held
+  # for the values it took from untrusted content. A call that took none is for
+  # the allow and deny rules to stop.
+  toolClasses:
+    - {server: "*", tool: "lookup_*", class: read}
+    - {server: "*", tool: "*__lookup_*", class: read}
+    - {server: "*", tool: read_file, class: read}
   defaultAction: block
   allowedPeers: ["spiffe://acme.dev/ns/billing/*"]

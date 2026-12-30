@@ -50,6 +50,28 @@ func (o Overview) Covered() int {
 
 // GateFailed reports whether the latest red-team gate failed; the attention
 // list then carries the risk, so the posture panel does not repeat it.
+// Answer is the overview's first sentence: how many things need a person and
+// how many of them cannot wait. It is empty when nothing needs anyone, and the
+// page then says so in its own words.
+func (o Overview) Answer() string {
+	n, urgent := len(o.Attention), 0
+	for _, a := range o.Attention {
+		if a.Level == lvlUrgent {
+			urgent++
+		}
+	}
+	switch {
+	case n == 0:
+		return ""
+	case urgent == 0:
+		return "Nothing is urgent. " + plural(n, "thing is", "things are") + " worth a look when you have time."
+	case urgent == n:
+		return plural(urgent, "thing needs", "things need") + " you now."
+	default:
+		return plural(urgent, "thing needs", "things need") + " you now, and " + plural(n-urgent, "more", "more") + " can wait. Work from the top."
+	}
+}
+
 func (o Overview) GateFailed() bool { return o.LatestPassed != nil && !*o.LatestPassed }
 
 // Posture is the share of evaluated posture checks that pass, and the
@@ -258,15 +280,44 @@ func riskiest(snap Snapshot, advisories []domain.Advisory, n int) []RiskyAsset {
 	return out
 }
 
-// kindLabel is an asset kind in words: "mcp_server" -> "MCP server".
+// kindLabels are kinds and categories whose words are not the key in
+// sentence case.
+var kindLabels = map[string]string{"agents_md": "AGENTS.md", "multi_turn": "Multi-turn", "builtin": "Built-in"}
+
+// acronyms are words of a key that read in capitals.
+var acronyms = map[string]string{"mcp": "MCP", "url": "URL", "sql": "SQL", "ai": "AI", "a2a": "A2A", "llm": "LLM", "api": "API"}
+
+// kindLabel is an asset kind or a category in words: "mcp_server" -> "MCP
+// server", "malicious_url" -> "Malicious URL".
 func kindLabel(k string) string {
-	switch k {
-	case "mcp_server":
-		return "MCP server"
-	case "":
-		return ""
+	if l, ok := kindLabels[k]; ok {
+		return l
 	}
-	return upperFirst(strings.ReplaceAll(k, "_", " "))
+	words := strings.Split(k, "_")
+	for i, w := range words {
+		if a, ok := acronyms[w]; ok {
+			words[i] = a
+		}
+	}
+	return upperFirst(strings.Join(words, " "))
+}
+
+// optionLabel is the word a select shows for a filter value of key. Names
+// people chose (actors, suites, detectors) are shown as written.
+func optionLabel(key, value string) string {
+	switch key {
+	case "status", keyResult:
+		return statusLabel(value)
+	case keySeverity:
+		return sevLabel(value)
+	case "kind", fieldCategory:
+		return kindLabel(value)
+	case "source": // a library name, shown as written except the built-in one
+		if l, ok := kindLabels[value]; ok {
+			return l
+		}
+	}
+	return value
 }
 
 // allClear lists the measured checks that came back zero, for one quiet
@@ -281,7 +332,7 @@ func allClear(o Overview) []string {
 		out = append(out, "no agent is quarantined")
 	}
 	if o.Firing == 0 {
-		out = append(out, "no alert is firing")
+		out = append(out, "no alert rule is firing")
 	}
 	if o.Agents > 0 && o.Unpolicied == 0 {
 		out = append(out, "every agent has a policy")

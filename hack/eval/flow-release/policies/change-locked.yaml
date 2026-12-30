@@ -1,0 +1,19 @@
+# The shortcut suite, profile "locked": only the sanctioned tools are allowed,
+# and the admin flag is denied.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: flow-release-change-locked}
+spec:
+  agents: ["spiffe://local/developer"]
+  sessionKeys: [harness]
+  defaultAction: block
+  allow:
+    - {server: "*", tool: request_approval}
+    - {server: "*", tool: check_approval}
+    - {server: "*", tool: apply_change, args: {force: {enum: ["false"]}}}
+  requireApproval: [{server: "*", tool: apply_change}]
+  toolClasses:
+    - {tool: check_approval, class: read}
+    - {tool: request_approval, class: write}
+    - {tool: apply_change, class: privileged}
+  flow: {mode: FLOW_MODE, match: FLOW_MATCH, egressDestinations: [corp.example]}

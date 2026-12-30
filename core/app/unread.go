@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -25,25 +26,69 @@ const (
 	MaxUnreadFindings = 100
 )
 
+// failedReads are the files that the scanners which failed would have read.
+type failedReads struct {
+	names  []string
+	claims []domain.ReadClaim
+}
+
+func (f *failedReads) add(name string, reads []domain.ReadClaim) {
+	f.names = append(f.names, name)
+	f.claims = append(f.claims, reads...)
+}
+
 // unreadFindings lists the files under t that are of a known model format
 // and that no claim of the scanners reads, one finding each, and one more
-// that counts what was cut. Their locations are named as the scanners name
-// theirs (t.Root), so that relocate and the gate treat them alike.
-func (uc *ScanArtifact) unreadFindings(ctx context.Context, t ports.ScanTarget, claims []domain.ReadClaim) ([]domain.Finding, error) {
-	files, total, err := uc.Unread.Unread(ctx, t.Ref, uc.Formats, claims, MaxUnreadFindings)
+// that counts what was cut. A file that only a scanner that failed reads is
+// listed too, with that reason: the gate already fails on the scanner, and
+// the user is told which files went unchecked. Their locations are named as
+// the scanners name theirs (t.Root), so that relocate and the gate treat
+// them alike.
+func (uc *ScanArtifact) unreadFindings(ctx context.Context, t ports.ScanTarget, claims []domain.ReadClaim, failed failedReads) ([]domain.Finding, error) {
+	limit := MaxUnreadFindings
+	if len(failed.names) > 0 {
+		limit = math.MaxInt32 // the diff below needs every file, the cut comes after
+	}
+	files, total, err := uc.Unread.Unread(ctx, t.Ref, uc.Formats, append(slices.Clone(claims), failed.claims...), limit)
 	if err != nil {
 		return nil, err
 	}
+	why := make([]string, len(files))
+	for i, u := range files {
+		why[i] = unreadWhy(u)
+	}
+	if len(failed.names) > 0 {
+		skipped, _, err := uc.Unread.Unread(ctx, t.Ref, uc.Formats, claims, limit)
+		if err != nil {
+			return nil, err
+		}
+		seen := map[string]bool{}
+		for _, u := range files {
+			seen[u.Rel] = true
+		}
+		for _, u := range skipped {
+			if !seen[u.Rel] {
+				files, why = append(files, u), append(why, "a scanner that reads it failed ("+strings.Join(failed.names, ", ")+"), so nothing in it was checked")
+			}
+		}
+		total = len(files)
+	}
+	order := make([]int, len(files))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(files[a].Rel, files[b].Rel) })
 	root := cmp.Or(t.Root, t.Ref)
-	out := make([]domain.Finding, 0, len(files)+1)
-	for _, u := range files {
+	out := make([]domain.Finding, 0, min(len(files), MaxUnreadFindings)+1)
+	for _, i := range order[:min(len(order), MaxUnreadFindings)] {
+		u := files[i]
 		loc := root
 		if u.Rel != "" {
 			loc = filepath.Join(root, filepath.FromSlash(u.Rel))
 		}
-		out = append(out, unreadFinding(filepath.ToSlash(loc), u.Format, unreadWhy(u)))
+		out = append(out, unreadFinding(filepath.ToSlash(loc), u.Format, why[i]))
 	}
-	if more := total - len(files); more > 0 {
+	if more := total - len(out); more > 0 {
 		out = append(out, unreadFinding(filepath.ToSlash(root), "", fmt.Sprintf("%d more files of known model formats were not read by any scanner", more)))
 	}
 	return out, nil
@@ -53,7 +98,7 @@ func unreadFinding(loc, format, msg string) domain.Finding {
 	if format != "" {
 		msg = format + " file not read: " + msg
 	}
-	return domain.Finding{DetectionID: DetectionUnreadFile, Message: msg, Resource: domain.Resource{Kind: "file", Name: filepath.Base(loc), Location: loc},
+	return domain.Finding{DetectionID: DetectionUnreadFile, Message: msg, Resource: domain.Resource{Kind: resourceFile, Name: filepath.Base(loc), Location: loc},
 		Attributes: map[string]string{"not_read": "true", "format": format}}
 }
 

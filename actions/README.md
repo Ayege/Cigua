@@ -80,8 +80,8 @@ only when its SHA-256 equals the one pinned in the template
 `CIGUA_INSTALLER_SHA256` in Bitbucket). Take the template from the tag of the
 release you run; to run another release, pass that release's hash too. The
 GitLab and Bitbucket jobs install `curl`, `cosign` and `python3` themselves;
-Azure DevOps and Jenkins agents must provide them. `python3` runs the pickle
-scanner, which `cigua ci` runs on every scan by default: without it every scan
+Azure DevOps and Jenkins agents must provide them. `python3` (3.10 or later)
+runs the pickle scanner, which `cigua ci` runs on every scan by default: without it every scan
 fails (B127).
 
 A job fails when the installer or the scan cannot run, and the error stays in
@@ -127,7 +127,7 @@ CIGUA_VERSION=0.1.0 sh install-cigua.sh   # -> ./.cigua/bin/cigua
 It installs `cigua`, `cigua-agent-config-scanner` and `cigua-pickle-scanner`
 (the archive's `plugins/pickle-scanner/scanner.py`), the scanners `cigua ci`
 runs by default, as `actions/scan` does, and warns when `python3`, which the
-pickle scanner needs, is not on `PATH`. Nothing is installed unless both
+pickle scanner needs, is not on `PATH` or is older than 3.10. Nothing is installed unless both
 checks pass:
 
 - the archive's SHA-256 equals its line in the release's `checksums.txt`

@@ -41,7 +41,7 @@ the current list (same risks, renumbered; see
 
 | Kind | Source | Flag |
 |---|---|---|
-| detection | built-in rules, posture and agent-policy rules, the CLI's reference scanners, and the plugins in the deployment's plugins file (resolved through `plugins/index.yaml`); ids a SecurityProfile disables do not count | `--plugins`, `--plugin-index`, `--config` |
+| detection | built-in rules, posture and agent-policy rules, the CLI's reference scanners, and the plugins in the deployment's plugins file (resolved through `plugins/index.yaml`); ids a SecurityProfile disables do not count, and only a detector Cigua admits counts (below) | `--plugins`, `--plugin-index`, `--config`, `--probe` |
 | policy | SecurityProfiles, AgentPolicies (tool rules, human approvals, A2A peers), GatewayPolicy token budgets | `--config` |
 | scorecard | Cigua Bench scorecards (ids with at least one true positive) | `--bench` |
 | redteam | `cigua redteam run --out` reports; a failed gate is a gap | `--redteam` |
@@ -53,6 +53,22 @@ the current list (same risks, renumbered; see
 
 Evidence records ids, counts, file paths and SHA-256 digests, never prompts,
 findings' content or model data.
+
+A detector gives detection evidence only when Cigua admits it and no
+SecurityProfile of `--config` refuses it, the rule `cigua coverage` applies
+([ADR-0079](adr/0079-bring-your-own-detector.md)): it is a `reference` entry
+of the plugin index, its build is not `+byo`, and no profile with
+`spec.detectors.source: admitted` refuses it. A bring-your-own detector (a
+rejected or unlisted plugin, a swapped model) is not credited as anyone's:
+the item's detail names it and says why, and a control only it would
+satisfy is a gap; bring the operator's own evidence for it to the assessor.
+Without `--probe` a plugin is taken at the index's version and ids, so a
+`+byo` build of an admitted plugin is not seen (the detail says so), and an
+admitted-only profile refuses every Detector plugin, since its build is not
+known. A Scanner plugin is outside `spec.detectors.source`: an admitted one
+counts under any profile, and a bring-your-own one never does.
+`--probe` asks each detector of `--plugins` to describe itself, as `cigua
+coverage --probe` does.
 
 ## Evidence report
 
@@ -165,7 +181,8 @@ number and per-pod logs ship straight to WORM storage. With
 
 **In the chart** `guard.auditLog` turns it on (B216). Each pod keeps its own
 chain, so replicas never race; a pod that a rollout replaces leaves its
-chain behind and its successor starts a new one. Verify each chain on its own.
+chain behind and its successor starts a new one. Verify each chain on its own
+([all of them](#verify-every-pods-chain)).
 
 | Value | What the guard gets |
 |---|---|
@@ -176,11 +193,50 @@ chain behind and its successor starts a new one. Verify each chain on its own.
 
 ```sh
 kubectl -n cigua-system create secret generic cigua-audit-key --from-file=key=signer.key
-helm upgrade cigua deploy/helm/cigua --set guard.auditLog.keySecret=cigua-audit-key \
+helm upgrade cigua deploy/helm/cigua --reuse-values --set guard.auditLog.keySecret=cigua-audit-key \
   --set guard.auditLog.location='s3://audit-bucket/cigua/prod?region=eu-west-1' \
   --set guard.auditLog.credentialsSecret=cigua-audit-s3
 cigua audit verify --log 's3://audit-bucket/cigua/prod/<pod name>?region=eu-west-1' --key signer.pub
 ```
+
+### Verify every pod's chain
+
+No command reads the chains together, so run one `cigua audit verify` per pod
+prefix, those of replaced pods included. Save this as a script and run it
+with `sh` where the volume is mounted (or with the S3 lines instead, and the
+`AWS_*` variables set):
+
+```sh
+#!/bin/sh
+# A volume has one directory per pod.
+chains=$(ls -d /var/lib/cigua/audit/cigua-guard-*)
+# S3 has one prefix per pod. Use these two lines instead:
+# base=s3://audit-bucket/cigua/prod
+# chains=$(aws s3 ls "$base/" | awk -v base="$base" '$1 == "PRE" {sub("/$", "", $2); print base "/" $2 "?region=eu-west-1"}')
+status=0
+set -f # the ? of an S3 location is not a file pattern
+[ -n "$chains" ] || status=1
+for chain in $chains; do
+  out=$(cigua audit verify --log "$chain" --key signer.pub) || status=1
+  printf '%s\n' "$out"
+  case $out in *": 0 entries,"*) status=1 ;; esac
+done
+exit $status
+```
+
+It exits 1 when a chain fails, when it finds no chain, and when a chain has
+no entry: `audit verify` answers `OK` with `0 entries` for a location that
+does not exist, so a wrong path must not pass. Read two things in the output:
+
+- `signed up to entry N`: entries after `N` have no signed checkpoint yet.
+  Without `guard.auditLog.keySecret` there are none at all (`N` is 0), and
+  the check covers only that each chain is consistent with itself, which
+  someone who can write the log can rebuild.
+- the list of chains: a chain removed as a whole leaves nothing to fail, so
+  compare the list with the one of the previous run.
+
+If the chart runs with `guard.auditLog.rekor`, add `--rekor URL` (and
+`--rekor-key FILE`) to the `verify` line.
 
 Set `location` or `volume`, not both; a directory `location` is refused
 because the guard's root filesystem is read-only. Without `keySecret` the

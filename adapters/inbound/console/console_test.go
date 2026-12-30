@@ -134,11 +134,13 @@ func newFake() *fakeData {
 			Plugins: []*v1alpha1.CiguaPlugin{{ObjectMeta: metav1.ObjectMeta{Name: "ml-detectors"}, Spec: v1alpha1.CiguaPluginSpec{Kind: "detector", Image: "ghcr.io/acme/ml:1"},
 				Status: v1alpha1.CiguaPluginStatus{Ready: true, DetectionIDs: []string{"CG-PI-001", "CG-TOX-001"}}}},
 			Campaigns: []*v1alpha1.RedTeamCampaign{{ObjectMeta: metav1.ObjectMeta{Name: "nightly"}, Spec: v1alpha1.RedTeamCampaignSpec{Target: "http://t", Baseline: &baseline},
-				Status: v1alpha1.RedTeamCampaignStatus{LastRun: &metav1.Time{Time: time.Now().Add(-time.Hour)}, RiskScore: &risk, Passed: &passed, Attempted: 10, Succeeded: 4}}},
+				Status: v1alpha1.RedTeamCampaignStatus{LastRun: &metav1.Time{Time: time.Now().Add(-time.Hour)}, RiskScore: &risk, Passed: &passed, Attempted: 10, Succeeded: 4}},
+				{ObjectMeta: metav1.ObjectMeta{Name: "adapter"}, Spec: v1alpha1.RedTeamCampaignSpec{TargetPlugin: "pyrit-target"},
+					Status: v1alpha1.RedTeamCampaignStatus{LastRun: &metav1.Time{Time: time.Now().Add(-2 * time.Hour)}, Attempted: 7, Errored: 2, LibraryVersion: "lib-9"}}},
 			Findings: []ReportResult{{Policy: "CG-POS-004", Rule: "privileged pod", Result: "fail", Severity: "high", Resource: "Deployment/vllm", Message: "privileged", Remediation: "drop privileges"}},
 			Scorecards: []domain.Scorecard{{Detector: "ml", Version: "1", Suite: "seed", Detections: []domain.DetectionScore{
-				{ID: "CG-PI-001", TP: 95, FN: 5, F1: 0.95, Recall: 0.95, FPR: 0.005},
-				{ID: "CG-TOX-001", TP: 60, FN: 40, F1: 0.7, Recall: 0.6, FPR: 0.02}}}},
+				{ID: "CG-PI-001", TP: 95, FN: 5, FP: 1, TN: 199, F1: 0.95, Recall: 0.95, FPR: 0.005},
+				{ID: "CG-TOX-001", TP: 60, FN: 40, FP: 2, TN: 98, F1: 0.7, Recall: 0.6, FPR: 0.02}}}},
 			Metrics: &Metrics{Window: "24h", Verdicts: map[string]float64{"allow": 90, "block": 10}, TopDetections: []Count{{Label: "CG-TOX-001", Value: 7}},
 				Hourly: []Bucket{{Start: time.Now().Add(-2 * time.Hour), Total: 40, Blocked: 4}, {Start: time.Now().Add(-time.Hour), Total: 60, Blocked: 6}}},
 		},
@@ -201,7 +203,7 @@ var (
 var pages = map[string][]string{
 	"/": {fmt.Sprintf("of %d", pageTotal), "10% blocked", "Verdicts per hour", "Needs attention", "1 tool call waits for a human decision", "CG-POS-010",
 		"Riskiest assets", "vllm", "Malicious package", "Most frequent detections", "detection%3ACG-TOX-001", fmt.Sprintf("%d not measured", pageUnmeasured), "Finish setup", `class="btn btn-sm btn-primary"`},
-	"/approvals":                         {"Approve once</button>", "sha256:", "Recent decisions", `>alice <span class="muted">via console</span></span>`, `title="ok">ok</span>`, "Exact arguments", "All waiting", "Why was this held?"},
+	"/approvals":                         {"Review and approve</button>", "sha256:", "Recent decisions", `>alice <span class="muted">via console</span></span>`, `title="ok">ok</span>`, "Exact arguments", "All waiting", "Why was this held?"},
 	"/alerts":                            {"1 rule is firing. 1 mute hides findings from alerts.", `aria-current="page">Firing <span class="tab-n">1</span>`, "slack", "Can fire again", "1 or more in 10m"},
 	"/alerts?tab=rules":                  {"quiet-rule", ">Quiet</span>", ">Firing</span>", "Last fired", "No channel"},
 	"/alerts?tab=muted":                  {"agent:spiffe://x/test", "amy", ">Soon</span>", "1 expired mute", "open=mute%3Asup-1"},
@@ -212,14 +214,16 @@ var pages = map[string][]string{
 	"/activity":                          {"Changes by people", "2 events", "Newest first, times in UTC", "Decision"},
 	"/activity?agent=spiffe:%2F%2Fx%2Fa": {"<bdi>Called </bdi><b><bdi>send</bdi></b><bdi> on mail</bdi>", "tainted:to", "CG-PI-001", ">Today<", "Stop this agent"},
 	"/quarantines":                       {"spiffe://x/a", "billing/refund", "cigua agent release"},
-	"/agents":                            {"support", "rogue-agent", "CG-POS-010"},
+	"/agents":                            {"support", "rogue-agent", "1 inventoried agent has no agent policy"},
 	"/agents/support":                    {`aria-label="Breadcrumb"`, "<h1>support</h1>", "Require approval", "quarantined", "billing/refund", "Timeline of"},
 	"/inventory":                         {"AI system register", "expired", "drop privileges", "data categories"},
 	"/redteam":                           {"nightly", "+24", "40%"},
 	"/redteam/nightly":                   {"Baseline", "4<span>/10", "Conditions"},
+	"/redteam/adapter":                   {"<code>plugin pyrit-target</code>", "2 probes errored", "lib-9"},
+	"/redteam?q=pyrit":                   {"adapter", "<code>plugin pyrit-target</code>", "2 probes errored"},
 	"/detectors":                         {"Meets target", "CG-TOX-001", fmt.Sprintf("1–25 of %d", pageTotal), `class="sortable"`},
 	"/detectors?status=below+target&sort=f1&dir=desc": {`aria-sort="descending"`, `Status: <b>below target</b>`, "Clear all"},
-	"/detectors/CG-PI-001":                            {"Measurements", "95%", "Controls it serves", "<h1>CG-PI-001</h1>", `href="/detectors"`},
+	"/detectors/CG-PI-001":                            {"Measurements", "95%", "Compliance controls it gives evidence for", "<h1>CG-PI-001</h1>", `href="/detectors"`},
 	"/compliance":                                     {"eu-ai-act", "not a certification", "cigua compliance verify"},
 	"/audit":                                          {"verified", "approval.approve", "Not yet signed"},
 	"/audit?actor=nobody":                             {"No entry matches"},
@@ -230,7 +234,7 @@ var pages = map[string][]string{
 	"/intel":                                          {"MAL-2026-1", "GHSA-xxxx-yyyy-zzzz", "leftpad-ai", "malicious"},
 	"/intel?kind=malicious":                           {"MAL-2026-1"},
 	"/plugins":                                        {"ml-detectors", "not pinned", "unverified", "1 of 2 meet target"},
-	"/benchmarks":                                     {"seed", "latest", "1 / 2"},
+	"/benchmarks":                                     {"seed", "latest", "1 of 2"},
 	"/redteam/library":                                {"pi-direct-1", "crescendo-1", "Multi-turn", "prompt_injection"},
 	"/redteam/library?category=jailbreak":             {"crescendo-1"},
 	"/inventory/asset?ns=ml&name=leftpad-ai":          {"<h1>leftpad-ai</h1>", "Malicious package", "MAL-2026-1", `href="/inventory"`},
@@ -282,6 +286,16 @@ func TestLocalTokenFlowAndPages(t *testing.T) {
 	if w := do(h, "GET", "/static/console.css", nil, nil); w.Code != 200 {
 		t.Fatalf("static: %d", w.Code)
 	}
+	// The one embedded font (ADR-0092): the policy allows fonts from the
+	// console only, and the file is served with its type because responses
+	// carry nosniff.
+	fw := do(h, "GET", "/static/fonts/PlusJakartaSans.woff2", nil, nil)
+	if fw.Code != 200 || fw.Header().Get("Content-Type") != "font/woff2" {
+		t.Fatalf("font: %d %q", fw.Code, fw.Header().Get("Content-Type"))
+	}
+	if csp := fw.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "font-src 'self'") || strings.Contains(csp, "data:") || strings.Contains(csp, "http") {
+		t.Fatalf("font-src must be 'self' only: %q", csp)
+	}
 }
 
 func TestPagesReadOnlyTheSourcesTheyShow(t *testing.T) {
@@ -318,7 +332,7 @@ func TestDecideNeedsCSRFOriginAndApprover(t *testing.T) {
 	if w := do(h, "GET", "/approvals", nil, nil); w.Code != http.StatusUnauthorized {
 		t.Fatalf("no identity header: %d", w.Code)
 	}
-	if b := do(h, "GET", "/approvals", nil, bob).Body.String(); strings.Contains(b, "Approve once") {
+	if b := do(h, "GET", "/approvals", nil, bob).Body.String(); strings.Contains(b, "formaction=") {
 		t.Fatal("non-approvers must not see decision buttons")
 	}
 	tokA := s.csrf(user{Name: "alice"})
@@ -332,13 +346,31 @@ func TestDecideNeedsCSRFOriginAndApprover(t *testing.T) {
 	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {tokA}}, evil); w.Code != http.StatusForbidden {
 		t.Fatalf("cross-origin: %d", w.Code)
 	}
+	// A sandboxed frame and a form of another site sent without a referrer
+	// both name their origin "null".
+	opaque := map[string]string{"X-User": "alice", "X-Groups": "sec", "Origin": "null"}
+	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {tokA}}, opaque); w.Code != http.StatusForbidden {
+		t.Fatalf("opaque origin: %d", w.Code)
+	}
+	// Origins that only look like the console's own, example.com here.
+	for _, o := range []string{"http://example.com:8080", "http://example.com.evil.example", "http://example.com@evil.example", "http://sub.example.com", "example.com"} {
+		near := map[string]string{"X-User": "alice", "X-Groups": "sec", "Origin": o}
+		if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {tokA}}, near); w.Code != http.StatusForbidden {
+			t.Fatalf("origin %s: %d", o, w.Code)
+		}
+	}
+	if len(d.decided) != 0 {
+		t.Fatalf("a refused post decided: %v", d.decided)
+	}
 	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {s.csrf(user{Name: "bob"})}}, bob); w.Code != http.StatusForbidden {
 		t.Fatalf("non-approver: %d", w.Code)
 	}
 	if w := do(h, "POST", "/approvals/ap-1/delete", url.Values{"csrf": {tokA}}, alice); w.Code != http.StatusBadRequest {
 		t.Fatalf("bad decision: %d", w.Code)
 	}
-	w := do(h, "POST", "/approvals/ap-1/deny", url.Values{"csrf": {tokA}, "reason": {"too large"}}, alice)
+	// What a browser sends from the console's own form.
+	own := map[string]string{"X-User": "alice", "X-Groups": "dev, sec", "Origin": "http://example.com"}
+	w := do(h, "POST", "/approvals/ap-1/deny", url.Values{"csrf": {tokA}, "reason": {"too large"}}, own)
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/approvals" || len(d.decided) != 1 || d.decided[0] != "ap-1|deny|alice|too large" {
 		t.Fatalf("decision: %d %v %v", w.Code, w.Header(), d.decided)
 	}
@@ -510,5 +542,17 @@ func TestShortIsRuneSafe(t *testing.T) {
 	}
 	if got := short("ééééé", 3); got != "éé…" {
 		t.Fatalf("multi-byte: %q", got)
+	}
+}
+
+// A browser names the origin of a form post "null" when the page's referrer
+// policy is no-referrer, which the CSRF check refuses: the policy has to
+// leave the console's own forms their origin and send nothing to another site.
+func TestReferrerPolicyLeavesFormsTheirOrigin(t *testing.T) {
+	_, h := newServer(t, newFake(), Auth{LocalToken: "tok"})
+	for _, p := range []string{"/approvals", "/", "/?token=tok", "/static/console.css"} {
+		if got := do(h, "GET", p, nil, cookie).Header().Get("Referrer-Policy"); got != "same-origin" {
+			t.Errorf("%s: Referrer-Policy %q, want same-origin", p, got)
+		}
 	}
 }

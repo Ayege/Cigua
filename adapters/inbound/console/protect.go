@@ -42,6 +42,8 @@ type Route struct {
 	ProfileRisks   []app.ProtectionRisk // its profile's (app.ReviewProfile; the built-in default when none is named)
 	PluginsKnown   bool                 // CiguaPlugins are listed, so deployment was checked
 	OutOfScope     int                  // runtime ids skipped: none of their directions is carried by the route's protocols
+	Runs           GuardProfile         // the profile the guard runs for this route
+	RunsDefault    bool                 // it is the guard's default profile
 }
 
 // AllRisks are the route's and its profile's risks, most severe first.
@@ -68,17 +70,23 @@ func riskMessages(rs []app.ProtectionRisk) []string {
 	return out
 }
 
-// reviewProfile reviews a SecurityProfile (app.ReviewProfile); nil is the
-// built-in default profile. A profile that does not convert is one risk.
-func reviewProfile(p *v1alpha1.SecurityProfile) []app.ProtectionRisk {
-	if p == nil {
-		return app.ReviewProfile(domain.DefaultProfile())
+// reviewProfile reviews a SecurityProfile with the detectors that run, as
+// `cigua coverage` and the operator review it (app.ReviewProfileWith); nil
+// is the built-in default profile. A profile that does not convert is one
+// risk.
+func reviewProfile(cat *domain.Catalog, snap Snapshot, p *v1alpha1.SecurityProfile) []app.ProtectionRisk {
+	dp := domain.DefaultProfile()
+	if p != nil {
+		var err error
+		if dp, err = p.ToDomain(); err != nil {
+			return []app.ProtectionRisk{app.UnloadableRisk(err)}
+		}
 	}
-	dp, err := p.ToDomain()
-	if err != nil {
-		return []app.ProtectionRisk{app.UnloadableRisk(err)}
+	var sources []app.CoverageSource
+	if cat != nil {
+		sources = coverageInput(cat, snap, nil).Sources
 	}
-	return app.ReviewProfile(dp)
+	return app.ReviewProfileWith(cat, dp, sources)
 }
 
 // reviewAgent reviews an AgentPolicy (app.ReviewAgentPolicy). A policy that
@@ -89,15 +97,6 @@ func reviewAgent(p *v1alpha1.AgentPolicy) []app.ProtectionRisk {
 		return []app.ProtectionRisk{app.UnloadableRisk(err)}
 	}
 	return app.ReviewAgentPolicy(dp)
-}
-
-// loadedProfiles is the set of profile names in the snapshot.
-func loadedProfiles(snap Snapshot) map[string]bool {
-	out := map[string]bool{}
-	for _, p := range snap.Profiles {
-		out[p.Name] = true
-	}
-	return out
 }
 
 // RoutesView is the routes page.
@@ -115,18 +114,6 @@ type RouteDetail struct {
 // Heading is the page title: the route's target.
 func (d RouteDetail) Heading() string { return d.Policy.Name }
 
-func findProfile(snap Snapshot, name string) *v1alpha1.SecurityProfile {
-	if name == "" {
-		name = "default"
-	}
-	for _, p := range snap.Profiles {
-		if p.Name == name {
-			return p
-		}
-	}
-	return nil
-}
-
 // ProfileRating is a profile's runtime ids rated for the directions a set
 // of protocols carries.
 type ProfileRating struct {
@@ -134,28 +121,38 @@ type ProfileRating struct {
 	Counts       map[string]int // coverage status of enabled ids, plus "disabled" and "not deployed"
 	OutOfScope   int            // runtime ids none of whose directions is carried
 	PluginsKnown bool           // CiguaPlugins are listed, so deployment was checked
+	// Unserved are the ids the profile names itself that count as "not deployed".
+	Unserved []domain.DetectionID
 }
 
 // rateProfile rates each catalog runtime id under profile (nil: the
-// built-in default): rated as cov rates it, on only the detector the
-// profile picks for an id (`detector: auto`, as the guard counts it),
-// unless the profile disables it or its plugin is not deployed.
-// Routes and agent policies share it.
+// built-in default, or a profile the console does not hold): rated as cov rates it, on only the detector the
+// profile picks for an id (`detector: auto`, as the guard counts it) and
+// only the detectors it lets decide (spec.detectors.source), unless the
+// profile disables it or its plugin is not deployed. A plugin the profile
+// refuses serves nothing. Routes and agent policies share it.
 func rateProfile(cov Coverage, snap Snapshot, profile *v1alpha1.SecurityProfile, protocols []string) ProfileRating {
 	pr := ProfileRating{Counts: map[string]int{}, PluginsKnown: len(snap.Plugins) > 0}
 	rules := map[string]v1alpha1.DetectionRule{}
+	def := snap.DefaultProfile()
+	rating := ratedWith(def.Profile)
 	if profile != nil {
 		for _, r := range profile.Spec.Detections {
 			rules[r.ID] = r
 		}
-		// cov has the default profile's picks: another profile has its own.
-		if def := findProfile(snap, ""); cov.cat != nil && profile != def {
-			if p := picks(profile); p != nil || picks(def) != nil {
-				cov = buildCoverage(cov.cat, snap, p)
+		// cov has the default profile's picks and source: another profile
+		// has its own.
+		if profile != def.Profile {
+			// cov is unrated when the default profile is not held.
+			if p := ratedWith(profile); p != nil || rating != nil || def.NotHeld {
+				rating = p
+				if cov.cat != nil {
+					cov = buildCoverage(cov.cat, snap, p)
+				}
 			}
 		}
 	}
-	served := servedBy(snap.Plugins)
+	served := servedBy(snap.Plugins, decides(cov.cat, snap, rating))
 	carried := protocolDirections(protocols)
 	for _, row := range cov.Rows {
 		if !runtimeCategory(row.Category) {
@@ -176,6 +173,9 @@ func rateProfile(cov Coverage, snap Snapshot, profile *v1alpha1.SecurityProfile,
 			pr.Counts["disabled"]++
 		case !rc.Deployed:
 			pr.Counts["not deployed"]++
+			if _, named := rules[row.ID]; named {
+				pr.Unserved = append(pr.Unserved, domain.DetectionID(row.ID))
+			}
 		default:
 			pr.Counts[row.Status]++
 		}
@@ -200,15 +200,19 @@ func rateProfile(cov Coverage, snap Snapshot, profile *v1alpha1.SecurityProfile,
 // (app.ReviewRoute, app.ReviewProfile): the console has no risk rules of
 // its own.
 func buildRoute(cov Coverage, snap Snapshot, gp *v1alpha1.GatewayPolicy) RouteDetail {
-	loaded := loadedProfiles(snap)
-	d := RouteDetail{Route: Route{Policy: gp, Profile: findProfile(snap, gp.Spec.Profile)}}
-	d.ProfileMissing = !app.ProfileLoaded(gp.Spec.Profile, loaded)
+	run := routeProfile(snap, gp.Spec.Profile)
+	d := RouteDetail{Route: Route{Policy: gp, Profile: run.Profile, ProfileMissing: run.NotHeld, Runs: run,
+		RunsDefault: runsDefault(snap, gp.Spec.Profile)}}
 	pr := rateProfile(cov, snap, d.Profile, gp.Spec.Protocols)
 	d.Rows, d.Counts, d.OutOfScope, d.PluginsKnown = pr.Rows, pr.Counts, pr.OutOfScope, pr.PluginsKnown
-	d.Risks = app.ReviewRoute(gp.ToDomain(), app.RouteFacts{ProfileLoaded: !d.ProfileMissing,
-		NotDeployed: d.Counts["not deployed"], Disabled: d.Counts["disabled"]})
-	if d.Profile != nil || app.BuiltinProfile(gp.Spec.Profile, loaded) {
-		d.ProfileRisks = reviewProfile(d.Profile)
+	route := gp.ToDomain()
+	if run.NotHeld {
+		route.Profile = run.Name // the guard's default, when the route names none
+	}
+	d.Risks = app.ReviewRoute(route, app.RouteFacts{ProfileLoaded: !d.ProfileMissing,
+		NotDeployed: d.Counts["not deployed"] - len(pr.Unserved), Disabled: d.Counts["disabled"], Unserved: pr.Unserved})
+	if !run.NotHeld {
+		d.ProfileRisks = reviewProfile(cov.cat, snap, d.Profile)
 	}
 	return d
 }
@@ -219,11 +223,11 @@ func buildRoute(cov Coverage, snap Snapshot, gp *v1alpha1.GatewayPolicy) RouteDe
 func runtimeCategory(c string) bool { return c != "posture" && c != "supply_chain" }
 
 // servedBy maps each detection id, and each plugin name, to the ready
-// plugins that serve it.
-func servedBy(plugins []*v1alpha1.CiguaPlugin) map[string][]string {
+// plugins that serve it: those that decide (nil: every one).
+func servedBy(plugins []*v1alpha1.CiguaPlugin, decide func(name string) bool) map[string][]string {
 	out := map[string][]string{}
 	for _, p := range plugins {
-		if !p.Status.Ready {
+		if !p.Status.Ready || decide != nil && !decide(p.Name) {
 			continue
 		}
 		out["plugin:"+p.Name] = append(out["plugin:"+p.Name], p.Name)
@@ -236,7 +240,23 @@ func servedBy(plugins []*v1alpha1.CiguaPlugin) map[string][]string {
 	return out
 }
 
-// detectorName drops the version coverage rows carry ("ml-detectors@0.4.0").
+// decides returns whether the profile rating lets the plugin called name
+// decide (nil: rating lets every detector decide, or there is no catalog to
+// rate with, so no row to serve). Under
+// spec.detectors.source: admitted only a detector of the coverage input that
+// app.Refusal does not refuse decides, as the guard and `cigua coverage`
+// count it; a plugin the input does not know is not one the guard runs.
+func decides(cat *domain.Catalog, snap Snapshot, rating *domain.Profile) func(string) bool {
+	if rating == nil || !rating.AdmittedOnly() || cat == nil {
+		return nil
+	}
+	in := coverageInput(cat, snap, rating)
+	return func(name string) bool {
+		return slices.ContainsFunc(in.Sources, func(s app.CoverageSource) bool { return s.Name == name && app.Refusal(in.Profile, s) == "" })
+	}
+}
+
+// detectorName drops the version coverage rows carry ("ml-detectors@0.5.0").
 func detectorName(d string) string {
 	name, _, _ := strings.Cut(d, "@")
 	return name
@@ -249,8 +269,13 @@ func builtinDetector(name string) bool { return strings.HasPrefix(name, "cigua-"
 // deployment says what runs a row's id. A deterministic control or a
 // built-in detector runs in the guard. Otherwise a ready plugin must report
 // the id or carry the scorecard's detector name. Without a plugin list the
-// deployment is not checked and the row counts as deployed.
+// deployment is not checked and the row counts as deployed. A row the
+// profile refuses is run by nothing, whatever is deployed: the profile,
+// not the deployment, is what leaves it unchecked.
 func deployment(row CoverageRow, served map[string][]string, known bool) (string, bool) {
+	if row.Refused {
+		return "", true
+	}
 	if ps := served[row.ID]; len(ps) > 0 {
 		return strings.Join(ps, ", "), true
 	}
@@ -332,11 +357,20 @@ func (s *Server) routesPage(r *http.Request, snap *Snapshot, _ user) any {
 	return FilterRoutes(BuildRoutes(s.Catalog, *snap), r.URL.Query())
 }
 
-func (s *Server) routePage(r *http.Request, snap *Snapshot, _ user) any {
+// BuildRoute rates the GatewayPolicy called name and reviews its settings,
+// as its page shows them; false when there is none.
+func BuildRoute(cat *domain.Catalog, snap Snapshot, name string) (RouteDetail, bool) {
 	for _, gp := range snap.Routes {
-		if gp.Name == r.PathValue("name") {
-			return buildRoute(BuildCoverage(s.Catalog, *snap), *snap, gp)
+		if gp.Name == name {
+			return buildRoute(BuildCoverage(cat, snap), snap, gp), true
 		}
+	}
+	return RouteDetail{}, false
+}
+
+func (s *Server) routePage(r *http.Request, snap *Snapshot, _ user) any {
+	if d, ok := BuildRoute(s.Catalog, *snap, r.PathValue("name")); ok {
+		return d
 	}
 	return notFound{"No GatewayPolicy is named " + r.PathValue("name") + "."}
 }

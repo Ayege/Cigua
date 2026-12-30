@@ -80,7 +80,21 @@ all=(--set store.enabled=true --set broker.enabled=true --set worker.enabled=tru
   --set console.enabled=true --set console.identityHeader=x-user --set bench.enabled=true)
 off=$(helm template t "$C" "${all[@]}")
 check "ambient is off by default: no HBONE port, no probe address" '[[ $off != *15008* && $off != *169.254.7.127* ]]'
-on=(--set networkPolicies.ambient=true)
+# Without scanAPIFrom, or with metricsFromAnySource, the guard would admit
+# HBONE from any meshed pod, ext_proc included: the chart refuses that unless
+# the override says so.
+amb=(--set networkPolicies.ambient=true)
+open=networkPolicies.ambientOpensGuardToAnyMeshPod
+check "ambient without scanAPIFrom is refused, naming the exposure and the fix" \
+  'refused "any meshed pod reaches ext_proc (9002)" "${amb[@]}" && refused "set guard.networkPolicy.scanAPIFrom" "${amb[@]}" && refused "$open=true" "${amb[@]}"'
+check "ambient with scanAPIFrom and metricsFromAnySource is refused too" \
+  'refused "any meshed pod reaches ext_proc (9002)" "${amb[@]}" --set-json "$apps" --set guard.networkPolicy.metricsFromAnySource=true'
+check "ambient with scanAPIFrom renders" '! refused "ext_proc (9002)" "${amb[@]}" --set-json "$apps" && [ -n "$(doc NetworkPolicy cigua-guard "${amb[@]}" --set-json "$apps")" ]'
+check "ambient renders with the override" '[ -n "$(doc NetworkPolicy cigua-guard "${amb[@]}" --set $open=true)" ]'
+check "the override is a boolean, not a string" 'refused "must be true or false" "${amb[@]}" --set-string $open=true'
+check "no refusal without ambient, without the guard or without policies" \
+  '[ -n "$(doc NetworkPolicy cigua-guard)" ] && ! refused "ext_proc (9002)" "${amb[@]}" --set guard.enabled=false && ! refused "ext_proc (9002)" "${amb[@]}" --set networkPolicies.enabled=false'
+on=("${amb[@]}" --set $open=true)
 probe='- from: [{ipBlock: {cidr: 169.254.7.127/32}}]'
 anyhbone='    - ports: [{port: 15008, protocol: TCP}]'
 # The guard has a port open to any peer (the Scan API) unless scanAPIFrom is

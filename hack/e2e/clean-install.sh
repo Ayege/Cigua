@@ -9,7 +9,7 @@
 # Checks:
 #   - the installer verifies the signed checksums and installs cigua and the
 #     two reference scanners;
-#   - `cigua version` prints the release;
+#   - `cigua version` prints the release (and the commit it was built from);
 #   - a directory with a pipe-to-shell MCP server and a pickle that imports
 #     os.system fails the gate (exit 1) and names CG-SC-004 and CG-SC-001;
 #   - a clean directory passes (exit 0);
@@ -58,6 +58,7 @@ set -eu
 fail=0
 ok() { printf '  PASS %s\n' "$1"; }
 ko() { printf '  FAIL %s\n' "$1"; fail=1; }
+# Its own log: this runs under sh in a bare container, with no hack/lib there.
 log() { printf '\n==> %s\n' "$*"; }
 get() {
   curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
@@ -104,7 +105,10 @@ for b in cigua cigua-agent-config-scanner cigua-pickle-scanner; do
   if [ -x "$dir/$b" ]; then ok "$b is installed"; else ko "$b is missing from $dir"; fi
 done
 got=$("$bin" version 2>&1 || true)
-if [ "$got" = "cigua $CIGUA_VERSION" ]; then ok "cigua version is $CIGUA_VERSION"; else ko "cigua version printed '$got'"; fi
+# A release built from a commit prints "cigua X (commit HASH)": the release is
+# the part before it. A tree with uncommitted changes (", modified") is no release.
+rel=$(printf '%s' "$got" | sed -E 's/ \(commit [0-9a-f]{7,40}\)$//')
+if [ "$rel" = "cigua $CIGUA_VERSION" ]; then ok "cigua version is $CIGUA_VERSION"; else ko "cigua version printed '$got'"; fi
 
 log "scan directories that are not the Cigua repository"
 mkdir -p /scan/bad /scan/clean

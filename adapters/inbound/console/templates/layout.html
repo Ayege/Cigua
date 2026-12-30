@@ -10,11 +10,12 @@
 {{block "head" .}}{{end}}
 </head>
 <body>
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><pattern id="nm" width="7" height="8" patternUnits="userSpaceOnUse"><path class="nm-line" d="M2 6.500 5 1.500"/></pattern></defs></svg>
 <a class="skip" href="#main">Skip to content</a>
 <div class="shell">
 <aside class="side">
-  <a class="brand" href="/"><picture><source srcset="/static/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/logo.svg" alt="Cigua home" width="112" height="28"></picture></a>
-  <input type="checkbox" id="navt" class="navt"><label for="navt" class="navl">Menu</label>
+  <a class="brand" href="/"><img src="/static/logo-dark.svg" alt="Cigua home" width="112" height="28"></a>
+  <details class="navd"><summary class="navl">Menu</summary>
   <nav aria-label="Console" class="nav">
     {{range .Nav}}{{$g := .}}
     {{if .Collapsible}}<details class="nav-more"{{if .Open}} open{{end}}><summary class="nav-group">{{.Label}}</summary>{{range .Items}}{{template "navlink" (list . $.Active)}}{{end}}</details>
@@ -25,13 +26,14 @@
     <a href="/sources"{{if eq .Active "sources"}} class="on" aria-current="page"{{end}}><span class="ico-gear" aria-hidden="true"></span>Settings</a>
     <span class="ver">v{{.Version}}</span>
   </div>
+  </details>
 </aside>
 <div class="main-col">
 <header class="topbar">
   <form class="gsearch" method="get" action="/search" role="search" aria-label="Search the console">
-    <label class="sr" for="gq">Search findings, agents, policies, assets and advisories</label>
+    <label class="sr" for="gq">Search findings, detection ids, agents, advisories, policies</label>
     <span class="ico-search" aria-hidden="true"></span>
-    <input id="gq" type="search" name="q" placeholder="Search findings, agents, policies…" autocomplete="off" spellcheck="false" accesskey="k">
+    <input id="gq" type="search" name="q" placeholder="Search: CG-PI-001, spiffe://…, GHSA-…, a policy" autocomplete="off" spellcheck="false" accesskey="k">
   </form>
   <div class="who">
     {{if ne .User.Name "local"}}<span class="who-name"><span class="sr">Signed in as </span>{{.User.Name}}</span>{{end}}

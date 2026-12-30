@@ -156,18 +156,22 @@ def gguf_picks(models, used: set[str]) -> list[tuple[str, str, str, str]]:
 
 def collect(store: fetch.Store, jobs: list, seen: set[str], quotas: dict[str, int],
             have: collections.Counter | None = None, classify: Callable[[str, str, bytes], str] | None = None,
-            families: dict[str, tuple[str, ...]] | None = None, args_max: int = fetch.TRAINING_ARGS) -> None:
+            families: dict[str, tuple[str, ...]] | None = None, args_max: int = fetch.TRAINING_ARGS,
+            ready: Callable[[], None] | None = None) -> None:
     """Keeps files of jobs in their order until each kind has its quota. A template counts once, whatever holds it.
     have: the files of each kind already kept, and of them "args" training_args.bin, for a run that goes on.
     classify(kind of the job, path, bytes) gives the kind a file counts as, read from its bytes; a file of a kind
     that has no quota is left out. families: the kinds that a job of one kind can turn into, so that a job is fetched
-    while any of them has room (round4.py); by default a job is of the kind it was listed as."""
+    while any of them has room (round4.py); by default a job is of the kind it was listed as.
+    ready is called before each request, and stops the run by raising (round6.py: the space free on the disk)."""
     have = collections.Counter() if have is None else have
     families = families or {}
     room = lambda k: any(have[f] < quotas.get(f, 0) for f in families.get(k, (k,)))  # noqa: E731
 
     def get(job):
         kind, repo, sha, path = job
+        if ready:
+            ready()
         limit = ["-r", f"0-{HEAD - 1}"] if kind == "gguf" else ["--max-filesize", str(fetch.MAX_FILE)]
         return job, *fetch.request(fetch.address(repo, sha, path), *limit, timeout=120)
 

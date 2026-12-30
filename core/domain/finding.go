@@ -17,6 +17,7 @@ type Content struct {
 	Protocol  Protocol
 	Body      []byte
 	Grounding []byte // reference context for contextual-grounding checks
+	Query     []byte // the question a response answers: the last user message
 	// System is the request's trusted instructions, set on responses. Only
 	// the built-in prompt-leak rule (CG-SPL-001) reads it; it is never sent
 	// to plugins.
@@ -29,10 +30,20 @@ type Content struct {
 	// extractor marked hidden). The core derives the hidden-text id from
 	// detections in them; detectors do not see them.
 	Hidden []Span
+	// Sources say which tool results the ranges of Body are, as far as the
+	// traffic says (the explanation of a held call).
+	Sources []SourceRange
 	// UntrustedInputs are request headers the inbound adapter did not read
 	// because no authenticated gateway set them ("name=value", ADR-0043).
 	// The decision event records them; they are never sent to plugins.
 	UntrustedInputs []string
+	// ProgramArguments are the arguments of a tool call that the AgentPolicy
+	// says hold a program (ADR-0089). Only the built-in reader uses them.
+	ProgramArguments []string
+	// ProgramNotes are what the programs of a tool call were seen to do that
+	// needs no reason (toolprogram.go). They are kept when the programs are left
+	// out of what a detector is shown.
+	ProgramNotes []string
 }
 
 // Detection is what a detector plugin reports for one catalog id.
@@ -55,11 +66,14 @@ type Uninspected struct {
 // CoverageGap is what one detector did not cover in one inspection
 // (ADR-0046): ids the profile enables that it did not evaluate, and the
 // parts of the content it skipped. The route's failure mode applies to it
-// as to a failed detector.
+// as to a failed detector, unless other detectors checked the ids.
 type CoverageGap struct {
 	Detector    string
 	Unchecked   []DetectionID
 	Uninspected []Uninspected
+	// CoveredBy names the detectors that checked these ids on the whole
+	// content instead; empty when the failure mode applies.
+	CoveredBy []string
 }
 
 // Resource identifies what a finding is about.
@@ -119,9 +133,13 @@ type Verdict struct {
 	DecisionID      string
 	Profile         string
 	FailedDetectors []string
+	// Fault names what failed beside a detector while the verdict was reached
+	// (the policy engine, the flow, plan or session store, an extractor); empty
+	// when nothing did. See Unmeasured.
+	Fault string
 	// Gaps are the detectors that answered but did not cover all of the
-	// content or every enabled id (ADR-0046). Each is also in
-	// FailedDetectors, so the failure mode applies.
+	// content or every enabled id (ADR-0046). Each that no other detector
+	// covers is also in FailedDetectors, so the failure mode applies.
 	Gaps     []CoverageGap
 	Redacted []byte // replacement body when Action == ActionRedact
 	Latency  time.Duration
@@ -134,16 +152,33 @@ type Verdict struct {
 	// ApprovalID is the human approval a tool call used (Action allow) or
 	// is waiting for (Action require_approval).
 	ApprovalID string
+	// Uninspected marks the verdict on a part nothing could inspect (the
+	// profile's multimodal policy decided, no detector read it), so a hook
+	// can tell it from content that was read and refused.
+	Uninspected bool
 	// Parts is what may be forwarded in place of each part of a structured
 	// value that does not pass whole (app.InspectParts); nil when nothing
 	// may be.
 	Parts []string
 }
 
+// Unmeasured says what failed while the verdict was reached, or "" when nothing
+// did. Such a verdict protects (the failure mode decided it) but says nothing
+// about the content: a benchmark counts it as an error, whatever its action.
+func (v Verdict) Unmeasured() string {
+	if len(v.FailedDetectors) > 0 {
+		return "detectors failed or left content unread: " + strings.Join(v.FailedDetectors, ", ")
+	}
+	return v.Fault
+}
+
 // DetectorQuality is a detector's measured result on its Bench suite.
 type DetectorQuality struct {
 	Detector, Version string
 	Recall, FPR       float64
+	// NoRecall and NoFPR mark a rate the scorecards do not measure (no
+	// attack sample, no benign sample): its zero is no number.
+	NoRecall, NoFPR bool
 	// Status is "covered", "below-target" or "unmeasured".
 	Status string
 }

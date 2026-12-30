@@ -31,6 +31,7 @@ metadata:
 spec:
   defaultAction: block            # any detection without its own rule blocks
   failureModes: {PROMPT: open, RESPONSE: open, TOOL_CALL: closed, TOOL_RESULT: closed}
+  injection: {userPrompts: untrusted}  # strangers use this chat: an attack by the user blocks
   detections:
     - {id: CG-DLP-001, action: redact}   # personal data: mask it, keep the request
 EOF
@@ -44,13 +45,13 @@ step "4. start the guard"
 start_guard() {
   ./bin/cigua guard --local --listen 127.0.0.1:18700 \
     --upstream http://127.0.0.1:18701 \
-    --config "$D" --plugins "$D/plugins.yaml" --profile chat >"$WORK/guard.log" 2>&1 &
+    --config "$D" --plugins "$D/plugins.yaml" --profile chat --allow-no-agent-policy >"$WORK/guard.log" 2>&1 &
   GUARD_PID=$!; PIDS+=("$GUARD_PID")
   wait_port 127.0.0.1:18700
 }
 start_guard
 OUT="$(cat "$WORK/guard.log")"; printf '%s\n' "$OUT"
-contains "cigua local guard on http://127.0.0.1:18700 -> http://127.0.0.1:18701 (6 detector(s))"
+contains "cigua local guard on http://127.0.0.1:18700 -> http://127.0.0.1:18701 (7 detector(s))"
 contains "OPENAI_BASE_URL=http://127.0.0.1:18700/v1"
 
 step "5. a clean request is allowed"
@@ -108,8 +109,8 @@ else
   echo "skip: uv not installed"
 fi
 
-step "10. tune: put prompt injection in flag mode"
-echo '    - {id: CG-PI-001, action: flag}' >> "$D/profile.yaml"
+step "10. tune: trust the people who write the prompts"
+sed -i.bak 's/userPrompts: untrusted/userPrompts: trusted/' "$D/profile.yaml" && rm "$D/profile.yaml.bak"
 kill "$GUARD_PID"; wait "$GUARD_PID" 2>/dev/null || true
 start_guard
 run_expect 0 sh -c "curl -s -i http://127.0.0.1:18700/v1/chat/completions \

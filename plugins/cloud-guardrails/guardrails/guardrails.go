@@ -15,18 +15,22 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	pluginv1 "github.com/ayege/cigua/contracts/gen/go/cigua/plugin/v1"
 	"github.com/ayege/cigua/internal/commalist"
 )
 
 // Version is the plugin version.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // Catalog ids the backends map onto.
 const (
@@ -44,6 +48,8 @@ type Input struct {
 	Direction pluginv1.Direction
 	Text      string
 	Grounding string
+	// Query is the question a response answers, when the guard has it.
+	Query string
 	// Role is the guard's "role" attribute: "system" marks trusted
 	// instructions when there is no provenance label. PartKind is its
 	// "part_kind": set for text extracted from an attachment (image, audio,
@@ -155,6 +161,9 @@ func listed(configured []string, id string) bool {
 type Server struct {
 	pluginv1.UnimplementedDetectorServer
 	Backends []Backend
+	// Languages says what happens to text in a language a backend's check
+	// does not support; the zero value reports the id as not checked.
+	Languages LanguagePolicy
 	// Logf reports degraded backends (default log.Printf); Now is the clock
 	// that rate limits it (default time.Now).
 	Logf func(format string, args ...any)
@@ -200,18 +209,37 @@ type outcome struct {
 	// partly lists the ids the backend checked in part only, when that is
 	// all that failed (partlyChecked alone): the others it checked.
 	partly []string
+	// unread is set when the backend answered for text in a language some of
+	// its checks do not support: those ids are not checked.
+	unread *unread
 }
 
+// answered reports whether the backend answered, if only in part.
+func (o *outcome) answered() bool { return o.err == nil || o.partly != nil }
+
 // failed lists the ids o did not check: none when it answered, those it
-// checked in part only, or all of them when it failed.
+// checked in part only or whose check does not support the text's language,
+// or all of them when it failed.
 func (o *outcome) failed() []string {
-	switch {
-	case o.err == nil:
-		return nil
-	case o.partly != nil:
-		return slices.DeleteFunc(slices.Clone(o.checks), func(id string) bool { return !slices.Contains(o.partly, id) })
+	if !o.answered() {
+		return o.checks
 	}
-	return o.checks
+	return slices.DeleteFunc(slices.Clone(o.checks), func(id string) bool {
+		return !slices.Contains(o.partly, id) && (o.unread == nil || !slices.Contains(o.unread.ids, id))
+	})
+}
+
+// problems lists why o did not check what it did not: its error, and the
+// language of the text.
+func (o *outcome) problems() []error {
+	var errs []error
+	if o.err != nil {
+		errs = append(errs, o.err)
+	}
+	if o.answered() && o.unread != nil {
+		errs = append(errs, fmt.Errorf("%s: %w", o.b.Name(), o.unread))
+	}
+	return errs
 }
 
 // keepApplicable keeps the detections of ids o checks for the content. One
@@ -250,7 +278,8 @@ func (o *outcome) keepApplicable() {
 func (s *Server) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*pluginv1.DetectResponse, error) {
 	attrs := req.GetAttributes()
 	in := Input{Direction: req.GetDirection(), Text: string(req.GetContent()), Grounding: string(req.GetGroundingContext()),
-		Role: attrs["role"], PartKind: attrs["part_kind"], Provenance: attrs["provenance"]}
+		Query: string(req.GetQuery()),
+		Role:  attrs["role"], PartKind: attrs["part_kind"], Provenance: attrs["provenance"]}
 	if strings.TrimSpace(in.Text) == "" {
 		return &pluginv1.DetectResponse{}, nil
 	}
@@ -269,6 +298,9 @@ func (s *Server) Detect(ctx context.Context, req *pluginv1.DetectRequest) (*plug
 		i int
 		result
 	}
+	// Read while the backends work, not in the time left to reply.
+	gaps := make(chan []*unread, 1)
+	go func() { gaps <- s.Languages.unread(outs, in) }()
 	done := make(chan answer, len(outs)) // buffered: a late backend never blocks
 	for i, o := range outs {
 		go func() {
@@ -297,6 +329,13 @@ gather:
 		if o.err != nil {
 			o.err = fmt.Errorf("%s: %w", o.b.Name(), o.err)
 		}
+	}
+	for i, u := range <-gaps {
+		if u != nil && s.Languages.Gaps == gapsWarn {
+			s.logDegraded(outs[i].b.Name(), u, noteWarnOnly)
+			continue
+		}
+		outs[i].unread = u
 	}
 	return s.merge(outs, req.GetReadsCoverage())
 }
@@ -327,63 +366,107 @@ func budgets(ctx context.Context) (backends, collect context.Context, cancel con
 // older guard reads no checked_ids: without a detection it gets an error
 // instead, as before. With no backend answered the call fails either way,
 // as a failed plugin.
+//
+// An id whose check does not support the text's language is unchecked like
+// one of a failed backend, but the caller chose the text, so it must not
+// count against the plugin's health: an attacker could otherwise degrade it
+// for everyone. Hence no plain error when that is all that is wrong.
 func (s *Server) merge(outs []outcome, readsCoverage bool) (*pluginv1.DetectResponse, error) {
 	resp := &pluginv1.DetectResponse{}
-	answered := map[string]bool{}
+	checked := map[string]bool{}
 	someAnswered := false
 	for _, o := range outs {
 		resp.Detections = append(resp.Detections, o.dets...)
+		someAnswered = someAnswered || o.answered()
 		failed := o.failed()
-		if len(failed) < len(o.checks) {
-			someAnswered = true
-		}
 		for _, id := range o.checks {
 			if !slices.Contains(failed, id) {
-				answered[id] = true
+				checked[id] = true
 			}
 		}
 	}
 	unchecked := map[string]bool{}
 	var uncovered []error
 	for _, o := range outs {
-		if o.err == nil {
-			continue
-		}
 		covered := true
 		for _, id := range o.failed() {
-			if !answered[id] {
+			if !checked[id] {
 				covered, unchecked[id] = false, true
 			}
 		}
-		if !covered {
-			uncovered = append(uncovered, o.err)
-		}
-		// The gRPC reply carries detections or an error, never both.
-		if covered || len(resp.Detections) > 0 || readsCoverage && someAnswered {
-			s.logDegraded(o.b.Name(), o.err, covered)
+		for _, err := range o.problems() {
+			if !covered {
+				uncovered = append(uncovered, err)
+			}
+			// The gRPC reply carries detections or an error, never both.
+			if covered || len(resp.Detections) > 0 || readsCoverage && someAnswered {
+				note := noteUncovered
+				if covered {
+					note = noteCovered
+				}
+				s.logDegraded(o.b.Name(), err, note)
+			}
 		}
 	}
 	if len(uncovered) == 0 {
 		return resp, nil
 	}
 	if readsCoverage && someAnswered {
-		for _, id := range s.declared() {
-			if !unchecked[id] {
-				resp.CheckedIds = append(resp.CheckedIds, id)
-			}
-		}
+		s.reportGaps(resp, unchecked, uncovered)
 		return resp, nil
 	}
 	if len(resp.Detections) == 0 {
-		return nil, errors.Join(uncovered...)
+		if err := errors.Join(uncovered...); !onlyUnread(uncovered) {
+			return nil, err
+		} else {
+			// An input matter for the guard's health record, as the SDK
+			// answers for content it does not inspect.
+			return nil, status.Error(codes.ResourceExhausted, "not inspected: "+err.Error())
+		}
 	}
 	return resp, nil
 }
 
-// degradedLogEvery bounds the log to one line per backend and interval.
+// reportGaps tells a guard that reads coverage which ids went unchecked. It
+// uses checked_ids where that can say it. It cannot when no declared id was
+// checked (an empty list means all of them), nor for an id with a detection
+// (an older guard counts it as checked, though a score under the profile's
+// threshold fires nothing): then the content is reported as not inspected.
+func (s *Server) reportGaps(resp *pluginv1.DetectResponse, unchecked map[string]bool, why []error) {
+	for _, id := range s.declared() {
+		if !unchecked[id] {
+			resp.CheckedIds = append(resp.CheckedIds, id)
+		}
+	}
+	hidden := slices.ContainsFunc(resp.Detections, func(d *pluginv1.Detection) bool { return unchecked[d.DetectionId] })
+	if len(resp.CheckedIds) > 0 && !hidden {
+		return
+	}
+	reason := "not checked in full: " + strings.Join(slices.Sorted(maps.Keys(unchecked)), ", ")
+	// Why, when it is the language: a backend's own error stays in the log.
+	for _, err := range why {
+		if u := (*unread)(nil); errors.As(err, &u) {
+			reason += "; " + u.why
+			break
+		}
+	}
+	resp.Uninspected = &pluginv1.Uninspected{Reason: reason}
+}
+
+// degradedLogEvery bounds the log to one line per backend, kind of problem
+// and interval.
 const degradedLogEvery = 30 * time.Second
 
-func (s *Server) logDegraded(backend string, err error, covered bool) {
+const (
+	noteCovered   = "its ids are covered by another backend"
+	noteUncovered = "some of its ids have no other backend; detections from the others are returned"
+	noteWarnOnly  = "reported as checked, as configured"
+)
+
+// logDegraded reports why a backend did not check something. Text in an
+// unsupported language has its own interval: whoever sends it must not
+// silence the line about an outage.
+func (s *Server) logDegraded(backend string, err error, note string) {
 	now, logf := time.Now, log.Printf
 	if s.Now != nil {
 		now = s.Now
@@ -391,25 +474,24 @@ func (s *Server) logDegraded(backend string, err error, covered bool) {
 	if s.Logf != nil {
 		logf = s.Logf
 	}
+	key, what := backend, "degraded"
+	if u := (*unread)(nil); errors.As(err, &u) {
+		key, what = backend+" language", "did not read a text"
+	}
 	t := now()
 	s.mu.Lock()
-	last, seen := s.logged[backend]
+	last, seen := s.logged[key]
 	quiet := seen && t.Sub(last) < degradedLogEvery
 	if !quiet {
 		if s.logged == nil {
 			s.logged = map[string]time.Time{}
 		}
-		s.logged[backend] = t
+		s.logged[key] = t
 	}
 	s.mu.Unlock()
-	if quiet {
-		return
+	if !quiet {
+		logf("cloud-guardrails: backend %s %s (%s): %v", backend, what, note, err)
 	}
-	note := "its ids are covered by another backend"
-	if !covered {
-		note = "some of its ids have no other backend; detections from the others are returned"
-	}
-	logf("cloud-guardrails: backend %s degraded (%s): %v", backend, note, err)
 }
 
 // det builds a detection; messages carry the backend name for provenance.

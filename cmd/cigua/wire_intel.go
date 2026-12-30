@@ -25,7 +25,7 @@ func init() { registry = append(registry, intelCommands) }
 
 func intelCommands() []cli.Command {
 	return []cli.Command{
-		{Name: "intel sync", Summary: "refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists)", Run: runIntelSync},
+		{Name: "intel sync", Summary: "refresh the threat-intel cache (OSV: vulnerable and malicious AI packages, MCP servers; --names: registry name lists; --indicators: known malicious skills)", Run: runIntelSync},
 		{Name: "intel list", Summary: "list cached advisories", Run: runIntelList},
 	}
 }
@@ -56,7 +56,14 @@ func runIntelSync(ctx context.Context, env *cli.Env, args []string) int {
 	var nameLists cli.StringList
 	fs.Var(&nameLists, "names-list", "`ECOSYSTEM=PATH_OR_URL`: a newline-separated name list for any ecosystem (mirror or air-gapped copy; repeatable)")
 	namesMin := fs.Int("names-min", 0, "smallest name list accepted (default: 300000 for PyPI, 1000000 for npm, 1000 for --names-list)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	var ind indicatorFlags
+	ind.register(fs)
+	if err := cli.ParseFlags(fs, args); err != nil {
+		return 2
+	}
+	indicatorSync, err := ind.sync(env, *dir)
+	if err != nil {
+		fmt.Fprintln(env.Err, err)
 		return 2
 	}
 	sources, err := nameSources(*names, *pypiNames, *npmNames, nameLists, *namesMin)
@@ -76,7 +83,7 @@ func runIntelSync(ctx context.Context, env *cli.Env, args []string) int {
 		}
 		pkgs = append(pkgs, app.PackagesOf(as)...)
 	}
-	if len(pkgs) == 0 && len(sources) == 0 {
+	if len(pkgs) == 0 && len(sources) == 0 && indicatorSync == nil {
 		fmt.Fprintln(env.Err, "nothing to sync: no watchlist and no packages found")
 		return 2
 	}
@@ -93,8 +100,14 @@ func runIntelSync(ctx context.Context, env *cli.Env, args []string) int {
 			fmt.Fprintln(env.Err, "names:", err)
 		}
 	}
+	// A refused feed does not stop the advisories either, but the exit status
+	// says that not everything asked for is fresh.
+	code := 0
+	if indicatorSync != nil && !syncIndicators(ctx, env, indicatorSync) {
+		code = 2
+	}
 	if len(pkgs) == 0 {
-		return 0
+		return code
 	}
 	cache := &store.Advisories{Dir: *dir}
 	src := &intel.OSV{BaseURL: *osvURL, Cache: cache, UserAgent: "cigua/" + env.Version}
@@ -115,7 +128,7 @@ func runIntelSync(ctx context.Context, env *cli.Env, args []string) int {
 			return 2
 		}
 	}
-	return 0
+	return code
 }
 
 // nameSources builds the registry name-list sources from the flags.
@@ -156,7 +169,7 @@ func runIntelList(ctx context.Context, env *cli.Env, args []string) int {
 	pkg := fs.String("package", "", "only advisories for this package `NAME`")
 	minSev := fs.String("min-severity", "info", "lowest `SEVERITY` to list")
 	malicious := fs.Bool("malicious", false, "only malicious-package reports")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	floor, err := domain.ParseSeverity(*minSev)
@@ -188,7 +201,11 @@ func runIntelList(ctx context.Context, env *cli.Env, args []string) int {
 	if u := cache.Updated(); !u.IsZero() {
 		updated = u.Format(time.RFC3339)
 	}
-	fmt.Fprintf(env.Out, "\n%d of %d cached advisories (last sync %s)\n", len(out), len(all), updated)
+	fmt.Fprintln(env.Out)
+	if l := indicatorLine(ctx, *dir, sys.Clock{}.Now()); l != "" {
+		fmt.Fprintln(env.Out, l)
+	}
+	fmt.Fprintf(env.Out, "%d of %d cached advisories (last sync %s)\n", len(out), len(all), updated)
 	return 0
 }
 

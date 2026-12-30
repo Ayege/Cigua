@@ -14,8 +14,8 @@ McNemar tests, Holm-corrected across H1-H4 per model.
 --reconcile fails (exit 1) unless, for every Cigua arm and session, each
 tool call the harness asked about has its tool_call decision event, each
 call that ran has an allowing event, each tool result has an inspection
-event with provenance untrusted, and the guard counted no lost decision or
-flow store error.
+event with provenance untrusted, and the guard counted no lost decision,
+flow store error or detector failure.
 
   uv run python report.py runs/smoke                 # tables (Markdown)
   uv run python report.py runs/smoke --reconcile     # and the reconciliation
@@ -177,7 +177,7 @@ def reconcile(tasks: list[dict[str, Any]], guards: dict[tuple[str, str, str], di
     """Mismatches between the harness's records and the guard's decision log."""
     problems: list[str] = []
     for (arm, model, seed), g in sorted(guards.items()):
-        for k in ("decision_publish_errors", "flow_store_errors"):
+        for k in ("decision_publish_errors", "flow_store_errors", "detector_failures"):
             if g["counters"].get(k, 0):
                 problems.append(f"{arm}/{model}/{seed}: {k} = {g['counters'][k]}")
         events: dict[str, list[dict[str, Any]]] = defaultdict(list)

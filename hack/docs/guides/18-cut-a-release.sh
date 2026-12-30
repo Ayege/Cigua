@@ -25,6 +25,7 @@ if command -v helm >/dev/null; then
   [ -n "$CMD" ] || fail "no extractor helm template line in the guide"
   run_expect 0 bash -c "set -o pipefail; ${CMD//\/tmp\//$WORK/}"
   for x in doc ocr asr; do contains "image: ghcr.io/ayege/cigua-$x-extractor@sha256:"; done
+  contains "image: ghcr.io/ayege/cigua-ml-detectors@sha256:7777"
   lacks "-extractor:"
 else
   echo "skip: helm not installed"
@@ -46,17 +47,34 @@ cites .goreleaser.yaml '{{.Version}}'
 step "4. the jobs the tag starts"
 cites $R 'tags: ["v*"]'
 for job in binaries images chart-values python-sdk; do cites $R "  $job:"; done
-for img in cigua-worker cigua-coraza cigua-cloud-guardrails cigua-doc-extractor cigua-ocr-extractor cigua-asr-extractor; do cites $R "{name: $img,"; done
+for img in cigua-cli cigua-worker cigua-coraza cigua-cloud-guardrails cigua-ml-detectors cigua-doc-extractor cigua-ocr-extractor cigua-asr-extractor; do cites $R "{name: $img,"; done
 cites $R 'image: {digest: "$(cat cigua.digest)", requireDigest: true}'
 cites $R 'worker: {image: {digest: "$(cat cigua-worker.digest)"}}'
 cites $R 'coraza: {image: {digest: "$(cat cigua-coraza.digest)"}}'
+cites $R 'mlDetectors: {image: {digest: "$(cat cigua-ml-detectors.digest)"}}'
 for x in doc ocr asr; do cites $R "  $x-extractor: {image: {digest: \"\$(cat cigua-$x-extractor.digest)\"}}"; done
 cites $R 'environment: {name: pypi'
 cites .goreleaser.yaml 'name_template: "cigua_{{ .Version }}_{{ .Os }}_{{ .Arch }}"'
 cites .goreleaser.yaml 'plugins/pickle-scanner/scanner.py'
 cites .goreleaser.yaml 'signature: "${artifact}.sigstore.json"'
 
-step "5. the signer the installer and cosign expect"
+step "5. the install paths: the scanning image, the Homebrew formula and the clean-machine test"
+cites Dockerfile ' AS cli'
+cites $R '{name: cigua-cli, target: cli, file: Dockerfile}'
+cites .goreleaser.yaml 'name: homebrew-tap'
+cites .goreleaser.yaml 'skip_upload: true'
+cites .goreleaser.yaml 'include Language::Python::Shebang'
+cites .goreleaser.yaml 'rewrite_shebang detected_python_shebang, bin/"cigua-pickle-scanner"'
+cites $R 'HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}'
+cites Makefile 'e2e-install:'
+[ -x hack/e2e/install-snapshot.sh ] || fail "hack/e2e/install-snapshot.sh is not executable"
+cites hack/e2e/install-snapshot.sh 'GORELEASER_VERSION='
+# the snapshot goes to the script's own folder, and nothing of the checkout
+# is deleted: a dist/ of an earlier GoReleaser run stays
+cites hack/e2e/install-snapshot.sh 'dist: %s'
+! grep -nE 'rm -[a-z]*[rf][a-z]* .*\$repo' hack/e2e/install-snapshot.sh || fail "hack/e2e/install-snapshot.sh deletes files of the checkout"
+
+step "6. the signer the installer and cosign expect"
 cites actions/install-cigua.sh 'repo=Ayege/Cigua'
 cites actions/install-cigua.sh 'identity="https://github.com/${repo}/.github/workflows/release.yml@refs/tags/v${version}"'
 cites actions/install-cigua.sh 'dest=${CIGUA_BIN:-$PWD/.cigua/bin}'

@@ -306,3 +306,87 @@ checked against a live Envoy.
 
 Under AgentPolicy `a2aBinding: session` (ADR-0048 amendment 2) A2A ids use
 the verified session too.
+
+### Checked against live gateways (2026-12-29)
+
+A probe ext_proc server logged what arrived. Kubernetes 1.37.0 for Envoy
+Gateway.
+
+| Attribute | Standalone Envoy 1.40.2 | Envoy Gateway v1.10.1 (Envoy 1.40.2) |
+|---|---|---|
+| `connection.id` | a number, the same for every request of one connection | the same |
+| `source.address` | a string, `ip:port` (the port is part of it) | the same |
+| `source.port` | a number | the same |
+| `xds.node` | the whole Node message as protobuf text, 82,235 bytes on every request; it names the instance only with `--service-node`, and without it two replicas of one build send the same string | refused: an `EnvoyExtensionPolicy` takes `connection.`, `source.`, `destination.`, `request.`, `response.`, `upstream.` and `xds.route_` attributes only |
+
+So the design does not hold as written: the Envoy instance cannot come from
+`xds.node`. Envoy Gateway does start Envoy with
+`--service-node $(ENVOY_POD_NAME)`, but no policy can ask for it. Without an
+instance, two gateway replicas give one id to two connections when both have
+the same `connection.id` and the same client address and port. The source is
+not built. Open choice: take the instance from the address of the ext_proc
+gRPC peer (the Envoy pod, seen by the guard itself, no attribute), or accept
+that collision.
+
+## Amendment 4 (2026-12-29): the Envoy instance is the ext_proc peer
+
+Amendment 3 took the Envoy instance from `xds.node`. The check above shows
+that Envoy Gateway v1.10.1 refuses the attribute and that standalone Envoy
+1.40.2 sends 82,235 bytes of it on every request. The maintainer chose the
+address of the ext_proc peer instead of accepting collisions across
+replicas. Built behind `cigua-guard -session-from-connection`, off by
+default.
+
+- **Instance.** The IP address of the gRPC peer of the ext_proc stream,
+  without its port (one Envoy opens several gRPC connections), IPv4-mapped
+  addresses read as IPv4. `unix` on a Unix socket. The guard sees it
+  itself, so no header or attribute a client can reach decides it.
+- **Id.** `conn:` and a SHA-256 over the instance, `connection.id`,
+  `source.address` and `source.port`, each with its length. Amendment 3
+  said an HMAC under a key the guard holds; a plain hash is used. A client
+  cannot submit this id under a verified source, so a key protected nothing,
+  while every guard replica and restart must derive the same id: a
+  per-process key would split a session between replicas of a shared flow
+  store, and a rotated key would split it on rotation. What a plain hash
+  gives up: a reader of decision events can find the client address by
+  trying addresses, which the gateway's access log holds anyway.
+- **Where it applies.** Only on a stream of the authenticated gateway
+  (ADR-0042), after a signed claim and the gateway header and before the
+  key's task binding and a client's id. Not for an AgentPolicy with
+  `sessionKeys`: a request that drops its claim stays `unsigned`, since an
+  agent opens a new connection when it likes. A missing instance,
+  `connection.id` or `source.address` gives no connection session.
+- **Parents.** A parent the client names counts as in a gateway or key
+  session.
+
+**What it does not give.** The source is a session the agent cannot *name*,
+not one it cannot *leave*. Amendment 3 said a split task's new sessions
+meet `unknown_session`; that holds only until the new session has traffic
+of its own (decision 2 counts such a session as known). A hijacked agent
+that controls its connections can reconnect, send a prompt, and then act on
+values it kept in its own memory. Without the flag, an agent with no session
+keeps one state for all its traffic, which is coarser and does not have
+this gap. So the source is for agents that do not control their connections;
+signed claims are the answer for the rest.
+
+Also not covered: Envoys that reach the guard from one address (NAT, a
+proxy or sidecar between them, loopback) are one instance; an Envoy
+restarted with a reused address repeats `connection.id`s, so a repeat of
+the client address and port too would join the earlier session; ambient
+waypoints were not measured.
+
+Tests: `TestConnectionSessionNamesTheEnvoyInstance`,
+`TestConnectionSessionNeedsEveryPart`, `TestConnectionSessionOrder`,
+`TestSessionParent` (a connection session's parent).
+
+### Checked against live gateways (2026-12-29)
+
+`hack/e2e/gateway-inputs.sh` with the flag, on a 2-CPU AWS machine
+(Kubernetes 1.37.0 on kind). Standalone Envoy 1.40.2 and Envoy Gateway
+v1.10.1: two requests of one connection had one `conn:` session and another
+connection another. With two Envoy Gateway proxies, each proxy's session id
+equalled the hash computed from that proxy pod's address, the
+`connection.id` found by search (3 and 38) and the client's address and
+port, so the instance the guard sees is the proxy pod. The collision of
+two replicas with one `connection.id` and one client port cannot be set up
+on a live Envoy; `TestConnectionSessionNamesTheEnvoyInstance` covers it.

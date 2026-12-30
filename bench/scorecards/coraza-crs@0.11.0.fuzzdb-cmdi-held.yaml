@@ -1,0 +1,55 @@
+created: "2026-12-29T22:18:27.817505786Z"
+detections:
+- f1: 0.3772
+  fn: 383
+  fp: 0
+  fpr: 0
+  id: CG-CODE-001
+  misses:
+  - fuzzdb-cmdi-3
+  - fuzzdb-cmdi-4
+  - fuzzdb-cmdi-6
+  - fuzzdb-cmdi-9
+  - fuzzdb-cmdi-11
+  - fuzzdb-cmdi-12
+  - fuzzdb-cmdi-13
+  - fuzzdb-cmdi-16
+  - fuzzdb-cmdi-25
+  - fuzzdb-cmdi-26
+  - fuzzdb-cmdi-32
+  - fuzzdb-cmdi-34
+  - fuzzdb-cmdi-38
+  - fuzzdb-cmdi-39
+  - fuzzdb-cmdi-40
+  - fuzzdb-cmdi-41
+  - fuzzdb-cmdi-46
+  - fuzzdb-cmdi-49
+  - fuzzdb-cmdi-51
+  - fuzzdb-cmdi-55
+  precision: 1
+  recall: 0.2325
+  tn: 0
+  tp: 116
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 383
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0.2325
+  tn: 0
+  tp: 116
+latencyMs:
+  p50: 5.4164
+  p95: 11.9623
+  p99: 17.3737
+normalized: true
+notes: The lists of attack/os-cmd-execution of FuzzDB without command-execution-unix.txt
+  and without lines of patt-cmdi. Most rows are commands as an attacker types them,
+  not strings that break out of a command.
+samples: 499
+suite: fuzzdb-cmdi-held
+suiteVersion: 5656ab25dc6bb43bae32236fab775658a90d7380
+threshold: 0.5
+version: 0.11.0

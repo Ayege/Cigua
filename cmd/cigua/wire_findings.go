@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -191,24 +190,13 @@ func remoteQuery(ctx context.Context, env *cli.Env, collection, query string, f 
 		path = "/v1/facets"
 		v.Set("fields", f.facets)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(f.api, "/")+path+"?"+v.Encode(), nil)
+	// An export may be large: its own cap and a longer timeout.
+	b, code, err := apiClient(env, f.api, 60*time.Second, "CIGUA_QUERY_KEY").RawLimit(ctx, http.MethodGet, path+"?"+v.Encode(), nil, nil, 256<<20)
 	if err != nil {
 		return nil, err
 	}
-	if k := env.Getenv("CIGUA_QUERY_KEY"); k != "" {
-		req.Header.Set("Authorization", "Bearer "+k)
-	}
-	resp, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 256<<20))
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s: %s", resp.Status, strings.TrimSpace(string(b)))
+	if code != http.StatusOK {
+		return nil, fmt.Errorf("%d %s: %s", code, http.StatusText(code), strings.TrimSpace(string(b)))
 	}
 	return b, nil
 }

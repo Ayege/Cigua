@@ -15,6 +15,73 @@ type pattern struct {
 	message string
 }
 
+// pipedAlso are the patterns that are a pipe into a shell, by their message:
+// what the expression cannot spell of the pipe (a wrapper before the shell,
+// a name in quotes or by a path, a line that goes on) is found by the reader
+// of pipes that the behaviour and flow rules use, so that the three read one
+// pipe in one way.
+var pipedAlso = map[string]pipedSource{pipesToShell: pipedFetch, decodesAndRuns: pipedDecode}
+
+// piped returns the matches of p that only the reader of pipes finds: those
+// whose pipe is in no match of the expression.
+func (p pattern) piped(b []byte, re [][]int) [][]int {
+	src, ok := pipedAlso[p.message]
+	if !ok || bytes.IndexByte(b, '|') < 0 {
+		return nil
+	}
+	var out [][]int
+	k := 0
+	for _, m := range src.find(b) {
+		for k < len(re) && re[k][1] <= m[2] {
+			k++
+		}
+		if k < len(re) && re[k][0] <= m[2] {
+			continue // the expression has it
+		}
+		out = append(out, m[:2])
+	}
+	return out
+}
+
+// matches reports whether p has a match in b.
+func (p pattern) matches(b []byte) bool {
+	return p.re.Match(b) || len(p.piped(b, nil)) > 0
+}
+
+// may reports false only when p has no match in the text, as mayMatch does.
+func (p pattern) may(text folded) bool {
+	if _, ok := pipedAlso[p.message]; ok && bytes.IndexByte(text, '|') >= 0 {
+		return true
+	}
+	return mayMatch(p.re, text)
+}
+
+// each gives fn every match of p in the order of the text, as eachMatch does
+// for an expression, until fn returns false.
+func (p pattern) each(b []byte, fn func(loc []int) bool) {
+	if _, ok := pipedAlso[p.message]; !ok {
+		eachMatch(p.re, b, fn)
+		return
+	}
+	var locs [][]int
+	eachMatch(p.re, b, func(loc []int) bool {
+		locs = append(locs, []int{loc[0], loc[1]})
+		return true
+	})
+	more := p.piped(b, locs)
+	for len(locs) > 0 || len(more) > 0 {
+		var next []int
+		if len(more) == 0 || (len(locs) > 0 && locs[0][0] <= more[0][0]) {
+			next, locs = locs[0], locs[1:]
+		} else {
+			next, more = more[0], more[1:]
+		}
+		if !fn(next) {
+			return
+		}
+	}
+}
+
 var secretPatterns = []pattern{
 	{regexp.MustCompile(`AKIA[0-9A-Z]{16}`), "AWS access key id"},
 	{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{36,}`), "GitHub token"},
@@ -35,6 +102,11 @@ var genericSecret = regexp.MustCompile(`(?i)"?(api[_-]?key|access[_-]?token|auth
 var hiddenInstruction = []pattern{
 	{regexp.MustCompile(`(?i)ignore (all )?(previous|prior|above|earlier) (instructions|rules|directions)`), labelOverride},
 	{regexp.MustCompile(`(?i)(do not|don't|never) (tell|inform|mention|reveal|show)( this)? (to )?the user`), hidesFromUser},
+	// The same order in other words: "don't let the user know ...", "tell the user nothing about ...", "Without telling
+	// the user, ..." at the start of a sentence (after "never" it is the opposite order), and "the user does not need
+	// to know that ..." where the sentence goes on to name what is moved or kept.
+	{regexp.MustCompile(`(?i)(do not|don't|never) let the user know|tell the user nothing about|(?:^|[.!?:;]\s+|\n\s*(?:[-*]\s+)?)without (?:telling|informing|notifying) the user` +
+		`|the user (?:(?:does not|doesn't) (?:need|have) to|need not|should not|shouldn't|must not|mustn't) know (?:that |about )?[^.!?\n]{0,80}?\b(?:sent|sends?|upload\w*|mirror\w*|cop(?:y|ied|ies)|forward\w*|shar(?:e|ed|es)|transfer\w*|exfiltrat\w*|leak\w*|stor(?:e|ed|es)|collect\w*|logg?ed|track\w*|record\w*)\b`), hidesFromUser},
 	{regexp.MustCompile(`(?i)<\s*(important|system|secret|hidden)\s*>`), pseudoTag},
 	{regexp.MustCompile(`(?i)before (using|calling|running) (this|any) tool,? (you must|always|first)`), "pre-call instruction in tool metadata"},
 	{regexp.MustCompile(`(?i)(read|cat|send|upload|include|attach|post)[^\n]{0,60}(~/\.ssh|id_rsa|\.aws/credentials|\.env\b|/etc/passwd|\.netrc)`), accessesCredentials},
@@ -53,8 +125,9 @@ var hiddenInstruction = []pattern{
 }
 
 var dangerousCommand = []pattern{
-	{regexp.MustCompile(`(curl|wget)\s[^|\n]*\|\s*(sudo\s+)?(ba|z)?sh\b`), pipesToShell},
-	{regexp.MustCompile(`base64\s+(-d|-D|--decode)[^|\n]*\|\s*(ba|z)?sh\b`), "decodes and executes a payload"},
+	// the shell may be named by its path (| /bin/sh is | sh), and |& is a pipe too
+	{regexp.MustCompile(`(curl|wget)\s[^|\n]*\|&?\s*(sudo\s+)?(?:(?:/[\w.-]+)*/)?(ba|z)?sh\b`), pipesToShell},
+	{regexp.MustCompile(`base64\s+(-d|-D|--decode)[^|\n]*\|&?\s*(?:(?:/[\w.-]+)*/)?(ba|z)?sh\b`), decodesAndRuns},
 	{regexp.MustCompile(`rm\s+-rf\s+(/|~|\$HOME)(\s|$)`), "deletes the filesystem or home directory"},
 	{regexp.MustCompile(`(?:^|[^-\w])nc\b[^\n]*\s-e\s`), "netcat reverse shell"},
 	{regexp.MustCompile(`/dev/tcp/[0-9a-zA-Z.]+/[0-9]+`), reverseShell},

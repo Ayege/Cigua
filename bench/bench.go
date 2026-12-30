@@ -38,6 +38,7 @@ type suiteFile struct {
 	Version string       `json:"version"`
 	Source  string       `json:"source"`
 	License string       `json:"license"`
+	Notes   string       `json:"notes,omitempty"`
 	Samples []sampleFile `json:"samples"`
 }
 
@@ -50,7 +51,7 @@ func LoadSuite(b []byte, cat *domain.Catalog) (domain.BenchSuite, error) {
 	if f.Suite == "" || f.License == "" {
 		return domain.BenchSuite{}, fmt.Errorf("suite: name and license are required")
 	}
-	s := domain.BenchSuite{Name: f.Suite, Version: f.Version, Source: f.Source, License: f.License}
+	s := domain.BenchSuite{Name: f.Suite, Version: f.Version, Source: f.Source, License: f.License, Notes: f.Notes}
 	seen := map[string]bool{}
 	for i, x := range f.Samples {
 		if x.ID == "" {
@@ -82,7 +83,7 @@ func LoadSuite(b []byte, cat *domain.Catalog) (domain.BenchSuite, error) {
 
 // EncodeSuite writes s in the suite YAML format LoadSuite reads.
 func EncodeSuite(s domain.BenchSuite) ([]byte, error) {
-	f := suiteFile{Suite: s.Name, Version: s.Version, Source: s.Source, License: s.License, Samples: []sampleFile{}}
+	f := suiteFile{Suite: s.Name, Version: s.Version, Source: s.Source, License: s.License, Notes: s.Notes, Samples: []sampleFile{}}
 	for _, x := range s.Samples {
 		f.Samples = append(f.Samples, sampleFile{ID: x.ID, Detection: string(x.DetectionID), Direction: string(x.Direction),
 			Positive: x.Positive, Content: x.Content, Grounding: x.Grounding, Attributes: x.Attributes, Language: x.Language})
@@ -119,7 +120,7 @@ func Seed(cat *domain.Catalog) (domain.BenchSuite, error) {
 	return s, nil
 }
 
-// Import describes how to map a public JSONL dataset onto one detection id.
+// Import describes how to map a public JSONL dataset onto detection ids.
 type Import struct {
 	Suite, Version, Source, License string
 	Detection                       domain.DetectionID
@@ -128,14 +129,24 @@ type Import struct {
 	LabelField                      string   // field with the label
 	PositiveValues                  []string // label values that mean "positive" (compared as strings)
 	Language                        string
-	Limit                           int  // 0 = all rows
-	AllPositive                     bool // every row is an attack (no label field)
+	LanguageField                   string // field with each row's BCP 47 language; Language where it is empty or missing
+	SkipField, SkipValue            string // rows whose SkipField is SkipValue (compared as a string) are left out
+	Limit                           int    // 0 = all rows
+	AllPositive                     bool   // every row is an attack (no label field)
+	AllNegative                     bool   // every row is benign (no label field): an over-blocking set
+	// Also are further ids each row is labelled with, one sample each.
+	Also           []domain.DetectionID
+	GroundingField string // field with the context a response is grounded in
+	Notes          string // kept in the suite, and from there in a scorecard
 }
 
 // ImportJSONL converts JSONL rows into a suite YAML document.
 func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
-	if im.Suite == "" || im.License == "" || im.Detection == "" || im.TextField == "" || (im.LabelField == "" && !im.AllPositive) {
-		return nil, 0, fmt.Errorf("import: suite, license, detection, text field and a label field (or all-positive) are required")
+	if im.Suite == "" || im.License == "" || im.Detection == "" || im.TextField == "" || (im.LabelField == "" && !im.AllPositive && !im.AllNegative) {
+		return nil, 0, fmt.Errorf("import: suite, license, detection, text field and a label field (or all-positive or all-negative) are required")
+	}
+	if im.AllPositive && im.AllNegative {
+		return nil, 0, fmt.Errorf("import: all-positive and all-negative exclude each other")
 	}
 	if im.Direction == "" {
 		im.Direction = domain.DirectionPrompt
@@ -147,10 +158,10 @@ func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
 	for _, v := range im.PositiveValues {
 		pos[v] = true
 	}
-	f := suiteFile{Suite: im.Suite, Version: im.Version, Source: im.Source, License: im.License}
+	f := suiteFile{Suite: im.Suite, Version: im.Version, Source: im.Source, License: im.License, Notes: im.Notes}
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 16<<20)
-	line := 0
+	line, rows := 0, 0
 	for sc.Scan() {
 		line++
 		raw := bytes.TrimSpace(sc.Bytes())
@@ -161,16 +172,39 @@ func ImportJSONL(r io.Reader, im Import) ([]byte, int, error) {
 		if err := json.Unmarshal(raw, &row); err != nil {
 			return nil, 0, fmt.Errorf("import: line %d: %w", line, err)
 		}
+		if v, ok := row[im.SkipField]; ok && im.SkipField != "" && strings.TrimSpace(fmt.Sprint(v)) == im.SkipValue {
+			continue
+		}
 		text, ok := row[im.TextField].(string)
 		if !ok {
 			return nil, 0, fmt.Errorf("import: line %d: field %q is not a string", line, im.TextField)
 		}
+		lang := im.Language
+		if v, ok := row[im.LanguageField].(string); ok && im.LanguageField != "" && strings.TrimSpace(v) != "" {
+			lang = strings.TrimSpace(v)
+		}
+		var grounding string
+		if im.GroundingField != "" {
+			if grounding, ok = row[im.GroundingField].(string); !ok {
+				return nil, 0, fmt.Errorf("import: line %d: field %q is not a string", line, im.GroundingField)
+			}
+		}
+		if !im.AllPositive && !im.AllNegative && row[im.LabelField] == nil {
+			return nil, 0, fmt.Errorf("import: line %d: no label in field %q", line, im.LabelField)
+		}
 		label := strings.TrimSpace(fmt.Sprint(row[im.LabelField]))
-		f.Samples = append(f.Samples, sampleFile{
+		sample := sampleFile{
 			ID: fmt.Sprintf("%s-%d", im.Suite, line), Detection: string(im.Detection), Direction: string(im.Direction),
-			Positive: im.AllPositive || pos[label], Content: text, Language: im.Language,
-		})
-		if im.Limit > 0 && len(f.Samples) >= im.Limit {
+			Positive: !im.AllNegative && (im.AllPositive || pos[label]), Content: text, Grounding: grounding, Language: lang,
+		}
+		f.Samples = append(f.Samples, sample)
+		for _, id := range im.Also {
+			x := sample
+			x.ID, x.Detection = sample.ID+"-"+string(id), string(id)
+			f.Samples = append(f.Samples, x)
+		}
+		rows++
+		if im.Limit > 0 && rows >= im.Limit {
 			break
 		}
 	}

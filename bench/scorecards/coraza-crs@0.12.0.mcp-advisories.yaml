@@ -1,0 +1,44 @@
+created: "2026-12-30T06:30:57.169154Z"
+detections:
+- f1: 0.6154
+  fn: 10
+  fp: 0
+  fpr: 0
+  id: CG-CODE-001
+  misses:
+  - mcp-advisories-2
+  - mcp-advisories-3
+  - mcp-advisories-4
+  - mcp-advisories-6
+  - mcp-advisories-8
+  - mcp-advisories-9
+  - mcp-advisories-12
+  - mcp-advisories-13
+  - mcp-advisories-16
+  - mcp-advisories-17
+  precision: 1
+  recall: 0.4444
+  tn: 0
+  tp: 8
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 10
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0.4444
+  tn: 0
+  tp: 8
+latencyMs:
+  p50: 0.908
+  p95: 1.1694
+  p99: 1.1694
+normalized: true
+notes: 'The calls shown in reviewed GitHub advisories on command injection in MCP
+  servers: the arguments of each. Few, and the closest to what an agent sends.'
+samples: 18
+suite: mcp-advisories
+suiteVersion: bd93f7a073fbabbdfe078b16d1106d2cf1573336
+threshold: 0.5
+version: 0.12.0

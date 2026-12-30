@@ -26,8 +26,8 @@ Options considered:
 
 1. A multilingual prompt-injection classifier. Meta's Prompt Guard 2 is
    multilingual but under the Llama license, which fails the Tier C
-   admission bar (Apache-2.0, MIT or BSD). The open fine-tuned model is
-   launch-track L2 and will be measured on the same suite.
+   admission bar (Apache-2.0, MIT or BSD). The open fine-tuned model was
+   launch-track L2; it was removed on 2026-12-28 (ADR-0017 amendment).
 2. Translate, then take the higher score of the original and the
    translation. Measured: no change in false positives (10 of 28), because the
    original still fires.
@@ -97,8 +97,8 @@ above. In flagged mode, translation can only clear a detection, never add one.
 It gives up attacks that only the translation shows; none were measured on
 these suites with 0.4.0.
 
-Measured with ml-detectors 0.4.0 (`CIGUA_MODEL_PI3`), guard path, concurrency
-1, CPU, load average about 4.5:
+Measured with ml-detectors 0.4.0 (the two shipped models and a third that
+Cigua had trained, removed on 2026-12-28), guard path, concurrency 1, CPU, load average about 4.5:
 
 | Suite | always | flagged |
 |---|---|---|
@@ -128,3 +128,42 @@ and deepset-pi (recall 42/42 and 14/17, false alarms 1/28 and 0/26 for
 both engines). float32 CTranslate2 is not faster (664 ms); int16 is not
 available on ARM. T149 is unchanged: a mistranslation can still hide an
 attack, and int8 can mistranslate differently.
+
+## Amendment (2026-12-29): bounded, Arch-Guard's hit stands, and still opt-in
+
+ml-detectors 0.6.0 was to translate by default. It does not: scored once on
+halves held back, the pass takes the harmless prompts flagged in
+`multilingual-pi` from 6 to 0 of 14 with all 22 attacks caught, and loses 2 of
+the 30 attacks caught in 35 Japanese tool results. That is 5.7 points of recall,
+over the 5 the
+[protocol](../../bench/reports/2026-12-29-external-suites/PROTOCOL-fp-round-1-content.md)
+allowed. It is also slow on long text: 3.4 s in the middle and 41 s at the 95th
+percentile on Chinese tool results, on 2 CPUs.
+
+Who turns it on (`CIGUA_TRANSLATE=1`) gets three changes:
+
+1. **A hit of Arch-Guard on the original stands, and is not translated.** That
+   model reads other languages; the false alarms come from ProtectAI's. So a
+   mistranslation can only clear what ProtectAI's model alone reported.
+2. **A translation gets at most half of the time the guard still waits** for the
+   call (`cigua_sdk.time_left()`), waiting for the translator included. If it
+   does not fit, it is dropped and the original reading stands. Under
+   `failureModes.PROMPT: open` a detector that is late lets the prompt pass, so
+   without this bound a slow translation was a way through.
+3. **One language is meant strictly.** Text with any sentence that reads as
+   another language is scored as written. The looser check translated
+   deepset-pi-114, a German attack with a sentence in another language, and lost
+   it.
+
+The loss is in tool results, and prompts gain. Translating prompts only is the
+next thing to try, on data nobody has looked at
+([measurements](../../bench/reports/2026-12-29-prompt-false-alarms.md)).
+
+## Amendment (2026-12-30): the models it was built for are gone
+
+ml-detectors 0.7.0 runs two other injection models
+([ADR-0017](0017-detector-strategy.md)). Both read other languages, and on
+`multilingual-pi` they flag 0 of 28 harmless messages without a translation,
+where the earlier pair flagged 10. The pass stays, opt-in, and is not measured
+with them. What the second model reports on the original still stands. Whether it
+is worth keeping is open; nothing has to be decided for it to stay off.

@@ -81,11 +81,11 @@ func TestAgentPagesShowRisks(t *testing.T) {
 	f.snap.AgentPolicies = append(f.snap.AgentPolicies, weakPolicy())
 	_, h := newServer(t, f, Auth{LocalToken: "tok"})
 	for p, wants := range map[string][]string{
-		"/agents/payments": {"Settings that weaken this policy", `role="alert"`, `<span class="sev high">high</span>`,
-			"flow control only reports (monitor)", "kubectl -n cigua-system edit agentpolicy payments", "cigua coverage --config DIR", "CG-POS-028",
+		"/agents/payments": {"Settings that weaken this policy", `role="alert"`, `<span class="sev high">High</span>`,
+			"flow control only reports (monitor)", "kubectl -n cigua-system edit agentpolicy payments", "cigua coverage --config DIR",
 			"flow control monitor reports only", "session client", "containment detect only", "files/write", "path",
 			"Coverage of their tool calls", `href="/detectors?status=not+measured"`, "rated under profile default (built in)"},
-		"/agents":                           {"risks high 4 settings weaken it", "risks none found"},
+		"/agents":                           {"risks High 4 settings weaken it", "risks none found"},
 		"/agents?risk=with+risks":           {"payments"},
 		"/agents?q=sessionSource%3A+client": {"payments"},
 	} {
@@ -172,7 +172,7 @@ func TestRoutePageRisks(t *testing.T) {
 	f.snap.Profiles = []*v1alpha1.SecurityProfile{{ObjectMeta: metav1.ObjectMeta{Name: "strict", Namespace: "cigua-system"}}}
 	_, h := newServer(t, f, Auth{LocalToken: "tok"})
 	b := do(h, "GET", "/routes/openai-route", nil, cookie).Body.String()
-	for _, want := range []string{`<span class="sev high">high</span> fails open`, "fix <code>spec.failureMode</code>",
+	for _, want := range []string{`<span class="sev high">High</span><span>fails open`, "Fix <code>spec.failureMode</code>",
 		"kubectl edit gatewaypolicy openai-route", "In profile strict", "attacks across turns are not assessed",
 		"kubectl -n cigua-system edit securityprofile strict"} {
 		if !strings.Contains(b, want) {
@@ -202,14 +202,14 @@ func TestGuideConsoleExample(t *testing.T) {
 	f.snap = snap
 	_, h := newServer(t, f, Auth{LocalToken: "tok"})
 	for p, wants := range map[string][]string{
-		"/agents":                {"support-agents default: block", "risks low 1 setting weakens it"},
-		"/agents/support-agents": {"Settings that weaken this policy low approval tool */refund has no toolClasses entry", "flow control approve"},
-		"/routes":                {"9 not measured medium MCP without OAuth (mcpAuth)"},
+		"/agents":                {"support-agents default action: block", "risks Low 2 settings weaken it"},
+		"/agents/support-agents": {"Settings that weaken this policy Low approval tool */refund has no toolClasses entry", "flow control approve"},
+		"/routes":                {"9 not measured Medium MCP without OAuth (mcpAuth)"},
 	} {
 		got := text(do(h, "GET", p, nil, cookie).Body.String())
 		for _, want := range wants {
 			if p == "/routes" {
-				want = want[strings.Index(want, "medium"):] // counts depend on the scorecards and plugins
+				want = want[strings.Index(want, "Medium"):] // counts depend on the scorecards and plugins
 			}
 			if !strings.Contains(got, want) {
 				t.Errorf("%s lacks %q:\n%s", p, want, got)

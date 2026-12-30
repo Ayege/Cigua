@@ -37,6 +37,10 @@ type RouteFacts struct {
 	// Disabled counts detections the profile turns off. Both are 0 when the
 	// caller does not rate coverage.
 	NotDeployed, Disabled int
+	// Unserved lists the detections the route's profile names itself and no
+	// ready plugin checks: its author expects them to act. They are not in
+	// NotDeployed. Empty when the caller does not rate coverage.
+	Unserved []domain.DetectionID
 }
 
 // ReviewAgentPolicy returns the settings of p that weaken its protection,
@@ -103,7 +107,7 @@ func ReviewAgentPolicy(p domain.AgentPolicy) []ProtectionRisk {
 	if p.SessionSource == domain.SessionSourceClient {
 		add("spec.sessionSource", domain.SeverityMedium,
 			"the client's own session id counts (sessionSource: client): a hijacked agent can pick its session, "+
-				"and approvals, plans and session-bound grants follow that id (ADR-0044)",
+				"and approvals, plans and session-bound grants follow that id",
 			"use verified (the default): a session claim signed with spec.sessionKeys, the gateway's session or the Scan API key's task")
 	}
 	for _, r := range p.AllowedPeers {
@@ -156,17 +160,18 @@ func ReviewProfile(p domain.Profile) []ProtectionRisk {
 	}
 	if p.Streaming.Windowed() {
 		add("spec.streaming.mode", domain.SeverityMedium,
-			"streamed replies are released in windows: text released before a late detection has already reached the client (ADR-0031)",
+			"streamed replies are released in windows: text released before a late detection has already reached the client",
 			"use mode buffered (the default) unless the route accepts this")
 	}
 	if p.Multimodal.UnresolvedAction(domain.DirectionPrompt) == domain.ActionFlag {
 		add("spec.multimodal.unresolved", domain.SeverityLow,
-			"media no extractor can read passes in prompts and replies with a flag (tool results are always blocked)",
+			"media no extractor can read passes in prompts and replies with a flag, and so does HTML inspected only as raw markup, "+
+				"in tool calls and results too (other media is always blocked there)",
 			"set spec.multimodal.unresolved: block, or deploy an Extractor plugin for the media types you carry")
 	}
 	if !p.Session.Enabled {
 		add("spec.session.enabled", domain.SeverityLow,
-			"attacks across turns are not assessed: crescendo escalation, probing after blocks, slow exfiltration (ADR-0036)",
+			"attacks across turns are not assessed: crescendo escalation, probing after blocks, slow exfiltration",
 			"set spec.session.enabled: true")
 	}
 	return sortRisks(out)
@@ -235,6 +240,14 @@ func ReviewRoute(r domain.GatewayRoute, f RouteFacts) []ProtectionRisk {
 		add("spec.requestsPerMinute", domain.SeverityLow, "no rate or token limit",
 			"set spec.requestsPerMinute or spec.tokensPerMinute")
 	}
+	if len(f.Unserved) > 0 {
+		ids := make([]string, len(f.Unserved))
+		for i, id := range f.Unserved {
+			ids[i] = string(id)
+		}
+		add("spec.profile", domain.SeverityHigh, "profile "+r.Profile+" names "+strings.Join(ids, ", ")+", which no ready plugin checks: the rule never acts",
+			"deploy a plugin that provides it (the chart's mlDetectors.enabled for injection, personal data and toxicity), or remove the rule")
+	}
 	if f.NotDeployed > 0 {
 		add("plugins", domain.SeverityMedium, countPhrase(f.NotDeployed, "measured detection has", "measured detections have")+" no ready plugin",
 			"deploy the plugins the route's detections need")
@@ -275,8 +288,12 @@ type ProtectionConfig struct {
 	// Unloadable are objects the guard refuses to load.
 	Unloadable []UnloadableObject
 	// Sources are the detectors that run, to review thresholds against what
-	// they report (ReviewThresholds); none: thresholds are not reviewed.
+	// they report (ReviewThresholds) and to label the bring-your-own ones
+	// (ReviewDetectors, ADR-0079); none: neither is reviewed.
 	Sources []CoverageSource
+	// Catalog says which directions and categories an id has, for the
+	// review of an admitted-only profile; nil: every id counts.
+	Catalog *domain.Catalog
 }
 
 // UnloadableObject is a policy object that does not convert.
@@ -286,7 +303,9 @@ type UnloadableObject struct {
 }
 
 // ReviewConfig returns the CG-POS-028 findings of a whole configuration:
-// every AgentPolicy, route and profile. A route on the built-in default
+// every AgentPolicy, route and profile (and, for a profile that admits only
+// admitted detectors, each id left with none), then the CG-POS-030 finding
+// of each bring-your-own detector (ReviewDetectors). A route on the built-in default
 // profile has that profile reviewed too, so the result matches what the
 // console shows per page.
 func ReviewConfig(c ProtectionConfig) []domain.Finding {
@@ -311,9 +330,23 @@ func ReviewConfig(c ProtectionConfig) []domain.Finding {
 		profiles = append(slices.Clone(profiles), domain.DefaultProfile())
 	}
 	for _, p := range profiles {
-		out = append(out, ProtectionFindings("SecurityProfile", p.Name, sortRisks(append(ReviewProfile(p), ReviewThresholds(p, c.Sources)...)))...)
+		out = append(out, ProtectionFindings("SecurityProfile", p.Name, ReviewProfileWith(c.Catalog, p, c.Sources))...)
 	}
-	return out
+	return append(out, ReviewDetectors(c.Sources)...)
+}
+
+// ReviewProfileWith returns the risks of profile p with the detectors that
+// run (sources): its own settings (ReviewProfile), each threshold below what
+// its detectors report (ReviewThresholds) and, for a profile that lets only
+// admitted detectors decide, each id left with none (ReviewAdmitted), most
+// severe first. ReviewConfig and the console's route pages review a profile
+// with it. cat says which categories an id has (nil: every id counts).
+func ReviewProfileWith(cat *domain.Catalog, p domain.Profile, sources []CoverageSource) []ProtectionRisk {
+	risks := append(ReviewProfile(p), ReviewThresholds(p, sources)...)
+	if p.AdmittedOnly() {
+		risks = append(risks, ReviewAdmitted(cat, p, sources)...)
+	}
+	return sortRisks(risks)
 }
 
 // ProfileLoaded reports whether a route's profile name resolves: "" and

@@ -317,14 +317,14 @@ func (b *bucketKV) tally(ctx context.Context, key string, id [8]byte, base, want
 }
 
 // expiries are per-label expiries: the agent-wide labels (AgentLive).
-type expiries [labels]int64
+type expiries [agentLabels]int64
 
 func decodeExpiries(b []byte, ok bool) (expiries, error) {
 	var e expiries
 	if !ok {
 		return e, nil
 	}
-	if len(b) != 1+8*labels || b[0] != recordVersion {
+	if len(b) != 1+8*agentLabels || b[0] != recordVersion {
 		return e, errBadRecord
 	}
 	for i := range e {
@@ -334,7 +334,7 @@ func decodeExpiries(b []byte, ok bool) (expiries, error) {
 }
 
 func (e expiries) encode() []byte {
-	b := make([]byte, 1+8*labels)
+	b := make([]byte, 1+8*agentLabels)
 	b[0] = recordVersion
 	for i, v := range e {
 		binary.BigEndian.PutUint64(b[1+8*i:], uint64(v)) // #nosec G115 -- Unix nanoseconds
@@ -455,26 +455,29 @@ func (b *bucketKV) release(ctx context.Context, key string, id [8]byte) error {
 	})
 }
 
-// reserveOwned counts id until exp in its owner's index (r.<mac(k, agent,
-// owner)>, within perOwner) and in its shard of the store-wide index
-// (q.<shard>, n keys sharing max); a zero bound never refuses. The owner's
-// bound is checked first: a store-wide refusal releases the owner's entry.
-func (b *bucketKV) reserveOwned(ctx context.Context, k []byte, owner string, id [8]byte, exp, now int64, perOwner, max, n int) error {
+// reserveOwned counts id until want, as reserve does with need, in its
+// owner's index (r.<mac(k, agent, owner)>, within perOwner) and in its shard
+// of the store-wide index (q.<shard>, n keys sharing max); a zero bound never
+// refuses. The owner's bound is checked first: a store-wide refusal releases
+// the owner's entry. It returns the earlier of the expiries the two indexes
+// hold for id.
+func (b *bucketKV) reserveOwned(ctx context.Context, k []byte, owner string, id [8]byte, need, want, now int64, perOwner, max, n int) (int64, error) {
 	ak := "r." + keyID(mac(k, "agent", owner))
-	if _, err := b.reserve(ctx, ak, id, exp, exp, now, perOwner, ports.ErrLimit); err != nil {
-		return err
+	owned, err := b.reserve(ctx, ak, id, need, want, now, perOwner, ports.ErrLimit)
+	if err != nil {
+		return 0, err
 	}
 	per := 0
 	if max > 0 {
 		per = (max + n - 1) / n
 	}
-	_, err := b.reserve(ctx, shardKey("q.", id, n), id, exp, exp, now, per, ports.ErrCapacity)
+	all, err := b.reserve(ctx, shardKey("q.", id, n), id, need, want, now, per, ports.ErrCapacity)
 	if errors.Is(err, ports.ErrCapacity) {
 		if rerr := b.release(ctx, ak, id); rerr != nil {
-			return errors.Join(err, rerr)
+			return 0, errors.Join(err, rerr)
 		}
 	}
-	return err
+	return min(owned, all), err
 }
 
 // counted is a JSON record with a write counter and an expiry.

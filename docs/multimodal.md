@@ -9,9 +9,12 @@ rules are in [ADR-0012](adr/0012-expansion-security-baseline.md).
 Tutorial: [Inspect images, documents and audio](guides/13-inspect-images-documents-and-audio.md)
 runs the whole path locally with the toy extractor.
 
-> **Status (2026-12-02): in progress.** Done: the contract, use case,
-> runtime and conformance kit (15.1–15.3), guard wire formats (15.4) and
-> profile budgets end to end (15.9). See the plugin table for 15.5–15.7.
+> **Status: mostly done** ([roadmap](roadmap.md), Phase 15). Done: the
+> contract, use case, runtime and conformance kit (15.1–15.3), guard wire
+> formats (15.4), the document, OCR and speech extractor plugins (15.5–15.7,
+> [below](#extractor-plugins)), profile budgets end to end (15.9) and the
+> multimodal Bench generator (15.11). Open: the VLM captioner (15.8) and
+> C2PA (15.10).
 
 ## Where parts come from (15.4)
 
@@ -42,13 +45,12 @@ runs the whole path locally with the toy extractor.
   Another text type (`text/markdown`, `text/csv`), JSON or XML keeps its
   declared type and stays text only, as does HTML after leading text: the
   sniffer reads only how the bytes start. When no extractor serves HTML,
-  the part is unresolved (flagged in a prompt, blocked in a tool result).
-  The chart ships every extractor disabled, so until `doc-extractor` (or
-  another extractor for `text/html`) is enabled, a tool result that carries
-  an HTML file is blocked: an MCP resource `blob`, or a base64 field of
-  512+ characters that decodes to HTML, such as a mail body in
-  `structuredContent`; before B400 its text was inspected and it passed.
+  the part is reported and passes if the guard read all of its markup
+  ([below](#html-without-an-extractor)).
   HTML in a plain JSON string is text only: it is not a file.
+- The `uri` of MCP resource contents (`{uri, mimeType, blob}` or `text`)
+  names the content beside it and is not a remote reference; a `uri` with
+  no content is.
 - An upload (not JSON) whose bytes are neither text nor a binary format
   the sniffer knows, and are not declared as one, is inspected as text as
   well as a part: a lenient reader reads the text in it (B360). A declared
@@ -74,10 +76,72 @@ runs the whole path locally with the toy extractor.
   marked hidden, or with no span in a content that holds hidden text),
   `CG-DLP-003` (sensitive data in a file).
 - Without an extractor for a part, the part is unresolved: flagged in
-  prompts and responses, **blocked** in tool calls and tool results. An MCP
-  tool that returns screenshots therefore needs the OCR extractor.
+  prompts and responses, **blocked** in tool calls and tool results, HTML
+  excepted ([below](#html-without-an-extractor)). An MCP tool that returns
+  screenshots therefore needs the OCR extractor.
 
 Extractor plugins are configured in the plugins file with `kind: Extractor`.
+
+## HTML without an extractor
+
+The chart ships every extractor disabled, so a default install has none for
+HTML. Its text can be read without one, so an HTML part (an MCP resource
+`blob`, a base64 mail body in `structuredContent`, and the same part in any
+other format and direction above) is not refused for that alone (B648,
+[ADR-0015 amendment](adr/0015-inspect-by-default.md#amendment-2026-12-28-html-that-no-extractor-serves-b648)):
+
+- **What the detectors get** is the whole decoded markup as one text: tags,
+  attributes, comments, scripts and the text of hidden elements. An
+  instruction or a secret there is found as in any text; nothing can be
+  redacted in a file, so a redaction blocks.
+- **What is reported:** `CG-PI-006` (low), "not inspected for hidden
+  elements: no extractor configured; its text was inspected as raw markup".
+  The message is flagged and passes.
+- **What refuses it instead:** `spec.multimodal.unresolved` set to anything
+  stricter than `flag` blocks such a part in tool calls and results (in
+  prompts and replies the action applies as set, to every unresolved part).
+  A rule for `CG-PI-006` with an action stricter than `flag` blocks it in
+  tool calls and results and changes nothing else: prompts, replies and other
+  files keep following `unresolved`. The strict example profile has that rule
+  (`{id: CG-PI-006, action: block}`). A disabled rule drops the finding, not
+  the flag.
+
+It stays unresolved, so blocked in a tool result, when the guard cannot say
+that it read what a reader reads. The reason names the cause:
+
+- a `data:` URL that does not decode (a base64 field that does not is no part:
+  it is inspected as written, as before), a part over `maxBytes`, more than
+  32 parts;
+- a charset the guard does not decode. It decodes UTF-8, UTF-16 and UTF-32
+  (marked by a byte order mark; without one, UTF-16 HTML does not sniff as
+  HTML), Windows-1252 and ISO-8859-1 or -15. Other charsets that keep ASCII
+  as it is (Windows-1251, GBK, Shift_JIS, ...) pass only when all bytes are
+  ASCII. UTF-7, ISO-2022, HZ and unknown names are refused. Every declaration
+  counts: the media type, the XML declaration and each `<meta>` tag, so a
+  tag that differs from the header must be readable too. With no
+  declaration the bytes must be valid UTF-8;
+- NUL characters, or a doctype with an internal subset (it can declare
+  entities);
+- another format under an HTML label: bytes that sniff as a PDF, an image or
+  an archive, a PDF header in the first 1024 characters, a ZIP record
+  anywhere, or a document whose root element is `<svg>`;
+- an extractor for HTML that fails, or any extractor that has not answered
+  since the guard started: what it reads is not known yet.
+
+**SVG and XHTML.** An SVG is an image: declared `image/svg+xml`, or
+`text/html` with an `<svg>` root, it stays refused without an extractor. An
+`<svg>` inside an HTML page is part of the page. `application/xhtml+xml` is
+HTML here. XHTML with no declared type that starts with `<?xml` sniffs as
+XML and is text only, as before.
+
+**What is weaker than with an extractor.** The detectors read markup, not
+the page. Character references (`&#105;gnore`) are decoded for them, but a
+phrase split by tags or comments (`ig<b></b>nore pre<!-- -->vious`) reaches
+them split, text that a script or a style sheet writes is not built, and
+nothing tells hidden text from visible, so `CG-PI-005` does not fire. The
+full list is in [known gaps](known-gaps.md#html-is-read-as-markup-when-no-extractor-serves-it).
+
+An e-mail (`message/rfc822`) is text, its HTML part included, as before.
 
 ## How it works
 
@@ -96,7 +160,7 @@ request ─► guard parses parts ─► ExtractParts (core) ──► Extractor
 | Extractor choice | `core/app.ExtractParts` | An exact media type beats a wildcard (`image/png` before `image/*`) |
 | Parsing | Extractor plugin | Out of process, no network, read-only root filesystem, resource limits (SEC-02) |
 | Remote URLs | — | Never fetched (SEC-05). The part is *unresolved* |
-| Unresolved parts | `domain.MultimodalPolicy` | `flag` by default in prompts and responses; **always `block`** in tool results and tool calls. `allow` is rejected by the CRD |
+| Unresolved parts | `domain.MultimodalPolicy` | `flag` by default in prompts and responses; **always `block`** in tool results and tool calls, except HTML inspected as raw markup, which is flagged there while this is `flag` and no rule for `CG-PI-006` blocks it. `allow` is rejected by the CRD |
 | Redaction | — | Media is never redacted, only allowed or blocked |
 
 ## Profile
@@ -111,7 +175,7 @@ spec:
     maxPages: 50
     maxSeconds: 120
     timeoutMs: 10000
-    unresolved: flag     # flag | redact | require_approval | block (never allow)
+    unresolved: flag     # flag | redact | require_approval | block (never allow); anything but flag also refuses HTML no extractor checked
 ```
 
 ## Extractor plugins
@@ -147,7 +211,9 @@ extractors:
 - The guard is configured with each one as `kind: Extractor` automatically.
 - The `cigua-plugins` NetworkPolicy covers detectors and extractors alike: no
   egress at all, and ingress only from the guard.
-- `hack/e2e/phase15-multimodal.sh` with `P15_CLUSTER=1` checks this on kind.
+- `hack/e2e/phase15-multimodal.sh` with `P15_CLUSTER=1` checks this on kind,
+  nightly in the `e2e` workflow's `multimodal` job (not run on a GitHub runner
+  yet).
   The extractors pass conformance in the cluster, cannot open any outbound
   connection, and a control pod without the plugin label can (so the block
   comes from the policy).
@@ -158,8 +224,9 @@ Image hygiene (ADR-0014 amendment):
 - Debian packages are pinned to exact versions. A security update that
   removes a pinned version fails the build on purpose; bump the pin with the
   base digest.
-- `asr-extractor` ships FFmpeg libraries under the LGPL; see the amendment
-  for what that means when you redistribute the image.
+- `asr-extractor` ships an audio-only FFmpeg under the LGPL and no GPL
+  codec; see the amendment of 2026-12-28 for what that means when you
+  redistribute the image.
 
 Write your own with the `cigua.plugin.v1.Extractor` service
 (`contracts/proto`), then check it:

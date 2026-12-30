@@ -191,17 +191,39 @@ jobs:
       - run: python3 -m unittest hack/eval/model-files/test_scripts.py
       - run: python3 -m unittest hack/eval/skills/test_scripts.py
       - run: python3 -m unittest hack/eval/malskillbench/test_skills.py
+      - run: python3 -m unittest hack/eval/skilltrustbench/test_score.py hack/eval/skilltrustbench/test_labelfiles.py
+      - run: python3 -m unittest hack/eval/skill-judge/test_run.py
+      - run: python3 -m unittest hack/eval/flow-release/test_harness.py
+      - run: python3 -m unittest hack/safelist/test_generate.py
+      - run: python3 -m unittest hack/bench/test_dataset_rows.py
+      - run: python3 -m unittest hack/bench/test_split_suite.py
+      - run: python3 -m unittest hack/bench/test_programs.py
+      - run: python3 -m unittest hack/bench/test_pinned_files.py
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with: {cache-suffix: plugins}
       # With the pinned Jinja, which the reader of chat templates is compared
       # with, and joblib and NumPy, whose files the reader of arrays is compared
       # with; without them those tests fail here and are skipped elsewhere.
       - run: uv run --no-project --with-requirements plugins/pickle-scanner/test-requirements.txt python -m unittest plugins/pickle-scanner/test_scanner.py
-      # With the pinned picklescan, so RealPicklescanTest checks what it prints.
+      # The Betterleaks binary of the image the plugin is built from, by the tag
+      # and digest in its Dockerfile, so there is one pin to upgrade.
+      - name: Take Betterleaks from its pinned image
+        run: |
+          image=$(awk '$1 == "FROM" && $4 == "upstream" {print $2}' plugins/upstream-scanners/Dockerfile.betterleaks)
+          case "$image" in *@sha256:*) ;; *) echo "no pinned Betterleaks image in the Dockerfile" >&2; exit 1 ;; esac
+          id=$(docker create "$image")
+          mkdir -p "$RUNNER_TEMP/betterleaks"
+          docker cp "$id:/usr/bin/betterleaks" "$RUNNER_TEMP/betterleaks/betterleaks"
+          docker rm "$id"
+          test -x "$RUNNER_TEMP/betterleaks/betterleaks"
+          echo "$RUNNER_TEMP/betterleaks" >> "$GITHUB_PATH"
+      # With the pinned picklescan and Betterleaks, so RealPicklescanTest and
+      # RealBetterleaksTest check what they print.
       - run: uv run --no-project --with-requirements plugins/upstream-scanners/picklescan/requirements.txt python -m unittest plugins/upstream-scanners/test_wrap.py
       # ml-detectors with stub models: no weights, torch or Presidio needed;
       # pytest, grpcio and protobuf come from the SDK's lockfile.
       - run: uv run --project sdk/python --extra dev pytest -q plugins/ml-detectors
+      - run: uv run --no-project --with pyyaml==6.0.3 python -m unittest hack/bench/test_content_split.py
 
   console:
     name: Backstage plugin type-check
@@ -225,12 +247,28 @@ jobs:
       - run: hack/chart-rbac-test.sh
       - run: hack/chart-policy-bundle-test.sh
       - run: hack/chart-plugin-tls-test.sh
+      - run: hack/chart-ml-detectors-test.sh
       - run: hack/chart-flow-store-test.sh
       - run: hack/chart-views-test.sh
+      - run: hack/chart-resources-test.sh
       - run: hack/chart-sink-test.sh
       - run: hack/chart-bench-test.sh
       - run: hack/chart-audit-log-test.sh
       - run: hack/chart-prometheus-rule-test.sh
+      # promtool from the pinned Prometheus release, used only if the archive
+      # has the pinned SHA-256 (the release's sha256sums.txt).
+      - name: install promtool
+        env:
+          PROMETHEUS_VERSION: 3.17.0
+          PROMETHEUS_SHA256: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
+        run: |
+          dir=prometheus-$PROMETHEUS_VERSION.linux-amd64
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 -o "$RUNNER_TEMP/$dir.tar.gz" \
+            "https://github.com/prometheus/prometheus/releases/download/v$PROMETHEUS_VERSION/$dir.tar.gz"
+          echo "$PROMETHEUS_SHA256  $RUNNER_TEMP/$dir.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$dir.tar.gz" -C "$RUNNER_TEMP" --strip-components=1 "$dir/promtool"
+          echo "PROMTOOL=$RUNNER_TEMP/promtool" >>"$GITHUB_ENV"
+      - run: hack/chart-score-drift-test.sh
       - run: hack/chart-request-limit-test.sh
       - run: hack/chart-scanner-jobs-test.sh
       - run: hack/chart-drain-test.sh

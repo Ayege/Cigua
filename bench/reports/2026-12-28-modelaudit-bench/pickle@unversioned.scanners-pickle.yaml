@@ -1,0 +1,77 @@
+created: "2026-12-29T00:39:15.576207Z"
+detections:
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-001
+  precision: 1
+  recall: 1
+  tn: 4
+  tp: 24
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-004
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-005
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-006
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-007
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-008
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SC-010
+  precision: 1
+  recall: 0
+  tn: 28
+  tp: 0
+detector: pickle
+errors: 0
+latencyMs:
+  p50: 234.7035
+  p95: 402.6785
+  p99: 531.7288
+normalized: false
+samples: 28
+suite: scanners-pickle
+suiteVersion: "2026-12-28"
+threshold: 0
+version: ""

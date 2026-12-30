@@ -4,15 +4,17 @@ Cigua is a set of Go binaries. Most people need only `cigua`, the command-line
 tool. It scans repositories, gates CI, runs a local guard and opens the
 console.
 
-> **Note:** Cigua is pre-1.0 and has no tagged release yet. Until v0.1, build
-> from source or use `go install`. Release binaries and container images will
-> appear on the [releases page](https://github.com/Ayege/Cigua/releases) with
-> v0.1.
+> **Note:** Cigua is pre-1.0 and has no tagged release yet. Until v0.1.0,
+> build [from source](#from-source) or use [`go install`](#with-go-install)
+> on the main branch. The signed installer, the container image and the
+> Homebrew formula come [with the release](#once-v010-is-published).
 
 ## From source
 
 You need Go 1.21 or later, `git` and `make`. Go fetches the exact toolchain
-Cigua pins, so an older Go 1.21+ is fine.
+Cigua pins, so an older Go 1.21+ is fine. Scanning model files also needs
+Python 3.10 or later as `python3`, because the pickle scanner is a Python
+script. Stock macOS has 3.9.
 
 ```sh
 git clone https://github.com/Ayege/Cigua && cd Cigua
@@ -20,10 +22,11 @@ make build
 ./bin/cigua version
 ```
 
-You should see:
+You should see the version, and the commit that the binary was built from
+(a binary built outside a git checkout prints the version alone):
 
 ```text
-cigua 0.0.0-dev
+cigua 0.0.0-dev (commit 0123456789abcdef0123456789abcdef01234567)
 ```
 
 `make build` writes `cigua`, the broker, the built-in scanners and two
@@ -45,10 +48,24 @@ go install github.com/ayege/cigua/cmd/cigua@main
 ```
 
 Go puts the binary in `$(go env GOPATH)/bin`. Use `@latest` instead of
-`@main` once a release is tagged.
+`@main` once a release is tagged. The binary runs both reference scanners
+itself ([ADR-0078](adr/0078-install-without-an-archive.md)); model files
+still need `python3`.
 
 > **Note:** the scan examples and the guides use files from the repository
 > (`examples/`). With `go install`, point Cigua at your own project instead.
+
+## Once v0.1.0 is published
+
+None of these works before the release is tagged. Each gives the same `cigua`
+with both reference scanners.
+
+| Install | Command | Notes |
+|---|---|---|
+| Installer (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` then `CIGUA_VERSION=0.1.0 sh install-cigua.sh` | Needs `curl` and `cosign`. Installs nothing unless the download matches the signed checksums. Puts `cigua` in `./.cigua/bin` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Python is in the image. It runs as user 65532: on Linux, add `--user "$(id -u):$(id -g)"` for `cigua ci`, which writes `cigua.sarif` into the mounted folder |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | As [above](#with-go-install) |
+| Homebrew | `brew install Ayege/tap/cigua` | The tap does not exist yet: a release publishes the formula only after a maintainer creates it ([guide 18](guides/18-cut-a-release.md)) |
 
 ## On Kubernetes
 
@@ -57,6 +74,22 @@ The Helm chart installs the guard, operator, worker and optional console:
 ```sh
 helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
 ```
+
+That is one guard (`guard.replicas: 1`), with its flow state in memory. For
+more than one, or autoscaling, the guards must share that state: what one
+marks or taints in its own memory, the other does not see. The chart deploys
+no NATS, so it refuses to render them until you choose one of these:
+
+- **Share the state** through your NATS 2.14 or later with JetStream:
+  `--set guard.replicas=2 --set
+  guard.flowStore.url=nats://nats.nats.svc:4222 --set
+  guard.flowStore.hmacKeySecret=flow-keys`
+  ([operations](operations.md#flow-state-across-replicas-nats-jetstream),
+  with what it costs).
+- **Accept per-replica state**: `--set guard.replicas=2 --set
+  guard.flowRouting=accept-split`. A tool call that reaches another replica
+  than the content its session read is then assessed as if the session were
+  clean; not for agents with flow control.
 
 The guard reaches its detector and extractor plugins over mTLS by default
 (`plugins.tls`, [ADR-0046](adr/0046-plugin-output-is-untrusted.md)), with
@@ -71,6 +104,28 @@ helm install cigua deploy/helm/cigua -n cigua-system --create-namespace --set pl
 With the opt-out, the guard talks to its plugins in plaintext inside the
 namespace; the NetworkPolicies still limit who can reach them, and the
 install notes print a warning.
+
+**A default install does not detect prompt injection or personal data.** It
+runs the Coraza + CRS detector only. Add `--set mlDetectors.enabled=true` for
+the ml-detectors plugin (2 CPUs and 4 to 6 GiB a pod,
+[runtime guard](runtime-guard.md#ml-detectors-in-the-chart)). No release has
+published its image yet: until one does, build
+`plugins/ml-detectors/Dockerfile` from the repository root, push it to your
+registry and set `mlDetectors.image.repository` and `mlDetectors.image.tag`.
+
+**A public-facing chatbot must choose `untrusted`.** The chart's default profile
+trusts the people who write the prompts: a prompt injection or jailbreak in the
+user's own prompt is flagged and passes. That fits an assistant for your own
+staff. If strangers use the application, install with
+
+```sh
+--set defaultProfile.spec.injection.userPrompts=untrusted
+```
+
+and such a prompt blocks. The install notes repeat this until you set it. With a
+SecurityProfile of your own, set `spec.injection.userPrompts` there
+([who wrote the text](runtime-guard.md#prompt-injection-who-wrote-the-text)). It
+needs a detector for prompt injection, see above.
 
 The guard's NetworkPolicy admits ext_proc only from the Envoy Gateway
 namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
@@ -93,14 +148,44 @@ ingress, and an egress rule for 15008 on the guard's). It is off by default
 (B428). All of a peer's traffic then arrives on 15008, so the policies no
 longer tell a pod's ports apart: the console, plugin, store and worker
 policies admit 15008 only from the peers they already admit (the broker's:
-the guard and `metricsFrom`), and so does the guard's when
-`guard.networkPolicy.scanAPIFrom` is set. Without it the Scan API is open to
-any peer, so the guard's admits 15008 from any peer, and any meshed pod
-reaches its metrics (9090) and ext_proc (9002) through it. ztunnel's mTLS authenticates the caller's mesh identity but authorizes
-nothing, so in ambient mode set `scanAPIFrom`, or add an Istio
-AuthorizationPolicy that admits only the scraper on 9090; and serve ext_proc
-with `guard.extprocTLS` or admit only the gateway on 9002 in that
-AuthorizationPolicy. The guard's HBONE egress reaches any meshed pod.
+the guard and `metricsFrom`), and the guard's from `extprocFrom`,
+`scanAPIFrom`, the console and `metricsFrom`.
+
+**The chart refuses ambient with `guard.networkPolicy.scanAPIFrom` empty or
+`metricsFromAnySource: true`.** The guard's policy would then admit 15008
+from any pod, so any meshed pod would reach ext_proc (9002), the Scan API
+and the metrics (seen on a kind cluster with Istio 1.32.1 on 2026-12-29: a
+meshed pod that is no gateway got an answer from 9002, and none from a
+Coraza plugin's port). Set `scanAPIFrom` to the pods that call the Scan API:
+
+```sh
+--set networkPolicies.ambient=true \
+--set-json 'guard.networkPolicy.scanAPIFrom=[{"podSelector":{"matchLabels":{"app":"my-app"}}}]'
+```
+
+If something else restricts who reaches the guard, set
+`networkPolicies.ambientOpensGuardToAnyMeshPod=true` to install anyway. With
+`scanAPIFrom` set, the peers it and `metricsFrom` name still reach every
+guard port: ztunnel's mTLS authenticates the caller's mesh identity and
+authorizes nothing, and a peer such as `namespaceSelector: {}` admits every
+pod again. To separate the ports, add an Istio AuthorizationPolicy that
+admits only the gateway on 9002 and only the scraper on 9090, or serve
+ext_proc with `guard.extprocTLS`. The guard's HBONE egress reaches any meshed pod.
+
+Every extractor is off by default (`extractors.*.enabled`), so this is what
+the guard does with files until you enable one:
+
+- **HTML** (a mail body, an MCP resource) is inspected as raw markup and
+  reported with `CG-PI-006`: it passes, tool results included, unless a
+  detector finds something in it. Nothing checks it for hidden elements.
+  Enable `doc-extractor` for that check, or add the rule
+  `{id: CG-PI-006, action: block}` to the profile's `detections` to refuse
+  such HTML in tool calls and results; the strict example profile has it.
+- **HTML the guard cannot read whole** (a charset it does not decode, a page
+  over the size limit) and **every other file** (PDF, Office, images, audio)
+  are refused in tool results and flagged in prompts and replies.
+
+Details: [multimodal inspection](multimodal.md#html-without-an-extractor).
 
 Policies (SecurityProfile, GatewayPolicy, AgentPolicy, AgentQuarantine, ResponsePlaybook)
 count only in the release namespace, unless you list other namespaces in
@@ -172,7 +257,7 @@ public key ([ADR-0045](adr/0045-signed-policy-bundles.md)):
 cigua keygen --out policy                  # policy.key stays in CI; policy.pub goes to the chart
 cigua policy sign my-rules/ --key policy.key
 kubectl -n cigua-system create configmap my-rules --from-file=my-rules/
-helm upgrade --install cigua deploy/helm/cigua -n cigua-system \
+helm upgrade --install cigua deploy/helm/cigua -n cigua-system --reuse-values \
   --set guard.policyBundle.configMap=my-rules \
   --set-file guard.policyBundle.publicKey=policy.pub
 ```

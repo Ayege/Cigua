@@ -13,7 +13,7 @@ agent ──(SVID only)──► guard ──mTLS──► cigua-broker ──�
                          └─► upstream call with the injected Authorization header
 ```
 
-> **Status (2026-12-07):** 17.1–17.4 are built: the `CredentialBroker` port,
+> **Status** ([roadmap](roadmap.md), Phase 17): 17.1–17.4 are built: the `CredentialBroker` port,
 > the `MintCredential` use case, five sources, the `cigua-broker` service and
 > its Helm chart (off by default), and the MCP OAuth 2.1 enforcement point.
 > The guard calls the broker on routes with
@@ -24,7 +24,9 @@ agent ──(SVID only)──► guard ──mTLS──► cigua-broker ──�
 > are handled at request headers ([below](#requests-without-a-body)). Still open: the broker
 > checks its own `grants` list, not AgentPolicy grants (task grants, 17.5,
 > apply to tool calls in the guard); mint audit is a JSON-lines stream per
-> replica; no end-to-end run yet with SPIRE and the broker in a cluster.
+> replica. The in-cluster path (Envoy, guard, broker over mTLS, Kubernetes
+> Secret) runs in `hack/e2e/phase17-containment.sh`, nightly in the `e2e`
+> workflow's `containment` job.
 
 ## Rules the broker enforces
 
@@ -153,7 +155,7 @@ become U+FFFD (B174).
 ## Deployment
 
 ```sh
-helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f broker-values.yaml
+helm upgrade --install cigua deploy/helm/cigua --reuse-values --set broker.enabled=true -f broker-values.yaml
 ```
 
 - Its own Deployment and service account; no detectors run in its pods.

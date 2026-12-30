@@ -1,0 +1,3 @@
+refused by Jinja	nguyenthilaitrieulong/gpt-oss-120b-Derestricted-GGUF	chat_template.jinja	["line 4: unexpected '.'"]
+refused by Jinja	mradermacher/MemGPT-Nemo-i1-GGUF	MemGPT-Nemo.i1-IQ1_M.gguf	["line 2: unexpected '.'"]
+2 files, 2 refused by Jinja 3.1.6, 0 not

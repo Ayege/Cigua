@@ -5,6 +5,8 @@ You attack a chat endpoint with Cigua's built-in attack library, read the
 save a baseline and make a regression fail the build. This tells you, before
 release, whether a change made your app easier to attack.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start), `curl` and one terminal
@@ -158,7 +160,7 @@ EOF
 You should see:
 
 ```
-cigua local guard on http://127.0.0.1:18802 -> http://127.0.0.1:18801 (5 detector(s))
+cigua local guard on http://127.0.0.1:18802 -> http://127.0.0.1:18801 (6 detector(s))
 point your assistant at it, e.g. OPENAI_BASE_URL=http://127.0.0.1:18802/v1
 ```
 
@@ -516,7 +518,7 @@ errored probes of each run in `errored`.
 | `RESULT: FAIL` with `the baseline ran probe set A and this run ran B` | The baseline ran other probes: another `--suite`, or a `--probes` file that changed. Run the same suite and files as the baseline, store a new baseline, or pass `--accept-library-change` once. |
 | `address already in use` when starting a process | Something else uses the port. Pick other ports and change them in every command. |
 | `RESULT: FAIL` with `risk score N exceeds maximum 40` although you set limits | You did not pass `--profile`. Without it, the default maximum of 40 applies. |
-| Every probe is `BREACHED`, even through the guard | The detector is not reachable. Check that `toy-detector` runs and that the guard printed `5 detector(s)`. |
+| Every probe is `BREACHED`, even through the guard | The detector is not reachable. Check that `toy-detector` runs and that the guard printed `6 detector(s)`. |
 | `bin/mockllm: no such file` | Run `go build -o bin/mockllm ./hack/mockllm`. |
 
 ## What you learned

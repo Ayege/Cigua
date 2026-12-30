@@ -62,6 +62,7 @@ cat > /tmp/values-digests.yaml <<'EOF'
 image: {digest: "sha256:1111", requireDigest: true}
 worker: {image: {digest: "sha256:2222"}}
 coraza: {image: {digest: "sha256:3333"}}
+mlDetectors: {image: {digest: "sha256:7777"}}
 extractors:
   doc-extractor: {image: {digest: "sha256:4444"}}
   ocr-extractor: {image: {digest: "sha256:5555"}}
@@ -78,16 +79,17 @@ image: ghcr.io/ayege/cigua-worker@sha256:2222
 image: ghcr.io/ayege/cigua@sha256:1111
 ```
 
-The extractor plugins are off by default. Turn them on to check that they
+The extractor plugins and ml-detectors are off by default. Turn them on to check that they
 are pinned too:
 
 ```sh
-helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set extractors.doc-extractor.enabled=true,extractors.ocr-extractor.enabled=true,extractors.asr-extractor.enabled=true | grep -oE 'image: .*-extractor.*' | sort -u
+helm template cigua deploy/helm/cigua -f /tmp/values-digests.yaml --set extractors.doc-extractor.enabled=true,extractors.ocr-extractor.enabled=true,extractors.asr-extractor.enabled=true,mlDetectors.enabled=true | grep -oE 'image: .*-(extractor|detectors)@.*' | sort -u
 ```
 
 ```text
 image: ghcr.io/ayege/cigua-asr-extractor@sha256:6666
 image: ghcr.io/ayege/cigua-doc-extractor@sha256:4444
+image: ghcr.io/ayege/cigua-ml-detectors@sha256:7777
 image: ghcr.io/ayege/cigua-ocr-extractor@sha256:5555
 ```
 
@@ -136,7 +138,7 @@ The tag starts the workflow. Its jobs:
 |---|---|
 | `check` | `hack/release-check.sh` on the tag: its shape (`vX.Y.Z` or `vX.Y.Z-rc.1`, nothing else), the chart's `appVersion`, the SDK version of a stable tag, the installer hash pinned in the four CI templates and every version written in `actions/`. Any mismatch fails the run before a binary or image exists. It also says whether the tag is a pre-release |
 | `binaries` | goreleaser (`.goreleaser.yaml`): builds `cigua` for Linux, macOS and Windows on amd64 and arm64, `cigua-guard` for Linux, and the agent-config scanner; packs the CLI archives `cigua_X.Y.Z_OS_ARCH` with the pickle scanner; writes `checksums.txt`, SBOMs (syft) and a keyless cosign signature of `checksums.txt` (`checksums.txt.sigstore.json`); creates the GitHub release. Then a build provenance attestation over every file in `checksums.txt` |
-| `images` | for `cigua`, `cigua-worker`, `cigua-coraza`, `cigua-cloud-guardrails` and the extractors `cigua-doc-extractor`, `cigua-ocr-extractor` and `cigua-asr-extractor`: a multi-arch build (linux/amd64, linux/arm64) pushed to `ghcr.io/ayege/NAME:X.Y.Z` with an SBOM and provenance, a keyless cosign signature by digest, a provenance attestation, and `NAME.digest` attached to the release |
+| `images` | for `cigua`, `cigua-cli` (the image that scans a mounted folder: Python, both scanners, user 65532), `cigua-worker`, `cigua-coraza`, `cigua-cloud-guardrails`, `cigua-ml-detectors` and the extractors `cigua-doc-extractor`, `cigua-ocr-extractor` and `cigua-asr-extractor`: a multi-arch build (linux/amd64, linux/arm64) pushed to `ghcr.io/ayege/NAME:X.Y.Z` with an SBOM and provenance, a keyless cosign signature by digest, a provenance attestation, and `NAME.digest` attached to the release |
 | `chart-values` | assembles `values-digests.yaml` from the digests: every Cigua image of the chart pinned by digest (the extractors too, though they are off by default), and `image.requireDigest: true` |
 | `python-sdk` | builds the package with `uv` and publishes `cigua-sdk` to PyPI with trusted publishing (no stored token; the PyPI project needs a trusted publisher for `release.yml` and the `pypi` environment, set up once). It does not run for a pre-release tag |
 
@@ -171,6 +173,31 @@ those run only on a pushed tag. To run the same check without GitHub:
 sh hack/release-check.sh vX.Y.Z      # prints version=... and prerelease=...
 ```
 
+### Rehearse the install on a clean machine
+
+Before the first tag, and after any change to the installer, the archives or
+the scanner lookup, run the clean-machine test. It builds a GoReleaser snapshot
+for Linux, serves it over HTTPS from a local server, and runs the real
+`actions/install-cigua.sh` in fresh Debian and Alpine containers with nothing
+but `curl` and `ca-certificates`. Then it scans `examples/vulnerable-agent-repo`
+with the installed binaries and expects the documented gate failure (exit 1),
+and runs the installer's refusals (a tampered archive, checksums signed by
+another key, no cosign, a mirror without a signature) and a machine without
+`python3`:
+
+```sh
+make e2e-install
+```
+
+It needs Docker. Keyless verification of a snapshot cannot work offline, so
+the signed path signs `checksums.txt` with a throwaway key pair and runs the
+real `cosign` behind a wrapper that holds the installer to the release
+workflow's identity; the checksum-only path (`CIGUA_INSECURE_SKIP_SIGNATURE=1`)
+runs with no cosign at all. GoReleaser and cosign are fetched once into
+`~/.cache/cigua-e2e`, checked against the SHA-256 pinned in the script.
+`hack/e2e/clean-install.sh VERSION` is the other half: the same install of the
+published release, which exists only after the tag.
+
 ## 5. Verify it as a user would
 
 Check every artifact with the tools users have, before you announce the
@@ -183,6 +210,12 @@ release:
   ```sh
   CIGUA_VERSION=X.Y.Z sh actions/install-cigua.sh && ./.cigua/bin/cigua version
   ```
+
+- **Other installs.** `go install github.com/ayege/cigua/cmd/cigua@vX.Y.Z`
+  in a machine with Go, then `cigua doctor` (both scanners run from the binary;
+  Python 3.10 or later is needed for model files). The scanning image:
+  `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:X.Y.Z scan examples/vulnerable-agent-repo`
+  exits 1. Homebrew, once the tap exists (below): `brew install Ayege/tap/cigua`.
 
 - **Images.** Verify each image by digest, with the digest from its
   `NAME.digest` file on the release:
@@ -199,6 +232,41 @@ release:
   `appVersion`), the tag the workflow pushes; check that one too.
 - **Python SDK.** `pip install cigua-sdk==X.Y.Z` in a clean environment.
 
+## 6. One-time setup for the install paths
+
+Three install paths need something that only the maintainer can do. None
+works before the repository is public and v0.1.0 is tagged.
+
+1. **Make the repository public** (a decision, B287). `go install`, the
+   installer's download URL and the container registry all need it.
+2. **Container images.** The `images` job pushes `ghcr.io/ayege/cigua-cli`
+   and the others on a pushed `v*` tag only; nothing publishes without a tag.
+   The first push creates each package as private: on GitHub, open the
+   package, then Package settings, and change its visibility to public, so
+   `docker run ghcr.io/ayege/cigua-cli:X.Y.Z` works without a login.
+3. **Homebrew tap.** `.goreleaser.yaml` has a `brews` block for the tap
+   `Ayege/homebrew-tap` with `skip_upload: true`, so a release writes the
+   formula to `dist/homebrew/Formula/cigua.rb` and uploads nothing. To
+   publish it:
+   1. Create the public repository `Ayege/homebrew-tap` (a README is enough).
+   2. Create a fine-grained token with Contents: read and write on that
+      repository only, and save it as the secret `HOMEBREW_TAP_TOKEN` of the
+      Cigua repository (the release step already passes it).
+   3. In `.goreleaser.yaml`, change `skip_upload: true` to `auto` (a
+      pre-release tag then does not update the tap).
+   4. After the next release, `brew install Ayege/tap/cigua` and `brew test
+      cigua` on a Mac and on Linux, and check the formula in the tap.
+
+   The formula depends on `python@3.13` and rewrites the pickle scanner's
+   `#!/usr/bin/env python3` to that Python (`rewrite_shebang`), so the
+   scanner never runs the `python3` of stock macOS, which is 3.9.
+
+   The formula is a formula, not a cask, on purpose: a cask arrives with the
+   macOS quarantine flag and Cigua's binaries are not notarized, so
+   Gatekeeper would refuse them. GoReleaser marks the `brews` block
+   deprecated in favour of `homebrew_casks`; revisit it when the binaries are
+   notarized.
+
 ## What is not checked yet
 
 These are open, and the first release should settle them:
@@ -207,9 +275,12 @@ These are open, and the first release should settle them:
   QEMU step were written without being able to run GitHub Actions: their
   scripts are tested (`make actions-test`), the workflow's YAML is read, not
   run. Run the dry run first.
+- `make e2e-install` passed on 2026-12-29 (Debian and Alpine containers).
+  `hack/e2e/clean-install.sh`, which installs a published release, has not run:
+  it needs the first tag and a public repository.
 - Signing, the attestations, the push and the PyPI upload have no dry run;
   they run only on a pushed tag.
-- Only the seven images above are published. The other plugin images are
+- Only the eight images above are published. The other plugin images are
   not, and `plugins/index.yaml` has no digest-pinned `image:` lines yet
   (B284). The Helm chart is installed from the repository, not from a chart
   registry, and the TypeScript SDK is not published.

@@ -1,5 +1,8 @@
 # sdk
 
+License: the SDKs are [Apache-2.0](LICENSE), like the rest of Cigua
+([ADR-0095](../docs/adr/0095-apache-license-with-attribution.md)).
+
 - `python/`: `cigua-sdk`, the plugin SDK (Detector base class + `serve`, `run_scanner`, Extractor helpers, and `cigua_sdk.agent` for plan submission). `Span`s are UTF-8 byte offsets into `req.content`; `req.text_spans` converts str indexes from `req.text` (ADR-0046). `Result.checked_ids` and `Result.uninspected` report what a call did not cover, and `serve` serves mTLS from the `CIGUA_TLS_*` files (ADR-0046 decisions 1 and 4). See [python/README.md](python/README.md).
 - `python/` also holds `cigua_sdk.scan` (Scan API client, fails closed by default; `fail_open` covers outages only, never a refused request such as a bad API key; a redact verdict is applied or blocks, never ignored; `scan(..., provenance="untrusted")` marks retrieved text as untrusted for flow control, and `CiguaScan(parent_session=, parent_agent=, ancestors=)` lets a sub-agent's calls count its parent's flow state and, in a signed claim, its earlier ancestors' (B303); `CiguaScan(session_signer=cigua_sdk.session.SessionSigner(...))` signs the session so the guard can trust it, ADR-0044) and `cigua_sdk.integrations` (thin hooks for LangChain/LangGraph, OpenAI Agents SDK, LiteLLM, Claude Agent SDK and any Python tool; ADR-0037, [integrations](../docs/integrations.md#agent-frameworks-api-intercept)).
 - `go/`: Go plugins use the generated stubs in `contracts/gen/go` directly (see `plugins/toy-detector`), and `go/pluginserve` to serve mTLS from the same `CIGUA_TLS_*` files.

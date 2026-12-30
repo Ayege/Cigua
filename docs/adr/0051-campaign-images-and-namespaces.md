@@ -97,8 +97,10 @@ operator list, by digest, and only in listed namespaces.
   `TestCampaignAllowedImagesRunWithoutAToken`, `TestParseImages`,
   `TestCRDCampaignImageIsPinnedByDigest`, `hack/chart-rbac-test.sh`, and
   the CEL cases in `hack/e2e/crd-rules.sh`.
-- Not yet run on a live Argo: a campaign Workflow with the token off. The
-  e2e checks the rendered CronWorkflow with a server dry run only (B299).
+- A one-shot campaign ran on a live Argo Workflows (v4.1.7, Kubernetes
+  1.36.1) on 2026-12-28 with `hack/e2e/campaign-argo.sh`: only Argo's init
+  and wait containers mount a token, the executor's, and the report still
+  reaches status (B299).
 
 ## Amendment (2026-12-08): who can post a campaign result
 

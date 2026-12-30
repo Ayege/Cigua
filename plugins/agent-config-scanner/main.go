@@ -4,7 +4,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 
@@ -20,15 +19,8 @@ func main() {
 		fmt.Fprintln(os.Stderr, "CIGUA_TARGET is not set")
 		os.Exit(2)
 	}
-	fs, err := rules.ScanPath(target)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "scan:", err)
+	if err := rules.Run(target, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
-	}
-	enc := json.NewEncoder(os.Stdout)
-	for _, f := range fs {
-		if err := enc.Encode(f); err != nil {
-			os.Exit(1)
-		}
 	}
 }

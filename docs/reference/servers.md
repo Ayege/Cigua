@@ -26,6 +26,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-broker-id ID` |  | SPIFFE ID the broker must present |
 | `-config DIR` |  | DIR of SecurityProfile/GatewayPolicy/AgentPolicy YAML |
 | `-credential-route ROUTE=AUDIENCE` |  | ROUTE=AUDIENCE: inject a broker-minted credential for AUDIENCE on ROUTE (repeatable) |
+| `-decision-log WHERE` | `"stdout"` | write one JSON line per decision that is not allow (block, redact, flag, approval) to WHERE: stdout or off; it names the request, route, rule and reason and never holds prompt text or argument values |
 | `-drain-delay duration` | `5s` | how long calls are still answered after SIGTERM or SIGINT, with health already NOT\_SERVING |
 | `-extproc ADDR` | `":9002"` | Envoy ext\_proc gRPC listen ADDR (host:port, or unix:/path for a Unix socket); beyond loopback it needs -gateway-id (mTLS) or -insecure-extproc-plaintext |
 | `-flow-max-sessions int` | `10000` | agent sessions whose information-flow state the flow store keeps (every replica must use the same value with -flow-store=jetstream); when all are live, untrusted content of a new session is blocked |
@@ -67,6 +68,7 @@ Source: [`cmd/cigua-guard`](../../cmd/cigua-guard).
 | `-require-agent-policy` | `true` | block tool calls from identities that no AgentPolicy covers (applies once any AgentPolicy is loaded) |
 | `-retain-blocked-prompts FILE` |  | append blocked prompts to this red-team regression probe FILE (opt-in) |
 | `-retention duration` | `720h0m0s` | how long the local store keeps findings and decisions |
+| `-session-from-connection` |  | take the gateway's downstream connection as the session where no claim or session header gave one (ext\_proc only; needs the request attributes connection.id, source.address and source.port from an authenticated gateway). A client starts a new session by reconnecting (ADR-0044) |
 | `-session-header HEADER` |  | trusted HEADER with the session id the gateway asserts (a JWT sid it verified; ext\_proc only; the gateway must strip it from client input) (ADR-0044) |
 | `-session-keys DIR` |  | DIR of session keys, one file per key named by its id (a mounted Secret): verifies the session claims SDK hooks sign for AgentPolicies that name sessionKeys (ADR-0044) |
 | `-session-max-per-agent int` | `10000` | live session keys (sessions, conversations, reply links) one agent identity keeps in the session store, and with -flow-store=jetstream apart from them its first-seen session keys (every replica must use the same value); past it the turns of that agent's new sessions get CG-MT-004, which blocks with the profile's default action unless a profile rule for CG-MT-004 says otherwise (callers without an identity, who share one bound, are flagged), so one identity cannot fill the store for the others |

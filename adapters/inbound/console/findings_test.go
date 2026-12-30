@@ -3,6 +3,7 @@ package console
 import (
 	"context"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -54,15 +55,15 @@ func TestFindingsTermsAreChipsThatRemoveThemselves(t *testing.T) {
 }
 
 func TestFindingsTableIsOneLinePerFinding(t *testing.T) {
-	b := findingsPage(t, "/findings?q=since%3A24h")
+	b := findingsPage(t, "/findings?q=since%3A24h&group=none")
 	for _, want := range []string{
 		// the title comes from the catalog, the id stays visible
 		`title="Direct prompt injection">Direct prompt injection</a><code class="id">CG-PI-001</code>`,
 		// the asset is the tool, then the route, then the agent's name
-		`title="tool refund">refund</span>`, `title="route chat">chat</span>`,
+		`title="tool refund"><span class="leaf">refund</span></span>`, `title="route chat"><span class="leaf">chat</span></span>`,
 		`<span class="act block">Blocked</span>`, `<span class="sev critical">Critical</span>`,
 		`aria-current="page">Last 24 hours</a>`,
-		`href="/findings?open=f-1&amp;q=since%3A24h"`,
+		`href="/findings?group=none&amp;open=f-1&amp;q=since%3A24h"`,
 	} {
 		if !strings.Contains(b, want) {
 			t.Errorf("missing %s", want)
@@ -142,6 +143,66 @@ func TestFindingsFilterMenuIncludesAndExcludes(t *testing.T) {
 	} {
 		if !strings.Contains(b, want) {
 			t.Errorf("missing %s", want)
+		}
+	}
+}
+
+// Without ?group= the list is grouped by detection: the title and the id are
+// said once in the heading, each row says where the finding is, and the most
+// severe detection comes first whatever the store's order.
+func TestFindingsAreGroupedByDetectionMostSevereFirst(t *testing.T) {
+	b := findingsPage(t, "/findings?q=since%3A24h")
+	for _, want := range []string{
+		"Most severe first, grouped by detection",
+		`<span class="grp-t">Direct prompt injection</span><code class="id">CG-PI-001</code>`,
+		`<th scope="col">Where</th>`,
+		`href="/findings?open=f-1&amp;q=since%3A24h"`,
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(b, `class="w-asset">Asset</th>`) {
+		t.Error("the row already says where: no second Asset column")
+	}
+	last := 5
+	for _, m := range regexp.MustCompile(`<span class="grp-h"><span class="sev (\w+)">`).FindAllStringSubmatch(b, -1) {
+		if r := sevRank[m[1]]; r > last {
+			t.Fatalf("group %s comes after a less severe one", m[1])
+		} else {
+			last = r
+		}
+	}
+	if last == 5 {
+		t.Fatal("no group heading carries a severity")
+	}
+}
+
+func TestPathPartsKeepTheEndWhole(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"":                                  {"", ""},
+		"refund":                            {"", "refund"},
+		"billing/refund":                    {"billing/", "refund"},
+		"a/b/c":                             {"a/b/", "c"},
+		"examples/repo/skills/pdf/SKILL.md": {"examples/repo/skills/", "pdf/SKILL.md"},
+		"dir/":                              {"", "dir/"},
+	} {
+		if got := pathParts(in); got != want {
+			t.Errorf("pathParts(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestOverviewAnswer(t *testing.T) {
+	item := func(l string) Attention { return Attention{Level: l} }
+	for want, at := range map[string][]Attention{
+		"":                       nil,
+		"1 thing needs you now.": {item(lvlUrgent)},
+		"Nothing is urgent. 2 things are worth a look when you have time.": {item(lvlSoon), item(lvlNote)},
+		"1 thing needs you now, and 2 more can wait. Work from the top.":   {item(lvlUrgent), item(lvlSoon), item(lvlNote)},
+	} {
+		if got := (Overview{Attention: at}).Answer(); got != want {
+			t.Errorf("Answer = %q, want %q", got, want)
 		}
 	}
 }

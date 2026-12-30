@@ -23,13 +23,14 @@ type Provenance struct {
 	RecordErr, LookupErr error
 
 	mu sync.Mutex
-	m  map[domain.ProvenanceKey]*[3]provLabel
+	m  map[domain.ProvenanceKey]*[4]provLabel
 }
 
 type provLabel struct {
 	values    map[domain.ValueHash]struct{}
 	expires   time.Time
 	saturated bool
+	sources   domain.SourceList[domain.ValueHash]
 }
 
 func provIndex(l domain.ProvenanceLabel) (int, error) {
@@ -40,11 +41,13 @@ func provIndex(l domain.ProvenanceLabel) (int, error) {
 		return 1, nil
 	case domain.LabelDefinition:
 		return 2, nil
+	case domain.LabelFlagged:
+		return 3, nil
 	}
 	return 0, fmt.Errorf("fakes: unknown provenance label %d", l)
 }
 
-func provLive(s *[3]provLabel, now time.Time) bool {
+func provLive(s *[4]provLabel, now time.Time) bool {
 	for i := range s {
 		if s[i].values != nil && now.Before(s[i].expires) {
 			return true
@@ -65,7 +68,7 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.m == nil {
-		p.m = map[domain.ProvenanceKey]*[3]provLabel{}
+		p.m = map[domain.ProvenanceKey]*[4]provLabel{}
 	}
 	s := p.m[key]
 	if s != nil && !provLive(s, now) {
@@ -83,7 +86,7 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 				return ports.ErrCapacity
 			}
 		}
-		s = &[3]provLabel{}
+		s = &[4]provLabel{}
 		p.m[key] = s
 	}
 	l := &s[idx]
@@ -100,6 +103,9 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 		}
 		l.values[h] = struct{}{}
 	}
+	for _, src := range rec.Sources {
+		l.sources.Add(src.Source, src.Values, func(h domain.ValueHash) bool { _, ok := l.values[h]; return ok })
+	}
 	return nil
 }
 
@@ -115,7 +121,7 @@ func (p *Provenance) Lookup(_ context.Context, key domain.ProvenanceKey, hashes 
 		if k.Agent != key.Agent {
 			continue
 		}
-		for i := range s {
+		for i := range s[:3] { // LabelFlagged is not agent-wide
 			if s[i].values != nil && now.Before(s[i].expires) {
 				v.AgentLive |= domain.ProvenanceLabel(1 << i)
 			}
@@ -135,6 +141,7 @@ func (p *Provenance) Lookup(_ context.Context, key domain.ProvenanceKey, hashes 
 		if l.saturated {
 			v.Saturated |= bit
 		}
+		l.sources.AddTo(&v, bit, hashes, func(i int) domain.ValueHash { return hashes[i] })
 		for _, h := range hashes {
 			if _, ok := l.values[h]; ok {
 				v.Labels[h] |= bit

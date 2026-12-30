@@ -52,7 +52,7 @@ func (e *Engine) injectCredential(ctx context.Context, m Meta, rt Route, p *pars
 		reason = e.mint(ctx, m, p, rt.Credential.Audience, body, out)
 	}
 	if reason != "" {
-		out.block(m.RequestID, reason)
+		e.blockRequest(m, out, reason)
 		e.finish(p, out)
 	}
 }

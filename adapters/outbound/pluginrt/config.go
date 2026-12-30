@@ -15,8 +15,13 @@ import (
 	"github.com/ayege/cigua/core/domain"
 )
 
-// KindScanner is the Kind of a batch Scanner plugin.
-const KindScanner = "Scanner"
+// The Kinds of a plugin: a Detector judges traffic, an Extractor turns
+// media into text, a Scanner judges files in a batch scan.
+const (
+	KindDetector  = "Detector"
+	KindExtractor = "Extractor"
+	KindScanner   = "Scanner"
+)
 
 // PluginSpec mirrors the spec of the CiguaPlugin CRD so one file works
 // locally and in-cluster.
@@ -69,6 +74,19 @@ type PluginSpec struct {
 	// (CG-SC-011); a scanner that states nothing reads none, except the
 	// reference pickle scanner, which ships its own (PickleReads).
 	Reads []domain.ReadClaim `json:"reads,omitempty"`
+	// BringYourOwn records why the operator runs a plugin Cigua does not
+	// admit (ADR-0079): not a reference plugin of the plugin index, or a
+	// +byo build. It turns the protection review's CG-POS-030 finding into
+	// information; it does not lift a profile's spec.detectors.source:
+	// admitted.
+	BringYourOwn string `json:"bringYourOwn,omitempty"`
+	// NotAdmitted is why the plugin index does not admit the plugin, set by
+	// MarkAdmission; "" when it does.
+	NotAdmitted string `json:"-"`
+
+	// unavailable, when set, is why the plugin cannot run; a scan names it
+	// and fails closed. Only BuiltinConfig sets it.
+	unavailable string
 }
 
 // Config is a plugins file (cigua-plugins.yaml).

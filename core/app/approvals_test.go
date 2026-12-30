@@ -853,3 +853,32 @@ func TestApprovalAndFlowOutcomesAreReported(t *testing.T) {
 		t.Fatalf("decisions = %+v, want approved after 90s and denied after 10m, the refused one not counted", decisions)
 	}
 }
+
+// The name a key holder gives for the person deciding is recorded beside the
+// approver: cleaned, on the approval and on the decision event, and it never
+// takes part in the checks on the approver.
+func TestDecisionOnBehalfOfAPerson(t *testing.T) {
+	ctx := context.Background()
+	sink := &decisionSink{}
+	clock := &fakes.Clock{T: t0}
+	uc := &ApproveToolCalls{Store: &fakes.Approvals{}, Clock: clock, IDs: &fakes.IDGen{},
+		Decisions: &DecisionLog{Publisher: sink, Clock: clock, IDs: &fakes.IDGen{}}}
+	held, err := uc.Request(ctx, domain.ToolCall{Agent: "spiffe://a/bot", Tool: "refund"}, "refunds are held")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := uc.Decide(ctx, held.ID, true, "spiffe://a/bot", "", OnBehalfOf("alice")); !errors.Is(err, ErrSelfApproval) {
+		t.Fatalf("a name let the agent approve itself: %v", err)
+	}
+	a, err := uc.Decide(ctx, held.ID, true, "console", "", OnBehalfOf(" alice\nbob "))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Approver != "console" || a.DecidedBy != domain.CapField("alice\nbob") || strings.Contains(a.DecidedBy, "\n") || a.Reason != "" {
+		t.Fatalf("approval = %+v", a)
+	}
+	e := sink.events[len(sink.events)-1]
+	if e.Kind != domain.KindApprovalDecided || e.Actor != "console" || e.DecidedBy != a.DecidedBy || len(e.Reasons) != 0 {
+		t.Fatalf("event = %+v", e)
+	}
+}

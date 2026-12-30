@@ -25,8 +25,12 @@ type SessionOrigin string
 const (
 	SessionFromClaim   SessionOrigin = "claim"   // a session claim the framework hook signed
 	SessionFromGateway SessionOrigin = "gateway" // the gateway's session header (a JWT sid it verified)
-	SessionFromKey     SessionOrigin = "key"     // the Scan API key's task binding
-	SessionFromClient  SessionOrigin = "client"  // the client's own id (sessionSource: client)
+	// SessionFromConnection: the downstream connection the gateway reports
+	// (ADR-0044 amendment 4). The agent cannot name another connection's
+	// session, but it starts a new one by reconnecting.
+	SessionFromConnection SessionOrigin = "connection"
+	SessionFromKey        SessionOrigin = "key"    // the Scan API key's task binding
+	SessionFromClient     SessionOrigin = "client" // the client's own id (sessionSource: client)
 	// SessionClientIgnored: the client named a session id that the agent's
 	// policy does not accept, and no other source gave one; the request has
 	// no session id.
@@ -40,9 +44,10 @@ const (
 )
 
 // Verified reports a session id the agent did not choose: a signed claim,
-// the gateway or the Scan API key's task binding.
+// the gateway (its header or the connection) or the Scan API key's task
+// binding.
 func (o SessionOrigin) Verified() bool {
-	return o == SessionFromClaim || o == SessionFromGateway || o == SessionFromKey
+	return o == SessionFromClaim || o == SessionFromGateway || o == SessionFromConnection || o == SessionFromKey
 }
 
 // Parent session origins (ToolCall.ParentSource; decision field

@@ -80,5 +80,12 @@ check "plugins.tls=false: plaintext is stated per plugin" 'has "$plugins" "endpo
 check "plugins.tls=false: no SVID, gRPC readiness" '! has "$coraza" "CIGUA_TLS" && has "$coraza" "readinessProbe: {grpc: {port: 50061}}" && ! has "$guard" "plugin-svid"'
 check "plugins.tls=false: no CertificateRequest permission" '[ -z "$(doc RoleBinding cigua-svid "${off[@]}")" ]'
 
+# The guard reads its plugins file at start: without a restart a detector or
+# extractor that an upgrade adds would inspect nothing.
+tmpl() { doc Deployment cigua-guard "$@" | sed -n '/^  template:/,$p'; }
+two='guard.detectors=[{"name":"coraza-crs","endpoint":"cigua-coraza:50061"},{"name":"extra","endpoint":"extra:50051","identity":"spiffe://cluster.local/ns/x/sa/extra"}]'
+check "a changed detector list rolls the guard" '[ -n "$(tmpl --set-json "$two")" ] && [ "$(tmpl)" != "$(tmpl --set-json "$two")" ]'
+check "an extractor that is switched on rolls it" '[ "$(tmpl)" != "$(tmpl --set extractors.doc-extractor.enabled=true)" ]'
+check "an unchanged plugins file does not" '[ "$(tmpl)" = "$(tmpl --set worker.replicas=2 --set extractors.doc-extractor.port=1234)" ]'
 [ $fail -eq 0 ] || { echo "==> chart plugin mTLS: FAIL"; exit 1; }
 echo "==> chart plugin mTLS: PASS"

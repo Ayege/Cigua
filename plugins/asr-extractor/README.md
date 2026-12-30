@@ -64,5 +64,9 @@ cigua plugin verify --kind extractor --endpoint 127.0.0.1:50073 \
   (ultrasonic or adversarial perturbations) is not detected.
 - CPU transcription runs at roughly 5–10x real time for `small` int8; set the
   guard's `multimodal.maxSeconds` and `timeoutMs` to match.
-- PyAV ships FFmpeg under LGPL-2.1 (dynamically linked, isolated process):
-  record it in ADR-0014 before publishing the image.
+- The image ships an audio-only FFmpeg under LGPL-2.1-or-later (built from
+  source, dynamically linked, used only in the isolated process) and no GPL
+  codec; whoever distributes it must offer that FFmpeg's source
+  ([ADR-0014](../../docs/adr/0014-multimodal-extraction.md), amendment of
+  2026-12-28). A local `uv run` uses PyAV's own wheel instead, which bundles
+  x264 and x265 (GPL-2.0-or-later).

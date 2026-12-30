@@ -20,9 +20,9 @@ type Held struct {
 	Left       string // time left ("12m"); "" once expired
 	Urgent     bool   // expires within UrgentWithin
 	Expired    bool
-	Why        []string // why the guard held it, in sentences
-	Digest     string   // what the decision log records for the arguments
-	Privileged bool     // approving asks to confirm (privilegedCall)
+	Hold       activity.HoldView // why the guard held it
+	Digest     string            // what the decision log records for the arguments
+	Privileged bool              // approving asks to confirm (needsReview)
 }
 
 // Decision is a decided approval: who decided, and the reason they gave.
@@ -47,13 +47,20 @@ const (
 // consoleTag marks a reason the console sent: "[console:alice] reason".
 const consoleTag = "[console:"
 
-// ApproverTag is the prefix the console puts on a decision's reason, so the
-// guard's record names the person behind the console's key.
-func ApproverTag(user string) string { return consoleTag + user + "] " }
+// ApproverTag is the prefix the console puts on a decision's reason for a
+// guard that does not take decided_by, so the guard's record names the
+// person behind the console's key. The name cannot close the tag early.
+func ApproverTag(user string) string {
+	return consoleTag + strings.ReplaceAll(app.PersonName(user), "]", ")") + "] "
+}
 
 // splitTag returns the person a console decision names and the reason
-// without the tag; other decisions keep their approver and reason.
+// without the tag; other decisions keep their approver and reason. A guard
+// that recorded decided_by wrote no tag, so its reason is shown as written.
 func splitTag(a domain.Approval) (who, why string) {
+	if a.DecidedBy != "" {
+		return a.DecidedBy, a.Reason
+	}
 	if rest, ok := strings.CutPrefix(a.Reason, consoleTag); ok {
 		if name, reason, ok := strings.Cut(rest, "] "); ok {
 			return name, reason
@@ -63,6 +70,15 @@ func splitTag(a domain.Approval) (who, why string) {
 		}
 	}
 	return a.Approver, a.Reason
+}
+
+// argsDigest is what the decision log records for an approval's arguments.
+// The arguments here may be masked, so the digest the guard kept comes first.
+func argsDigest(a domain.Approval) string {
+	if a.Held != nil && a.Held.Event.ArgsDigest != "" {
+		return a.Held.Event.ArgsDigest
+	}
+	return app.ArgsDigest(a.Arguments)
 }
 
 // toolClass is the class the agent's first matching AgentPolicy gives the
@@ -85,6 +101,13 @@ func toolClass(policies []*v1alpha1.AgentPolicy, a domain.Approval) string {
 		}
 	}
 	return ""
+}
+
+// needsReview reports whether approving a call of this class takes the confirm
+// step: a privileged tool, and a tool no class names, which the guard treats
+// as privileged (ADR-0016, fail closed).
+func needsReview(class string) bool {
+	return class == string(domain.ClassPrivileged) || class == ""
 }
 
 // classWords say what a tool class means for the person deciding.
@@ -147,7 +170,7 @@ func FilterApprovals(v ApprovalsView, q url.Values, classes map[string]string, m
 		FilterSelect{Key: fieldClass, Label: "Tool class", Options: classOpts},
 		FilterSelect{Key: keyExpires, Label: "Expires", Options: []Option{{Value: expiresHour, Label: "Within 1 hour", Selected: q.Get(keyExpires) == expiresHour}}},
 		FilterSelect{Key: "status", Label: labelDecision, Options: options(q, "status", sts...)},
-		FilterSelect{Key: keyApprover, Label: "Decided by", Options: []Option{{Value: approverMe, Label: "Me", Selected: q.Get(keyApprover) == approverMe}}})
+		FilterSelect{Key: keyApprover, Label: labelDecidedBy, Options: []Option{{Value: approverMe, Label: "Me", Selected: q.Get(keyApprover) == approverMe}}})
 	for i, c := range v.Filters.Chips {
 		switch c.Key {
 		case "agent":
@@ -175,7 +198,7 @@ func FilterApprovals(v ApprovalsView, q url.Values, classes map[string]string, m
 		if class == "" {
 			class = unclassified
 		}
-		return contains(q.Get("q"), a.Agent, a.Server, a.Tool, a.Reason, a.Approver, a.ID) &&
+		return contains(q.Get("q"), a.Agent, a.Server, a.Tool, a.Reason, a.Approver, a.DecidedBy, a.ID) &&
 			matchAny(q, "agent", []string{a.Agent}) && matchAny(q, "tool", []string{a.Server + "/" + a.Tool}) && matchAny(q, fieldClass, []string{class})
 	}
 	decidedOnly := q.Get("status") != "" || q.Get(keyApprover) != ""
@@ -186,8 +209,8 @@ func FilterApprovals(v ApprovalsView, q url.Values, classes map[string]string, m
 			continue
 		}
 		v.Pending = append(v.Pending, a)
-		h := Held{Approval: a, Class: classes[a.ID], Why: activity.ReasonSentences(a.Reason), Digest: app.ArgsDigest(a.Arguments)}
-		h.Privileged = h.Class == string(domain.ClassPrivileged)
+		h := Held{Approval: a, Class: classes[a.ID], Hold: activity.Hold(a), Digest: argsDigest(a)}
+		h.Privileged = needsReview(h.Class)
 		if d := a.ExpiresAt.Sub(now); d > 0 {
 			h.Left, h.Urgent = left(d), d < UrgentWithin
 		} else {

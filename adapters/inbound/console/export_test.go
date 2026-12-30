@@ -146,7 +146,7 @@ func TestPageFilters(t *testing.T) {
 	if v := FilterCampaigns(cs, q("gate=failed")); len(v.Campaigns) != 1 {
 		t.Fatal("gate failed")
 	}
-	if v := FilterCampaigns(cs, q("gate=passed")); len(v.Campaigns) != 0 || v.Filters.Total != 1 {
+	if v := FilterCampaigns(cs, q("gate=passed")); len(v.Campaigns) != 0 || v.Filters.Total != 2 {
 		t.Fatal("gate passed")
 	}
 	av := BuildApprovals(f.approvals)
@@ -170,7 +170,7 @@ func TestFilteredPagesRender(t *testing.T) {
 		"/routes?risk=none":           "No route matches these filters",
 		"/plugins?state=not+ready":    "No plugin matches these filters",
 		"/redteam?gate=passed":        "No campaign matches these filters",
-		"/agents?q=nobody":            "No AgentPolicy matches these filters",
+		"/agents?q=nobody":            "No agent policy matches these filters",
 		"/approvals?status=denied":    "No waiting call matches these filters",
 		"/alerts?state=never":         "No rule matches these filters",
 		"/supply-chain?trust=revoked": "evil-skill",

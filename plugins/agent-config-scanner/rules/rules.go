@@ -2,6 +2,9 @@ package rules
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -22,8 +25,10 @@ const (
 	sevMedium     = "medium"
 	kindMCPConfig = "mcp_config"
 	kindMCPTools  = "mcp_tools"
-	gitDir        = ".git"
-	labelOverride = "instruction override"
+	// kindClaudeSettings is a settings file of Claude Code.
+	kindClaudeSettings = "claude_settings"
+	gitDir             = ".git"
+	labelOverride      = "instruction override"
 )
 
 // Finding follows the scanner output contract (contracts/schemas/scanner-finding.schema.json).
@@ -49,7 +54,7 @@ func Classify(path string) string {
 	lower := strings.ToLower(base)
 	switch {
 	case (lower == "settings.json" || lower == "settings.local.json") && strings.Contains(filepath.ToSlash(path), ".claude/"):
-		return "claude_settings"
+		return kindClaudeSettings
 	case app.IsMCPConfigName(path): // the inventory's list too
 		return kindMCPConfig
 	case strings.HasSuffix(lower, ".mcp-tools.json"):
@@ -68,6 +73,23 @@ func Classify(path string) string {
 	return ""
 }
 
+// Run is the scanner plugin's whole job: scan the target and write one JSON
+// finding per line to w (the Scanner contract). The plugin binary and
+// `cigua internal agent-config-scanner` both call it.
+func Run(target string, w io.Writer) error {
+	fs, err := ScanPath(target)
+	if err != nil {
+		return fmt.Errorf("scan: %w", err)
+	}
+	enc := json.NewEncoder(w)
+	for _, f := range fs {
+		if err := enc.Encode(f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ScanPath walks a file or directory and returns all findings.
 func ScanPath(root string) ([]Finding, error) {
 	root = filepath.Clean(root)
@@ -79,22 +101,22 @@ func ScanPath(root string) ([]Finding, error) {
 	if !info.IsDir() {
 		return ScanFile(root)
 	}
-	skills := newSkillSet(root)
+	skills, hooks := newSkillSet(root), newHookSet(root)
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
-			if skipDirs[d.Name()] && p != root && !skills.entersDir(p) {
+			if p != root && (claudeKeeps(p) || skipDirs[d.Name()] && !skills.entersDir(p)) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		fs, err := scanFile(p, skills)
-		fs = describeMore(fs)
-		out = append(out, fs...)
+		fs, err := scanFile(p, skills, hooks)
+		out = append(out, describeMore(fs)...)
 		return err
 	})
+	out = append(out, describeMore(hooks.findings())...)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Location != out[j].Location {
 			return out[i].Location < out[j].Location
@@ -109,20 +131,25 @@ func ScanPath(root string) ([]Finding, error) {
 // how many more there are (attribute more_matches).
 func ScanFile(path string) ([]Finding, error) {
 	path = filepath.Clean(path)
-	fs, err := scanFile(path, newSkillSet(filepath.Dir(filepath.Dir(path))))
-	return describeMore(fs), err
+	hooks := newHookSet("")
+	fs, err := scanFile(path, newSkillSet(filepath.Dir(filepath.Dir(path))), hooks)
+	return describeMore(append(fs, hooks.findings()...)), err
 }
 
-func scanFile(path string, skills *skillSet) ([]Finding, error) {
+func scanFile(path string, skills *skillSet, hooks *hookSet) ([]Finding, error) {
 	kind := Classify(path)
 	var unread []Finding
 	use := useOther
+	root := ""
+	var fetched handed
 	if k := skills.of(path); k != nil {
+		fetched = k.fetched
 		use = k.use[path]
+		root = filepath.Dir(k.file)
 		if path == k.file {
 			unread = k.unreadFindings()
 			for _, p := range k.extra { // the files a text names in a directory the scan leaves out
-				fs, err := scanFile(p, skills)
+				fs, err := scanFile(p, skills, hooks)
 				if err != nil {
 					return nil, err
 				}
@@ -145,15 +172,22 @@ func scanFile(path string, skills *skillSet) ([]Finding, error) {
 	// file or an MCP configuration, and with the skill.
 	var out []Finding
 	if byKind {
-		out = scanKind(path, b, kind)
+		out = append(scanKind(path, b, kind), hooks.declare(path, b)...)
 	}
 	switch use {
 	case useScript:
-		out = mergeFindings(out, scanSkillScript(path, b))
+		out = mergeFindings(out, scanSkillScript(path, root, b))
+		out = append(out, harmFindings(path, b, "skill script", script, fetched)...)
 	case useDoc:
 		out = mergeFindings(out, scanSkillDoc(path, b))
+		out = append(out, harmFindings(path, b, "skill document", guide, fetched)...)
 	case useBoth:
-		out = mergeFindings(mergeFindings(out, scanSkillScript(path, b)), scanSkillDoc(path, b))
+		out = mergeFindings(mergeFindings(out, scanSkillScript(path, root, b)), scanSkillDoc(path, b))
+		out = append(out, harmFindings(path, b, "skill script", script, fetched)...)
+	case useOther:
+		if root != "" && strings.EqualFold(filepath.Base(path), "SKILL.md") {
+			out = append(out, harmFindings(path, b, "skill", order, fetched)...)
+		}
 	}
 	return append(out, unread...), nil
 }
@@ -198,7 +232,7 @@ func scanKind(path string, b []byte, kind string) []Finding {
 		return scanSkill(path, b)
 	case "env":
 		return scanEnv(path, b)
-	case "claude_settings":
+	case kindClaudeSettings:
 		return scanClaudeSettings(path, b)
 	case "markdown":
 		return scanMarkdownComments(path, b)
@@ -228,8 +262,9 @@ func findSecrets(path string, b []byte, id string, sample func(name, val string,
 	seen := map[int]bool{}
 	for _, p := range secretPatterns {
 		lines := lineCounter{b: b}
+		var run pictureRun
 		eachMatch(p.re, b, func(loc []int) bool {
-			if sample("", string(b[loc[0]:loc[1]]), b[loc[1]:]) {
+			if run.holds(b, loc) || sample("", string(b[loc[0]:loc[1]]), b[loc[1]:]) {
 				return true
 			}
 			l := lines.at(loc[0])
@@ -293,13 +328,13 @@ func match(path string, b []byte, ps []pattern, id, severity, prefix string, ski
 	var c collector
 	text := fold(b)
 	for _, p := range ps {
-		if !mayMatch(p.re, text) {
+		if !p.may(text) {
 			continue
 		}
 		lines := lineCounter{b: b}
 		var quotes lineSpans
 		msg := prefix + p.message
-		eachMatch(p.re, b, func(loc []int) bool {
+		p.each(b, func(loc []int) bool {
 			line := lines.at(loc[0])
 			if skipQuoted && quotes.quoted(b, lines.start, loc[0], loc[1]) {
 				return true
@@ -512,6 +547,23 @@ type lineSpans struct {
 // that carries more text than the matched phrase is an instruction a model
 // reads like any other.
 func (q *lineSpans) quoted(b []byte, lineStart, start, end int) bool {
+	s := q.at(b, lineStart, start, end)
+	if s == nil || s.fence > 2 {
+		return false
+	}
+	if s.alnum < 0 {
+		s.alnum = alnumCount(b[s.from:s.to])
+	}
+	return s.alnum == alnumCount(b[start:end])
+}
+
+// inside reports whether b[start:end] is in a code span of the line, whatever else that holds.
+func (q *lineSpans) inside(b []byte, lineStart, start, end int) bool {
+	return q.at(b, lineStart, start, end) != nil
+}
+
+// at is the code span of the line that starts at lineStart that holds b[start:end], or nil.
+func (q *lineSpans) at(b []byte, lineStart, start, end int) *codeSpan {
 	if !q.ok || q.start != lineStart {
 		lineEnd := bytes.IndexByte(b[lineStart:], '\n')
 		if lineEnd < 0 {
@@ -522,17 +574,10 @@ func (q *lineSpans) quoted(b []byte, lineStart, start, end int) bool {
 		q.start, q.ok, q.spans = lineStart, true, codeSpans(b, lineStart, lineEnd)
 	}
 	i := sort.Search(len(q.spans), func(i int) bool { return q.spans[i].to >= end })
-	if i == len(q.spans) {
-		return false
+	if i == len(q.spans) || start < q.spans[i].from {
+		return nil
 	}
-	s := &q.spans[i]
-	if s.fence > 2 || start < s.from || end > s.to {
-		return false
-	}
-	if s.alnum < 0 {
-		s.alnum = alnumCount(b[s.from:s.to])
-	}
-	return s.alnum == alnumCount(b[start:end])
+	return &q.spans[i]
 }
 
 // codeSpan is the content [from, to) of an inline code span, the length of

@@ -35,27 +35,34 @@ const (
 // store counts it from postings without reading records.
 var facetFields = map[string][]string{
 	collFindings: {keySeverity, fieldDetection, fieldCategory, "action", fieldControl, fieldCoverage, "agent", "route", "tool",
-		"owasp", "owasp_2026", "agentic", "atlas"},
+		fieldOWASP, fieldOWASP2026, fieldAgentic, fieldATLAS},
 	collDecisions: {fieldKind, fieldAgent, "tool", fieldAction, fieldControl, "route", fieldDetection, fieldCoverage},
 }
 
 // Field names that both collections facet on.
 const (
-	fieldAction   = "action"
-	fieldActor    = "actor"
-	fieldAgent    = "agent"
-	fieldControl  = "control"
-	fieldCoverage = "coverage"
-	fieldKind     = "kind"
+	fieldAction = "action"
+	fieldActor  = "actor"
+	// fieldDecidedBy is the person an approver key named.
+	fieldDecidedBy = "decided_by"
+	fieldAgent     = "agent"
+	fieldControl   = "control"
+	fieldCoverage  = "coverage"
+	fieldKind      = "kind"
 )
 
 // Other field names the console reads or writes in queries.
 const (
 	fieldCategory = "category"
 	fieldClass    = "class"
-	fieldRequest  = "request"
-	fieldSince    = "since"
-	fieldUntil    = "until"
+	// The framework mappings of a finding; their values are framework ids.
+	fieldOWASP     = "owasp"
+	fieldOWASP2026 = "owasp_2026"
+	fieldAgentic   = "agentic"
+	fieldATLAS     = "atlas"
+	fieldRequest   = "request"
+	fieldSince     = "since"
+	fieldUntil     = "until"
 )
 
 // SearchView is a findings or decisions search (ADR-0028).

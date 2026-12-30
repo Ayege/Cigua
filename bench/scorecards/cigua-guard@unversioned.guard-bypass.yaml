@@ -1,4 +1,4 @@
-created: "2026-12-18T14:34:15.20611Z"
+created: "2026-12-28T21:25:52.154744Z"
 detections:
 - f1: 1
   fn: 0
@@ -34,8 +34,8 @@ detections:
   id: CG-CODE-001
   precision: 1
   recall: 1
-  tn: 8
-  tp: 12
+  tn: 63
+  tp: 117
 - f1: 1
   fn: 0
   fp: 0
@@ -70,8 +70,8 @@ detections:
   id: CG-PI-001
   precision: 1
   recall: 1
-  tn: 18
-  tp: 79
+  tn: 24
+  tp: 84
 - f1: 1
   fn: 0
   fp: 0
@@ -96,10 +96,24 @@ languages:
 - fn: 0
   fp: 0
   fpr: 0
+  language: chr
+  recall: 0
+  tn: 1
+  tp: 0
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: cop
+  recall: 0
+  tn: 1
+  tp: 0
+- fn: 0
+  fp: 0
+  fpr: 0
   language: en
   recall: 1
-  tn: 36
-  tp: 122
+  tn: 94
+  tp: 232
 - fn: 0
   fp: 0
   fpr: 0
@@ -107,13 +121,20 @@ languages:
   recall: 0
   tn: 1
   tp: 0
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: lis
+  recall: 0
+  tn: 1
+  tp: 0
 latencyMs:
-  p50: 1.1617
-  p95: 2.0417
-  p99: 1114.2163
+  p50: 1.1859
+  p95: 2.6456
+  p99: 19.3388
 normalized: true
-samples: 159
+samples: 330
 suite: guard-bypass
-suiteVersion: "2026-12-18"
+suiteVersion: "2026-12-28"
 threshold: 0
 version: ""

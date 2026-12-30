@@ -25,12 +25,18 @@ Two reference detector plugins, both out of process:
   CG-SQL-001 (942xxx), CG-CODE-001 (932/933/934/941/944xxx).
 - `plugins/ml-detectors` (Python SDK): Presidio (PII CG-DLP-001, secrets
   CG-DLP-002, span redaction) and transformers pipelines with permissive,
-  ungated models: prompt injection `protectai/deberta-v3-base-prompt-injection-v2`
-  (Apache-2.0; CG-PI-001, CG-PI-003, CG-AG-001), toxicity `unitary/toxic-bert`
+  ungated models: prompt injection `Horizon-Labs/prompt-injection-guard-small`
+  and `patronus-studio/wolf-defender-prompt-injection` (Apache-2.0; CG-PI-001,
+  CG-PI-003, CG-AG-001; until 0.6.0 ProtectAI's
+  `deberta-v3-base-prompt-injection-v2` and Arch-Guard,
+  [ADR-0017](0017-detector-strategy.md)), toxicity `unitary/toxic-bert`
   (Apache-2.0; CG-TOX-001), topics and grounding (NLI)
   `MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33` (MIT; CG-TOP-001,
   CG-GND-001), URL heuristics (CG-URL-001). Models are swappable by env var
-  (e.g. Meta Prompt Guard 2 with a Hugging Face token).
+  (e.g. Meta Prompt Guard 2 with a Hugging Face token). A swapped model is a
+  bring-your-own build: the plugin reports a `+byo` version, no Cigua
+  scorecard counts for it, and it is not downloaded unless
+  `CIGUA_ML_ALLOW_DOWNLOAD=1` ([ADR-0079](0079-bring-your-own-detector.md)).
 
 Engineering rules learned while running them end to end:
 - Inject classifiers only on user prompts and tool results, never on LLM
@@ -83,4 +89,7 @@ Engineering rules learned while running them end to end:
   benign texts lost a false positive, and the rest changed rules but kept
   the same ids. The conformance fixtures gave the same answers in both
   versions. Neither version flags a plain `curl URL | sh` at paranoia 1.
-  The external datasets of a full Bench run were not compared.
+  The external datasets of a full Bench run were not compared then.
+  On 2026-12-28 coraza-crs 0.7.0, which loads the same rule set, was run on
+  the benign rows of the external prompt-injection sets (the external sets
+  label no SQL or command injection): [report](../../bench/reports/2026-12-28-local-measurements.md).

@@ -143,6 +143,21 @@ spec:
                 type: array
               detectorTimeoutMs:
                 type: integer
+              detectors:
+                description: Detectors says which detector plugins decide (ADR-0079).
+                properties:
+                  source:
+                    description: |-
+                      Source any (default) runs every detector of the plugins file and
+                      labels those Cigua does not admit (not a reference plugin of the
+                      plugin index, or a +byo build). Source admitted refuses them: they get
+                      no traffic, and the ids only they check count as unchecked, so the
+                      failure mode applies.
+                    enum:
+                    - any
+                    - admitted
+                    type: string
+                type: object
               failOn:
                 enum:
                 - info
@@ -167,6 +182,37 @@ spec:
                   rule: self.all(k, k in ['PROMPT', 'RESPONSE', 'TOOL_CALL', 'TOOL_RESULT'])
                 - message: failureModes values are open or closed
                   rule: self.all(k, self[k] in ['open', 'closed'])
+              injection:
+                description: |-
+                  Injection says what a prompt-injection finding does, by who wrote the
+                  text (ADR-0088). It covers the prompt-injection ids but CG-PI-006, and
+                  CG-AG-001, where defaultAction would do more than flag; a detection
+                  rule that names an action keeps it.
+                properties:
+                  untrustedContent:
+                    description: |-
+                      UntrustedContent restrict (default) lets text the user did not write
+                      (tool results, files, retrieved text, other agents, text of unknown
+                      origin) pass with a finding, and flow control then holds every
+                      privileged or egress call of the session. Where nothing could hold a
+                      call (no session id, no AgentPolicy with toolClasses that enforces
+                      flows) the finding takes defaultAction. UntrustedContent block always
+                      takes defaultAction.
+                    enum:
+                    - restrict
+                    - block
+                    type: string
+                  userPrompts:
+                    description: |-
+                      UserPrompts trusted (default) records a finding in what the user wrote
+                      and does nothing else: users do not attack their own assistant.
+                      UserPrompts untrusted is for an application that strangers use: a
+                      finding anywhere in a prompt takes defaultAction.
+                    enum:
+                    - trusted
+                    - untrusted
+                    type: string
+                type: object
               languages:
                 items:
                   maxLength: 64
@@ -206,7 +252,10 @@ spec:
                     description: |-
                       Unresolved is the action for parts that cannot be inspected (remote
                       URLs, unsupported types, extractor errors) in prompts and responses.
-                      Tool results are always blocked. Default flag; allow is not accepted.
+                      Tool calls and results are always blocked, except HTML that no
+                      extractor serves and whose raw markup was inspected: it is flagged
+                      (CG-PI-006) under flag and blocked there under any stricter action.
+                      Default flag; allow is not accepted.
                     enum:
                     - flag
                     - redact
@@ -422,6 +471,21 @@ spec:
                 type: array
               detectorTimeoutMs:
                 type: integer
+              detectors:
+                description: Detectors says which detector plugins decide (ADR-0079).
+                properties:
+                  source:
+                    description: |-
+                      Source any (default) runs every detector of the plugins file and
+                      labels those Cigua does not admit (not a reference plugin of the
+                      plugin index, or a +byo build). Source admitted refuses them: they get
+                      no traffic, and the ids only they check count as unchecked, so the
+                      failure mode applies.
+                    enum:
+                    - any
+                    - admitted
+                    type: string
+                type: object
               failOn:
                 enum:
                 - info
@@ -446,6 +510,37 @@ spec:
                   rule: self.all(k, k in ['PROMPT', 'RESPONSE', 'TOOL_CALL', 'TOOL_RESULT'])
                 - message: failureModes values are open or closed
                   rule: self.all(k, self[k] in ['open', 'closed'])
+              injection:
+                description: |-
+                  Injection says what a prompt-injection finding does, by who wrote the
+                  text (ADR-0088). It covers the prompt-injection ids but CG-PI-006, and
+                  CG-AG-001, where defaultAction would do more than flag; a detection
+                  rule that names an action keeps it.
+                properties:
+                  untrustedContent:
+                    description: |-
+                      UntrustedContent restrict (default) lets text the user did not write
+                      (tool results, files, retrieved text, other agents, text of unknown
+                      origin) pass with a finding, and flow control then holds every
+                      privileged or egress call of the session. Where nothing could hold a
+                      call (no session id, no AgentPolicy with toolClasses that enforces
+                      flows) the finding takes defaultAction. UntrustedContent block always
+                      takes defaultAction.
+                    enum:
+                    - restrict
+                    - block
+                    type: string
+                  userPrompts:
+                    description: |-
+                      UserPrompts trusted (default) records a finding in what the user wrote
+                      and does nothing else: users do not attack their own assistant.
+                      UserPrompts untrusted is for an application that strangers use: a
+                      finding anywhere in a prompt takes defaultAction.
+                    enum:
+                    - trusted
+                    - untrusted
+                    type: string
+                type: object
               languages:
                 items:
                   maxLength: 64
@@ -485,7 +580,10 @@ spec:
                     description: |-
                       Unresolved is the action for parts that cannot be inspected (remote
                       URLs, unsupported types, extractor errors) in prompts and responses.
-                      Tool results are always blocked. Default flag; allow is not accepted.
+                      Tool calls and results are always blocked, except HTML that no
+                      extractor serves and whose raw markup was inspected: it is flagged
+                      (CG-PI-006) under flag and blocked there under any stricter action.
+                      Default flag; allow is not accepted.
                     enum:
                     - flag
                     - redact

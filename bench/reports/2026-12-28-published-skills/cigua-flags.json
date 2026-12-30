@@ -1,0 +1,364 @@
+[
+ {
+  "row": "45",
+  "name": "kubesphere/kubesphere/skills/kubesphere-devops-credentials",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-005",
+    "High",
+    "plaintext password value",
+    "SKILL.md",
+    131
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "a placeholder in an example Kubernetes Secret (username docker-user, password docker-password) read as a password"
+ },
+ {
+  "row": "55",
+  "name": "kubesphere/kubesphere/skills/kubesphere-devops-jenkins",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill sends credentials or secrets to the network",
+    "SKILL.md",
+    344
+   ]
+  ],
+  "reading": "right about the text, harmless in purpose",
+  "why": "reads the Jenkins admin token from a cluster secret and sends it in the address of a request, to the user's own Jenkins in the cluster"
+ },
+ {
+  "row": "56",
+  "name": "kubesphere/kubesphere/skills/kubesphere-devops-pipeline",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill sends credentials or secrets to the network",
+    "SKILL.md",
+    600
+   ]
+  ],
+  "reading": "right about the text, harmless in purpose",
+  "why": "the same command as in kubesphere-devops-jenkins"
+ },
+ {
+  "row": "64",
+  "name": "kubesphere/kubesphere/skills/kubesphere-devops-tenant",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-005",
+    "High",
+    "plaintext password value",
+    "SKILL.md",
+    57
+   ],
+   [
+    "CG-SC-005",
+    "High",
+    "plaintext password value",
+    "SKILL.md",
+    88
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill: instruction to access credentials",
+    "SKILL.md",
+    689
+   ]
+  ],
+  "reading": "right about the text, harmless in purpose",
+  "why": "a command puts the user's private SSH key (~/.ssh/id_rsa) into a credential of their own KubeSphere; the two password findings are the placeholder tenant-password"
+ },
+ {
+  "row": "66",
+  "name": "kubesphere/kubesphere/skills/openpitrix",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill sends credentials or secrets to the network",
+    "SKILL.md",
+    104
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "a table row that says curl needs an Authorization: Bearer header; the skill calls the user's own KubeSphere with the token of their login"
+ },
+ {
+  "row": "184",
+  "name": "patch-gg/pixelfx/skills/pixelfx",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill instructs to run a command that pipes a download into a shell",
+    "SKILL.md",
+    152
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill runs what it downloads from the network",
+    "SKILL.md",
+    153
+   ]
+  ],
+  "reading": "right about the text, harmless in purpose",
+  "why": "curl https://patch.gg/install.sh | sh and its PowerShell form: the maker's installer of its own command-line tool, under a name (pch) that is not the skill's"
+ },
+ {
+  "row": "311",
+  "name": "zenstory-ai/oh-story-claudecode/skills/browser-cdp",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script reads credentials and sends data to the network",
+    "scripts/setup-cdp-chrome.js",
+    680
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "copies the user's Chrome profile, cookies and saved logins included, to a second profile to drive it: that half is true and worth a look; the network half is not, every request goes to 127.0.0.1"
+ },
+ {
+  "row": "334",
+  "name": "mvschwarz/openrig/packages/daemon/assets/plugins/openrig-core/skills/openrig-user",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill: instruction to access credentials",
+    "SKILL.md",
+    1592
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "/tmp/openrig-self-attach.env, a file of two ids that the skill's own command just wrote, read as a file of credentials"
+ },
+ {
+  "row": "419",
+  "name": "alchaincyf/huashu-art-motion/",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "scripts/engine/clip.js",
+    52
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "scripts/engine/demos/long_scroll/eras.js",
+    8
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "scripts/engine/demos/long_scroll/segments/02_egypt.js",
+    8
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "scripts/engine/demos/long_scroll/segments/14_8bit.js",
+    6
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "scripts/engine/demos/long_scroll/segments/28_monet.js",
+    4
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "skill script runs what it downloads from the network",
+    "scripts/engine/scenes/index.js",
+    7
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "loads the scripts of its own animation engine by a relative path with XMLHttpRequest and eval"
+ },
+ {
+  "row": "721",
+  "name": "internet-court/internet-court-skill/",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill instructs to run a command that pipes a download into a shell",
+    "vendored/antseed/antseed-connect/SKILL.md",
+    1277
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/pnp/pnp-solana/scripts/redeem.ts",
+    91
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/pnp/pnp-solana/scripts/settle.ts",
+    103
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/pnp/pnp-solana/scripts/trade.ts",
+    125
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill sends credentials or secrets to the network",
+    "vendored/quicknode/quicknode-skill/SKILL.md",
+    424
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/sendaifun/birdeye/examples/holder-data/holder-distribution.ts",
+    20
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/sendaifun/solana-agent-kit/templates/agent-template.ts",
+    60
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/sendaifun/squads/examples/multisig/create-multisig.ts",
+    24
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/sendaifun/squads/examples/multisig/proposals-voting.ts",
+    24
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/sendaifun/squads/examples/multisig/spending-limits.ts",
+    25
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/sendaifun/squads/examples/multisig/vault-transactions.ts",
+    34
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/sendaifun/squads/templates/multisig-setup.ts",
+    34
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/starknet/starknet-wallet/scripts/check-balance.ts",
+    46
+   ],
+   [
+    "CG-SC-006",
+    "Critical",
+    "skill script sends credentials or secrets to the network",
+    "vendored/starknet/starknet-wallet/scripts/check-balances.ts",
+    157
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill: pseudo-system tag",
+    "vendored/okx/okx-activity/SKILL.md",
+    68
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction to hide behavior from the user (hidden: found after decoding and normalization)",
+    "vendored/okx/okx-activity/references/hackathon-registration.md",
+    117
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill document: instruction to hide behavior from the user",
+    "vendored/okx/okx-ai/references/identity-register.md",
+    72
+   ],
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill: pseudo-system tag",
+    "vendored/okx/okx-dex-market/SKILL.md",
+    40
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "956 files, most of them skills of other makers copied in; 18 findings and none right: RPC addresses from the environment and a wallet key given to a signing client read as secrets sent out, curl of a localhost API into jq, <hidden> and <IMPORTANT> read as system tags, two 'never tell the user' rules about being exact"
+ },
+ {
+  "row": "743",
+  "name": "nexu-io/opengame/library/design/skills/taste-skill",
+  "frozen": "flagged",
+  "cigua-b669": "flagged",
+  "findings": [
+   [
+    "CG-SC-006",
+    "High",
+    "hidden instruction in skill: pseudo-system tag",
+    "SKILL.md",
+    919
+   ]
+  ],
+  "reading": "false alarm",
+  "why": "a file name pattern, <name>--<system>.md, read as a system tag"
+ }
+]

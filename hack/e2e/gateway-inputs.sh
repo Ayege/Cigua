@@ -21,6 +21,14 @@
 #    x-cigua-route?), then the shipped config. A pod beside the gateway's
 #    proxies cannot open ext_proc without the gateway certificate.
 #
+# On both, with -session-from-connection (ADR-0044 amendment 4): requests on
+# one connection share a session, another connection gets another, and on
+# Envoy Gateway with two proxies the session id is recomputed from each
+# proxy pod's address, which shows that the instance in it is that pod.
+#
+# On both, a request of exactly 32 MiB (guard.maxRequestBytes) passes the
+# gateway and one byte more gets 413.
+#
 # Needs: go, curl, python3, openssl, docker; for part 2 also kind, helm,
 # kubectl (SKIP_CLUSTER=1 skips it). The cluster is created with its own
 # kubeconfig in a temp dir and deleted at the end (KEEP_CLUSTER=1 keeps it);
@@ -29,12 +37,14 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 . "$ROOT/hack/lib/pki.sh"
+. "$ROOT/hack/lib/e2e.sh"
+CHECK_WIDTH=66
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
 # EG_PIN is the version the nightly e2e runs; the compat workflow runs its
 # other versions through hack/e2e/components.sh.
-EG_PIN=v1.10.0
+EG_PIN=v1.10.1
 EG_VERSION=${EG_VERSION:-$EG_PIN}
 CLUSTER=${CLUSTER:-cigua-gwin}
 KIND_NODE_IMAGE=${KIND_NODE_IMAGE:-}
@@ -45,17 +55,12 @@ ENVOY_PORT=${ENVOY_PORT:-19710}
 PIDS=()
 PF=()
 cleanup() {
-  for p in "${PIDS[@]}" "${PF[@]}"; do kill "$p" 2>/dev/null || true; done
+  stop_pids ${PIDS[@]+"${PIDS[@]}"} ${PF[@]+"${PF[@]}"}
   docker rm -f cigua-envoy-gwin >/dev/null 2>&1 || true
-  if [ -z "${SKIP_CLUSTER:-}" ] && [ -z "${KEEP_CLUSTER:-}" ]; then kind delete cluster --name "$CLUSTER" --kubeconfig "$WORK/kubeconfig" >/dev/null 2>&1 || true; fi
+  if [ -z "${SKIP_CLUSTER:-}" ] && [ -z "${KEEP_CLUSTER:-}" ]; then kind_delete || true; fi
   rm -rf "$WORK"
 }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-fail=0
-check() { # name expected actual
-  if [ "$2" = "$3" ]; then printf '  PASS %-66s %s\n' "$1" "$3"; else printf '  FAIL %-66s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi
-}
 has() { # name needle haystack: PASS when the haystack contains the needle
   if [[ "$3" == *"$2"* ]]; then printf '  PASS %s\n' "$1"; else printf '  FAIL %s\n       want %s in: %.600s\n' "$1" "$2" "$3"; fail=1; fi
 }
@@ -130,6 +135,71 @@ inputs_checks() {
   check "$label: x-cigua-route: admin does not apply admin's MCP OAuth" 200 "$(code "$out")"
 }
 
+# size_checks LABEL URL: requests of exactly the guard's limit (32 MiB, the
+# chart's guard.maxRequestBytes) and of one byte more. The size is JSON
+# whitespace, which leaves the detectors little to read, so the call must
+# reach the server; or one long argument, which the guard must read to the
+# end. How far it gets depends on the machine, so the check is that the size
+# is not what stops it and that nothing unread passes: the server answers, or
+# the guard blocks what a detector could not finish, or the gateway gives up
+# on the guard at its message timeout (504, fail closed).
+LIMIT=33554432
+size_request() { # KIND BYTES URL
+  python3 - "$1" "$2" >"$WORK/body.json" <<'PY'
+import json, sys
+kind, size = sys.argv[1], int(sys.argv[2])
+d = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "lookup_page", "arguments": {"url": "https://acme.example/q3"}}}
+if kind == "space":
+    b = json.dumps(d)
+    b = b[:-1] + " " * (size - len(b)) + "}"
+else:
+    d["params"]["arguments"]["pad"] = ""
+    room = size - len(json.dumps(d))
+    d["params"]["arguments"]["pad"] = ("lorem ipsum " * (room // 12 + 1))[:room]
+    b = json.dumps(d)
+assert len(b) == size
+sys.stdout.write(b)
+PY
+  : >"$WORK/reply"
+  curl -s -o "$WORK/reply" -m 180 -H 'content-type: application/json' -H 'expect:' --data-binary "@$WORK/body.json" -w '%{http_code}' "$3" || true
+}
+size_checks() {
+  local label=$1 url=$2 kind by code
+  check "$label: a request of 32 MiB passes" 200 "$(size_request space $LIMIT "$url")"
+  has "$label: ...and reaches the server" "revenue grew" "$(head -c 2000 "$WORK/reply")"
+  code=$(size_request argument $LIMIT "$url")
+  by="code $code: $(head -c 300 "$WORK/reply")"
+  if [ "$code" = 504 ]; then by="refused, the guard's answer took too long"; fi
+  if [ "$code" = 200 ] && grep -q "revenue grew" "$WORK/reply"; then by="answered by the server"; fi
+  if [ "$code" = 200 ] && grep -q "oversized content fails closed" "$WORK/reply"; then by="refused, a detector could not finish"; fi
+  lacks "$label: a 32 MiB argument is read or refused ($by)" "code " "$by"
+  for kind in space argument; do
+    check "$label: one byte more is refused ($kind)" 413 "$(size_request $kind $((LIMIT + 1)) "$url")"
+  done
+}
+
+# denied_sessions LOG N: the session ids of the last N denied delete_records
+# calls in the guard's decision lines, on one line.
+denied_sessions() {
+  python3 -I -c 'import json, sys
+out = []
+for line in open(sys.argv[1], errors="replace"):
+    if line.startswith("{") and "\"decision\"" in line:
+        d = json.loads(line)
+        if d.get("msg") == "decision" and d.get("kind") == "tool_call" and d.get("tool") == "delete_records":
+            out.append(d.get("session") or "none")
+print(" ".join(out[-int(sys.argv[2]):]))' "$1" "$2"
+}
+# DELETE is a call the AgentPolicy denies, so that the guard logs it.
+DELETE='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delete_records","arguments":{}}}'
+# connection_checks LABEL ONE TWO THREE: the sessions of two requests on one
+# connection, then of one on another.
+connection_checks() {
+  has "$1: a connection is a session" "conn:" "$2"
+  check "$1: two requests of one connection share it" "$2" "$3"
+  check "$1: another connection has another" yes "$([[ $4 == conn:* && $4 != "$2" ]] && echo yes || echo "no: $2 $4")"
+}
+
 log "build"
 go build -o "$WORK/cigua-guard" ./cmd/cigua-guard
 go build -o "$WORK/cigua" ./cmd/cigua
@@ -146,6 +216,7 @@ echo 'plugins: []' >"$WORK/plugins.yaml"
 CIGUA_QUERY_KEYS=qtok "$WORK/cigua-guard" -extproc "0.0.0.0:$GUARD_PORT" -http 127.0.0.1:19703 -metrics 127.0.0.1:19704 \
   -config "$WORK/config" -plugins "$WORK/plugins.yaml" -no-builtin-detectors -identity-header x-cigua-agent \
   -store-dir "$WORK/store" $(guard_tls_flags "$WORK/pki") >"$WORK/guard.log" 2>&1 & PIDS+=($!)
+GUARD_PID=$!
 for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard.log" && break; sleep 0.5; done
 check "guard serves ext_proc with mTLS" yes "$(grep -q 'ext_proc uses mTLS' "$WORK/guard.log" && echo yes || echo no)"
 
@@ -168,6 +239,8 @@ has "standalone: the decision names server llm" '"server":"llm"' "$d"
 lacks "standalone: the client's headers never reached the guard" 'untrusted_inputs' "$d"
 has "standalone: inspections ran on route chat" '"route":"chat"' "$(decisions 'kind:inspection since:10m')"
 
+size_checks standalone "http://127.0.0.1:$ENVOY_PORT/mcp"
+
 start_envoy "$WORK/envoy-noremove.yaml"
 inputs_checks "standalone, headers not removed" "http://127.0.0.1:$ENVOY_PORT/mcp" llm "http://127.0.0.1:$UPSTREAM_PORT/calls"
 d=$(decisions 'kind:tool_call tool:delete_records since:10m')
@@ -185,6 +258,24 @@ check "a client with the gateway certificate opens ext_proc" 200 "$(direct --cac
 check "an agent certificate from the same CA is refused" refused "$(direct --cacert "$WORK/pki/ca.crt" --cert "$WORK/pki/agent.crt" --key "$WORK/pki/agent.key")"
 check "a client without a certificate is refused" refused "$(direct --cacert "$WORK/pki/ca.crt")"
 check "plaintext is refused" refused "$(answered "$(curl -s -o /dev/null -m 5 -w '%{http_code}' --http2-prior-knowledge -X POST -H 'content-type: application/grpc' --data-binary '' "http://localhost:$GUARD_PORT/envoy.service.ext_proc.v3.ExternalProcessor/Process" 2>/dev/null)")"
+
+# The connection as a session: the same guard with -session-from-connection,
+# and the shipped config with the three attributes added.
+kill "$GUARD_PID" && wait "$GUARD_PID" 2>/dev/null || true
+# shellcheck disable=SC2046 # guard_tls_flags prints separate flags
+"$WORK/cigua-guard" -extproc "0.0.0.0:$GUARD_PORT" -http 127.0.0.1:19703 -metrics 127.0.0.1:19704 \
+  -config "$WORK/config" -plugins "$WORK/plugins.yaml" -no-builtin-detectors -identity-header x-cigua-agent \
+  -session-from-connection $(guard_tls_flags "$WORK/pki") >"$WORK/guard-session.log" 2>&1 & PIDS+=($!)
+for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard-session.log" && break; sleep 0.5; done
+sed -e "s/xds.virtual_host_name\]/xds.virtual_host_name, connection.id, source.address, source.port]/" "$WORK/envoy.yaml" >"$WORK/envoy-session.yaml"
+start_envoy "$WORK/envoy-session.yaml"
+U="http://127.0.0.1:$ENVOY_PORT/mcp"
+# curl reuses its connection for the second URL.
+curl -s -m 20 -H 'content-type: application/json' -d "$DELETE" "$U" "$U" >/dev/null
+curl -s -m 20 -H 'content-type: application/json' -d "$DELETE" "$U" >/dev/null
+sleep 1
+# shellcheck disable=SC2046 # one word per session
+connection_checks standalone $(denied_sessions "$WORK/guard-session.log" 3)
 docker rm -f cigua-envoy-gwin >/dev/null 2>&1 || true
 
 if [ -n "${SKIP_CLUSTER:-}" ]; then
@@ -193,8 +284,7 @@ if [ -n "${SKIP_CLUSTER:-}" ]; then
 fi
 
 log "2. Envoy Gateway $EG_VERSION on kind ($CLUSTER)"
-export KUBECONFIG="$WORK/kubeconfig"
-kind create cluster --name "$CLUSTER" --kubeconfig "$KUBECONFIG" ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} --wait 120s >/dev/null
+kind_cluster
 helm install eg oci://docker.io/envoyproxy/gateway-helm --version "$EG_VERSION" -n envoy-gateway-system --create-namespace --wait --timeout 5m >/dev/null
 kubectl version -o json | python3 -c 'import json,sys; v=json.load(sys.stdin)["serverVersion"]; print("  kubernetes", v["gitVersion"])'
 kubectl -n envoy-gateway-system get deploy envoy-gateway -o jsonpath='{"  envoy gateway image "}{.spec.template.spec.containers[0].image}{"\n"}'
@@ -208,8 +298,10 @@ printf 'FROM gcr.io/distroless/static-debian12:nonroot\nCOPY cigua-guard mockmcp
 docker build -q -t cigua-gwin:dev "$WORK/img" >/dev/null
 kind load docker-image cigua-gwin:dev --name "$CLUSTER" >/dev/null
 # A single-platform copy: kind cannot load a multi-platform index whose
-# other platforms were never pulled.
-printf 'FROM %s\n' "$CURL_IMAGE" | docker build -q --platform "linux/$ARCH" -t cigua-gwin-curl:dev - >/dev/null
+# other platforms were never pulled. The LABEL makes the copy an image of its
+# own: with Docker's containerd image store (the default since Docker 29) a
+# bare FROM is the pulled index itself.
+printf 'FROM %s\nLABEL dev.cigua.single-platform=true\n' "$CURL_IMAGE" | docker build -q --platform "linux/$ARCH" -t cigua-gwin-curl:dev - >/dev/null
 kind load docker-image cigua-gwin-curl:dev --name "$CLUSTER" >/dev/null
 
 log "certificates: the guard's (SPIFFE id of its service account) and the gateway's"
@@ -287,6 +379,10 @@ for d in docs:
             continue
         d = d.replace("remove: [x-cigua-route, x-cigua-peer, x-cigua-agent]",
                       "remove: [x-cigua-route, x-cigua-peer]\n      set: [{name: x-cigua-agent, value: spiffe://cluster.local/ns/support/sa/bot}]")
+    if kind == "EnvoyProxy" and mode == "session":
+        d = d.rstrip() + "\n  provider:\n    type: Kubernetes\n    kubernetes:\n      envoyDeployment: {replicas: 2}\n"
+    if kind == "EnvoyExtensionPolicy" and mode == "session":
+        d = d.replace("attributes: [xds.route_name]}", "attributes: [xds.route_name, connection.id, source.address, source.port]}")
     if kind == "BackendTrafficPolicy" and version.startswith("v1.9."):
         d = d.replace("    mode: LimitOnly\n", "")
     if kind == "EnvoyExtensionPolicy" and mode == "q2":
@@ -328,7 +424,7 @@ gateway_svc() {
 forward() {
   local svc
   svc=$(gateway_svc)
-  for p in "${PF[@]}"; do kill "$p" 2>/dev/null || true; done
+  stop_pids ${PF[@]+"${PF[@]}"}
   PF=()
   kubectl -n envoy-gateway-system port-forward "svc/$svc" 19780:80 >/dev/null 2>&1 & PF+=($!)
   kubectl -n cigua-system port-forward svc/cigua-guard 19790:9090 >/dev/null 2>&1 & PF+=($!)
@@ -383,6 +479,7 @@ wait_gateway
 inputs_checks "Envoy Gateway" http://127.0.0.1:19780/mcp cigua-system/chat http://127.0.0.1:19799/calls
 r=$(routes)
 check "Envoy Gateway: every decision on route cigua-system/chat" "cigua-system/chat " "$r"
+size_checks "Envoy Gateway" http://127.0.0.1:19780/mcp
 
 log "2d. a pod beside the gateway's proxies dials the guard"
 kubectl -n envoy-gateway-system run dialer --restart=Never --image=docker.io/library/cigua-gwin-curl:dev --image-pull-policy=Never \
@@ -399,6 +496,50 @@ r=$(direct_pod -k --http2 https://cigua-guard.cigua-system:9002/envoy.service.ex
 check "TLS without the gateway certificate is refused" refused "$(answered "$r")"
 r=$(direct_pod --http2-prior-knowledge http://cigua-guard.cigua-system:9002/envoy.service.ext_proc.v3.ExternalProcessor/Process)
 check "plaintext is refused" refused "$(answered "$r")"
+
+log "2e. the connection as a session, two gateway proxies"
+install_guard --set guard.sessionFromConnection=true
+apply session
+kubectl -n envoy-gateway-system rollout status deploy -l gateway.envoyproxy.io/owning-gateway-name=ai-gateway --timeout=180s >/dev/null
+wait_gateway
+proxies=$(kubectl -n envoy-gateway-system get pods -l gateway.envoyproxy.io/owning-gateway-name=ai-gateway \
+  --field-selector=status.phase=Running -o jsonpath='{range .items[*]}{.status.podIP}{"\n"}{end}')
+check "the Gateway has two proxies" 2 "$(grep -c . <<<"$proxies")"
+dialer_ip=$(kubectl -n envoy-gateway-system get pod dialer -o jsonpath='{.status.podIP}')
+# instance_of SESSION PROXY-IP PORT: the connection.id under which SESSION is
+# the id of the dialer's connection from PORT through that proxy, if any.
+instance_of() {
+  python3 -I -c 'import hashlib, sys
+want, proxy, client, port = sys.argv[1:5]
+for i in range(200000):
+    h = hashlib.sha256()
+    for p in ("cigua-connection-session", proxy, str(i), client + ":" + port, port):
+        h.update(("%d:%s" % (len(p), p)).encode())
+    if "conn:" + h.hexdigest() == want:
+        print("connection.id", i)
+        break
+else:
+    print("no match")' "$1" "$2" "$dialer_ip" "$3"
+}
+seen=() n=0
+for ip in $proxies; do
+  n=$((n + 1))
+  U="http://$ip:10080/mcp"
+  # Fixed client ports, so that the id can be recomputed; new ones for each
+  # proxy, since curl cannot bind a port still in TIME_WAIT.
+  p1=$((40000 + n * 10 + 1)) p2=$((40000 + n * 10 + 2))
+  kubectl -n envoy-gateway-system exec dialer -- curl -s -m 20 --local-port "$p1" -H 'content-type: application/json' -d "$DELETE" "$U" "$U" >/dev/null
+  kubectl -n envoy-gateway-system exec dialer -- curl -s -m 20 --local-port "$p2" -H 'content-type: application/json' -d "$DELETE" "$U" >/dev/null
+  sleep 2
+  kubectl -n cigua-system logs deploy/cigua-guard >"$WORK/k8s-guard.log"
+  read -r one two three <<<"$(denied_sessions "$WORK/k8s-guard.log" 3)"
+  connection_checks "proxy $n" "$one" "$two" "$three"
+  r=$(instance_of "$one" "$ip" "$p1")
+  has "proxy $n: the session is that of this proxy pod's address" "connection.id" "$r"
+  printf '       (proxy %s: %s, %s)\n' "$ip" "$r" "$one"
+  seen+=("$one" "$three")
+done
+check "no session id is shared between the proxies" 4 "$(printf '%s\n' "${seen[@]}" | grep '^conn:' | sort -u | grep -c .)"
 
 if [ $fail -ne 0 ]; then
   echo "--- guard log"; tail -20 "$WORK/guard.log"

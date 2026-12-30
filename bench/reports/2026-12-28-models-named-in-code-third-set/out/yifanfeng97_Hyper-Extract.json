@@ -1,0 +1,2018 @@
+[
+  {
+    "ID": "endpoint-02721949bcab",
+    "Kind": "endpoint",
+    "Name": "qwen3.6-plus",
+    "Location": "hyperextract/utils/client.py#qwen3.6-plus",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "39",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-031b0bdd1817",
+    "Kind": "endpoint",
+    "Name": "deepseek-v4.1-flash",
+    "Location": "hyperextract/utils/client.py#deepseek-v4.1-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "152",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-035d773836ce",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/methods/light_rag_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/light_rag_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-0810aad7fa9b",
+    "Kind": "endpoint",
+    "Name": "gpt-5.4-mini",
+    "Location": "hyperextract/utils/client.py#gpt-5.4-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "92",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-08eca16940ce",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/methods/itext2kg_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/itext2kg_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-09a232633512",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/autotypes/spatial_graph_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/spatial_graph_demo.py",
+      "line": "49",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-09cf7bf88a0a",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/autotypes/model_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/model_demo.py",
+      "line": "46",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-0cb053bdccf7",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/methods/hypergraph_rag_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/hypergraph_rag_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-0d4b04e89e7d",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/autotypes/temporal_graph_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/temporal_graph_demo.py",
+      "line": "51",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-0e85e7d74155",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/methods/cog_rag_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/cog_rag_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-12069849eec5",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/templates/medicine_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/medicine_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-136837779055",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/templates/tcm_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/tcm_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-14b8f6d89056",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/methods/kg_gen_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/kg_gen_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-14f862f283e0",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/methods/graph_rag_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/graph_rag_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-15cf5d727881",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/methods/itext2kg_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/itext2kg_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-17a75bdf9c26",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/autotypes/graph_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/graph_demo.py",
+      "line": "47",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-18219b958fff",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/autotypes/list_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/list_demo.py",
+      "line": "40",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-19fff6b88c10",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/methods/hyper_rag_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/hyper_rag_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-1e599b0eeb98",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/methods/itext2kg_star_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/itext2kg_star_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-1ec4dbad66b8",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/methods/light_rag_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/light_rag_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-21fd46d6e3b6",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/autotypes/temporal_graph_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/temporal_graph_demo.py",
+      "line": "51",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-2235bb015fd2",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/methods/atom_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/atom_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-24642fd7f9c3",
+    "Kind": "endpoint",
+    "Name": "gpt-6.1-sol",
+    "Location": "hyperextract/utils/client.py#gpt-6.1-sol",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "97",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-286ef2056d5e",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/autotypes/graph_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/graph_demo.py",
+      "line": "48",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-2a991f07e486",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/autotypes/spatio_temporal_graph_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/spatio_temporal_graph_demo.py",
+      "line": "51",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-2bc44b88d222",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/methods/atom_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/atom_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-30634390ed49",
+    "Kind": "endpoint",
+    "Name": "deepseek/deepseek-v4-flash",
+    "Location": "hyperextract/utils/client.py#deepseek/deepseek-v4-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "197",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-32768c5991a2",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/templates/tcm_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/tcm_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-32ce5c83db5c",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "hyperextract/cli/config.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/cli/config.py",
+      "line": "172",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-348b27a5662a",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/methods/atom_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/atom_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-35be1d2c61b5",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/autotypes/spatial_graph_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/spatial_graph_demo.py",
+      "line": "50",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-36d144724c39",
+    "Kind": "endpoint",
+    "Name": "deepseek-v4-flash",
+    "Location": "hyperextract/utils/client.py#deepseek-v4-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "65",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-374f8709b067",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/templates/industry_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/industry_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-37ad7c608de8",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/autotypes/hypergraph_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/hypergraph_demo.py",
+      "line": "49",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-3953cbd908c3",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/methods/chunk_vs_graph_rag.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/chunk_vs_graph_rag.py",
+      "line": "118",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-3c8b6f8ea6bb",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/autotypes/spatial_graph_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/spatial_graph_demo.py",
+      "line": "48",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-3cec611e4feb",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/methods/graph_rag_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/graph_rag_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-3dbc08faa100",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/templates/finance_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/finance_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-3ef4e75bb059",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/autotypes/model_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/model_demo.py",
+      "line": "47",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-42385ef3bcae",
+    "Kind": "endpoint",
+    "Name": "openai/gpt-5.4-mini",
+    "Location": "hyperextract/utils/client.py#openai/gpt-5.4-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "160",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-46aa4142d424",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/autotypes/temporal_graph_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/temporal_graph_demo.py",
+      "line": "50",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-4d20ba922a3e",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/autotypes/set_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/set_demo.py",
+      "line": "41",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-4ddc4dcd4ebc",
+    "Kind": "endpoint",
+    "Name": "mistral-large-latest",
+    "Location": "hyperextract/utils/client.py#mistral-large-latest",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "50",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-5178f34ef758",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/autotypes/spatio_temporal_graph_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/spatio_temporal_graph_demo.py",
+      "line": "51",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-5180c9a62ec0",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/templates/medicine_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/medicine_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-5698703a6be8",
+    "Kind": "endpoint",
+    "Name": "z-ai/glm-5.3-flash-uncensored",
+    "Location": "hyperextract/utils/client.py#z-ai/glm-5.3-flash-uncensored",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "207",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-5719e957fdab",
+    "Kind": "endpoint",
+    "Name": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "Location": "hyperextract/utils/client.py#deepseek-ai/DeepSeek-V4.1-Flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "128",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-58ef9bff87be",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/templates/industry_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/industry_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-5b767c4e59b4",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/autotypes/document_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/document_demo.py",
+      "line": "32",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-5c5853d11ddf",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/methods/itext2kg_star_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/itext2kg_star_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-5c917a92530a",
+    "Kind": "endpoint",
+    "Name": "text-embedding-ada-002",
+    "Location": "hyperextract/utils/client.py#text-embedding-ada-002",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "339",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-5eac7a95e882",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/templates/industry_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/industry_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-6125da102209",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/methods/itext2kg_star_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/itext2kg_star_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-626ba04c9767",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/autotypes/hypergraph_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/hypergraph_demo.py",
+      "line": "46",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-65a5a85f9c00",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/methods/light_rag_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/light_rag_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-6645ab4caf52",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/autotypes/spatio_temporal_graph_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/spatio_temporal_graph_demo.py",
+      "line": "50",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-6a92f56fd2db",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "hyperextract/utils/client.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "34",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-6d11ce76cacc",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/templates/legal_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/legal_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-6de05d097a13",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/methods/cog_rag_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/cog_rag_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-70fcb1c0c94d",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/methods/hyper_rag_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/hyper_rag_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-725302e1abf8",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/autotypes/document_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/document_demo.py",
+      "line": "34",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-744e5b814237",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/autotypes/model_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/model_demo.py",
+      "line": "46",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-746313a1bece",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/templates/industry_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/industry_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-774b2551b1d2",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/templates/general_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/general_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-77945e6ae248",
+    "Kind": "endpoint",
+    "Name": "qwen/qwen3.8-27b-free",
+    "Location": "hyperextract/utils/client.py#qwen/qwen3.8-27b-free",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "169",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-7ab2473f7822",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/methods/graph_rag_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/graph_rag_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-7b1ad3e53b90",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/autotypes/spatial_graph_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/spatial_graph_demo.py",
+      "line": "51",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-7b54ad6db676",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/autotypes/spatio_temporal_graph_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/spatio_temporal_graph_demo.py",
+      "line": "52",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-81ae72a55a0e",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/autotypes/set_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/set_demo.py",
+      "line": "40",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-833a93bace93",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/autotypes/list_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/list_demo.py",
+      "line": "41",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-84b1ce4b8c4f",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/autotypes/list_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/list_demo.py",
+      "line": "40",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-856e9f05528a",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/autotypes/temporal_graph_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/temporal_graph_demo.py",
+      "line": "50",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-87db13672e6e",
+    "Kind": "endpoint",
+    "Name": "gpt-oss:20b",
+    "Location": "hyperextract/utils/client.py#gpt-oss:20b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "144",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-885fe5b0f870",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/methods/hyper_rag_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/hyper_rag_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-8bce700f4f2b",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/templates/tcm_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/tcm_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-8dce6b50846a",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/autotypes/set_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/set_demo.py",
+      "line": "39",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-927b47531243",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/methods/itext2kg_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/itext2kg_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-93e3743796d5",
+    "Kind": "endpoint",
+    "Name": "gemini-3.8-flash",
+    "Location": "hyperextract/utils/client.py#gemini-3.8-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "256",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-941c53a9e85c",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/templates/legal_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/legal_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-94df884e3868",
+    "Kind": "endpoint",
+    "Name": "kimi-k3.1-pro",
+    "Location": "hyperextract/utils/client.py#kimi-k3.1-pro",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "75",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-95dee41a464b",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/autotypes/hypergraph_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/hypergraph_demo.py",
+      "line": "47",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-97defec55e41",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/methods/atom_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/atom_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-a0dddedbbea1",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/templates/finance_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/finance_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-a6bfaff072ea",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/methods/cog_rag_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/cog_rag_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-a8062924af5a",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/methods/cog_rag_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/cog_rag_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-aff192137983",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/templates/finance_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/finance_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-b029f0722c6d",
+    "Kind": "endpoint",
+    "Name": "qwen-3.8-27b",
+    "Location": "hyperextract/utils/client.py#qwen-3.8-27b",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "109",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-b1d625725e6d",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "hyperextract/cli/commands/config.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/cli/commands/config.py",
+      "line": "388",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-b3507276d08e",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/autotypes/list_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/list_demo.py",
+      "line": "39",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-bbb75bf41c99",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/methods/itext2kg_star_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/itext2kg_star_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-c1356477e79a",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/methods/hypergraph_rag_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/hypergraph_rag_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-c554e54a2bbc",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/templates/general_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/general_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-c5813fa54ec2",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/templates/medicine_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/medicine_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-c6f395d7a0dc",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/methods/kg_gen_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/kg_gen_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-c73cbab352d4",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "hyperextract/cli/commands/config.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/cli/commands/config.py",
+      "line": "442",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-c7cb97cbf0eb",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/templates/general_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/general_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-c8bf43cb8b94",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/autotypes/set_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/set_demo.py",
+      "line": "40",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-c8d0d3c5e126",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/templates/medicine_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/medicine_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-c8f806214de8",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/templates/general_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/general_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-ca5949eb293a",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/methods/kg_gen_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/kg_gen_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-cb6fe53fd78d",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/zh/methods/hypergraph_rag_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/hypergraph_rag_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-cbb51ef655e1",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/methods/graph_rag_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/graph_rag_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-cdf84b281fc6",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/methods/hypergraph_rag_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/hypergraph_rag_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-cffacc0fe13b",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/autotypes/graph_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/graph_demo.py",
+      "line": "50",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-d1ce830f3ddc",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/methods/light_rag_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/light_rag_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-d7979fbbf531",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/methods/hyper_rag_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/hyper_rag_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-d9ec96386e67",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/autotypes/graph_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/graph_demo.py",
+      "line": "51",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-dc3c6263417d",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/autotypes/document_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/document_demo.py",
+      "line": "33",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-dec47fde57fc",
+    "Kind": "endpoint",
+    "Name": "claude-opus-4-8",
+    "Location": "hyperextract/utils/client.py#claude-opus-4-8",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "241",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-def1d8047efd",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/autotypes/document_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/document_demo.py",
+      "line": "33",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-defd4079f174",
+    "Kind": "endpoint",
+    "Name": "deepseek-ai/deepseek-v4-flash",
+    "Location": "hyperextract/utils/client.py#deepseek-ai/deepseek-v4-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "120",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-df6489def37b",
+    "Kind": "endpoint",
+    "Name": "deepseek/deepseek-v4.1-flash",
+    "Location": "hyperextract/utils/client.py#deepseek/deepseek-v4.1-flash",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "232",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-dfc14dee53cb",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/methods/kg_gen_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/methods/kg_gen_demo.py",
+      "line": "31",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-e0134cdbda8e",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/templates/legal_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/legal_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-e048ec6e5fa3",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/templates/finance_template.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/finance_template.py",
+      "line": "55",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-e77f8a651206",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "hyperextract/cli/config.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/cli/config.py",
+      "line": "147",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-e950947e6574",
+    "Kind": "endpoint",
+    "Name": "glm-5.3",
+    "Location": "hyperextract/utils/client.py#glm-5.3",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "hyperextract/utils/client.py",
+      "line": "224",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-edb527e07382",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/templates/tcm_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/templates/tcm_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-f0a21a811d43",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/methods/chunk_vs_graph_rag.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/chunk_vs_graph_rag.py",
+      "line": "117",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-f6f2142b9369",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/en/templates/legal_template.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/templates/legal_template.py",
+      "line": "56",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-f7aafb2497f8",
+    "Kind": "endpoint",
+    "Name": "text-embedding-3-small",
+    "Location": "examples/zh/autotypes/model_demo.py#text-embedding-3-small",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/zh/autotypes/model_demo.py",
+      "line": "47",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-fe47edef44c4",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/methods/itext2kg_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/methods/itext2kg_demo.py",
+      "line": "30",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "endpoint-ff8db4f65de4",
+    "Kind": "endpoint",
+    "Name": "gpt-4o-mini",
+    "Location": "examples/en/autotypes/hypergraph_demo.py#gpt-4o-mini",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "file": "examples/en/autotypes/hypergraph_demo.py",
+      "line": "48",
+      "named_model": "true"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-0e4d59088111",
+    "Kind": "package",
+    "Name": "openai",
+    "Location": "uv.lock#openai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "openai",
+      "version": "2.14.0"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-28032f566389",
+    "Kind": "package",
+    "Name": "google-genai",
+    "Location": "uv.lock#google-genai",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "google-genai",
+      "version": "1.67.0"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-2d27287e5f99",
+    "Kind": "package",
+    "Name": "langchain-core",
+    "Location": "uv.lock#langchain-core",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "langchain-core",
+      "version": "1.2.19"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-3e5ab803b696",
+    "Kind": "package",
+    "Name": "langchain",
+    "Location": "pyproject.toml#langchain",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "langchain",
+      "version": ""
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-65778c6c750c",
+    "Kind": "package",
+    "Name": "mcp",
+    "Location": "pyproject.toml#mcp",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "mcp",
+      "version": ""
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-8297c1bfba0b",
+    "Kind": "package",
+    "Name": "mcp",
+    "Location": "uv.lock#mcp",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "mcp",
+      "version": "1.29.0"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-8ca4859841d0",
+    "Kind": "package",
+    "Name": "langchain",
+    "Location": "uv.lock#langchain",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "langchain",
+      "version": "1.2.6"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-9255cc7551b6",
+    "Kind": "package",
+    "Name": "langchain-community",
+    "Location": "uv.lock#langchain-community",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "langchain-community",
+      "version": "0.4.1"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-935e76895aec",
+    "Kind": "package",
+    "Name": "anthropic",
+    "Location": "uv.lock#anthropic",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "anthropic",
+      "version": "0.84.0"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-bb0cddc5b74e",
+    "Kind": "package",
+    "Name": "safetensors",
+    "Location": "uv.lock#safetensors",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "safetensors",
+      "version": "0.7.0"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-c557f61efbea",
+    "Kind": "package",
+    "Name": "huggingface-hub",
+    "Location": "uv.lock#huggingface-hub",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "huggingface-hub",
+      "version": "0.36.0"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-e40ce2347c60",
+    "Kind": "package",
+    "Name": "langgraph",
+    "Location": "uv.lock#langgraph",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "langgraph",
+      "version": "1.0.5"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-e8cccdcd85b3",
+    "Kind": "package",
+    "Name": "onnxruntime",
+    "Location": "uv.lock#onnxruntime",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "uv.lock",
+      "package": "onnxruntime",
+      "version": "1.20.1"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "package-edc2bd368723",
+    "Kind": "package",
+    "Name": "langchain-community",
+    "Location": "pyproject.toml#langchain-community",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "ecosystem": "PyPI",
+      "manifest": "pyproject.toml",
+      "package": "langchain-community",
+      "version": ""
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "skill-3e081d4533ad",
+    "Kind": "skill",
+    "Name": "multilingual",
+    "Location": "hyperextract-skills/multilingual",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "skill-414b2c0ce691",
+    "Kind": "skill",
+    "Name": "brainstorm",
+    "Location": "hyperextract-skills/brainstorm",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "skill-429a04ec89fb",
+    "Kind": "skill",
+    "Name": "yaml-validator",
+    "Location": "hyperextract-skills/yaml-validator",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "skill-505c73b7f913",
+    "Kind": "skill",
+    "Name": "hyperextract-skills",
+    "Location": "hyperextract-skills",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "skill-5df23ad2434e",
+    "Kind": "skill",
+    "Name": "template-optimizer",
+    "Location": "hyperextract-skills/template-optimizer",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "skill-76fc0c7a68a2",
+    "Kind": "skill",
+    "Name": "graph-designer",
+    "Location": "hyperextract-skills/graph-designer",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  },
+  {
+    "ID": "skill-c80e2f872bed",
+    "Kind": "skill",
+    "Name": "record-designer",
+    "Location": "hyperextract-skills/record-designer",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": {
+      "trust": "unknown"
+    },
+    "Discovered": "2026-12-28T16:22:59.727852-04:00"
+  }
+]

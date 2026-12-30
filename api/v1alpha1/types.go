@@ -154,6 +154,43 @@ type SecurityProfileSpec struct {
 	// (CG-MT-001), probing after blocks (CG-MT-002) and slow exfiltration
 	// (CG-EXF-003). Off when unset.
 	Session *SessionSpec `json:"session,omitempty"`
+	// Detectors says which detector plugins decide (ADR-0079).
+	Detectors *DetectorsSpec `json:"detectors,omitempty"`
+	// Injection says what a prompt-injection finding does, by who wrote the
+	// text (ADR-0088). It covers the prompt-injection ids but CG-PI-006, and
+	// CG-AG-001, where defaultAction would do more than flag; a detection
+	// rule that names an action keeps it.
+	Injection *InjectionSpec `json:"injection,omitempty"`
+}
+
+// InjectionSpec says what a prompt-injection finding does.
+type InjectionSpec struct {
+	// UserPrompts trusted (default) records a finding in what the user wrote
+	// and does nothing else: users do not attack their own assistant.
+	// UserPrompts untrusted is for an application that strangers use: a
+	// finding anywhere in a prompt takes defaultAction.
+	// +kubebuilder:validation:Enum=trusted;untrusted
+	UserPrompts string `json:"userPrompts,omitempty"`
+	// UntrustedContent restrict (default) lets text the user did not write
+	// (tool results, files, retrieved text, other agents, text of unknown
+	// origin) pass with a finding, and flow control then holds every
+	// privileged or egress call of the session. Where nothing could hold a
+	// call (no session id, no AgentPolicy with toolClasses that enforces
+	// flows) the finding takes defaultAction. UntrustedContent block always
+	// takes defaultAction.
+	// +kubebuilder:validation:Enum=restrict;block
+	UntrustedContent string `json:"untrustedContent,omitempty"`
+}
+
+// DetectorsSpec says which detectors a profile lets decide.
+type DetectorsSpec struct {
+	// Source any (default) runs every detector of the plugins file and
+	// labels those Cigua does not admit (not a reference plugin of the
+	// plugin index, or a +byo build). Source admitted refuses them: they get
+	// no traffic, and the ids only they check count as unchecked, so the
+	// failure mode applies.
+	// +kubebuilder:validation:Enum=any;admitted
+	Source string `json:"source,omitempty"`
 }
 
 // SessionSpec configures session assessment. Zero fields take the defaults.
@@ -218,7 +255,10 @@ type MultimodalSpec struct {
 	TimeoutMS int `json:"timeoutMs,omitempty"`
 	// Unresolved is the action for parts that cannot be inspected (remote
 	// URLs, unsupported types, extractor errors) in prompts and responses.
-	// Tool results are always blocked. Default flag; allow is not accepted.
+	// Tool calls and results are always blocked, except HTML that no
+	// extractor serves and whose raw markup was inspected: it is flagged
+	// (CG-PI-006) under flag and blocked there under any stricter action.
+	// Default flag; allow is not accepted.
 	// +kubebuilder:validation:Enum=flag;redact;require_approval;block
 	Unresolved string `json:"unresolved,omitempty"`
 }
@@ -244,7 +284,7 @@ type SecurityProfileList struct {
 
 // ScanPolicySpec declares supply-chain requirements; the operator renders it
 // into Kyverno ClusterPolicies (users never hand-write Kyverno).
-// +kubebuilder:validation:XValidation:rule="self.requireSignature || (has(self.requiredAttestations) && size(self.requiredAttestations) > 0)",message="nothing to enforce: set requireSignature or requiredAttestations"
+// +kubebuilder:validation:XValidation:rule="(has(self.requireSignature) && self.requireSignature) || (has(self.requiredAttestations) && size(self.requiredAttestations) > 0)",message="nothing to enforce: set requireSignature or requiredAttestations"
 // +kubebuilder:validation:XValidation:rule="(has(self.publicKeys) && size(self.publicKeys) > 0) || (has(self.keylessIdentities) && size(self.keylessIdentities) > 0)",message="set publicKeys or keylessIdentities"
 type ScanPolicySpec struct {
 	// ImageReferences are glob patterns of images/modelcars the policy covers.
@@ -345,6 +385,13 @@ type Provider struct {
 	CostPer1KInput string `json:"costPer1kInput,omitempty"`
 	// +kubebuilder:validation:MaxLength=32
 	CostPer1KOutput string `json:"costPer1kOutput,omitempty"`
+	// CostPer1KCacheRead and CostPer1KCacheWrite price the input tokens the
+	// provider reads from and writes to its prompt cache, as decimal strings
+	// in USD. Unset, they cost CostPer1KInput.
+	// +kubebuilder:validation:MaxLength=32
+	CostPer1KCacheRead string `json:"costPer1kCacheRead,omitempty"`
+	// +kubebuilder:validation:MaxLength=32
+	CostPer1KCacheWrite string `json:"costPer1kCacheWrite,omitempty"`
 }
 
 // GatewayPolicySpec binds a gateway route to a SecurityProfile and limits.
@@ -355,9 +402,14 @@ type GatewayPolicySpec struct {
 	// +kubebuilder:validation:MaxLength=253
 	Profile string `json:"profile"`
 	// +kubebuilder:validation:MaxItems=32
-	Providers         []Provider `json:"providers,omitempty"`
-	RequestsPerMinute int        `json:"requestsPerMinute,omitempty"`
-	TokensPerMinute   int        `json:"tokensPerMinute,omitempty"`
+	Providers []Provider `json:"providers,omitempty"`
+	// RequestsPerMinute limits the route's requests over a sliding minute, per
+	// guard replica; past it the guard answers 429. Zero is no limit.
+	RequestsPerMinute int `json:"requestsPerMinute,omitempty"`
+	// TokensPerMinute limits the tokens the route's requests and replies use
+	// over a sliding minute, per guard replica; past it the guard answers 429.
+	// Zero is no limit.
+	TokensPerMinute int `json:"tokensPerMinute,omitempty"`
 	// +kubebuilder:validation:Enum=open;closed
 	FailureMode string `json:"failureMode,omitempty"`
 	// Protocols inspected on this route: LLM_CHAT, MCP, A2A. The guard
@@ -521,6 +573,22 @@ type A2APolicy struct {
 	// +kubebuilder:validation:items:MaxLength=2048
 	// +kubebuilder:validation:items:Pattern=`^spiffe://[a-z0-9._-]{1,255}((/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/\*)?|(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))+\*)$`
 	Delegates []string `json:"delegates,omitempty"`
+	// DelegateTTL is how long a delegate may use a context or task, from the
+	// moment it was first bound to its owner: hours, minutes and seconds
+	// ("8h", "1h30m"), 1m to 720h. The owner's later use does not extend it.
+	// A later use by a delegate is refused as CG-AG-005; the owner's never
+	// is. Unset: as long as the owner holds the id.
+	// +kubebuilder:validation:MaxLength=32
+	// +kubebuilder:validation:Pattern=`^([0-9]{1,6}[hms])+$`
+	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('1m') && duration(self) <= duration('720h')",message="delegateTTL must be from 1m to 720h"
+	DelegateTTL string `json:"delegateTTL,omitempty"`
+	// RequireActorClaim lets a delegate use a context or task only in a
+	// session whose signed claim names the owner in its actor chain (act,
+	// or an earlier actor in it), so a delegate the owner did not start is
+	// refused as CG-AG-005. Both agents' policies must name the claim's key
+	// in sessionKeys. With a2aBinding: session the claim names the owner's
+	// session too. Unset: being listed is enough.
+	RequireActorClaim bool `json:"requireActorClaim,omitempty"`
 }
 
 // AgentPolicy authorizes agent tool calls and A2A peers.

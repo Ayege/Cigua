@@ -27,7 +27,9 @@ import (
 //     key the agent's AgentPolicy names (sessionKeys);
 //  2. the gateway (Gateway): a JWT sid claim the gateway verified and
 //     forwarded in a header the guard is configured to read;
-//  3. the Scan API key's task binding (Task).
+//  3. the gateway's downstream connection (Connection), where the guard
+//     is set to take it and the policy expects no signed claim;
+//  4. the Scan API key's task binding (Task).
 //
 // The client's own id (Client: X-Cigua-Session, a session field or
 // attribute) counts only when the policy sets sessionSource: client. The
@@ -51,7 +53,7 @@ import (
 // agent, and flow state is kept per (agent, session).
 //
 // A parent the client names (X-Cigua-Parent-Session, parent_session)
-// counts under sessionSource client; in a gateway or key session, only if
+// counts under sessionSource client; in a gateway, connection or key session, only if
 // the caller's identity was already recorded in it (domain.ParentIfSeen,
 // decided by the flow tracker); otherwise it is ignored and the origin says
 // why.
@@ -65,6 +67,9 @@ type SessionSources struct {
 	// Gateway is the session the gateway asserted in its configured header
 	// (a JWT sid it verified). Only the gateway path sets it.
 	Gateway string
+	// Connection is the id of the downstream connection the gateway
+	// reported. Only the gateway path sets it, when configured to.
+	Connection string
 	// Task is the Scan API key's task binding.
 	Task string
 	// Client is the session id the client chose itself.
@@ -151,10 +156,16 @@ func (s *SessionIdentity) Resolve(pol domain.AgentPolicy, agent string, in Sessi
 		}
 		return clientParent(out, pol, agent, in)
 	}
+	connection := in.Connection
+	if len(pol.SessionKeys) > 0 {
+		// A dropped claim stays unsigned: the agent starts a new
+		// connection when it likes.
+		connection = ""
+	}
 	for _, c := range []struct {
 		id     string
 		origin domain.SessionOrigin
-	}{{in.Gateway, domain.SessionFromGateway}, {in.Task, domain.SessionFromKey}} {
+	}{{in.Gateway, domain.SessionFromGateway}, {connection, domain.SessionFromConnection}, {in.Task, domain.SessionFromKey}} {
 		if c.id != "" {
 			if err := ValidSessionID(c.id); err != nil {
 				return Session{}, fmt.Errorf("%w (%s): %v", ErrSessionID, c.origin, err)
@@ -179,7 +190,7 @@ func (s *SessionIdentity) Resolve(pol domain.AgentPolicy, agent string, in Sessi
 
 // clientParent applies the rule for a parent the client named to a
 // session resolved from any source but a claim's act. It counts under
-// sessionSource client. In a gateway or key session it may count, for the
+// sessionSource client. In a gateway, connection or key session it may count, for the
 // caller's own identity only, if that identity was recorded in it
 // (domain.ParentIfSeen); another identity's parent was never seen by the
 // caller. Otherwise it is ignored: unsigned when the policy names session
@@ -197,7 +208,7 @@ func clientParent(out Session, pol domain.AgentPolicy, agent string, in SessionS
 	switch {
 	case pol.SessionSource == domain.SessionSourceClient:
 		origin = domain.SessionFromClient
-	case out.Origin == domain.SessionFromGateway || out.Origin == domain.SessionFromKey:
+	case out.Origin == domain.SessionFromGateway || out.Origin == domain.SessionFromConnection || out.Origin == domain.SessionFromKey:
 		if parentAgent != agent {
 			out.ParentSource = domain.ParentUnseen
 			return out, nil

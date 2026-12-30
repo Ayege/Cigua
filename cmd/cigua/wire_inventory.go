@@ -76,9 +76,20 @@ func registerInv(env *cli.Env, name string) (*invFlags, *flag.FlagSet) {
 	return f, fs
 }
 
+// parse reads the flags. A positional argument is a source tree, as in cigua
+// scan: cigua inventory DIR is cigua inventory --path DIR.
+func (f *invFlags) parse(fs *flag.FlagSet, args []string) error {
+	trees, err := cli.Parse(fs, args)
+	f.paths = append(f.paths, trees...)
+	return err
+}
+
 func (f *invFlags) sources() ([]ports.InventorySource, error) {
 	var src []ports.InventorySource
 	for _, p := range f.paths {
+		if _, err := os.Stat(p); err != nil { // a wrong name is no tree without AI assets
+			return nil, err
+		}
 		src = append(src, &inventory.Filesystem{Root: p, TrustStore: &store.FileTrust{Path: f.trust}, Watch: catalog.AIPackages()})
 	}
 	if f.cluster {
@@ -173,7 +184,7 @@ func runInventory(ctx context.Context, env *cli.Env, args []string) int {
 	f, fs := registerInv(env, "inventory")
 	formats := []string{"table", "json", "bom"}
 	format := fs.String("format", "table", "output `FORMAT`: "+strings.Join(formats, "|")+" (CycloneDX 1.7 AI-BOM, as cigua bom)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := f.parse(fs, args); err != nil {
 		return 2
 	}
 	if err := cli.CheckFormat(*format, formats); err != nil {
@@ -185,7 +196,7 @@ func runInventory(ctx context.Context, env *cli.Env, args []string) int {
 
 func runBOM(ctx context.Context, env *cli.Env, args []string) int {
 	f, fs := registerInv(env, "bom")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := f.parse(fs, args); err != nil {
 		return 2
 	}
 	return writeInventory(ctx, env, f, "bom")
@@ -247,7 +258,7 @@ func runPosture(ctx context.Context, env *cli.Env, args []string) int {
 	reportOut := fs.String("policyreport", "", "also write the findings as Kubernetes PolicyReports (YAML) to `FILE`")
 	var kubescapeReports cli.StringList
 	fs.Var(&kubescapeReports, "kubescape", "Kubescape JSON report `FILE` (kubescape scan --format json); its failed controls on inventoried assets join the findings (ADR-0073) (repeatable)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := f.parse(fs, args); err != nil {
 		return 2
 	}
 	// Refused before discovery, which may scan a cluster or a cloud.

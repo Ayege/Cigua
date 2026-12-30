@@ -40,6 +40,7 @@ run_expect 1 ./bin/cigua plugin verify --endpoint "$PLUG"
 contains "plugin acme-token-detector 0.1.0"
 contains "PASS catalog.CG-DLP-002                       id must exist in catalog/detections.yaml"
 contains "FAIL fixture.CG-DLP-002.7.detected            expected detected, got detected=false"
+contains "ADMISSION: bring your own: not in the plugin index. Cigua does not ship, sign or score it"
 contains "RESULT: FAIL"
 
 step "4. fix it and check again"
@@ -52,6 +53,7 @@ stop_plugin; start_plugin
 run_expect 0 ./bin/cigua plugin verify --endpoint "$PLUG"
 contains "PASS fixture.CG-DLP-002.7.detected            expected detected, got detected=true"
 contains "PASS latency.p95"
+contains "ADMISSION: bring your own: not in the plugin index."
 contains "RESULT: PASS"
 
 step "5. use it in the guard"
@@ -60,10 +62,10 @@ heredoc config/profile.yaml > "$P/config/profile.yaml"
 bg ./bin/mockllm -listen "$U"
 wait_port "$U" # the guard forwards to it at once
 ./bin/cigua guard --local --listen "$G" --upstream "http://$U" \
-  --config "$P/config" --plugins "$P/plugins.yaml" --profile secrets >"$WORK/guard.log" 2>&1 &
+  --config "$P/config" --plugins "$P/plugins.yaml" --profile secrets --allow-no-agent-policy >"$WORK/guard.log" 2>&1 &
 PIDS+=($!); wait_port "$G"
 OUT="$(cat "$WORK/guard.log")"; printf '%s\n' "$OUT"
-contains "cigua local guard on http://$G -> http://$U (5 detector(s))"
+contains "cigua local guard on http://$G -> http://$U (6 detector(s))"
 chat() {
   curl -s "http://$G/v1/chat/completions" \
     -H 'content-type: application/json' \

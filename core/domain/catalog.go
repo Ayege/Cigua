@@ -25,6 +25,10 @@ type CatalogEntry struct {
 	ATLASDeprecated map[string][]string
 	ATLASVersion    string // ATLAS release the mapping follows, e.g. 2026.11
 	Directions      []Direction
+	// HoldsSecret marks a detection that says a file holds a secret in plain
+	// text (a key, a token, a password). A file with such a finding is never
+	// sent to a third party, such as the skill judge (ADR-0077).
+	HoldsSecret bool
 }
 
 // ATLASIDs lists the ATLAS ids of the entry for reports: each current id
@@ -77,6 +81,12 @@ func (c *Catalog) Lookup(id DetectionID) (CatalogEntry, bool) {
 	}
 	e, ok := c.byID[id]
 	return e, ok
+}
+
+// HoldsSecret reports whether a detection says that a file holds a secret.
+func (c *Catalog) HoldsSecret(id DetectionID) bool {
+	e, ok := c.Lookup(id)
+	return ok && e.HoldsSecret
 }
 
 // All returns every entry sorted by id.

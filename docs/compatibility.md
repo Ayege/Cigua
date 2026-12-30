@@ -11,14 +11,16 @@ record: [ADR-0038](adr/0038-api-versions-and-compatibility.md).
 |---|---|---|
 | Kubernetes | the three newest minor versions (1.35, 1.36, 1.37 today) | `compat` workflow: `hack/e2e/upgrade.sh` on kind for each |
 | Helm | 3.x | the same |
-| Envoy Gateway | v1.10 (Envoy 1.40.2). With `guard.identityHeader` set, Envoy 1.40.0 or later is required: older Envoy does not strip a client's own copy of a `claimToHeaders` header (Envoy 1.40.0 changelog, 2026-10-13). On v1.10.0, ext_proc over mTLS works only while some route of the Gateway has a TLS backend (Envoy Gateway issue #9726, open on 2026-12-07; `hack/e2e/gateway-inputs.sh` keeps a canary). BackendTrafficPolicy `requestBuffer.mode: LimitOnly`, which raises the request body buffer to the guard's limit without buffering requests in the gateway, is new in v1.10.0; v1.9 has no `mode` and buffers each request whole (B434). v1.9 (N-1) is in the matrix, not yet run | cluster e2e (`phase8-helm.sh`); `compat` components job: `gateway-inputs.sh` on v1.9.5 and v1.10.0 |
+| Envoy Gateway | v1.10 (Envoy 1.40.2); the pin is v1.10.1. With `guard.identityHeader` set, Envoy 1.40.0 or later is required: older Envoy does not strip a client's own copy of a `claimToHeaders` header (Envoy 1.40.0 changelog, 2026-10-13). On v1.9.5, v1.10.0 and v1.10.1, ext_proc over mTLS works only while some route of the Gateway has a TLS backend (Envoy Gateway issue #9726, still there on 2026-12-30; `hack/e2e/gateway-inputs.sh` keeps a canary). BackendTrafficPolicy `requestBuffer.mode: LimitOnly`, which raises the request body buffer to the guard's limit without buffering requests in the gateway, is new in v1.10.0; v1.9 has no `mode` and buffers each request whole (B434). v1.9 is N-1. `components.sh` passed on v1.9.5, v1.10.0 and v1.10.1 on 2026-12-30 | cluster e2e (`phase8-helm.sh`); `compat` components job: `gateway-inputs.sh` on v1.9.5, v1.10.0 (the last pin) and v1.10.1 |
 | Envoy (standalone) | `deploy/envoy/envoy-extproc.yaml` needs Envoy 1.36.0 or later: `request_body_buffer_limit`, which lets Envoy buffer the guard's 32 MiB request, is in the 1.36.0 API and not in 1.35.0 (B434), and 1.33.0 is the first release that sends `xds.virtual_host_name` to ext_proc (Envoy changelog, 2025-01-14; [ADR-0043](adr/0043-policy-inputs-from-the-gateway.md)); tested with 1.40.2 | `hack/e2e/gateway-inputs.sh`, run by hand (B242) |
-| Kyverno | chart 3.10.0 (Kyverno v1.20.0, 2026-11-12), pinned in `phase3-admission.sh`. Floor: a Kyverno that vendors cosign v3.1.6 or later (GHSA-m887-h3mp-ww97, 2026-12-03). Not met yet: v1.20.0 vendors cosign v3.1.3, and there is no newer release as of 2026-12-07 (B176). Chart 3.9.2 (Kyverno v1.19.2, cosign v3.1.2; N-1) is in the matrix, not yet run | cluster e2e; `compat` components job: `phase3-admission.sh` on charts 3.9.2 and 3.10.0 |
+| Kyverno | chart 3.10.0 (Kyverno v1.20.0, 2026-11-12), pinned in `phase3-admission.sh`. Floor: a Kyverno that vendors cosign v3.1.6 or later (GHSA-m887-h3mp-ww97, 2026-12-03). Not met yet: v1.20.0 vendors cosign v3.1.3, and there is no newer release as of 2026-12-07 (B176). Chart 3.9.2 (Kyverno v1.19.2, cosign v3.1.2) is N-1. `components.sh` passed on both charts on 2026-12-30; it checks the denials only, since admitting a signed modelcar needs `TLOG=1` and a Rekor entry | cluster e2e; `compat` components job: `phase3-admission.sh` on charts 3.9.2 and 3.10.0 |
 | SPIRE | chart spire 0.31.1 (SPIRE 1.16.0, 2026-11-05) and spire-crds 0.6.1, pinned in `phase17-containment.sh`. SPIRE 1.16.0 vendors cosign v3.1.4, so do not configure a workload attestor `sigstore` block (B176) | cluster e2e |
-| Argo Workflows | v4.1 (the rendered CronWorkflow was validated on v4.1.7, 2026-12-01). v4.0 (N-1) is in the matrix, not yet run | `compat` components job: the CronWorkflow and Workflow a RedTeamCampaign renders, dry-run against the CRDs of v4.0.16 and v4.1.7 |
-| Istio (optional) | not verified yet. The matrix installs 1.31.5 and 1.32.1 in ambient mode and runs the chart in an ambient namespace; attaching the guard to a waypoint is not exercised ([runtime guard](runtime-guard.md#other-gateways-aaif)) | `compat` components job |
-| OPA | linked into the binaries at the version in `go.mod` (v1.23.0); there is no OPA to install | CI at `go.mod`'s version; `compat` components job: the module builds, and the Rego bundle tests and the OPA adapter's importers pass, against v1.22.4 (N-1; passed on 2026-12-10) and v1.23.0 |
+| cert-manager and csi-driver-spiffe (plugin mTLS, the chart's default) | cert-manager v1.15.0 or later ([install](install.md#plugin-mtls)); run with cert-manager v1.22.0 and csi-driver-spiffe v0.16.0 on Kubernetes 1.36.1 (2026-12-28) | by hand: `PLUGIN_TLS=true hack/e2e/phase8-helm.sh` |
+| Argo Workflows | v4.1 (one-shot campaigns ran on v4.1.7 on 2026-12-28, `hack/e2e/campaign-argo.sh`; the rendered CronWorkflow was validated on it on 2026-12-01). v4.0 is N-1. `components.sh` passed on v4.0.16 and v4.1.7 on 2026-12-30 | `compat` components job: the CronWorkflow and Workflow a RedTeamCampaign renders, dry-run against the CRDs of v4.0.16 and v4.1.7 |
+| Istio (optional) | 1.31.5 and 1.32.1 in ambient mode: the chart with its NetworkPolicies and `networkPolicies.ambient`, and a waypoint that calls the guard through ext_proc with an `EnvoyFilter` ([runtime guard](runtime-guard.md#other-gateways-aaif)). `components.sh` passed on both on 2026-12-30, on a node of 2 CPUs with istiod asking for 100m CPU | `compat` components job: `components.sh istio` |
+| OPA | linked into the binaries at the version in `go.mod` (v1.23.3); there is no OPA to install | CI at `go.mod`'s version; `compat` components job: the module builds, and the Rego bundle tests and the OPA adapter's importers pass, against v1.22.4 (N-1; passed on 2026-12-10) and v1.23.3 |
 | Go (building from source) | the version in `go.mod` | CI |
+| Python for the pickle scanner (model files) | Python 3.10 or later as `python3`: its syntax and `sys.stdlib_module_names`, which its ratings read, are 3.10's. The scan and `cigua doctor` refuse an older `python3` with the install hint and list the model files left unchecked. On 3.10.20 and 3.11.5 its tests pass except the six of `TwoNamesTest`, which need the Unicode Path field (0x7075) that `zipfile` reads from 3.12; before 3.12 `zipfile` reads the central-directory name, as PyTorch does, so those archives do not arise | the pickle scanner's tests in `ci.yml` run on the runner's Python only; 3.10 and 3.11 were run by hand on 2026-12-23; `TestAnOldPythonIsSaidPlainly` checks the refusal |
 | Python SDK and Scan API client (`cigua-sdk`) | Python 3.10 or later (`requires-python`) | `python-sdk` job in `ci.yml`, on 3.10 and 3.15 |
 | TypeScript Scan API client (`@cigua/scan-api`) | Node 18 or later (`engines`); Deno, Bun and browsers untested | `typescript-sdk` job in `ci.yml`, on Node 18 and 26 |
 
@@ -26,6 +28,12 @@ The `components` job of the `compat` workflow (weekly and on demand) runs
 `hack/e2e/components.sh` for each component at N-1 and N. N is the version
 the other suites pin; N-1 is the newest patch of the previous minor release.
 A version counts as supported once its job has passed.
+
+The cluster rows of 2026-12-30 ran `components.sh` by hand with the job's
+versions, on hosts of 2 CPUs and 8 GB with Ubuntu 24.04, Docker 29.1.3 (the
+containerd image store), kind v0.33.0, Helm 3.17.2 and Kubernetes 1.37.0.
+The job itself has not run them on a GitHub runner, where the Docker and
+Helm versions can differ.
 
 ## API stability
 
@@ -61,7 +69,7 @@ AgentPolicies print one. Remove the field from your files
    ```
    If you skip this step, `helm upgrade` stops before it changes anything and
    prints this command: the chart checks that the installed CRDs serve
-   `v1beta1` (`hack/chart-crd-guard-test.sh` tests the check). New fields
+   `v1beta1` (`hack/chart-crd-guard-test.sh` tests the check, `hack/e2e/upgrade.sh` on a cluster). New fields
    are additive, in both served versions. One example is RedTeamCampaign
    `status.recentRuns` (added 2026-12-07), the run history behind the
    console's risk-over-time chart. Under older CRDs the API server drops a new
@@ -75,8 +83,26 @@ AgentPolicies print one. Remove the field from your files
    ```sh
    helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --wait
    ```
+
+   **If you ran the old default of two guards** (a chart of this repository
+   from before 2026-12-29), the default is now one:
+   - With `--reuse-values`, as above, you keep two guards on the memory flow
+     store, and the upgrade is refused before anything changes. Add one of
+     `--set guard.replicas=1`; `--set guard.flowStore.backend=jetstream --set
+     guard.flowStore.url=... --set guard.flowStore.hmacKeySecret=...` (the
+     old `backend: memory` is carried over, so name the backend); or `--set
+     guard.flowRouting=accept-split`.
+   - Without `--reuse-values`, the release goes to **one guard**, with no
+     PodDisruptionBudget. Set `guard.replicas` and the flow store to keep two
+     ([install](install.md#on-kubernetes)).
 4. To roll back, run `helm rollback cigua -n cigua-system`. The CRDs keep
    serving the earlier version, so the earlier release still works.
+
+**The local guard needs an AgentPolicy.** `cigua guard --local` now exits with
+status 2 when `--config` holds no `AgentPolicy`, because it would decide no
+tool call. A script that uses it for content inspection only adds
+`--allow-no-agent-policy`. The cluster guard is unchanged
+([runtime guard](runtime-guard.md#before-there-is-an-agentpolicy)).
 
 ### From `v1alpha1` to `v1beta1`
 

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import codecs
+import contextvars
 import logging
 import os
+import threading
 from collections.abc import Mapping
 from concurrent import futures
 from dataclasses import dataclass, field
@@ -39,6 +41,43 @@ GROUNDING_TRUNCATED = "grounding_truncated"
 MAX_RECEIVE_BYTES = 8 * 1024 * 1024
 
 
+class CallerGone(Exception):
+    """The guard gave up on this call: its deadline passed or it was cancelled."""
+
+
+# The gRPC context of the Detect call this thread serves.
+_call: contextvars.ContextVar[grpc.ServicerContext | None] = contextvars.ContextVar("cigua_detect_call", default=None)
+
+
+def check_caller() -> None:
+    """Raise :class:`CallerGone` when nobody waits for this ``detect`` call any more.
+
+    gRPC does not stop a Python handler at the deadline. A detector that works
+    in steps (windows of a long text, several models) calls this before each
+    one, so that a text it could not finish in time does not keep the machine
+    busy while the calls behind it run into their own deadline: a prompt that
+    is not checked in time passes under the usual failure mode. Outside a
+    ``detect`` call, and in a thread the detector started itself, it does
+    nothing.
+    """
+    call = _call.get()
+    if call is not None and not call.is_active():
+        raise CallerGone("the caller no longer waits for this answer")
+
+
+def time_left() -> float | None:
+    """Seconds until the caller of this ``detect`` stops waiting, or None when it set no deadline.
+
+    For optional work that takes long: a detector that skips it when it does
+    not fit still answers in time. None outside a ``detect`` call too.
+    gRPC rounds the time up by at most 1%, so do not plan to use the last of it.
+    """
+    call = _call.get()
+    left = None if call is None else call.time_remaining()
+    # gRPC reports "no deadline" as a time thousands of years away.
+    return None if left is None or left > threading.TIMEOUT_MAX else left
+
+
 @dataclass
 class Span:
     """Where a match is: ``[start, end)`` as UTF-8 byte offsets into
@@ -70,6 +109,7 @@ class Request:
     content: bytes
     grounding_context: bytes
     attributes: dict[str, str]
+    query: bytes = b""  # on a RESPONSE, the question it answers: at most 8 KiB
 
     @property
     def text(self) -> str:
@@ -109,9 +149,11 @@ class Result:
     """A detector's answer.
 
     ``checked_ids``: the declared ids this call evaluated, when some could
-    not be (a backend that failed); empty means all of them. ``uninspected``:
-    content the call could not read. The guard applies the failure mode to
-    both. A guard that predates them (it does not set
+    not be (a backend that failed); empty means all of them. List an id you
+    report a detection for too, when its check read the content: the guard goes
+    by the list. ``uninspected``: content the call could not read. The guard
+    applies the failure mode to both, unless other detectors checked the same
+    ids. A guard that predates them (it does not set
     ``DetectRequest.reads_coverage``) gets an error instead: RESOURCE_EXHAUSTED
     for content not inspected, INTERNAL for ids not checked when nothing was
     found.
@@ -130,6 +172,8 @@ class Detector:
     optionally ``directions``, ``languages``, ``upstream`` and
     ``max_input_bytes``, then implement :meth:`detect`. Keep ``detect``
     within the 50 ms p95 budget.
+
+    A ``detect`` that works in steps calls :func:`check_caller` before each.
 
     ``max_input_bytes`` is the largest content the detector answers within
     its deadline (B226; 0: the guard's window). A timeout on larger content
@@ -207,12 +251,19 @@ class _Servicer(pbg.DetectorServicer):
             content=request.content,
             grounding_context=request.grounding_context,
             attributes=dict(request.attributes),
+            query=request.query,
         )
+        token = _call.set(context)
         try:
+            check_caller()  # it may have waited for a worker past its deadline
             res = self._d.detect(req)
+        except CallerGone as exc:
+            context.abort(grpc.StatusCode.CANCELLED, str(exc))
         except Exception as exc:  # report as a gRPC error; the guard applies the failure mode
             log.exception("detect failed")
             context.abort(grpc.StatusCode.INTERNAL, f"detector error: {exc}")
+        finally:
+            _call.reset(token)
         allowed = set(self._d.detection_ids)
         out = pb.DetectResponse()
         size = len(request.content)

@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/ayege/cigua/internal/httpjson"
 )
 
 // Read-only JSON for the Backstage plugin (ADR-0033 item 11). Each endpoint
@@ -18,7 +20,7 @@ const APIListLimit = 500
 func (s *Server) apiJSON(need Need, body func(*http.Request, *Snapshot) any) http.HandlerFunc {
 	return s.api(func(w http.ResponseWriter, r *http.Request) {
 		snap := s.Data.Snapshot(r.Context(), need)
-		writeJSON(w, http.StatusOK, body(r, &snap))
+		httpjson.Write(w, http.StatusOK, body(r, &snap))
 	})
 }
 

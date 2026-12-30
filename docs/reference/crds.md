@@ -58,7 +58,9 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 |---|---|---|---|---|
 | `spec` | `object` | yes | AgentPolicySpec is zero-trust tool-call policy for agent identities. |  |
 | `spec.a2a` | `object` |  | A2A says which other identities may use the A2A contexts and tasks these agents own (ADR-0048 amendment 3). |  |
+| `spec.a2a.delegateTTL` | `string` |  | DelegateTTL is how long a delegate may use a context or task, from the moment it was first bound to its owner: hours, minutes and seconds ("8h", "1h30m"), 1m to 720h. The owner's later use does not extend it. A later use by a delegate is refused as CG-AG-005; the owner's never is. Unset: as long as the owner holds the id. | max length 32; pattern `^([0-9]{1,6}[hms])+$`; rule `duration(self) >= duration('1m') && duration(self) <= duration('720h')`: delegateTTL must be from 1m to 720h |
 | `spec.a2a.delegates` | `[]string` |  | Delegates are agent identities that may use the A2A contexts and tasks these agents own, such as the workers a supervisor hands tasks to: SPIFFE ids, or patterns within one trust domain ("spiffe://acme.dev/ns/workers/\*"; not "\*", "spiffe://\*" or "spiffe://acme\*"). One hop: a delegate cannot pass them on, and its use neither takes nor renews them. Each exchange a delegate makes is recorded as an a2a\_delegated decision naming this policy. | max items 256 |
+| `spec.a2a.requireActorClaim` | `boolean` |  | RequireActorClaim lets a delegate use a context or task only in a session whose signed claim names the owner in its actor chain (act, or an earlier actor in it), so a delegate the owner did not start is refused as CG-AG-005. Both agents' policies must name the claim's key in sessionKeys. With a2aBinding: session the claim names the owner's session too. Unset: being listed is enough. |  |
 | `spec.a2aBinding` | `string` |  | A2ABinding says whom an A2A context or task these agents create belongs to (ADR-0048). identity (the default): the agent identity that first used it, from any of its sessions. session: that identity in the session that first used it; another session of the same identity is refused, and an exchange that names a context or task needs a verified session (a signed claim, the gateway or the Scan API key's task), so it fits agents that serve several users or tasks. | one of `"identity"`, `"session"` |
 | `spec.agents` | `[]string` | yes | Agents are SPIFFE ids or patterns: "\*", "spiffe://\*", or a SPIFFE id followed by "\*" or "/\*" (a glob only at the end). | min items 1; max items 256 |
 | `spec.allow` | `[]object` |  |  | max items 512 |
@@ -122,6 +124,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.sessionSource` | `string` |  | SessionSource says where these agents' session id may come from (ADR-0044). verified (the default): a session claim signed with one of SessionKeys, the gateway's session header, or the Scan API key's task binding. client: the client's own X-Cigua-Session header or session field counts too, and decisions record session\_source client; a hijacked agent can then start a session the guard never saw, which flow control holds after untrusted content (unknown\_session). | one of `"verified"`, `"client"` |
 | `spec.toolClasses` | `[]object` |  | ToolClasses classify tools for information-flow control (ADR-0016). | max items 512 |
 | `spec.toolClasses[].class` | `string` | yes |  | one of `"read"`, `"write"`, `"egress"`, `"privileged"` |
+| `spec.toolClasses[].programArguments` | `[]string` |  | ProgramArguments names the arguments that hold a program the tool runs, beside the usual names (code, source, cell\_source). What a Python program in them does is judged, not its form (ADR-0089). | max items 16 |
 | `spec.toolClasses[].server` | `string` |  |  | max length 2048 |
 | `spec.toolClasses[].tool` | `string` | yes |  | max length 256 |
 | `spec.toolClasses[].writesTo` | `[]string` |  | WritesTo names the arguments that hold the location the tool writes (a file path). When such a call carries values from untrusted content, the location becomes untrusted: a later call that names it is tainted (ADR-0016 amendment 5). | max items 16 |
@@ -221,14 +224,16 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.profile` | `string` | yes |  | max length 253 |
 | `spec.protocols` | `[]string` |  | Protocols inspected on this route: LLM\_CHAT, MCP, A2A. The guard uses them to read JSON-RPC: on a route that lists MCP or A2A, an object that names a method without "jsonrpc" is refused, and a route that lists exactly one of the two reads every JSON-RPC message as that protocol. | max items 8 |
 | `spec.providers` | `[]object` |  |  | max items 32 |
+| `spec.providers[].costPer1kCacheRead` | `string` |  | CostPer1KCacheRead and CostPer1KCacheWrite price the input tokens the provider reads from and writes to its prompt cache, as decimal strings in USD. Unset, they cost CostPer1KInput. | max length 32 |
+| `spec.providers[].costPer1kCacheWrite` | `string` |  |  | max length 32 |
 | `spec.providers[].costPer1kInput` | `string` |  | CostPer1KInput/Output are decimal strings in USD for cost accounting. | max length 32 |
 | `spec.providers[].costPer1kOutput` | `string` |  |  | max length 32 |
 | `spec.providers[].host` | `string` | yes |  | max length 512 |
 | `spec.providers[].name` | `string` | yes |  | max length 253 |
 | `spec.providers[].priority` | `integer` |  |  |  |
-| `spec.requestsPerMinute` | `integer` |  |  |  |
+| `spec.requestsPerMinute` | `integer` |  | RequestsPerMinute limits the route's requests over a sliding minute, per guard replica; past it the guard answers 429. Zero is no limit. |  |
 | `spec.targetRef` | `string` | yes | TargetRef names the Gateway API HTTPRoute (Envoy Gateway, agentgateway, Agent Router). | max length 253 |
-| `spec.tokensPerMinute` | `integer` |  |  |  |
+| `spec.tokensPerMinute` | `integer` |  | TokensPerMinute limits the tokens the route's requests and replies use over a sliding minute, per guard replica; past it the guard answers 429. Zero is no limit. |  |
 
 ## GrantUsage
 
@@ -329,7 +334,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 
 | Field | Type | Required | Description | Validation |
 |---|---|---|---|---|
-| `spec` | `object` | yes | ScanPolicySpec declares supply-chain requirements; the operator renders it into Kyverno ClusterPolicies (users never hand-write Kyverno). | rule <code>self.requireSignature &#124;&#124; (has(self.requiredAttestations) &amp;&amp; size(self.requiredAttestations) &gt; 0)</code>: nothing to enforce: set requireSignature or requiredAttestations; rule <code>(has(self.publicKeys) &amp;&amp; size(self.publicKeys) &gt; 0) &#124;&#124; (has(self.keylessIdentities) &amp;&amp; size(self.keylessIdentities) &gt; 0)</code>: set publicKeys or keylessIdentities |
+| `spec` | `object` | yes | ScanPolicySpec declares supply-chain requirements; the operator renders it into Kyverno ClusterPolicies (users never hand-write Kyverno). | rule <code>(has(self.requireSignature) &amp;&amp; self.requireSignature) &#124;&#124; (has(self.requiredAttestations) &amp;&amp; size(self.requiredAttestations) &gt; 0)</code>: nothing to enforce: set requireSignature or requiredAttestations; rule <code>(has(self.publicKeys) &amp;&amp; size(self.publicKeys) &gt; 0) &#124;&#124; (has(self.keylessIdentities) &amp;&amp; size(self.keylessIdentities) &gt; 0)</code>: set publicKeys or keylessIdentities |
 | `spec.allowInsecureRegistry` | `boolean` |  | AllowInsecureRegistry permits plain-HTTP registries (development only). |  |
 | `spec.imageReferences` | `[]string` | yes | ImageReferences are glob patterns of images/modelcars the policy covers. | min items 1; max items 256 |
 | `spec.keylessIdentities` | `[]object` |  | KeylessIdentities are Sigstore keyless identities: an exact issuer and either an exact subject or a subjectRegExp that must match the whole certificate subject. | max items 32 |
@@ -375,8 +380,13 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.detections[].severity` | `string` |  | Severity is the severity the file gate (cigua scan, ci, attest scan and the worker's scan) counts a finding of this id at when it is higher than the one its scanner gave it: a profile raises a finding that is below failOn by default, such as a model file that no scanner read (CG-SC-011). It never lowers one: to accept a finding, write an action (flag or allow), which the output reports. failOn still decides what fails. The guard and the scan of a live endpoint ignore it. | one of `"info"`, `"low"`, `"medium"`, `"high"`, `"critical"` |
 | `spec.detections[].threshold` | `string` |  | Threshold is a decimal string 0..1 (e.g. "0.7"). | max length 32 |
 | `spec.detectorTimeoutMs` | `integer` |  |  |  |
+| `spec.detectors` | `object` |  | Detectors says which detector plugins decide (ADR-0079). |  |
+| `spec.detectors.source` | `string` |  | Source any (default) runs every detector of the plugins file and labels those Cigua does not admit (not a reference plugin of the plugin index, or a +byo build). Source admitted refuses them: they get no traffic, and the ids only they check count as unchecked, so the failure mode applies. | one of `"any"`, `"admitted"` |
 | `spec.failOn` | `string` |  |  | one of `"info"`, `"low"`, `"medium"`, `"high"`, `"critical"` |
 | `spec.failureModes` | `map[string]string` |  | FailureModes per direction: the keys are PROMPT, RESPONSE, TOOL\_CALL and TOOL\_RESULT, in upper case, and the values open or closed. Any other key or value is refused. A direction left out keeps its default: open for PROMPT and RESPONSE, closed for TOOL\_CALL and TOOL\_RESULT. | max properties 4; rule `self.all(k, k in ['PROMPT', 'RESPONSE', 'TOOL_CALL', 'TOOL_RESULT'])`: failureModes keys are PROMPT, RESPONSE, TOOL\_CALL and TOOL\_RESULT, in upper case; rule `self.all(k, self[k] in ['open', 'closed'])`: failureModes values are open or closed |
+| `spec.injection` | `object` |  | Injection says what a prompt-injection finding does, by who wrote the text (ADR-0088). It covers the prompt-injection ids but CG-PI-006, and CG-AG-001, where defaultAction would do more than flag; a detection rule that names an action keeps it. |  |
+| `spec.injection.untrustedContent` | `string` |  | UntrustedContent restrict (default) lets text the user did not write (tool results, files, retrieved text, other agents, text of unknown origin) pass with a finding, and flow control then holds every privileged or egress call of the session. Where nothing could hold a call (no session id, no AgentPolicy with toolClasses that enforces flows) the finding takes defaultAction. UntrustedContent block always takes defaultAction. | one of `"restrict"`, `"block"` |
+| `spec.injection.userPrompts` | `string` |  | UserPrompts trusted (default) records a finding in what the user wrote and does nothing else: users do not attack their own assistant. UserPrompts untrusted is for an application that strangers use: a finding anywhere in a prompt takes defaultAction. | one of `"trusted"`, `"untrusted"` |
 | `spec.languages` | `[]string` |  |  | max items 64 |
 | `spec.maxRiskRegression` | `integer` |  |  |  |
 | `spec.maxRiskScore` | `integer` |  |  |  |
@@ -387,7 +397,7 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.multimodal.maxSeconds` | `integer` |  |  | minimum 1 |
 | `spec.multimodal.maxTextBytes` | `integer (int64)` |  |  | minimum 1 |
 | `spec.multimodal.timeoutMs` | `integer` |  |  | minimum 1 |
-| `spec.multimodal.unresolved` | `string` |  | Unresolved is the action for parts that cannot be inspected (remote URLs, unsupported types, extractor errors) in prompts and responses. Tool results are always blocked. Default flag; allow is not accepted. | one of `"flag"`, `"redact"`, `"require_approval"`, `"block"` |
+| `spec.multimodal.unresolved` | `string` |  | Unresolved is the action for parts that cannot be inspected (remote URLs, unsupported types, extractor errors) in prompts and responses. Tool calls and results are always blocked, except HTML that no extractor serves and whose raw markup was inspected: it is flagged (CG-PI-006) under flag and blocked there under any stricter action. Default flag; allow is not accepted. | one of `"flag"`, `"redact"`, `"require_approval"`, `"block"` |
 | `spec.session` | `object` |  | Session turns on assessment across turns (ADR-0036): escalation (CG-MT-001), probing after blocks (CG-MT-002) and slow exfiltration (CG-EXF-003). Off when unset. | rule <code>!has(self.minTurns) &#124;&#124; !has(self.window) &#124;&#124; self.minTurns &lt;= self.window</code>: minTurns must not exceed window |
 | `spec.session.blockWindowSeconds` | `integer` |  |  | minimum 1 |
 | `spec.session.enabled` | `boolean` |  |  |  |

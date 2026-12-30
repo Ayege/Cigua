@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -54,6 +55,7 @@ func main() {
 	insecureExtproc := flag.Bool("insecure-extproc-plaintext", false, "serve ext_proc in plaintext beyond loopback; no peer is trusted, so no request has an identity and zero trust blocks tool calls once an AgentPolicy exists")
 	trustGatewayHeaders := flag.Bool("trust-gateway-headers", false, "read x-cigua-route and x-cigua-peer from the authenticated gateway where Envoy sends no xds.route_name or xds.cluster_name attribute (ADR-0043)")
 	sessionHeader := flag.String("session-header", "", "trusted `HEADER` with the session id the gateway asserts (a JWT sid it verified; ext_proc only; the gateway must strip it from client input) (ADR-0044)")
+	sessionFromConnection := flag.Bool("session-from-connection", false, "take the gateway's downstream connection as the session where no claim or session header gave one (ext_proc only; needs the request attributes connection.id, source.address and source.port from an authenticated gateway). A client starts a new session by reconnecting (ADR-0044)")
 	sessionKeys := flag.String("session-keys", os.Getenv("CIGUA_SESSION_KEYS_DIR"), "`DIR` of session keys, one file per key named by its id (a mounted Secret): verifies the session claims SDK hooks sign for AgentPolicies that name sessionKeys (ADR-0044)")
 	var policyDirs, policyKeys, credRoutes stringList
 	flag.Var(&policyDirs, "policy-dir", "extra Rego directory `DIR`, signed with cigua policy sign (repeatable; reloaded when it changes)")
@@ -75,6 +77,7 @@ func main() {
 	rekorURL := flag.String("rekor", "", "Rekor `URL`: anchor every audit checkpoint in the transparency log")
 	reloadEvery := flag.Duration("reload-interval", 2*time.Second, "how often the config and policy directories are checked for changes")
 	storeDir := flag.String("store-dir", os.Getenv("CIGUA_STORE_DIR"), "keep findings and decisions in a local store `DIR` searchable through the Scan API (/v1/findings; single replica or local use; in a cluster the worker stores)")
+	decisionLog := flag.String("decision-log", "stdout", "write one JSON line per decision that is not allow (block, redact, flag, approval) to `WHERE`: stdout or off; it names the request, route, rule and reason and never holds prompt text or argument values")
 	retention := flag.Duration("retention", 30*24*time.Hour, "how long the local store keeps findings and decisions")
 	approvalMaxPending := flag.Int("approval-max-pending", 100, "approvals of one agent that may wait for a decision; a call beyond it is held without a new approval")
 	approvalRetention := flag.Duration("approval-retention", 24*time.Hour, "how long a denied, used or expired approval is kept (the decision log keeps the history)")
@@ -162,8 +165,18 @@ func main() {
 		}
 		tickets = chans
 	}
+	var decisionLines io.Writer
+	switch *decisionLog {
+	case "stdout":
+		decisionLines = os.Stdout
+	case "off":
+	default:
+		log.Error("-decision-log must be stdout or off", "value", *decisionLog)
+		os.Exit(2)
+	}
 	g, err := wiring.BuildGuard(ctx, wiring.GuardOptions{
-		StoreDir: *storeDir, Retention: *retention,
+		DecisionLines: decisionLines,
+		StoreDir:      *storeDir, Retention: *retention,
 		ConfigDir: *config, PluginsFile: *plugins, DefaultProfile: *profile,
 		PolicyDirs: policyDirs, PolicyTrust: wiring.PolicyTrust{Keys: policyKeys, AllowUnsigned: *allowUnsigned}, PolicyState: *policyState,
 		RequireAgentPolicy: *requireAgent, Registry: reg,
@@ -174,7 +187,7 @@ func main() {
 		SessionKeysDir:     *sessionKeys,
 		NoReasoningBinding: !*reasoningBind, ReasoningMaxItems: *reasoningMaxItems, ReasoningMaxPerAgent: *reasoningMaxPerAgent, ReasoningTTL: *reasoningTTL,
 		PlanTTL: *planTTL, PlanMax: *planMax, PlanMaxPerAgent: *planMaxPerAgent, SessionMaxPerAgent: fso.SessionMaxPerAgent,
-		FlowStores: flows, Audit: auditor, Tickets: tickets, MaxRequestBytes: *maxRequest,
+		FlowStores: flows, Audit: auditor, Tickets: tickets, MaxRequestBytes: *maxRequest, NoResponseInspection: *noResp,
 	})
 	if err != nil {
 		log.Error("build guard", "err", err)
@@ -245,6 +258,7 @@ func main() {
 	ep.Gateway = trust.Gateway
 	ep.TrustGatewayHeaders = *trustGatewayHeaders
 	ep.SessionHeader = *sessionHeader
+	ep.SessionFromConnection = *sessionFromConnection
 	extprocv3.RegisterExternalProcessorServer(gs, ep)
 
 	// What only this command knows of the deployment status (ADR-0074):

@@ -101,6 +101,9 @@ func prepareGate(ctx context.Context, env *cli.Env, sf *scanFlags, paths []strin
 	if err != nil {
 		return nil, err
 	}
+	if sf.noIndicators {
+		uc.Indicators = nil
+	}
 	var known app.Either
 	if sf.accept.baseline != "" {
 		data, found, err := files.read(ctx, sf.accept.baseline)
@@ -150,7 +153,7 @@ func prepareGate(ctx context.Context, env *cli.Env, sf *scanFlags, paths []strin
 // scanned and the file's place under it.
 func scanAtRev(ctx context.Context, uc *app.ScanArtifact, p domain.Profile, files *gateFiles, paths []string) ([]string, error) {
 	ref := *uc
-	ref.Known, ref.Exceptions, ref.Publisher, ref.Decisions = nil, nil, nil, nil
+	ref.Known, ref.Exceptions, ref.Publisher, ref.Decisions, ref.Judging = nil, nil, nil, nil, nil
 	fetch := func(ctx context.Context, path string) (ports.Artifact, func(), error) {
 		if registries.IsRemote(path) {
 			return ports.Artifact{}, nil, fmt.Errorf("--new-since compares files of this repository; %s is not one", path)

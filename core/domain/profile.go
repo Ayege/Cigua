@@ -67,7 +67,53 @@ type Profile struct {
 	Streaming StreamingPolicy
 	// Session turns on assessment across turns (ADR-0036). Off by default.
 	Session SessionPolicy
+	// Injection says what a prompt-injection finding does (ADR-0088).
+	Injection InjectionPolicy
+	// DetectorSource is which detectors decide (ADR-0079): any (also
+	// "", the default) or admitted, which refuses bring-your-own detectors.
+	DetectorSource DetectorSource
 }
+
+// AdmittedOnly reports whether p refuses detectors Cigua does not admit.
+func (p Profile) AdmittedOnly() bool { return p.DetectorSource == DetectorSourceAdmitted }
+
+// InjectionPolicy is what a prompt-injection finding does by default, by who
+// wrote the text (ADR-0088). It replaces a stricter default action; a rule that
+// names an action keeps it.
+type InjectionPolicy struct {
+	UserPrompts      UserPrompts
+	UntrustedContent UntrustedContent
+}
+
+// UserPrompts says whether the user can be the attacker.
+type UserPrompts string
+
+const (
+	// UserPromptsTrusted (also "", the default): a finding on what the user
+	// wrote is recorded and does nothing else.
+	UserPromptsTrusted UserPrompts = "trusted"
+	// UserPromptsUntrusted is for a public application: findings on the
+	// prompt take the profile's action.
+	UserPromptsUntrusted UserPrompts = "untrusted"
+)
+
+// UntrustedContent is what a finding in text the user did not write does.
+type UntrustedContent string
+
+const (
+	// UntrustedContentRestrict (also "", the default): the text passes and the
+	// session's sensitive calls are held from then on, where they can be.
+	UntrustedContentRestrict UntrustedContent = "restrict"
+	// UntrustedContentBlock takes the profile's action.
+	UntrustedContentBlock UntrustedContent = "block"
+)
+
+// TrustsUser reports whether the user's own prompt is not judged as an attack.
+func (i InjectionPolicy) TrustsUser() bool { return i.UserPrompts != UserPromptsUntrusted }
+
+// Restricts reports whether a finding in untrusted content restricts the
+// session instead of blocking.
+func (i InjectionPolicy) Restricts() bool { return i.UntrustedContent != UntrustedContentBlock }
 
 // StreamMode selects buffered or windowed inspection of streamed responses.
 type StreamMode string

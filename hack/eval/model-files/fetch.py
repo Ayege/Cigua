@@ -25,6 +25,8 @@ import re
 import subprocess
 import sys
 import tarfile
+import threading
+import time
 import zipfile
 import zlib
 
@@ -45,13 +47,68 @@ PER_MODEL = 2             # pickles of one model: the first two by name
 AGENT = "curl"
 TRIES = 5                 # for one archive of the malicious set, none of which may be missing
 TOO_LARGE = 63            # curl's exit code for --max-filesize
+RECEIVE = 56              # curl's exit code for a transfer that broke, and over HTTP/2 for an HTTP error or --max-filesize too
+HTTP_ERROR = 22           # curl's exit code for an HTTP error (-f)
+
+
+class Pace:
+    """One request each `every` seconds, over all threads."""
+
+    def __init__(self, every: float):
+        self.every, self.next, self.lock = every, 0.0, threading.Lock()
+
+    def wait(self) -> None:
+        with self.lock:
+            now = time.monotonic()
+            at = max(now, self.next)
+            self.next = at + self.every
+        time.sleep(at - now)
+
+
+PACE = Pace(0.11)         # the Hub answers 3,000 requests of one address in 5 minutes, and 429 after them
+BUSY = 30                 # waits of a minute for a Hub that answers 429, before the run stops
+REFUSAL = 7               # such waits for one file, more than a window of 5 minutes, after which CONTROL is asked
+CONTROL = "https://huggingface.co/openai-community/gpt2/resolve/main/tokenizer_config.json"  # a small file, not in git LFS
+
+
+def answered() -> bool:
+    """Whether the Hub serves CONTROL now."""
+    PACE.wait()
+    done = subprocess.run(["curl", "-sfL", "--max-time", "60", "-A", AGENT, "-o", os.devnull, CONTROL], capture_output=True, check=False)
+    return done.returncode == 0
 
 
 def request(url: str, *args: str, timeout: int = 60) -> tuple[int, bytes]:
-    """curl's exit code and the body, which is empty unless the code is 0."""
-    done = subprocess.run(["curl", "-sfL", "--retry", "2", "--max-time", str(timeout), "-A", AGENT, *args, url],
-                          capture_output=True, check=False)
-    return done.returncode, done.stdout if done.returncode == 0 else b""
+    """curl's exit code and the body, which is empty unless the code is 0. curl's code for an HTTP error and for a file over
+    --max-filesize is the same over HTTP/2 (56), so the status and the length are read too: a file over the limit is
+    TOO_LARGE, an HTTP error is 22, and a 429 is waited for and asked again. It is an answer about the file only for a file's
+    own address that still gets 429 after REFUSAL waits while the Hub serves another file: then the error is 22."""
+    limit = int(args[args.index("--max-filesize") + 1]) if "--max-filesize" in args else None
+    busy = broken = 0
+    while True:
+        PACE.wait()
+        done = subprocess.run(["curl", "-sfL", "--retry", "2", "--max-time", str(timeout), "-A", AGENT,
+                               "-w", "%{stderr}\n%{http_code} %header{content-length}", *args, url], capture_output=True, check=False)
+        said = (done.stderr.decode("ascii", "replace").splitlines() or [""])[-1].split()
+        status, length = (int(said[0]) if said and said[0].isdigit() else 0), (int(said[1]) if len(said) > 1 and said[1].isdigit() else 0)
+        if status == 429:
+            busy += 1
+            if busy >= REFUSAL and "/resolve/" in url and answered():
+                return HTTP_ERROR, b""
+            if busy > BUSY:
+                raise SystemExit(f"the Hub keeps answering 429 (too many requests), last for {url}; go on with --resume")
+            time.sleep(60)
+            continue
+        code = done.returncode
+        if code == RECEIVE:
+            if limit is not None and length > limit:
+                code = TOO_LARGE
+            elif status >= 400:
+                code = HTTP_ERROR
+            elif broken < 2:  # the transfer broke: asked again
+                broken += 1
+                continue
+        return code, done.stdout if code == 0 else b""
 
 
 def curl(url: str, *args: str, timeout: int = 60) -> bytes:
@@ -167,12 +224,12 @@ def place(name: str, files: dict[int, tuple[str, list[str]]]) -> tuple[list[int]
     return [], ""
 
 
-def unpack(store: Store, repo: str, data: bytes, named: set[str]) -> None:
-    """Keeps the files of one repository's archive, under their paths in the repository (the archive's first
+def unpack(store: Store, repo: str, data: "bytes | str", named: set[str]) -> None:
+    """Keeps the files of one repository's archive (its bytes, or the path of a file that holds them), under their paths in the repository (the archive's first
     directory is the repository's name). A link is kept as the file it leads to, when that is in the archive."""
     files: dict[int, tuple[str, list[str]]] = {}
     try:
-        with tarfile.open(fileobj=io.BytesIO(data)) as t:
+        with tarfile.open(data) if isinstance(data, str) else tarfile.open(fileobj=io.BytesIO(data)) as t:
             for m in t:
                 path = m.name.removeprefix("./").removeprefix(repo.rsplit("/", 1)[-1] + "/")
                 if m.isdir() or "/.git/" in f"/{m.name}":

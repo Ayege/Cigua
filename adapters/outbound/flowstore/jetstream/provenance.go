@@ -19,8 +19,14 @@ const (
 	defaultMaxPlans    = 10000 // the core's (app.PlanRegistry)
 )
 
-// labels is the number of provenance labels a session keeps.
-const labels = 3
+// labels is the number of provenance labels a session keeps; the first
+// agentLabels of them are also kept agent-wide. A replica of a version before
+// the fourth label reads neither its key nor a longer agent record, so the
+// agent record keeps its size.
+const (
+	labels      = 4
+	agentLabels = 3
+)
 
 // Provenance is a ports.ProvenanceStore on a JetStream key-value bucket.
 //
@@ -67,6 +73,8 @@ func labelIndex(l domain.ProvenanceLabel) (int, error) {
 		return 1, nil
 	case domain.LabelDefinition:
 		return 2, nil
+	case domain.LabelFlagged:
+		return 3, nil
 	}
 	return 0, fmt.Errorf("flow store: unknown provenance label %d", l)
 }
@@ -110,29 +118,48 @@ func (p *Provenance) Record(ctx context.Context, key domain.ProvenanceKey, rec d
 	lk := labelKey(keyID(sess), idx)
 	values := keyed(k, rec.Values)
 	var writes uint64
-	snap := p.witness.before(lk, t)
-	err = p.b.update(ctx, lk, func(cur []byte, ok bool) ([]byte, error) {
+	var snap seen
+	var expires int64
+	record := func(cur []byte, ok bool) ([]byte, int64, error) {
 		s, err := decodeLabelSet(cur, ok)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		// A loss is reported by Lookup until the lost state would have
-		// expired; the record still goes in.
-		p.witness.check(lk, snap, ok, s.writes, s.expires, t)
 		if s.expires <= t {
 			s = labelSet{writes: s.writes} // an expired label starts empty
 		}
-		s.expires = exp
+		// A record written with this one, or before it, may live longer.
+		s.expires = max(s.expires, exp)
 		s.add(values, p.maxValues)
 		s.writes++
-		writes = s.writes
-		return s.encode(), nil
+		writes, expires = s.writes, s.expires
+		return s.encode(), 0, nil
+	}
+	err = p.b.submit(ctx, lk, &change{apply: record, now: t,
+		before: func() { snap = p.witness.before(lk, t) },
+		// A loss is reported by Lookup until the lost state would have
+		// expired; the record still goes in.
+		read: func(cur []byte, ok bool) {
+			if s, err := decodeLabelSet(cur, ok); err == nil {
+				p.witness.check(lk, snap, ok, s.writes, s.expires, t)
+			}
+		},
+		stored: func() { p.witness.wrote(lk, writes, expires, t) },
 	})
 	if err != nil {
 		return err
 	}
-	p.witness.wrote(lk, writes, exp, t)
-	return p.renewAgent(ctx, agentKey(k, key.Agent), idx, t, exp, ttl)
+	if idx < agentLabels {
+		if err := p.renewAgent(ctx, agentKey(k, key.Agent), idx, t, exp, ttl); err != nil {
+			return err
+		}
+	}
+	// Best effort, and last: it has only the time the writes above, which
+	// decide, left over.
+	if len(rec.Sources) > 0 {
+		_ = p.recordSources(ctx, k, keyID(sess), idx, rec.Sources, t, expires)
+	}
+	return nil
 }
 
 // count keeps the session in the session index until at least exp. A new
@@ -211,8 +238,13 @@ func (p *Provenance) Lookup(ctx context.Context, key domain.ProvenanceKey, hashe
 func (p *Provenance) lookup(ctx context.Context, k []byte, key domain.ProvenanceKey, hashes []domain.ValueHash, now int64, v *domain.ProvenanceView) error {
 	sid := keyID(mac(k, "session", key.Agent, key.Session))
 	ak := agentKey(k, key.Agent)
-	keys := []string{labelKey(sid, 0), labelKey(sid, 1), labelKey(sid, 2), ak}
+	keys := make([]string, labels, labels+1)
+	for i := range keys {
+		keys[i] = labelKey(sid, i)
+	}
+	keys = append(keys, ak)
 	var snaps [labels]seen
+	var live domain.ProvenanceLabel
 	for i := range labels {
 		snaps[i] = p.witness.before(keys[i], now)
 	}
@@ -235,6 +267,7 @@ func (p *Provenance) lookup(ctx context.Context, k []byte, key domain.Provenance
 		}
 		bit := domain.ProvenanceLabel(1 << i)
 		v.Live |= bit
+		live |= bit
 		if s.saturated {
 			v.Saturated |= bit
 		}
@@ -244,6 +277,7 @@ func (p *Provenance) lookup(ctx context.Context, k []byte, key domain.Provenance
 			}
 		}
 	}
+	p.lookupSources(ctx, sid, hashes, probes, now, live, v)
 	r := res[labels]
 	if r.err != nil {
 		return r.err

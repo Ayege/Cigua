@@ -39,7 +39,7 @@ jobs:
     # the other suites pin (gateway-inputs.sh, phase3-admission.sh, go.mod
     # for OPA, the Argo release the CronWorkflow was validated on): raise it
     # with them. How N and N-1 are chosen: docs/compatibility.md. Not on pull
-    # requests: ten kind clusters.
+    # requests: a kind cluster for most rows.
     name: ${{ matrix.component }} ${{ matrix.version }} (${{ matrix.n }})
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -49,7 +49,9 @@ jobs:
       matrix:
         include:
           - {component: envoy-gateway, n: N-1, version: v1.9.5}
-          - {component: envoy-gateway, n: N, version: v1.10.0}
+          # The last pin, kept until the e2e suites have passed on the new one.
+          - {component: envoy-gateway, n: N-1, version: v1.10.0}
+          - {component: envoy-gateway, n: N, version: v1.10.1}
           # Charts; kyverno_cosign is the cosign that release's Kyverno
           # vendors (its go.mod), for the floor check.
           - {component: kyverno, n: N-1, version: "3.9.2", kyverno_cosign: v3.1.2} # Kyverno v1.19.2
@@ -59,7 +61,7 @@ jobs:
           - {component: istio, n: N-1, version: "1.31.5"}
           - {component: istio, n: N, version: "1.32.1"}
           - {component: opa, n: N-1, version: v1.22.4}
-          - {component: opa, n: N, version: v1.23.0}
+          - {component: opa, n: N, version: v1.23.3}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/go

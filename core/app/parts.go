@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
 	"sync/atomic"
 
 	"github.com/ayege/cigua/core/domain"
@@ -71,20 +70,13 @@ func (uc *InspectContent) localize(ctx context.Context, p domain.Profile, c doma
 func (uc *InspectContent) partTexts(ctx context.Context, p domain.Profile, c domain.Content, parts []string) ([]string, bool) {
 	out := make([]string, len(parts))
 	var failed atomic.Bool
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, localizeConcurrency)
-	for i, part := range parts {
-		sem <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-sem }()
-			v, err := uc.partial(ctx, p, c, part)
-			if err != nil {
-				failed.Store(true)
-			}
-			out[i] = partText(part, v)
-		})
-	}
-	wg.Wait()
+	ForEach(len(parts), localizeConcurrency, func(i int) {
+		v, err := uc.partial(ctx, p, c, parts[i])
+		if err != nil {
+			failed.Store(true)
+		}
+		out[i] = partText(parts[i], v)
+	})
 	return out, !failed.Load()
 }
 

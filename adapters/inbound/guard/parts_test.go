@@ -49,6 +49,7 @@ func partsEngine(t *testing.T, withExtractor bool) *Engine {
 		{ID: "CG-PI-003", Title: "IPI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityCritical, OCSFClass: 2004},
 		{ID: "CG-PI-004", Title: "Media PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
 		{ID: "CG-PI-005", Title: "Hidden text", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004},
+		{ID: "CG-PI-006", Title: "HTML not checked", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityLow, OCSFClass: 2004},
 		{ID: "CG-DLP-001", Title: "PII", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
 		{ID: "CG-DLP-003", Title: "PII in file", Category: domain.CategorySensitiveData, DefaultSeverity: domain.SeverityMedium, OCSFClass: 2004},
 	})
@@ -155,6 +156,9 @@ func TestUnresolvedParts(t *testing.T) {
 				out = e.Response(context.Background(), Meta{Path: "/mcp"}, FormatMCP, "application/json", []byte(c.body))
 			} else {
 				out = e.Request(context.Background(), Meta{Path: "/v1/chat/completions"}, []byte(c.body))
+			}
+			if why := out.Unmeasured(); why != "" { // the guard's own decision about what it never reads
+				t.Errorf("Unmeasured = %q", why)
 			}
 			if out.Action != c.want || !strings.Contains(strings.Join(out.Reasons, ";"), c.reason) {
 				t.Fatalf("action %v reasons %v, want %v with %q", out.Action, out.Reasons, c.want, c.reason)

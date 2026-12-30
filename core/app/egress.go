@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strings"
 
 	"github.com/ayege/cigua/core/domain"
@@ -30,28 +31,42 @@ func egressAllowlist(entries []string) (hosts []string, scoped []domain.EgressDe
 	return hosts, scoped
 }
 
-// egressFacts returns the destinations in a call's arguments and those
+// egress is what a call's arguments say about where data goes: the
+// destinations, those outside the allowlist, and the values each is in.
+// A call's arguments are read for it once.
+type egress struct {
+	dests, off []string
+	at         map[string][]leafAt
+}
+
+// readEgress returns the destinations in a call's arguments and those
 // outside the allowlist. A host that only a scoped entry covers is allowed
 // only where it appears in a URL inside that entry's scope; anywhere else (a
 // bare host, an e-mail domain, a host whose path sits in another argument)
-// the scope cannot be checked, so it is off the allowlist.
-func egressFacts(entries []string, args map[string]any) (dests, off []string) {
+// the scope cannot be checked, so it is off the allowlist. An error is
+// ctx's: the arguments were not read whole, and nothing is returned that
+// could pass for a call without destinations.
+func readEgress(ctx context.Context, entries []string, args map[string]any) (egress, error) {
 	hosts, scoped := egressAllowlist(entries)
-	seen, offSeen := map[string]bool{}, map[string]bool{}
-	for _, r := range destinationRefs(args) {
-		if !seen[r.host] {
-			seen[r.host] = true
-			dests = append(dests, r.host)
+	eg, off := egress{at: map[string][]leafAt{}}, map[string]bool{}
+	err := eachDestination(ctx, args, func(at leafAt, host string, url *webRef) {
+		seen := eg.at[host]
+		if len(seen) == 0 {
+			eg.dests = append(eg.dests, host)
 		}
-		if hostOnAllowlist(r.host, hosts) || r.url != nil && inEgressScope(r.host, *r.url, scoped) {
-			continue
+		if len(seen) == 0 || seen[len(seen)-1] != at {
+			eg.at[host] = append(seen, at)
 		}
-		if !offSeen[r.host] {
-			offSeen[r.host] = true
-			off = append(off, r.host)
+		if off[host] || hostOnAllowlist(host, hosts) || url != nil && inEgressScope(host, *url, scoped) {
+			return
 		}
+		off[host] = true
+		eg.off = append(eg.off, host)
+	})
+	if err != nil {
+		return egress{}, err
 	}
-	return dests, off
+	return eg, nil
 }
 
 // inEgressScope reports whether host, as found in w, is inside a scoped

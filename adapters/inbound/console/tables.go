@@ -50,9 +50,10 @@ func named(name string, t ExportTable) ExportTable {
 
 // Tables implements tabular.
 func (l CoverageList) Tables() []ExportTable {
-	t := ExportTable{Name: pageDetectors, Header: cols("id title category severity status detector suite f1 recall fpr directions")}
+	t := ExportTable{Name: pageDetectors, Header: cols("id title category severity status detector suite f1 recall fpr directions bring_your_own refused")}
 	for _, r := range l.Shown {
-		t.Rows = append(t.Rows, []string{r.ID, r.Title, r.Category, r.Severity, r.Status, r.Detector, r.Suite, cellFloat(r.F1), cellFloat(r.Recall), cellFloat(r.FPR), cellList(r.Directions)})
+		t.Rows = append(t.Rows, []string{r.ID, r.Title, r.Category, r.Severity, r.Status, r.Detector, r.Suite, cellRate(r.F1, r.NoRecall), cellRate(r.Recall, r.NoRecall), cellRate(r.FPR, r.NoFPR), cellList(r.Directions),
+			r.BringYourOwn, cellBool(r.Refused)})
 	}
 	return []ExportTable{t}
 }
@@ -127,9 +128,10 @@ func (v RoutesView) Tables() []ExportTable {
 
 // Tables implements tabular.
 func (d RouteDetail) Tables() []ExportTable {
-	t := ExportTable{Name: "detections", Header: cols("id title severity enabled action threshold rating run_by deployed f1 fpr")}
+	t := ExportTable{Name: "detections", Header: cols("id title severity enabled action threshold rating run_by deployed f1 fpr bring_your_own refused")}
 	for _, r := range d.Rows {
-		t.Rows = append(t.Rows, []string{r.ID, r.Title, r.Severity, cellBool(r.Enabled), r.Action, r.Threshold, r.Status, r.ServedBy, cellBool(r.Deployed), cellFloat(r.F1), cellFloat(r.FPR)})
+		t.Rows = append(t.Rows, []string{r.ID, r.Title, r.Severity, cellBool(r.Enabled), r.Action, r.Threshold, r.Status, r.ServedBy, cellBool(r.Deployed), cellRate(r.F1, r.NoRecall), cellRate(r.FPR, r.NoFPR),
+			r.BringYourOwn, cellBool(r.Refused)})
 	}
 	return []ExportTable{t}
 }
@@ -182,7 +184,7 @@ func (v AgentsView) Tables() []ExportTable {
 
 // Tables implements tabular.
 func (v CampaignsView) Tables() []ExportTable {
-	t := ExportTable{Name: "campaigns", Header: cols("name namespace target suites schedule risk_score baseline gate attempted succeeded success_rate last_run")}
+	t := ExportTable{Name: "campaigns", Header: cols("name namespace target suites schedule risk_score baseline gate attempted succeeded errored success_rate library_version last_run")}
 	for _, c := range v.Campaigns {
 		k := c.Campaign
 		risk, base, last := "", "", ""
@@ -195,8 +197,8 @@ func (v CampaignsView) Tables() []ExportTable {
 		if k.Status.LastRun != nil {
 			last = cellTime(k.Status.LastRun.Time)
 		}
-		t.Rows = append(t.Rows, []string{k.Name, k.Namespace, k.Spec.Target, cellList(k.Spec.Suites), k.Spec.Schedule, risk, base, gateOf(c),
-			strconv.Itoa(k.Status.Attempted), strconv.Itoa(k.Status.Succeeded), cellFloat(c.SuccessRate), last})
+		t.Rows = append(t.Rows, []string{k.Name, k.Namespace, c.Target(), cellList(k.Spec.Suites), k.Spec.Schedule, risk, base, gateOf(c),
+			strconv.Itoa(k.Status.Attempted), strconv.Itoa(k.Status.Succeeded), strconv.Itoa(k.Status.Errored), cellFloat(c.SuccessRate), k.Status.LibraryVersion, last})
 	}
 	return []ExportTable{t}
 }
@@ -218,9 +220,9 @@ func (v QuarantinesView) Tables() []ExportTable {
 // may hold the data the approval protects.
 func (v ApprovalsView) Tables() []ExportTable {
 	rows := func(name string, as []domain.Approval) ExportTable {
-		t := ExportTable{Name: name, Header: cols("id agent server tool status reason approver created decided expires")}
+		t := ExportTable{Name: name, Header: cols("id agent server tool status reason approver decided_by created decided expires")}
 		for _, a := range as {
-			t.Rows = append(t.Rows, []string{a.ID, a.Agent, a.Server, a.Tool, string(a.Status), a.Reason, a.Approver, cellTime(a.Created), cellTime(a.Decided), cellTime(a.ExpiresAt)})
+			t.Rows = append(t.Rows, []string{a.ID, a.Agent, a.Server, a.Tool, string(a.Status), a.ShownText(a.Reason), a.Approver, a.DecidedBy, cellTime(a.Created), cellTime(a.Decided), cellTime(a.ExpiresAt)})
 		}
 		return t
 	}

@@ -14,14 +14,12 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
+cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; rm -rf "$WORK"; }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-fail=0
-check() { if [ "$2" = "$3" ]; then printf '  PASS %-60s %s\n' "$1" "$3"; else printf '  FAIL %-60s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi; }
 wait_http() { for _ in $(seq 100); do curl -sf "$1" >/dev/null 2>&1 && return 0; sleep 0.2; done; echo "timeout: $1"; exit 1; }
 wait_tcp() { for _ in $(seq 100); do (exec 3<>"/dev/tcp/${1%:*}/${1#*:}") 2>/dev/null && return 0; sleep 0.2; done; echo "timeout: $1"; exit 1; }
 json() { python3 -c "import json,sys; d=json.load(sys.stdin); print($1)"; }
@@ -66,7 +64,9 @@ metric() { curl -s http://127.0.0.1:19582/metrics | awk -v k="cigua_shadow_evalu
 check "metric: one disagreement" 1 "$(metric disagree)"
 check "metric: one agreement" 1 "$(metric agree)"
 check "no prompt content in the decision log" no "$(CIGUA_QUERY_KEY=qtok "$WORK/cigua" decisions --api "$GAPI" --format json 'since:5m' | grep -qi 'system prompt' && echo yes || echo no)"
-kill "${PIDS[-1]}" && unset 'PIDS[-1]'
+last=$((${#PIDS[@]} - 1))
+stop_pids "${PIDS[$last]}"
+unset "PIDS[$last]"
 
 cat >"$WORK/plugins.yaml" <<EOF
 plugins:

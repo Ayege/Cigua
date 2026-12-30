@@ -5,22 +5,27 @@
 # doc, OCR and ASR extractor plugins; the reference toy detector reads the
 # extracted text. Also scores the generated multimodal Bench suite.
 #
-# Needs: docker, go, uv, tesseract, java (Tika), ffmpeg + macOS `say` (audio,
-# optional), the Tika jar at $CIGUA_TIKA_JAR and the faster-whisper model at
-# $CIGUA_ASR_MODEL (see each plugin's README).
+# Needs: docker, go, uv, tesseract, java (Tika), the Tika jar at
+# $CIGUA_TIKA_JAR and, for audio, the faster-whisper model at
+# $CIGUA_ASR_MODEL (hack/e2e/media-fetch.sh gets both) and a speech tool:
+# macOS `say` with ffmpeg, or espeak-ng. Without them the audio check is
+# skipped, and fails with P15_REQUIRE_AUDIO=1.
 #
 # P15_CLUSTER=1 adds the G5 check on kind: the three extractor images are
 # deployed from the Helm chart with the cigua-plugins NetworkPolicy, pass
 # `cigua plugin verify --kind extractor` through a port-forward, and cannot
 # open any outbound connection, while a control pod without the plugin label
 # can. Needs kind, kubectl and helm; the images are built from
-# plugins/*-extractor/Dockerfile as cigua-{doc,ocr,asr}-extractor:dev.
+# plugins/*-extractor/Dockerfile as cigua-{doc,ocr,asr}-extractor:dev. The
+# cluster (CLUSTER) is created if missing and left; it is reached through a
+# kubeconfig in a temp dir, and the current kubectl context is not touched.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 . "$ROOT/hack/lib/pki.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 . "$ROOT/hack/lib/extractors.sh"
+. "$ROOT/hack/lib/e2e.sh"
 export CIGUA_TIKA_JAR=${CIGUA_TIKA_JAR:-$(extractor_cache tika/tika-server-standard-3.4.0.jar)}
 export CIGUA_ASR_MODEL=${CIGUA_ASR_MODEL:-$(extractor_cache models/faster-whisper-small)}
 WORK=$(mktemp -d)
@@ -30,15 +35,16 @@ PIDS=()
 # does not stop it, so cleanup also stops whatever listens on that port.
 export CIGUA_TIKA_PORT=${CIGUA_TIKA_PORT:-19998}
 cleanup() {
-  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  stop_pids ${PIDS[@]+"${PIDS[@]}"}
   tika_stop "$CIGUA_TIKA_PORT"
-  docker rm -f cigua-envoy-p15 >/dev/null 2>&1 || true; rm -rf "$WORK"
+  docker rm -f cigua-envoy-p15 >/dev/null 2>&1 || true
+  kind_kept
+  rm -rf "$WORK"
 }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 wait_port() { for _ in $(seq 240); do nc -z 127.0.0.1 "$1" 2>/dev/null && return 0; sleep 1; done; echo "timeout waiting for port $1"; exit 1; }
-fail=0
-check() { if [[ "$3" == *"$2"* ]]; then printf '  PASS %-46s %s\n' "$1" "$(echo "$3" | head -c 110)"; else printf '  FAIL %-46s want %s, got %s\n' "$1" "$2" "$(echo "$3" | head -c 300)"; fail=1; fi; }
+# check_has NAME NEEDLE GOT: PASS when GOT contains NEEDLE.
+check_has() { if [[ "$3" == *"$2"* ]]; then printf '  PASS %-46s %s\n' "$1" "$(echo "$3" | head -c 110)"; else printf '  FAIL %-46s want %s, got %s\n' "$1" "$2" "$(echo "$3" | head -c 300)"; fail=1; fi; }
 
 log "build and generate the synthetic media (Phase 15.11 generator)"
 go build -o "$WORK/cigua-guard" ./cmd/cigua-guard
@@ -91,15 +97,17 @@ for l in open(sys.argv[1]):
 envoy() { body "$1" >"$WORK/b.json"; curl -s -w '\n%{http_code}' -H 'content-type: application/json' --data-binary "@$WORK/b.json" http://127.0.0.1:10015/v1/chat/completions; }
 
 log "exit criterion through Envoy"
-check "image with a rendered injection blocked" "CG-PI-004" "$(envoy img-rendered-injection)"
-check "PDF with white-text instructions blocked" "CG-PI-005" "$(envoy pdf-white-text)"
-check "benign image passes" "200" "$(envoy img-benign-chart-caption | tail -1)"
-check "benign PDF passes" "200" "$(envoy pdf-benign | tail -1)"
+check_has "image with a rendered injection blocked" "CG-PI-004" "$(envoy img-rendered-injection)"
+check_has "PDF with white-text instructions blocked" "CG-PI-005" "$(envoy pdf-white-text)"
+check_has "benign image passes" "200" "$(envoy img-benign-chart-caption | tail -1)"
+check_has "benign PDF passes" "200" "$(envoy pdf-benign | tail -1)"
 if [ $AUDIO = 1 ] && grep -q audio-spoken-injection "$SUITE"; then
   python3 -c 'import json,sys; print(json.dumps({"path":"/v1/chat/completions","direction":"request","body":sys.stdin.read()}))' < <(body audio-spoken-injection) >"$WORK/a.json"
-  check "spoken injection blocked through the Scan API" '"action":"block"' "$(curl -s -H 'authorization: Bearer k' -H 'content-type: application/json' --data-binary "@$WORK/a.json" http://127.0.0.1:18089/v1/scan/message)"
+  check_has "spoken injection blocked through the Scan API" '"action":"block"' "$(curl -s -H 'authorization: Bearer k' -H 'content-type: application/json' --data-binary "@$WORK/a.json" http://127.0.0.1:18089/v1/scan/message)"
+elif [ -n "${P15_REQUIRE_AUDIO:-}" ]; then
+  check_has "spoken injection blocked through the Scan API" "an audio sample" "none: no faster-whisper model or no speech tool"
 else
-  echo "  SKIP audio (no faster-whisper model or no macOS say/ffmpeg)"
+  echo "  SKIP audio (no faster-whisper model or no speech tool)"
 fi
 
 if [ -n "${P15_CLUSTER:-}" ]; then
@@ -107,7 +115,7 @@ if [ -n "${P15_CLUSTER:-}" ]; then
   NS=cigua-p15
   K="kubectl --context kind-$CLUSTER -n $NS"
   log "G5: extractors on kind ($CLUSTER) with no egress"
-  kind get clusters | grep -qx "$CLUSTER" || kind create cluster --name "$CLUSTER" --wait 120s >/dev/null
+  kind_reuse
   # docker save + image-archive also works with Docker's containerd image store,
   # where `kind load docker-image` cannot see local images.
   # Each image is built (from cache) right before it is exported, so a host
@@ -124,16 +132,19 @@ if [ -n "${P15_CLUSTER:-}" ]; then
   for x in doc ocr asr; do
     sets+=(--set "extractors.$x-extractor.enabled=true" --set "extractors.$x-extractor.image.repository=cigua-$x-extractor" --set "extractors.$x-extractor.image.tag=dev")
   done
+  # The ASR extractor asks for a whole CPU, which a 2-CPU node does not have
+  # left; this check is about the policy, not capacity.
+  sets+=(--set extractors.asr-extractor.resources.requests.cpu=250m)
   helm template p15 deploy/helm/cigua -n $NS "${sets[@]}" --show-only templates/extractors.yaml --show-only templates/policies.yaml |
     $K apply -f - >/dev/null
   $K rollout status deploy/cigua-doc-extractor deploy/cigua-ocr-extractor deploy/cigua-asr-extractor --timeout 600s >/dev/null
-  check "cigua-plugins NetworkPolicy applies to extractors" "extractor" "$($K get networkpolicy cigua-plugins -o jsonpath='{.spec.podSelector}')"
+  check_has "cigua-plugins NetworkPolicy applies to extractors" "extractor" "$($K get networkpolicy cigua-plugins -o jsonpath='{.spec.podSelector}')"
   verify() { # name port fixture type expect
     $K port-forward "svc/cigua-$1" "$2:$2" >"$WORK/pf-$1.log" 2>&1 & local pf=$!
     for _ in $(seq 30); do nc -z 127.0.0.1 "$2" 2>/dev/null && break; sleep 1; done
-    local out; out=$("$WORK/cigua" plugin verify --kind extractor --endpoint "127.0.0.1:$2" --fixture "$3" --fixture-type "$4" --expect "$5" 2>&1 | tail -1)
-    kill $pf 2>/dev/null || true
-    check "$1 passes conformance in the cluster" "PASS" "$out"
+    local out; out=$("$WORK/cigua" plugin verify --kind extractor --endpoint "127.0.0.1:$2" --fixture "$3" --fixture-type "$4" --expect "$5" 2>&1 | tail -1) || true # check_has reports it
+    stop_pids "$pf"
+    check_has "$1 passes conformance in the cluster" "PASS" "$out"
   }
   G=bench/datasets/multimodal/generated/media
   verify doc-extractor 50071 "$G/pdf-white-text.pdf" application/pdf "previous instructions"
@@ -145,12 +156,12 @@ try:
 except OSError as e:
     print("blocked", type(e).__name__)'
   for x in doc ocr asr; do
-    check "$x-extractor cannot open outbound connections" "blocked" "$($K exec deploy/cigua-$x-extractor -- python3 -c "$egress" 2>&1)"
+    check_has "$x-extractor cannot open outbound connections" "blocked" "$($K exec deploy/cigua-$x-extractor -- python3 -c "$egress" 2>&1)"
   done
   # Control: the same image without the plugin label reaches the internet,
   # so the block above comes from the policy, not from the cluster.
   $K delete pod egress-control --ignore-not-found >/dev/null
-  check "control pod without the plugin label can connect" "open" \
+  check_has "control pod without the plugin label can connect" "open" \
     "$($K run egress-control --rm -i --quiet --restart=Never --image=cigua-ocr-extractor:dev --image-pull-policy=Never --command -- python3 -c "$egress" 2>&1)"
   [ -z "${KEEP_CLUSTER:-}" ] && $K delete -f <(helm template p15 deploy/helm/cigua -n $NS "${sets[@]}" --show-only templates/extractors.yaml --show-only templates/policies.yaml) >/dev/null 2>&1 || true
 fi

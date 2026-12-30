@@ -29,7 +29,8 @@ func (uc *InspectContent) shadow(ctx context.Context, p domain.Profile, c domain
 		return
 	}
 	c.Attributes = withProfileAttributes(p, c.Attributes)
-	refs := slices.DeleteFunc(detectorsFor(uc.Detectors.Detectors(), p, c, true, nil), func(r ports.DetectorRef) bool {
+	admitted, _ := admittedRefs(p, uc.Detectors.Detectors()) // a refused shadow gets no traffic either
+	refs := slices.DeleteFunc(detectorsFor(admitted, p, c, true, nil), func(r ports.DetectorRef) bool {
 		return r.ShadowPercent > 0 && r.ShadowPercent < 100 && uc.roll() >= r.ShadowPercent
 	})
 	if len(refs) == 0 {
@@ -88,7 +89,8 @@ func (uc *InspectContent) shadowOne(ctx context.Context, p domain.Profile, c dom
 	if _, gap := coverageGap(p, nil, ref.Name, o.result); gap {
 		failed = append(failed, ref.Name) // as it would be live (ADR-0046)
 	}
-	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, uc.decisionInput(p, c, deriveMultimodal(uc.Catalog, c, dets), failed))
+	dets = deriveMultimodal(uc.Catalog, c, dets)
+	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, uc.decisionInput(uc.injectionRules(p, c, dets).profile, c, dets, failed).asMap())
 	if err != nil {
 		uc.observeShadow(ref.Name, ShadowError)
 		return

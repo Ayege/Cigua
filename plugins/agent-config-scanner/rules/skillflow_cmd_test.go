@@ -94,6 +94,7 @@ func TestAPaddedSinkIsNotPassed(t *testing.T) {
 		"padding in an argument":       {head + "os.system(\"echo \" + " + pad("r", 1000) + "v)\n", "H5"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			if got := flowLines("a.py", c.text); got != c.want {
 				t.Errorf("reports %q, want %q", got, c.want)
 			}

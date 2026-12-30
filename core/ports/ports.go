@@ -29,6 +29,12 @@ type DetectorRef struct {
 	// answers within its deadline. The plugin declares it in Describe and
 	// the plugin config overrides it; 0 means the guard's window.
 	MaxInputBytes int
+	// NotAdmitted is why Cigua does not admit the plugin, from the plugin
+	// index (not listed, rejected, or listed with another status than
+	// reference): "" when the index lists it as reference, or for a
+	// built-in detector. A +byo version is not admitted either
+	// (domain.BringYourOwn, ADR-0079).
+	NotAdmitted string
 }
 
 // DetectorAnswer is what a detector said in Describe and when the guard heard
@@ -43,6 +49,10 @@ type DetectorAnswer struct {
 type DetectResult struct {
 	Detections []domain.Detection
 	Redacted   []byte // optional replacement content
+	// Checked lists the declared ids the plugin says it evaluated: those in
+	// DetectResponse.checked_ids, or every one when it sends no list. A
+	// built-in check leaves it empty: it reads only some content.
+	Checked []domain.DetectionID
 	// Unchecked lists declared ids the plugin did not evaluate
 	// (DetectResponse.checked_ids, ADR-0046).
 	Unchecked []domain.DetectionID
@@ -140,6 +150,106 @@ type ScannerRunner interface {
 // of them; Files holds the first limit.
 type UnreadFiles interface {
 	Unread(ctx context.Context, root string, formats []domain.ModelFormat, claims []domain.ReadClaim, limit int) (files []domain.UnreadFile, total int, err error)
+}
+
+// ErrSkillFileChanged is the error of SkillSource.Read for a file that is
+// not, when it is read, the file that the listing named: another file under
+// that name, or the file changed since (SkillFile.Stamp, SkillFile.Sum),
+// to another size or to the same.
+var ErrSkillFileChanged = errors.New("the file is not the one that was listed")
+
+// SkillSource finds the skills under a scanned folder and reads their files
+// for the skill judge (ADR-0077). It lists a folder with a SKILL.md as one
+// skill, with the files that are installed with it, and reads a file only when
+// it is asked to. It never follows a symbolic link and never reads past
+// the size it is given.
+type SkillSource interface {
+	Skills(ctx context.Context, root string) ([]domain.SkillRef, error)
+	// Read returns the whole file, or an error when it is no longer the
+	// regular file that the listing named (another file by its ID, or one
+	// that changed since by its size, its Stamp or its Sum) or is larger
+	// than maxBytes.
+	Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
+	// Raw is Read for a digest: the bytes as they are on the disk, where Read
+	// gives text as UTF-8. It refuses what Read refuses.
+	Raw(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
+	// Place names p, an absolute path or one that starts with "~/", the one
+	// way the disk does, so that two names of one file compare equal: "~"
+	// expanded to the home folder, links followed as far as the path exists
+	// (a ".." after a link climbs from where the link points, as the system
+	// reads it), cleaned, with forward slashes, in Unicode NFC. It says
+	// whether the place so named exists, and reads no file.
+	Place(p string) (place string, exists bool)
+	// Fold is name, a path under a folder, in the form that Place gives
+	// (Unicode NFC), without looking at the disk.
+	Fold(name string) string
+}
+
+// JudgeFile is a file given to the judge, with its text. Redacted counts the
+// secret-like values that were replaced by domain.RedactMark in Content.
+type JudgeFile struct {
+	Path     string
+	Content  []byte
+	Redacted int
+}
+
+// SecretPatterns finds the values in a text that the secret rules match,
+// so that the skill judge sends none of them (ADR-0077). The spans are of
+// the values alone, in bytes of text; it reads nothing else and keeps
+// nothing.
+type SecretPatterns interface {
+	SecretSpans(text []byte) []domain.Span
+}
+
+// JudgeFinding is a finding of the rules, as the judge is told of it: the
+// rules' own words, which can quote the skill.
+type JudgeFinding struct {
+	ID       string
+	Severity string
+	// File is relative to the skill, "" when the finding is about the skill.
+	File    string
+	Message string
+	// Redacted counts the secret-like values that were taken out of File
+	// and Message.
+	Redacted int
+}
+
+// JudgeRequest is one skill to rate.
+type JudgeRequest struct {
+	// Skill is the skill's name, Rel its folder under the scanned one.
+	Skill, Rel string
+	Files      []JudgeFile
+	// NotSent are the files that the judge is told of by name and size only.
+	NotSent []domain.NotSent
+	// Unlisted counts files that no listing named; the judge is told how
+	// many.
+	Unlisted int
+	Findings []JudgeFinding
+	// NamesRedacted counts the secret-like values that were taken out of
+	// Skill, Rel and the names of NotSent.
+	NamesRedacted int
+}
+
+// JudgeResult is what the judge made of a request: a status, which is
+// domain.JudgeJudged only with a verdict, and a short cause that carries no
+// content of the skill.
+type JudgeResult struct {
+	Status  domain.JudgeStatus
+	Detail  string
+	Verdict domain.JudgeVerdict
+}
+
+// SkillJudge rates a skill with a language model. It owns what the rating
+// costs: a request that would pass the spending cap is not sent and answers
+// domain.JudgeBudget. Its failures are results, not errors: none of them is
+// a verdict, and none stops a scan. An error is returned only when ctx ends.
+type SkillJudge interface {
+	Judge(ctx context.Context, r JudgeRequest) (JudgeResult, error)
+	// Ledger says what the judge has spent so far.
+	Ledger() domain.JudgeLedger
+	// Overhead is the size in bytes of the text that every request holds
+	// besides the user message: the system prompt and the schema.
+	Overhead() int
 }
 
 // PolicyDecider evaluates a rule of the Rego bundle (e.g. "cigua/runtime/decision").
@@ -356,6 +466,22 @@ type AdvisoryStore interface {
 	// Put inserts or replaces advisories by ID.
 	Put(ctx context.Context, advs ...domain.Advisory) error
 	List(ctx context.Context) ([]domain.Advisory, error)
+}
+
+// IndicatorSource fetches the feed of known malicious skills (ADR-0086). It
+// returns a feed only when its signature verified against the configured
+// signer and its form is valid; whether the feed is recent enough to use is
+// for the caller to say.
+type IndicatorSource interface {
+	Fetch(ctx context.Context) (domain.IndicatorFeed, error)
+}
+
+// IndicatorStore keeps the last good feed, so that a scan matches offline,
+// and the newest version seen from each signer. Load gives an empty cache
+// when nothing was saved, and an error for one that cannot be read whole.
+type IndicatorStore interface {
+	Load(ctx context.Context) (domain.IndicatorCache, error)
+	Save(ctx context.Context, c domain.IndicatorCache) error
 }
 
 // ExtractorRef describes one Extractor plugin.
@@ -589,7 +715,9 @@ type A2ABindingLimits struct{ Max, PerAgent int }
 // when that binding is b's agent's, it takes b's ExpiresAt (renewed). A
 // binding for a new ref is refused with ErrCapacity when the store holds
 // lim.Max live bindings, or ErrLimit when b's agent holds lim.PerAgent; a
-// live binding is never evicted. Get returns the live binding for ref.
+// live binding is never evicted, and expired ones make room (a shared store
+// may keep counting a renewed one for a renewal slack, ttl/40, past its
+// expiry). Get returns the live binding for ref.
 type A2ABindingStore interface {
 	Bind(ctx context.Context, b domain.A2ABinding, now time.Time, lim A2ABindingLimits) (domain.A2ABinding, error)
 	Get(ctx context.Context, ref domain.A2ARef, now time.Time) (domain.A2ABinding, bool, error)
