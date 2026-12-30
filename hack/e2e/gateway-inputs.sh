@@ -298,8 +298,10 @@ printf 'FROM gcr.io/distroless/static-debian12:nonroot\nCOPY cigua-guard mockmcp
 docker build -q -t cigua-gwin:dev "$WORK/img" >/dev/null
 kind load docker-image cigua-gwin:dev --name "$CLUSTER" >/dev/null
 # A single-platform copy: kind cannot load a multi-platform index whose
-# other platforms were never pulled.
-printf 'FROM %s\n' "$CURL_IMAGE" | docker build -q --platform "linux/$ARCH" -t cigua-gwin-curl:dev - >/dev/null
+# other platforms were never pulled. The LABEL makes the copy an image of its
+# own: with Docker's containerd image store (the default since Docker 29) a
+# bare FROM is the pulled index itself.
+printf 'FROM %s\nLABEL dev.cigua.single-platform=true\n' "$CURL_IMAGE" | docker build -q --platform "linux/$ARCH" -t cigua-gwin-curl:dev - >/dev/null
 kind load docker-image cigua-gwin-curl:dev --name "$CLUSTER" >/dev/null
 
 log "certificates: the guard's (SPIFFE id of its service account) and the gateway's"
