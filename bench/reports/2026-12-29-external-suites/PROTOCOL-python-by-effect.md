@@ -97,11 +97,21 @@ unchanged.
   over the budget that also deletes a file.
 - The budget of the reader is half of what it was, and it reads a program with
   the space before its lines taken away, as the tools do that run one.
+- **Three more development sets**, `pypi-files-dev-4`, `-5` and `-6`: the
+  development halves of the packages ranked 901 to 1200, 1201 to 1500 and 1501 to
+  1800, by the same rules. Each was read once with the reader as it stood before
+  a rule was changed for it, to see how it does on files it was not built with:
+  23 of 454, 26 of 486 and 8 of 485 were not passed by the reader alone. No rule
+  was changed for the third.
+- **One change outside the reader**: the exfiltration detector
+  (`core/app/exfil.go`) took a link in a comment of a program to go on past the
+  end of its line, because the line break is two characters in JSON. The whole
+  guard is what is scored, so it is part of what is frozen.
 
 ## Freeze
 
 The code is committed, and its commit and the SHA-256 of the rule files
-(`core/app/pyprogram*.go`, `core/app/toolprogram.go`, without tests) are written
+(`core/app/pyprogram*.go`, `core/app/toolprogram.go`, `core/app/exfil.go`, without tests) are written
 here in a commit of this file only. Then the fresh sets are fetched and scored
 once. No rule changes after that. The counts are reported with Wilson 95%
 intervals, and the reasons of the ordinary files still blocked as counts, with

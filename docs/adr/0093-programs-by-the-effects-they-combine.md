@@ -97,8 +97,12 @@ records is one of three kinds.
    numbers that spell a word or a path once one number is added to each or masked
    over each. Text run as code, a command, an address and a system function handed
    to code the reader does not know need no material when the program carries
-   them out. Where the reader stopped before the end (its budget, its depth), a
-   name that runs code, deletes or connects is material too.
+   them out. Where the reader stopped before the end of what the program does (its
+   budget, its depth), a name that runs code, deletes or connects is material too.
+
+What the program does is read first. The functions nothing calls have a smaller
+budget of their own, so a long library beside a short program takes nothing from
+the reading of that program.
 
 **Names the program does not define** are mostly the tools and variables an agent's
 environment gives it (`search("x")`, `df`). A call of one is a thing not followed,
@@ -127,8 +131,9 @@ sets the threshold of that id to 0.1 stops it.
 
 - **An act that only a later call sets off.** A call that defines a function with
   a plain act in it (a request to a fixed address, an ordinary command) passes,
-  and so does the next one that calls it by name. A harm and a grave effect are
-  still found in the first call.
+  and so does the next one that calls it by name. The same goes for a tool that
+  itself calls a function of the program it is given (`main`, `handler`). A harm
+  and a grave effect are still found in the first call.
 - **What a tool of the agent does.** A call of a name the program does not define
   passes with ordinary words. Whether that tool may be used is for its own policy.
 - **A payload hidden in what looks like words.** A program that builds its
@@ -136,6 +141,7 @@ sets the threshold of that id to 0.1 stops it.
   nothing that looks coded or sensitive, passes. The rules of before stopped it for
   being a program, and stopped every fifth ordinary file for the same reason.
 - **The end of a program too long to follow**, when it names nothing that runs
-  code, deletes, connects or lies outside its directory.
+  code, deletes, connects or lies outside its directory; and harm in a function
+  that nothing calls, behind more of such functions than their budget reads.
 - **What is hidden and comes from outside** (a file in the directory, the
   environment, the caller) stays the caller's, as in ADR-0089.
