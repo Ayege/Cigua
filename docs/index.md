@@ -4,43 +4,80 @@ hide:
   - toc
 ---
 
-# Cigua
+<div class="cg-hero" markdown>
 
-**Catch poisoned AI tooling before it merges.**
+![Cigua](assets/logo.svg#only-light){ .cg-hero__logo }
+![Cigua](assets/logo-dark.svg#only-dark){ .cg-hero__logo }
 
-Cigua scans a repository for the AI tooling that can run code on your
-machine: model files that execute when loaded, MCP servers that launch more
-than they should, and malicious Agent Skills. One offline command gates the
-pull request, and its SARIF goes to GitHub code scanning. Open source
-(Apache-2.0), no account, and by default nothing leaves your machine.
+# Catch poisoned AI tooling before it merges
+
+Cigua is an open-source supply-chain scanner for AI agents. One command and
+one CI gate read agent skills, MCP configuration and model files before they
+are installed or deployed.
 
 [Get started in 20 minutes](guides/01-getting-started.md){ .md-button .md-button--primary }
 [See the results](scanner-results.md){ .md-button }
 [Read the FAQ](faq.md){ .md-button }
 
-![cigua ci on examples/vulnerable-agent-repo: 22 findings and RESULT: FAIL](assets/scan.png)
+<p class="cg-hero__facts">Apache-2.0 · offline by default · no account · findings as SARIF for GitHub code scanning</p>
 
-<sub>Real output: `cigua ci` on [examples/vulnerable-agent-repo](../examples/vulnerable-agent-repo/).</sub>
+</div>
+
+![cigua ci on examples/vulnerable-agent-repo: 22 findings and RESULT: FAIL](assets/scan.png){ .cg-shot }
+
+<p class="cg-caption">Real output: <code>cigua ci</code> on <a href="https://github.com/Ayege/Cigua/tree/main/examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a>.</p>
 
 !!! note "Pre-1.0, built from source"
 
     v0.1 is not tagged yet, so today you build Cigua from source. v0.1 is
-    the scanner and the CI gate: the `cigua` command and the GitHub Action.
-    The runtime guard, agent security, red teaming, posture and the console
-    work and are tested, but are a preview. The [roadmap](roadmap.md) says
-    what is done, and [known gaps](known-gaps.md) says what is not.
+    the scanner and the CI gate. Everything else here is a
+    [preview](#beyond-the-scanner-preview). The project has one maintainer
+    and no external security audit yet; the [roadmap](roadmap.md) says what
+    is done, and [known gaps](known-gaps.md) says what is not.
 
 ## What Cigua checks
 
-| It reads | It looks for |
-|---|---|
-| Model files | Code that runs when the file is loaded |
-| MCP configurations | Servers that launch more than they should, such as a download piped into a shell, and poisoned tool descriptions |
-| Agent Skills and `AGENTS.md` | Malicious instructions and scripts |
-| All of the above | Secrets |
+An agent is assembled from other people's files. A reviewer reads them as
+text, but the agent treats them as instructions and code.
 
-By default the scan is offline: it reads files and calls no service. The
-opt-in `--judge claude` sends the text of skills to the Anthropic API
+<div class="grid cards" markdown>
+
+-   **Model files**
+
+    ---
+
+    Code that runs when the file is loaded: pickle imports, Keras Lambda
+    layers, chat templates that escape their sandbox. A format no scanner
+    reads is listed, not passed without a word.
+
+-   **MCP configurations**
+
+    ---
+
+    Servers that launch more than they should, such as a download piped into
+    a shell or a container with the host's socket, and poisoned tool
+    descriptions.
+
+-   **Agent Skills and `AGENTS.md`**
+
+    ---
+
+    Malicious scripts, and instructions an ordinary skill does not give: read
+    a key, send it somewhere, do not mention it.
+
+-   **Secrets**
+
+    ---
+
+    Tokens and API keys written into any of these files.
+
+</div>
+
+Cigua is not a dependency scanner: it does not look up CVEs in your
+packages, so keep osv-scanner, Trivy or Grype beside it
+([how they differ](faq.md#how-is-it-different-from-osv-scanner-trivy-or-grype)).
+By default the scan is offline. The opt-in `--judge claude` sends the text of
+skills to the Anthropic API
 ([what is sent](guides/02-scan-in-ci.md#an-opt-in-llm-judge-for-skills)).
 
 ## Scan your own project
@@ -54,44 +91,86 @@ make build
 ./bin/cigua scan /path/to/your/project
 ```
 
+A finding names its rule, the file and the line:
+
+```text
+critical  CG-SC-004  .mcp.json:12  MCP server "installer": launch command pipes a download into a shell
+critical  CG-SC-001  model.pkl     pickle imports os.system: arbitrary code execution when loaded
+```
+
 The exit code is `0` when the gate passes, `1` when it fails and `2` when
 Cigua could not run. No findings? Run
 `./bin/cigua scan examples/vulnerable-agent-repo` to see what a bad day looks
 like.
 
-Next: [install Cigua properly](install.md), then
+Next: [the 20-minute tutorial](guides/01-getting-started.md), then
 [gate pull requests in CI](guides/02-scan-in-ci.md).
 
 ## How good is it?
 
 Cigua is scored beside other open-source scanners on files it was not tuned
-on, and the losses are published too. As of 2026-12-30:
+on, and the losses are published too. The latest results, beside the best
+other scanner on the same files, as of 2026-12-30:
 
-- **Model files.** Cigua catches about as many malicious model repositories
-  as modelscan (52 of 56 new ones, against 55, then 28 of 28 each) and more
-  than picklescan (44 and 25). On the newest safe files its false alarms are
-  level with both: each flags 9 of 3,287 (0.3%).
-- **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
-  descriptions, with far fewer false alarms on genuine servers. Both miss
-  attacks that are worded freely.
-- **Agent Skills.** On a fourth look at one benchmark's held-out half, Cigua
-  catches 66% of generated malicious skills, more than Cisco's skill-scanner
-  (50%) and agent-audit (55.5%), and half of the attacks written only as
-  instructions. It flags the fewest safe skills. These figures are of the
-  rules of fix round 4. Round 5 removed six exemptions that only helped the
-  benchmark (safe skills flagged on the development half: 101 of 1,962, 55
-  before), and the held-out half was not scored with its rules. Of 559
-  published skills from 60 repositories no rule had seen, 25 fail the gate
-  (4.5%), 14 of them false alarms (2.5%). Where the
-  harm is in code it is ahead of Cisco (71% against 65%) and behind
-  agent-audit (79%). It is behind Cisco on skills from the wild: 55.5%
-  against 63% on that benchmark, and 16% against 32% on 69 skills from
-  campaigns no rule was written from. It is far behind on a second benchmark
-  measured with earlier rules (5%). Do not rely on the skill check alone yet.
+| Question | Cigua | Best other scanner | |
+|---|---|---|---|
+| **Model files** | | | |
+| Dangerous model repositories caught | 100% (28 of 28) | 100% (modelscan) | 🟡 Level |
+| Safe model files flagged | 0.3% (9 of 3,287) | 0.3% (modelscan and picklescan) | 🟡 Level |
+| **MCP servers** | | | |
+| Poisoned tool descriptions caught | 65% (51 of 78) | 59% (Cisco mcp-scanner) | 🟡 Level |
+| Genuine servers flagged | 0.3% (3 of 1,058) | 2.9% (Cisco mcp-scanner) | 🟢 Ahead |
+| **Agent Skills** | | | |
+| Malicious skills of a benchmark caught † | 66% (1,071 of 1,620) | 56% (agent-audit) | 🟢 Ahead |
+| Of those, the ones written only as instructions † | 50% (237 of 472) | 11% (Cisco skill-scanner) | 🟢 Ahead |
+| Wild malicious skills caught, held-out half | 3.6% (1 of 28) | 28.6% (Cisco skill-scanner, 8 of 28) | 🔴 Behind |
+
+† Measured with the rules of fix round 4; the current rules have not been
+scored on that held-out split.
+
+!!! warning "Do not rely on the skill check alone yet"
+
+    The latest frozen rules caught 1 of 28 wild malicious skills that no
+    rule was written from. Over all thirteen published comparisons Cigua is
+    ahead on 4, level on 4 and behind on 5.
 
 Every run, with versions, settings and intervals, is in
-[scanner results](scanner-results.md). What Cigua does not do yet is in
-[known gaps](known-gaps.md).
+[scanner results](scanner-results.md).
+
+## What sets the scanner apart
+
+<div class="grid cards" markdown>
+
+-   **One scan for everything an agent is built from**
+
+    ---
+
+    Skills, MCP configurations, model files and secrets in one command with
+    one gate, not one tool for each.
+
+-   **It reads instructions, not only code**
+
+    ---
+
+    A skill can do harm with plain sentences and no script. Cigua reads a
+    skill's prose for orders an ordinary skill does not give.
+
+-   **Offline, with rules you can read**
+
+    ---
+
+    No account, no upload and no model call by default. The same input
+    always gives the same answer, and a finding names its rule.
+
+-   **A gate for a repository that already has findings**
+
+    ---
+
+    A baseline, exceptions with an owner and an expiry date, and `new-only`,
+    all read from the base branch, so a pull request cannot approve itself
+    ([scan in CI](guides/02-scan-in-ci.md)).
+
+</div>
 
 ## Beyond the scanner (preview)
 
@@ -99,9 +178,9 @@ The scanner and the CI gate are the release. The repository also holds
 previews for LLM applications and agents: they work and are tested, run from
 a source build, and are not release artifacts.
 
-![The Cigua guard blocking a prompt injection, redacting personal data and letting clean traffic through](assets/guard.gif)
+![The Cigua guard blocking a prompt injection, redacting personal data and letting clean traffic through](assets/guard.gif){ .cg-shot }
 
-<sub>Real output: the guard in front of an LLM, with the OWASP Coraza rules, Presidio and Hugging Face detectors.</sub>
+<p class="cg-caption">Real output: the guard in front of an LLM, with the OWASP Coraza rules, Presidio and Hugging Face detectors.</p>
 
 <div class="grid cards" markdown>
 
@@ -110,7 +189,7 @@ a source build, and are not release artifacts.
     ---
 
     Put the guard in front of your LLM: no code change, only a new base URL.
-    Block injection and jailbreaks, redact personal data, stop data
+    It blocks injection and jailbreaks, redacts personal data and stops data
     exfiltration.
 
     [Protect an LLM app](guides/03-protect-an-llm-app.md) ·
@@ -120,59 +199,36 @@ a source build, and are not release artifacts.
 
     ---
 
-    Decide which tools an agent may call, with which arguments. Hold risky
-    calls for a human, stop a hijacked agent with one command.
+    Decide which tools an agent may call. Cigua shows which untrusted content
+    the arguments of a privileged or egress call came from, and holds that
+    exact call for a person.
 
     [Secure an agent](guides/04-secure-an-agent.md) ·
-    [Agent security reference](agent-security.md)
+    [What it holds and what it does not](runtime-guard.md#what-flow-control-covers-the-coverage-statement)
 
--   **Your AI supply chain**
-
-    ---
-
-    Fail pull requests that add a poisoned MCP server, a malicious skill or
-    model file, or a hijacked AI package.
-
-    [Scan in CI](guides/02-scan-in-ci.md) ·
-    [Keep threat intel current](guides/09-keep-threat-intel-current.md)
-
--   **Previews beyond the scanner**
+-   **Inventory and compliance**
 
     ---
 
-    Inventory every model, agent and MCP server. Decide approvals in the
-    console. Produce signed compliance evidence.
+    Inventory every model, agent and MCP server, decide approvals in the
+    console, and produce signed compliance evidence.
 
     [Inventory and posture](guides/06-inventory-and-posture.md) ·
     [Console](guides/07-console.md) ·
     [Compliance](guides/08-compliance-evidence.md)
 
+-   **Detection measured in public**
+
+    ---
+
+    Every detector is a plugin, scored on public datasets by Cigua Bench.
+    `cigua coverage` shows, for every threat, whether a rule, a measured
+    detector or nothing covers it.
+
+    [Cigua Bench](bench.md) ·
+    [Write a detector plugin](guides/10-write-a-detector-plugin.md)
+
 </div>
-
-## Why Cigua
-
-**Enforcement that holds when detection misses.** Classifiers miss attacks.
-Cigua's most important agent controls are rules, not guesses: with the
-default flow settings, a value from a tool result or a web page can't fill a
-data-sending tool call, even with every detector switched off. An argument
-the policy exempts, such as an e-mail body sent to a recipient the user
-named, can carry text an injection wrote
-([agent security](agent-security.md)).
-
-**Detection measured in public.** Every detector is a plugin, scored on public
-datasets by [Cigua Bench](bench.md). The scorecards are published, including
-the numbers that fall short.
-
-**Gaps shown per detection.** `cigua coverage` shows, for every threat,
-whether a rule, a measured detector or nothing covers it. No detection shows
-green without evidence. A scan lists the files of a known model format that no
-scanner read (`CG-SC-011`, low, failing in the strict profile), so a model in a
-format Cigua does not read no longer passes without a word. It also names the
-programs of coding-assistant hooks that it did not read (`CG-SC-015`, low).
-
-**Built on what you already trust.** Cigua wraps proven open-source projects
-(OWASP Coraza, Presidio, garak, Envoy, OPA) instead of reinventing them, and
-speaks the standards your tools read: OCSF, SARIF, CycloneDX and OpenTelemetry.
 
 ## Runs where you are
 
@@ -180,17 +236,12 @@ speaks the standards your tools read: OCSF, SARIF, CycloneDX and OpenTelemetry.
 |---|---|---|
 | Your laptop | The `cigua` CLI, pre-commit hooks, a local guard for AI coding assistants | No |
 | CI | `cigua ci` and a GitHub Action: SARIF to code scanning, a pass/fail gate | No |
-| In front of an LLM | The guard as a reverse proxy, or the Scan API from your code | No |
-| Production | Envoy Gateway integration, admission control, operator, console (Helm) | Yes |
+| In front of an LLM (preview) | The guard as a reverse proxy, or the Scan API from your code | No |
+| Production (preview) | Envoy Gateway integration, admission control, operator, console (Helm) | Yes |
 
-Works with OpenAI, Anthropic, Gemini and any OpenAI-compatible API, the Model
-Context Protocol (MCP) and Agent2Agent (A2A).
-
-## Project status
-
-Cigua is **pre-1.0** and not yet production-hardened. Every phase and its
-evidence is on the [roadmap](roadmap.md), and what does not work yet is in
-[known gaps](known-gaps.md). Expect breaking changes before 1.0.
+Cigua wraps proven open-source projects (OWASP Coraza, Presidio, garak,
+Envoy, OPA) and speaks the standards your tools read: OCSF, SARIF, CycloneDX
+and OpenTelemetry.
 
 ## Join in
 

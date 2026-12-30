@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (documentation site: the home page, 2026-12-30)
+
+- **The home page of the site is rebuilt around the scanner, which is the release.** It opens with the logo, one sentence and the three buttons; what Cigua checks and what sets the scanner apart are cards; and it says that Cigua is not a dependency scanner.
+- **"How good is it?" is the README's at-a-glance table** with the same figures and verdicts, in place of three long paragraphs, and a warning that the skill check is not enough alone (1 of 28 wild skills; ahead on 4, level on 4, behind on 5).
+- The runtime part is under "Beyond the scanner (preview)" and uses the agreed wording for flow control: it shows which untrusted content a call's arguments came from and holds that call. The older sentence that such a value "can't fill a data-sending tool call" is gone.
+- `docs/stylesheets/site.css`: the home page reads as one centred column, and the outlined buttons are legible in the dark scheme.
+
 ### Changed (dependencies, 2026-12-30)
 
 - **OWASP Core Rule Set 4.31.0 to 4.32.0** in the Coraza detector, with the engine kept at Coraza 3.8.2: the detector's tests and `make bench-gate` pass.

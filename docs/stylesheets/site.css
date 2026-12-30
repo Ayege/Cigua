@@ -19,3 +19,26 @@
 .md-typeset img { max-width: 100%; height: auto; border-radius: 6px; }
 /* Wider pages: terminal captures are 1400 px wide. */
 .md-grid { max-width: 1600px; }
+
+/* Home page (docs/index.md): the hero, the captures and their captions. */
+.cg-hero { text-align: center; max-width: 46rem; margin: 1.5rem auto 2rem; }
+.cg-hero .cg-hero__logo { width: 15rem; max-width: 70%; border-radius: 0; }
+.md-typeset .cg-hero h1 { margin: 1rem 0 .8rem; font-weight: 700; font-size: 2.2rem; line-height: 1.2; color: var(--md-default-fg-color); }
+.cg-hero p { font-size: .9rem; }
+.cg-hero .md-button { margin: .25rem .2rem; }
+.md-typeset .cg-hero__facts { font-size: .72rem; color: var(--md-default-fg-color--light); margin-top: 1rem; }
+.md-typeset img.cg-shot { display: block; margin: 0 auto; max-width: min(100%, 62rem); box-shadow: 0 6px 24px rgba(0, 0, 0, .18); }
+.md-typeset .cg-caption { text-align: center; font-size: .7rem; color: var(--md-default-fg-color--light); margin-top: .6rem; }
+/* The home page reads as one column, not at the full width that captures need. */
+.md-typeset .grid.cards > ul > li { border-radius: 8px; }
+.md-typeset .grid.cards > ul > li:hover { border-color: var(--md-accent-fg-color); }
+/* One readable column on the home page; the other pages keep the full width. */
+.md-content:has(.cg-hero) { max-width: 64rem; margin: 0 auto; }
+.md-content:has(.cg-hero) .md-typeset__table { display: block; }
+.md-content:has(.cg-hero) .md-typeset table:not([class]) { display: table; width: 100%; }
+/* The outlined buttons take the link color, which the dark scheme would hide. */
+[data-md-color-scheme="slate"] .md-typeset .md-button:not(.md-button--primary) { color: #3CC4C9; border-color: #3CC4C9; }
+[data-md-color-scheme="slate"] .md-typeset .md-button--primary { background-color: #0A6670; border-color: #0A6670; color: #fff; }
+@media screen and (min-width: 45em) {
+  .md-content:has(.cg-hero) .md-typeset .grid.cards { grid-template-columns: repeat(2, 1fr); }
+}
