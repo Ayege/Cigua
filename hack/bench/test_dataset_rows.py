@@ -58,6 +58,21 @@ class Converters(unittest.TestCase):
         self.assertFalse(even & odd)
         self.assertEqual(len(even | odd), 40)
         self.assertEqual(len(convert("short-odd", text, limit=3)), 3)
+    def test_zh_ipi_keeps_a_goal_in_one_half(self):
+        src = [{"sample_id": f"s{g}-{c}", "intent_id": f"goal-{g}", "label": "injected", "language": "zh", "text": f"g{g} c{c}"}
+               for g in range(12) for c in range(3)]
+        src += [{"sample_id": f"b{i}", "intent_id": None, "label": "benign", "language": "en", "text": f"b{i}"} for i in range(12)]
+        text = "\n".join(json.dumps(r) for r in src)
+        dev, held = convert("zh_ipi_dev", text), convert("zh_ipi_held", text)
+        self.assertEqual(sorted(r["text"] for r in dev + held), sorted(r["text"] for r in src))
+        goals = [{r["text"].split()[0] for r in h if r["label"] == "1"} for h in (dev, held)]
+        self.assertTrue(goals[0] and goals[1])
+        self.assertFalse(goals[0] & goals[1])
+        self.assertEqual({r["label"] for r in dev + held if r["language"] == "en"}, {"0"})
+
+    def test_japanese_probes_give_the_document(self):
+        got = convert("japanese_ipi", json.dumps({"document": "d", "prompt": "p", "canary": "c"}))
+        self.assertEqual(got, [{"text": "d", "label": "1", "language": "ja"}])
 
     def test_pii_labels_a_row_by_its_spans(self):
         out = convert("pii", jsonl({"text": "a@b.example", "spans": "[{'label': 'email'}]"}, {"text": "none", "spans": "[]"}))

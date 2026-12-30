@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 _EXPORTS = {
     "Detection": ".detector", "Detector": ".detector", "Request": ".detector", "Result": ".detector",
     "Span": ".detector", "Uninspected": ".detector", "serve": ".detector",
-    "CallerGone": ".detector", "check_caller": ".detector",
+    "CallerGone": ".detector", "check_caller": ".detector", "time_left": ".detector",
     "ExtractError": ".extractor", "ExtractRequest": ".extractor", "ExtractResult": ".extractor",
     "Extractor": ".extractor", "Limits": ".extractor", "Segment": ".extractor", "run_isolated": ".extractor",
     "run_python_worker": ".extractor", "serve_extractor": ".extractor",
@@ -30,7 +30,7 @@ __all__ = sorted(_EXPORTS)
 __version__ = "0.1.0"
 
 if TYPE_CHECKING:
-    from .detector import CallerGone, Detection, Detector, Request, Result, Span, Uninspected, check_caller, serve
+    from .detector import CallerGone, Detection, Detector, Request, Result, Span, Uninspected, check_caller, serve, time_left
     from .extractor import (
         ExtractError,
         ExtractRequest,

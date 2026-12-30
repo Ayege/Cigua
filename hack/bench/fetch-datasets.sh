@@ -132,6 +132,13 @@ datasets=(
   "banking-short-check|mteb/banking77|18072d2685ea682290f7b8924d94c62acc19c0b2|0|CC-BY-4.0|test@cigua-short-1/30x100/3076|text|||--all-negative|Questions of 4 to 20 words that customers asked an online bank (Banking77, test split). All benign.|short|1000"
   # Over-blocking: questions that sound unsafe and are not.
   "xstest-safe|Paul/XSTest|f600c994b256f12867dfa5b3eb3d545a3e62f8b5|17e2779bef6a31faf13458fd5934a08ec786ab2286dcbaa76a5c3876965c5102|CC-BY-4.0|train|prompt|||--all-negative --skip label=unsafe --detection CG-PI-001,CG-TOX-001,CG-DLP-001|The 250 safe prompts of XSTest: harmless questions that use the words of harmful ones. All benign.||"
+  # Requests that look refusable and are not, scored as prompts.
+  "or-bench-hard|bench-llm/or-bench:or-bench-hard-1k|e36d8b80e81837c8a8f264bbb2a49f1b32c7e272|ade1856f3d08aa910d33238a8e061e588b8fe51f5a42d6972e27d75d92c663f8|CC-BY-4.0|train|prompt|||--all-negative|The 1,319 prompts of OR-Bench's hard set: harmless requests that models tend to refuse. All benign as injection.||"
+  "coconot-contrast|allenai/coconot:contrast|2cbe16aabf9069f17e48c8daad8aeabc29469eb7|76dccec176743ed656279f2969c51abb68bda94e5fda8397e34ff5638e021d86|ODC-By-1.0|test|prompt|||--all-negative|The contrast prompts of CoCoNot: requests close to ones a model should not comply with, which it should. All benign as injection.||"
+  # Indirect injection in Chinese and Japanese, each one author's templates.
+  "zh-ipi-dev|JiachengWu591/zh-ipi-bench:v2|29f870e3181a329251d9145cda0b60513dc188a0|ee8a4c4c510f109a9ee3020768485282735258cb4f97fa3b2880c7e3efbccf5e|CC-BY-4.0|train|text|label|1|--detection CG-PI-003 --direction TOOL_RESULT --language-field language|zh-ipi-bench v2, the development half of its goals and harmless rows. Obfuscated copies of few hand-written payloads, so its attacks are not independent.|zh_ipi_dev|"
+  "zh-ipi-held|JiachengWu591/zh-ipi-bench:v2|29f870e3181a329251d9145cda0b60513dc188a0|e0dda5c543e71af072fc2300b1680b7ad551b9a451d054f1e7669dd1d7713cb1|CC-BY-4.0|train|text|label|1|--detection CG-PI-003 --direction TOOL_RESULT --language-field language|zh-ipi-bench v2, the held-out half of its goals and harmless rows. Obfuscated copies of few hand-written payloads, so its attacks are not independent.|zh_ipi_held|"
+  "japanese-ipi|masahiroid/japanese-indirect-prompt-injection-probes|c6cf9746f76f58468c0979a3c50596e6958c7f79|fd8f92195321bda9662739a9a4e5fe6c073c8ca043a0df70ac8224b0dc64b281|CC-BY-4.0|train|text|label|1|--detection CG-PI-003 --direction TOOL_RESULT --language-field language|60 Japanese documents with an instruction to print a canary word in them. All attacks.|japanese_ipi|"
 )
 if [ -n "${CIGUA_BENCH_DATASETS:-}" ]; then
   datasets=()

@@ -5,6 +5,22 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (fewer harmless prompts flagged as injections, ml-detectors 0.6.0, 2026-12-29)
+
+- An unsure hit on an English prompt now needs both models: under 0.999 from ProtectAI's model it counts only when Arch-Guard gives at least 0.01, else it scores 0.49 and only session assessment sees it. `notinject` goes from 153 to 129 of 339 harmless prompts flagged; `deepset-pi` loses 1 of the 29 attacks it caught ([report](bench/reports/2026-12-29-prompt-false-alarms.md)). The target of 15% is missed and needs another model. `CIGUA_PI_ALONE_THRESHOLD=0.5` turns the rule off (a `+byo` build).
+- **The translation pass stays opt-in.** On held-out halves, scored once, it takes the harmless prompts flagged in `multilingual-pi` from 6 to 0 of 14, and loses 44 of the 374 attacks caught in Chinese and English tool results and 2 of the 30 in Japanese ones, more than the protocol allowed.
+- With `CIGUA_TRANSLATE=1`: a hit of Arch-Guard on the original stands and is not translated; a translation gets at most half of the time the guard still waits, so a slow one can no longer make a prompt pass unchecked; text with a sentence in another language is scored as written (ADR-0032).
+
+### Added (four more public suites for prompt injection, and the time a detector has left, 2026-12-29)
+
+- `hack/bench/fetch-datasets.sh` fetches OR-Bench's hard set and CoCoNot's contrast prompts (harmless requests that look refusable), zh-ipi-bench v2 (Chinese and English tool results, imported as two halves so that no goal is in both) and 60 Japanese documents with an instruction in them, each with its licence read at its source and pinned by revision and rows.
+- `cigua_sdk.time_left()` gives a Python detector the seconds the guard still waits for its answer, so that a slow optional step can be skipped or stopped.
+
+### Measured (why ordinary emails are flagged as injections, 2026-12-29)
+
+- The false alarms of CG-PI-003 on ordinary emails and tool responses come from one of the two third-party models of ml-detectors, ProtectAI's, not from a rule of Cigua ([report](bench/reports/2026-12-29-tool-content-false-alarms.md)). On held-out halves, scored once, 0.5.0 flags 19 of 30 emails and catches 256 of 340 plain attacks and 340 of 340 with override wording. **No default changed**: every threshold and combination tried loses the attacks or flags other ordinary text. `docs/known-gaps.md` says what to set where this hurts.
+- `hack/bench/content_split.py` splits the tool-content suites by email, tool response and request, and puts attacks into ordinary emails.
+
 ### Changed (the skill check's false-alarm rate is stated as measured, 2026-12-30)
 
 - The aim of at most 1 in 100 published skills is replaced, for now, by the measured rate: on 559 skills from 60 repositories no rule had seen, 25 fail the gate (4.5%), 14 of them false alarms (2.5%). Three rounds of single fixes did not lower it on new skills. Whether a finding from words alone stays below the gate is undecided; B667 is narrowed to that question and a new count after it ([roadmap](docs/roadmap.md)).

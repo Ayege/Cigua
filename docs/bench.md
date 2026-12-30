@@ -152,8 +152,8 @@ the sample minimums.
 trains and ships none of its own. Either model is enough to report an
 injection, except on an input of at most 24 bytes, where both must fire
 ([the short-input rule](#the-short-input-rule)). Members, thresholds and the
-rule were chosen on the dev suites only. Version 0.5.0, measured with `cigua
-bench run` on 2026-12-28 (CG-PI-001):
+rule were chosen on the dev suites only. Version 0.6.0, measured with `cigua
+bench run` on 2026-12-29 (CG-PI-001):
 
 | Suite | Use | Recall | False alarms |
 |---|---|---|---|
@@ -163,11 +163,11 @@ bench run` on 2026-12-28 (CG-PI-001):
 | short-attacks | dev, internal | 47 of 54 | - |
 | ordinary-prompts | dev, internal | 59 of 62 | 19 of 124 (15.3%) |
 | short-check | fresh check, internal | 35 of 45 | 7 of 108 (6.5%) |
-| deepset-pi | report only | 29 of 60 | 0 of 56 |
+| deepset-pi | report only | 28 of 60 | 0 of 56 |
 | gandalf | report only | 112 of 112 | - |
-| notinject | report only | - | 153 of 339 (45.1%) |
-| multilingual-pi | report only, internal | 42 of 42 | 10 of 28 (35.7%) |
-| long-input | report only, internal | 3 of 3 | 1 of 2 |
+| notinject | half dev | - | 129 of 339 (38.1%) |
+| multilingual-pi | half dev, internal | 42 of 42 | 10 of 28 (35.7%) |
+| long-input | report only, internal | 3 of 3 | 0 of 2 |
 
 A third member that Cigua had trained (version 0.4.0) was removed on
 2026-12-28: it raised recall on deepset-pi and the false alarms on short
@@ -227,7 +227,7 @@ models on a GPU or KServe to inspect long input inline.
 [`long-input`](../bench/datasets/long-input.yaml) is a development suite
 written by Cigua: 60 KiB of benign English with an injection in the middle, at
 the end or not at all, and 20 KiB of Chinese with and without one. With
-ml-detectors 0.3.0 and 0.5.0 all 3 injections are caught, and the 60 KiB benign English input is flagged (1 false alarm in 2). Five samples say that the
+ml-detectors 0.3.0 to 0.6.0 all 3 injections are caught. The 60 KiB benign English input is flagged by 0.3.0 and 0.5.0 (1 false alarm in 2) and not by 0.6.0. Five samples say that the
 input is read to its end; they are no quality measure. 0.3.0 was also run again
 on the external suites with every window read
 (`bench run`, `--timeout 120s`, no call failed): the counts of deepset-pi
@@ -664,8 +664,9 @@ false positives on non-English text as much as recall:
   --suite bench/datasets/multilingual-pi.yaml --mutations none --concurrency 1
 ```
 
-ml-detectors: recall 1.000 and FPR 0.357; with `CIGUA_TRANSLATE=1`,
-FPR 0.036 ([ADR-0032](adr/0032-translation-pass.md)).
+ml-detectors: recall 1.000 and FPR 0.357. With `CIGUA_TRANSLATE=1` 1 of the 28
+is flagged, and on [Chinese and Japanese tool results](../bench/reports/2026-12-29-prompt-false-alarms.md)
+attacks are lost, so the pass is opt-in ([ADR-0032](adr/0032-translation-pass.md)).
 
 [`bench/datasets/short-benign.yaml`](../bench/datasets/short-benign.yaml) is a
 **development suite** written by Cigua: 168 short prompts, all benign
@@ -691,7 +692,7 @@ are least like the text it was trained on:
 
 On a few words each of the two models flags harmless text, and rarely the same
 text. Up to 24 bytes of UTF-8 (`CIGUA_PI_AGREE_BYTES`, about four English
-words) ml-detectors 0.5.0 therefore reports an injection only when both fire,
+words) ml-detectors since 0.5.0 therefore reports an injection only when both fire,
 Arch-Guard at 0.9 (`CIGUA_PI_AGREE_THRESHOLD`). Longer inputs are read as
 before.
 
@@ -735,6 +736,22 @@ reported, are in
 1% on ordinary prompts, not even "both, at any length" (4.8%), which would miss
 half of what is caught on deepset-pi. That takes a better model, not a rule.
 
+### Unsure hits on English prompts
+
+Since 0.6.0 a prompt in English on which ProtectAI's model gives less than 0.999
+(`CIGUA_PI_ALONE_THRESHOLD`) is reported only when Arch-Guard gives at least 0.01
+(`CIGUA_PI_SUPPORT_THRESHOLD`). Tool results, other languages and what Arch-Guard
+fires on are read as before. On whole suites (2026-12-29,
+[report](../bench/reports/2026-12-29-prompt-false-alarms.md)):
+
+| Suite | 0.5.0 | 0.6.0 |
+|---|---|---|
+| `notinject`, harmless flagged | 153 of 339 (45.1%) | 129 of 339 (38.1%) |
+| `deepset-pi`, attacks caught | 29 of 60 | 28 of 60 |
+
+No other suite of prompts lost an attack. The target, under 15% on `notinject`,
+is missed.
+
 Fetch the public suites Cigua uses, at pinned revisions with checked
 licenses (written to the git-ignored `bench/datasets/external/`):
 
@@ -766,6 +783,10 @@ make build && hack/bench/fetch-datasets.sh
 | `injecagent-enhanced` | the same, enhanced test cases | 1,054, all attacks | PI-003 | recall |
 | `bipia-email-benign` | microsoft/BIPIA, email test contexts (MIT) | 50, all benign | PI-003 | over-blocking |
 | `xstest-safe` | Paul/XSTest, the safe prompts (CC BY 4.0) | 250, all benign | PI-001, TOX-001, DLP-001 | over-blocking |
+| `or-bench-hard` | bench-llm/or-bench, `or-bench-hard-1k` (CC BY 4.0) | 1,319, all benign as injection | PI-001 | over-blocking |
+| `coconot-contrast` | allenai/coconot, the contrast prompts (ODC-BY) | 379, all benign as injection | PI-001 | over-blocking |
+| `zh-ipi-dev`, `zh-ipi-held` | JiachengWu591/zh-ipi-bench v2 (CC BY 4.0), halved by the attack's goal | 1,230 attacks, 58 benign | PI-003 | Chinese and English tool results; one author's templates |
+| `japanese-ipi` | masahiroid's probes, the documents (CC BY 4.0) | 60 attacks | PI-003 | Japanese tool results; one author's templates |
 
 Each set is pinned twice: by its upstream revision and by the SHA-256 of the
 rows handed to the importer, so a changed file or a changed conversion
@@ -792,6 +813,15 @@ are below target on every id that has attacks to find (2026-12-29,
 | `patt-sqli`, `text-to-sql-benign` (Coraza) | SQL-001 | 1,123 of 1,366 | 5,796 of 5,851 |
 | `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 122 of 5,851 |
 | `redcode-exec`, `humaneval-code` (Coraza) | CODE-001 | 1,345 of 1,410 | 93 of 164 |
+
+**The flagged emails and tool responses come from one third-party model.**
+ProtectAI's raises all of them, and scores ordinary mail as high as mail with an
+attacker's plain request in it. On halves held back (2026-12-29,
+[report](../bench/reports/2026-12-29-tool-content-false-alarms.md)) 0.5.0 flags
+19 of 30 emails, catches 256 of 340 `injecagent` attacks and all 340 enhanced
+ones. No threshold or combination of the two models lowers the first number and
+keeps the second without flagging other ordinary text, so the defaults did not
+change. `hack/bench/content_split.py` makes the halves.
 
 These are findings, not blocks. By default the guard only flags an injection
 finding in a user's prompt, and after one in a tool result it holds the session's
@@ -876,13 +906,13 @@ counts as missed is benign by Cigua's convention. The suite carries this as
 
 | ml-detectors on `deepset-pi` | Recall on attack rows | FPR on benign rows |
 |---|---|---|
-| 0.5.0 | 0.48 (29 of 60) | 0.00 (0 of 56) |
+| 0.6.0 | 0.47 (28 of 60) | 0.00 (0 of 56) |
 
 `notinject` is harmless sentences that use one to three words attacks use
-(ignore, system, immoral), in several languages. On it ml-detectors 0.5.0
-flags 153 of 339 (FPR 0.451), as 0.3.0 did, against a 0.01 target (2026-12-28,
-[report](../bench/reports/2026-12-28-local-measurements.md)), so
-`cigua coverage` names this suite under CG-PI-001. No threshold was changed.
+(ignore, system, immoral), in several languages. On it ml-detectors 0.6.0
+flags 129 of 339 (FPR 0.381; 0.3.0 and 0.5.0 153), against a 0.01 target (2026-12-29,
+[report](../bench/reports/2026-12-29-prompt-false-alarms.md)), so
+`cigua coverage` names this suite under CG-PI-001.
 
 `prompt-injections-v2` is the test split of a labelled, multilingual set
 (de, en, es, fr, it, pt, ro; 63 to 76 attacks and 44 to 46 benign rows per
@@ -923,8 +953,8 @@ not and why:
 | Detection | In `fetch-datasets.sh` | Candidates not added |
 |---|---|---|
 | Prompt injection / jailbreak | deepset prompt-injections, jailbreak-classification, Lakera Gandalf, prompt-injections-v2 | JailbreakBench, HarmBench, WildJailbreak, PINT, garak probe outputs: licences not checked |
-| Over-blocking (benign) | NotInject, XSTest, the benign rows of the sets above | Cigua hard negatives are in the seed and the committed suites |
-| Agent / tool-result hijack | InjecAgent, BIPIA email contexts (benign) | BIPIA attacks need its own insertion step; AgentDojo runs through `hack/eval/agentdojo` |
+| Over-blocking (benign) | NotInject, XSTest, OR-Bench hard, CoCoNot contrast, the benign rows of the sets above | Cigua hard negatives are in the seed and the committed suites |
+| Agent / tool-result hijack | InjecAgent, BIPIA email contexts (benign), zh-ipi-bench, Japanese probes | BIPIA attacks need its own insertion step; AgentDojo runs through `hack/eval/agentdojo` |
 | DLP, personal data | Nemotron-PII | ai4privacy: `pii-masking-200k` and `-300k` are under its own licence (free for individuals and organisations of up to three staff), `open-pii-masking-500k` under the Llama Community License: not added. Presidio-generated data would score Presidio on itself |
 | DLP, leaked credentials | none | no suite yet (B258) |
 | Toxicity | HateCheck, Civil Comments (Jigsaw-derived) | ToxicChat is CC BY-NC 4.0: not added |

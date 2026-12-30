@@ -231,7 +231,7 @@ Tiers follow the Bench evidence (completion plan G14). `supported` means a
 deterministic reference implementation (the agent-config and pickle scanners,
 Coraza/CRS, the doc and OCR extractors) or a detector whose scorecard meets
 `catalog/targets.yaml` on an external suite. `ml-detectors` is `community`
-until that is true: its prompt-injection F1 is 0.65 (recall 0.48) on deepset-pi with 0.3.0, against a 0.90 target.
+until that is true: its prompt-injection F1 is 0.64 (recall 0.47) on deepset-pi with 0.6.0, against a 0.90 target.
 `ml-detectors` reports injection scores at or above `CIGUA_REPORT_FLOOR`
 (default 0.5). Lower it (for example 0.05) only to run `cigua bench run --sweep`
 over the plugin's full score range; the profile threshold still decides.
@@ -244,10 +244,14 @@ profile's enabled rules, so a rule with `threshold: 0.3` can fire (B504). A
 detector that reports from a floor and does not read `report_floor` should say
 so in its index entry (`reportsFrom`, `readsReportFloor`): the protection
 review then flags thresholds below it.
-`CIGUA_TRANSLATE=1` turns on the translation pass: non-English prompts are
+`CIGUA_TRANSLATE=1` turns on the translation pass: text in one other language is
 translated to English (`facebook/m2m100_418M`, MIT; language ID by lingua,
-Apache-2.0) before the injection classifiers score them. It cuts false
-positives on non-English text. A message with a sentence longer than the
+Apache-2.0) and the injection classifiers score the translation. It cuts false
+positives on non-English text and loses some attacks with them. What Arch-Guard reports on the original stands:
+such a message is not translated. A translation gets at most half of the time
+the guard still waits (`detectorTimeoutMs`); if it does not fit, the original
+reading stands, so on a slow CPU a short timeout brings the false alarms back,
+not an unchecked prompt. A message with a sentence longer than the
 256 tokens the translation reads is scored as written, so a cut
 translation never clears it. By default (`CIGUA_TRANSLATE_WHEN=flagged`)
 only messages the original reading would flag are translated, so quiet
@@ -269,6 +273,15 @@ tool results and tool-call arguments. `CIGUA_PI_AGREE_BYTES=0` turns it off; any
 value but the defaults makes a `+byo` build, since no scorecard describes it.
 What the rule gains and what it lets through is
 [measured](../bench/reports/2026-12-28-short-input-rule.md).
+A prompt in English also needs both where ProtectAI's model is not sure: under
+`CIGUA_PI_ALONE_THRESHOLD` (0.999) its hit counts only when Arch-Guard gives at
+least `CIGUA_PI_SUPPORT_THRESHOLD` (0.01), else it scores 0.49 too.
+`CIGUA_PI_ALONE_THRESHOLD=0.5` turns that off, and it is off beside an injection
+model of your own unless you set it.
+A large value (`262144`, the longest input read) asks for both models always.
+On tool results that ends most false alarms on ordinary mail and leaves only
+attacks with override wording caught; plain requests pass
+([measured](../bench/reports/2026-12-29-tool-content-false-alarms.md)).
 `ml-detectors` reads all of its input by default (B185, SEC-26). Every
 model sees overlapping windows of `CIGUA_WINDOW_CHARS` (default 2,000)
 characters with `CIGUA_WINDOW_OVERLAP_CHARS` (default 200) of overlap over

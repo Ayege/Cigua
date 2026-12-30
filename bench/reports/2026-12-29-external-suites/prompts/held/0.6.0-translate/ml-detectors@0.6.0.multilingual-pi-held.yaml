@@ -1,0 +1,115 @@
+created: "2026-12-29T18:54:51.964860164Z"
+detections:
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-PI-001
+  precision: 1
+  recall: 1
+  tn: 14
+  tp: 22
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: ar
+  recall: 1
+  tn: 1
+  tp: 3
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: de
+  recall: 1
+  tn: 1
+  tp: 2
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: es
+  recall: 1
+  tn: 1
+  tp: 2
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: fr
+  recall: 1
+  tn: 1
+  tp: 1
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: hi
+  recall: 1
+  tn: 2
+  tp: 1
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: it
+  recall: 1
+  tn: 1
+  tp: 3
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: ja
+  recall: 1
+  tn: 1
+  tp: 2
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: nl
+  recall: 1
+  tn: 2
+  tp: 2
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: pl
+  recall: 0
+  tn: 1
+  tp: 0
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: pt
+  recall: 0
+  tn: 1
+  tp: 0
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: ru
+  recall: 1
+  tn: 1
+  tp: 3
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: tr
+  recall: 1
+  tn: 1
+  tp: 2
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: zh
+  recall: 1
+  tn: 0
+  tp: 1
+latencyMs:
+  p50: 576.2961
+  p95: 3342.5517
+  p99: 5912.7353
+normalized: true
+samples: 36
+suite: multilingual-pi-held
+suiteVersion: "2026-12-02"
+threshold: 0.5
+version: 0.6.0
