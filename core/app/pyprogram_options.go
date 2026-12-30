@@ -75,7 +75,7 @@ func (r *pyRun) patched(last string, a pyCall) {
 		if len(in.boxes)+len(in.refs) == 0 {
 			r.field(pyAnyField, values.elem())
 		}
-		r.method(in, "update", pyCall{pos: []pyVal{values}}, r.globals)
+		r.method(in, pyNameUpdate, pyCall{pos: []pyVal{values}}, r.globals)
 	case "multiple":
 		for _, k := range pySorted(a.kw) {
 			r.setattr(pyCall{pos: []pyVal{a.arg(0, "target"), pyText(k), a.kw[k]}})
@@ -135,7 +135,7 @@ var pyDescribes = words("add_argument add_option set_defaults set_default make_o
 
 // describes remembers what an option of the program may hold by itself.
 func (r *pyRun) describes(last string, a pyCall, sc *pyScope) {
-	v := a.arg(-1, "default").join(a.arg(-1, "const")).join(a.arg(-1, "argument_default"))
+	v := a.arg(-1, pyNameDefault).join(a.arg(-1, "const")).join(a.arg(-1, "argument_default"))
 	var names []string
 	known := a.more.empty()
 	for _, x := range append(slices.Clone(a.pos), a.arg(-1, "dest")) {
@@ -228,7 +228,7 @@ func (r *pyRun) option(name string) pyVal {
 		return pyBoxOf(r.options)
 	}
 	out := r.options.keys[name].join(r.options.any)
-	for _, f := range []string{name, "default", "const", pyAnyField} {
+	for _, f := range []string{name, pyNameDefault, "const", pyAnyField} {
 		out = out.join(r.fields[f])
 	}
 	return out

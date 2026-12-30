@@ -1134,13 +1134,13 @@ func (r *pyRun) send(recv pyVal, name string, a pyCall, sc *pyScope, own []*pyCl
 		if pyTextChanges[name] && len(recv.refs) == 0 && recv.t&yHere == 0 {
 			// Text from outside, changed: what is put in is not the whole.
 			got := pyUnknown(yOutside | recv.t | a.taint())
-			if recv.t&yWord != 0 && (len(a.pos)+len(a.kw) > 0 || !a.more.empty()) && name != pyNameEncode && name != "decode" && name != "join" {
+			if recv.t&yWord != 0 && (len(a.pos)+len(a.kw) > 0 || !a.more.empty()) && name != pyNameEncode && name != "decode" && name != pyNameJoin {
 				got.t |= yBuilt // cut where the program says
 			}
 			if name == "split" || name == "rsplit" || name == pyNameSplitLines || name == "partition" || name == "rpartition" {
 				return out.join(pyBoxOf(&pyBox{any: got}))
 			}
-			if name == "join" {
+			if name == pyNameJoin {
 				return out.join(r.joinText(got, a.arg(0)))
 			}
 			return out.join(got)
@@ -1264,9 +1264,9 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			out = out.join(a.pos[1])
 		}
 		return out.join(pyUnknown(yOutside))
-	case "update", "__setitem__":
+	case pyNameUpdate, "__setitem__":
 		if v.has("sys.modules") {
-			if name != "update" {
+			if name != pyNameUpdate {
 				r.setsModule(a.arg(0), a.arg(1))
 			} else {
 				r.setsModule(pyText("*"), a.arg(0).elem().join(pyCall{kw: a.kw, more: a.more}.all()))
@@ -1274,7 +1274,7 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			return pyVal{}
 		}
 		if v.has(pyVars) {
-			if name != "update" {
+			if name != pyNameUpdate {
 				r.setattr(pyCall{pos: []pyVal{v, a.arg(0), a.arg(1)}})
 				return pyVal{}
 			}
@@ -1294,7 +1294,7 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			return pyVal{}
 		}
 		if v.has(pyEnviron) {
-			if name != "update" {
+			if name != pyNameUpdate {
 				r.setsEnv(a.arg(0), a.arg(1))
 				return pyVal{}
 			}

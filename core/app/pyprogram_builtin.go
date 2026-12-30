@@ -15,6 +15,9 @@ const (
 	pyNameFormat     = "format"
 	pyNameDict       = "dict"
 	pyNameEncode     = "encode"
+	pyNameUpdate     = "update"
+	pyNameJoin       = "join"
+	pyNameDefault    = "default"
 	pyNameBase32     = "base32"
 	pyNameSplitLines = "splitlines"
 	pyNameCopy       = "copy"
@@ -410,7 +413,7 @@ func (r *pyRun) dict(a pyCall, sc *pyScope) pyVal {
 				}
 			}
 		} else {
-			r.boxMethod(b, "update", pyCall{pos: []pyVal{v}}, sc)
+			r.boxMethod(b, pyNameUpdate, pyCall{pos: []pyVal{v}}, sc)
 			if len(v.boxes) == 0 || len(v.boxes[0].keys) == 0 {
 				b.any = b.any.join(v.elem().elem())
 			}

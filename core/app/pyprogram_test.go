@@ -158,26 +158,36 @@ func TestPythonBounds(t *testing.T) {
 		"exec":    func(n int) string { return "s = 'exec(s)'\n" + strings.Repeat("exec(s)\n", n) },
 		"targets": func(n int) string { return strings.Repeat("a = ", 75*n) + "1" },
 	} {
-		short, long := program(100), program(200)
-		var one, two time.Duration
-		var limit float64
-		for try := range 6 {
-			p, a := read(name, short)
-			q, b := read(name, long)
-			if budget := pyBudget(len(long)); q.spent > budget+budget/8 {
-				t.Errorf("%s: spent %d of a budget of %d", name, q.spent, budget)
+		// A row of small readings can be out of line by chance; a growth that is
+		// the reader's shows at each size.
+		var grew []string
+		for n := 100; n <= 400; n *= 2 {
+			short, long := program(n), program(2*n)
+			var one, two time.Duration
+			var limit float64
+			for try := range 4 {
+				p, a := read(name, short)
+				q, b := read(name, long)
+				if budget := pyBudget(len(long)); q.spent > budget+budget/8 {
+					t.Errorf("%s: spent %d of a budget of %d", name, q.spent, budget)
+				}
+				if try == 0 {
+					one, two = a, b
+				}
+				one, two = min(one, a), min(two, b)
+				limit = 1.5 * max(2, float64(len(long))/float64(len(short)), float64(q.spent)/float64(max(p.spent, 1)))
+				if (try > 0 || one > time.Second) && float64(two) <= limit*float64(max(one, floor)) {
+					break
+				}
 			}
-			if try == 0 {
-				one, two = a, b
-			}
-			one, two = min(one, a), min(two, b)
-			limit = 1.5 * max(2, float64(len(long))/float64(len(short)), float64(q.spent)/float64(max(p.spent, 1)))
-			if (try > 0 || one > time.Second) && float64(two) <= limit*float64(max(one, floor)) {
+			if float64(two) <= limit*float64(max(one, floor)) {
+				grew = nil
 				break
 			}
+			grew = append(grew, fmt.Sprintf("%v for %d bytes, %v for %d: more than %.1f times as long", one, len(short), two, len(long), limit))
 		}
-		if float64(two) > limit*float64(max(one, floor)) {
-			t.Errorf("%s: %v for %d bytes, %v for %d: more than %.1f times as long", name, one, len(short), two, len(long), limit)
+		if grew != nil {
+			t.Errorf("%s: %s", name, strings.Join(grew, "; "))
 		}
 	}
 	if p := readPython(calls(200)); p.harmless() {

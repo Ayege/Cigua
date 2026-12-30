@@ -284,6 +284,10 @@ out when a text was judged as a command, which `SELECT() { rm -rf /; }` used; an
 a text that could be code passed to an unknown package inside `globals()`. Both
 have tests. They cost one development file.
 
+**After the freeze** four repeated words became named constants, for the linter,
+and the test of the reading time was made steadier. The reader flags the same
+number of development files before and after that.
+
 ## Round 3: command injection by its form, coraza-crs 0.11.0
 
 Round 2's rule for command injection gained on the list it was written from and

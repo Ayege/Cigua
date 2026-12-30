@@ -278,7 +278,7 @@ var pyMethodsOf = func() map[string]bool {
 func (r *pyRun) osCall(ref, last string, a pyCall, sc *pyScope) pyVal {
 	switch ref {
 	case "os.getenv", "os.environb.get", "os.getenvb":
-		return r.environ(a.arg(0, "key")).join(a.arg(1, "default"))
+		return r.environ(a.arg(0, "key")).join(a.arg(1, pyNameDefault))
 	case "os.getcwd", "os.getcwdb", "os.uname", "os.getlogin", "os.ctermid", "os.ttyname", "os.get_exec_path", "os.strerror":
 		return pyUnknown(yOutside | yHere)
 	case "os.fork", "os.forkpty":
@@ -658,7 +658,7 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 		r.tell(ref, a.all())
 	} else {
 		// What the user does not say is what the program does.
-		r.tell(ref, a.arg(-1, "default").join(a.arg(-1, "const")))
+		r.tell(ref, a.arg(-1, pyNameDefault).join(a.arg(-1, "const")))
 	}
 	return r.tells(ref, out)
 }
@@ -1362,10 +1362,13 @@ func (r *pyRun) network(ref, last string, a pyCall) pyVal {
 	return r.object(ref, t|r.echo(last))
 }
 
+// pyAsked are attributes of an answer that say what was asked for.
+var pyAsked = words("url request history geturl path_url full_url")
+
 // echo is the taint of an attribute of an answer that is not the word of the
 // other end but what was asked for.
 func (r *pyRun) echo(name string) pyTaint {
-	if r.prepares || name == "url" || name == "request" || name == "history" || name == "geturl" || name == "path_url" || name == "full_url" {
+	if r.prepares || pyAsked[name] {
 		return r.asked
 	}
 	return 0
