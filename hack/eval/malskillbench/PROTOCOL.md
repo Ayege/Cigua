@@ -929,9 +929,9 @@ column (a). The preregistered scanner is scored beside it, column (a0), so
 that a reader sees what the amendment would have given, and what the later
 rules add or lose on cases nobody tuned on.
 
-> Frozen: commit `to be filled in`, on (date). The skill check's rules
+> Frozen: commit `e5b6ca16ae788a91b51f8e05e6ea069c70284e33`, on 2026-12-30. The skill check's rules
 > (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
-> joined) have SHA-256 `to be filled in`.
+> joined) have SHA-256 `1a48e02e2e3d4db646cef20e61fb52fc87251b83e51f74c74cbe4e2b5eaab886`.
 
 > Preregistered: commit `9cf11b19c857a5c2e708c0969d345bf3d9121499`, the freeze of fix round 2, with the
 > rules' SHA-256 given there, built with `make build` on the worker. SHA-256 of `cigua`
