@@ -5,9 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (model files, round 7: scored, the aim of 0.3% is missed, 2026-12-29)
+
+- [Report](bench/reports/2026-12-29-fresh-model-files-round-7.md): 16 of 3,394 new safe files fail the gate (0.5%, 0.3 to 0.8; picklescan 9, modelscan 8), 14 of 3,392 (0.41%) without two files that hold an attack. `typing.Any` causes 5 of the 14. Lower than rounds 2, 3 and 5 together (1.2%), the same as round 6.
+- B689 (scikit-learn's own functions) holds on 28 new files of 27 publishers and is closed; 6 of the 12 functions were named by no file. All 56 malicious repositories of round 1 are still caught.
+- The scanner is not changed by this round. The repositories and templates used are added to `seen-repositories.txt` and `seen-templates.sha256`.
+
 ### Added (model files, round 7: the rules, before any file is fetched, 2026-12-29)
 
-- `hack/eval/model-files/ROUND-7.md` and `round7.py`: three times round 6's natural draw from the next ranks (about 3,400 safe files), to test the release bar of 0.3% false alarms; the scikit-learn files that round 6 did not read, for B689; and round 1's malicious repositories again, as a check that no attack is lost. `score.py --cigua-r6` adds the scanner of round 6 as a column. Nothing is measured yet.
+- `hack/eval/model-files/ROUND-7.md` and `round7.py`: three times round 6's natural draw from the next ranks (about 3,400 safe files), to test the release bar of 0.3% false alarms; the scikit-learn files that round 6 did not read, for B689; and round 1's malicious repositories again, as a check that no attack is lost. `score.py --cigua-r6` adds the scanner of round 6 as a column.
 
 ### Fixed (benchmarks counted a detector that was down as a detection, 2026-12-29)
 

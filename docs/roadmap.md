@@ -55,7 +55,8 @@ development data and judged by one frozen round on data nobody tuned on.
 | 2 | The wild-attack gap | As many wild malicious skills caught as Cisco's skill-scanner (now 55.5% against 62%), with the safe-skill false-alarm rate still the lowest. **Wild test, set 1:** 11 of 69 unseen skills of Datadog's set (15.9%, behind Cisco's 22 and every other scanner run, [report](../bench/reports/2026-12-29-wild-skills-set-1.md)); the next round must reach 63%. **Scored 2026-12-29** in fix round 4 ([report](../bench/reports/2026-12-29-malskillbench-round-4.md)): wild attacks unchanged at 61 of 110, harm in code 689 of 975 (589 before, Cisco 630), safe skills flagged 87 of 1,952 (127 before); on new published skills 24 of 662 fail the gate, against an aim of 1 in 100 | B667 in the [backlog](backlog.md); fix round 4 of the [detection strategy](detection-strategy.md) |
 | 3 | Short-prompt false alarms in the guard | The two-model ensemble near its 1% target on short benign prompts, with the recall cost measured. **Rule shipped 2026-12-28** ([ml-detectors 0.5.0](bench.md#the-short-input-rule)): up to 24 bytes both models must agree. Target not reached: 0.6% on the suite it was tuned on, 6.5% on a fresh check (28.7% before), 15.3% on ordinary messages of 4 to 20 words, which no rule on this pair fixes without losing attacks. What is left needs a better third-party model (B632) | B245, B7, B8 in the [backlog](backlog.md) |
 
-After these: the model-file false alarms (B682, B689), then the
+After these: the model-file false alarms (B682, and the causes that the
+[seventh round](../bench/reports/2026-12-29-fresh-model-files-round-7.md) names), then the
 release itself (a tag needs working CI on GitHub), then the features of the
 four focus areas below. Better third-party detection models are scored with
 Bench as they appear and swapped in when one beats the current pair and its

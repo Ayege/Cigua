@@ -132,8 +132,7 @@ of 56.
 
 - Left out of the draw: 18,345 templates seen before, 12,577 candidates with no
   template, 10,667 over the size limit, 3,519 GGUF files with metadata over
-  10 MB, 415 for other reasons.
-
+  10 MB, 381 for other reasons.
 - 3,477 safe files from 3,099 repositories, fetched and scored in 9 batches from
   14:49 to 21:24, then the known malicious repositories one at a time.
 - The run stopped three times because less than 5 GB of disk was free, and went

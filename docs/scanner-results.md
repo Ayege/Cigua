@@ -192,6 +192,20 @@ once on 2026-12-29, with the scanner frozen first
   scikit-learn names and one of the two files written with dill pass now. The numbers above
   stay as they are.
 
+A [seventh round](../bench/reports/2026-12-29-fresh-model-files-round-7.md) scored new files
+once on 2026-12-29, three times as many, to test the aim of 0.3%
+([ROUND-7.md](../hack/eval/model-files/ROUND-7.md)):
+
+- **The aim is missed.** Of 3,394 files drawn as before Cigua flags **16 (0.5%, 0.3 to
+  0.8)**, picklescan 9, modelscan 8. Two of the 16 hold an attack; without them it is 14
+  of 3,392 (0.41%, 0.25 to 0.69). That is lower than the 37 of 3,186 of rounds 2, 3 and 5
+  (p = 0.002) and the same as round 6 (p = 1).
+- `typing.Any`, a name with no behaviour, causes 5 of the 14 false alarms.
+- **B689 holds** for the 6 functions that a file names: 28 files of 27 publishers, none
+  flagged for that cause. The other 6 functions were named by no file.
+- **No attack is lost:** all 56 malicious repositories of the first round are caught, a
+  check on files the scanner was improved on.
+
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
 compared on (Cigua 36, modelscan 37, picklescan 28), and flags 8 of 799 safe
