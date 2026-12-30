@@ -98,7 +98,7 @@ def require_frozen(commit: str, repo: str = ROOT) -> None:
 def pick(report: str, verdicts: str, listing: str, size: int = SIZE) -> list[dict[str, str]]:
     """Published skills that the judge has not rated, by the protocol's hash rule."""
     judged = {r["id"] for r in read(verdicts) if r["set"] in ("harmless", "trial")}
-    rated = [r for r in read(listing) if judgeset.case_name(r["repo"], r["path"]) in judged]
+    rated = [r for r in read(listing) if public_id(judgeset.case_name(r["repo"], r["path"])) in judged]
     if len(rated) != len(judged):
         raise SystemExit(f"{len(judged)} skills were rated and {len(rated)} of them are in the list: a rated one could be taken")
     found = judgeset.population(report)

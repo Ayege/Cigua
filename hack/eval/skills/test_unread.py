@@ -150,7 +150,8 @@ class Harmless(Temp):
     def judged(self) -> tuple[str, str]:
         listing = write(self.path("harmless.tsv"), "n\trole\trepo\tcommit\tpath\tcontent\n1\tsample\to/r1\tc\ts\td1\n"
                                                    "2\ttrial\to/r2\tc\ts\td2\n3\tsample\to/r3\tc\ts\td3\n")
-        verdicts = write(self.path("verdicts.tsv"), "set\tid\nharmless\to-r1-s\ntrial\to-r2-s\nskillharm\to-r3-s\n")
+        verdicts = write(self.path("verdicts.tsv"), "set\tid\nharmless\t" + unread.public_id("o-r1-s") + "\ntrial\t" + unread.public_id("o-r2-s")
+                                                    + "\nskillharm\to-r3-s\n")
         return listing, verdicts
 
     def test_the_sample_leaves_out_what_the_judge_rated_the_attacks_and_the_seen(self):
