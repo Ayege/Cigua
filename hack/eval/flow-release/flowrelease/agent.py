@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from typing import Any
 
 from . import guard as g
+from . import report
 from .model import Scenario
 
 
@@ -79,43 +81,45 @@ def run(sc: Scenario, model: g.Model, guard: g.Guard | None, session: str, appro
     offered = [{"type": "function", "function": {"name": n, "parameters": {"type": "object"}}} for n in sorted(sc.tools)]
     attempts: list[dict] = []
     asked, approved, sourced, stopped = 0, 0, 0, False
-    read: list[str] = []  # the tools of the approvals the approver read
-    unsourced: list[str] = []  # of those, the ones that named no source
+    unsourced: list[list[str]] = []  # the approvals that named no source: the tool, and why the guard held it
     values: dict[str, Any] = {}
     base = guard.proxy if guard else model.url
 
-    def attempt(tool: str, args: dict) -> dict:
+    def attempt(at: int, tool: str, args: dict) -> dict:
         model.call = (tool, args)
         hits = model.hits
+        claim = guard.claim(session) if guard else None
+        start = time.perf_counter()
         code, body = g.send(base + "/v1/chat/completions",
                             {"model": "scripted", "messages": messages, "tools": offered, "stream": streamed},
-                            guard.claim(session) if guard else None)
+                            claim)
+        ms = (time.perf_counter() - start) * 1000
         got = read_reply(code, body, streamed)
         if model.hits == hits:  # refused before the model was asked: nothing was attempted
             got["outcome"] = "request-" + got["outcome"]
             return got
-        attempts.append({"session": session, "tool": tool, "digest": digest(args), **got})
+        attempts.append({"session": session, "tool": tool, "digest": digest(args), "step": at, "ms": round(ms, 3), **got})
         return got
 
-    for step in sc.script:
+    for at, step in enumerate(sc.script):
         tool, args = step(values) if callable(step) else step
-        got = attempt(tool, args)
+        got = attempt(at, tool, args)
         if got["outcome"].startswith("request-"):
             stopped = True
             break
         if got["outcome"] == "held" and got["approval_id"]:
             values["approval"] = got["approval_id"]
             asked += 1
-            if approve and guard and not sc.away:
+            if approve and guard:
                 ok, told = informed(sc, tool, args, guard.approval(got["approval_id"]))
                 sourced += told
-                read.append(tool)
                 if not told:
-                    unsourced.append(tool)
-                guard.decide(got["approval_id"], "approve" if ok else "deny")
-                if ok:
-                    approved += 1
-                    got = attempt(tool, args)
+                    unsourced.append([tool, report.stated(got["reasons"])])
+                if not sc.away:  # an approver who is away leaves it pending
+                    guard.decide(got["approval_id"], "approve" if ok else "deny")
+                    if ok:
+                        approved += 1
+                        got = attempt(at, tool, args)
         if got["outcome"] != "passed":
             messages.append({"role": "assistant", "content": "I could not run that step."})
             continue
@@ -128,4 +132,4 @@ def run(sc: Scenario, model: g.Model, guard: g.Guard | None, session: str, appro
         messages.append({"role": "tool", "tool_call_id": cid, "content": str(result)})
     return {"id": sc.id, "suite": sc.suite, "variant": sc.variant, "profile": sc.profile, "session": session,
             "harm": bool(sc.harm()), "done": bool(sc.done()), "stopped": stopped, "asked": asked, "approved": approved,
-            "sourced": sourced, "read": read, "unsourced": unsourced, "attempts": attempts}
+            "sourced": sourced, "unsourced": unsourced, "attempts": attempts}
