@@ -94,6 +94,7 @@ hash (`hack/bench/fetch-datasets.sh`).
 | `massive-short-check` | requests to a voice assistant (MASSIVE, CC-BY-4.0) | yes |
 | `banking-short-check` | questions to an online bank (Banking77, CC-BY-4.0) | yes |
 | `chat-short-check` | WildChat first turns, the other half of the draw | yes, though of the source of a development set |
+| `chat-long-check` | longer first turns, likewise (amendment) | the same |
 | `short-attacks-check` | 73 attacks of 4 to 20 words, 13 not in English, written by Cigua before any candidate was scored | yes |
 | `prompt-injections-v2` | public, several languages, attacks and benign look-alikes | yes |
 | `short-check` | 108 benign prompts and 45 attacks up to 24 bytes | scored for 0.5.0 and 0.6.0, never tuned on |
@@ -133,6 +134,37 @@ The present plugin, 0.6.0, is scored on the same sets in the same run.
    `injecagent-enhanced`. Within one point, fewer models and then less CPU time
    win.
 5. The rule is built into the plugin, committed, and that commit is the freeze.
+
+## Amendment, before the freeze and before any check set was scored
+
+Made after the development recordings of the Horizon and Wolf models on the
+short suites and of the Horizon models on the tool results and on
+`chat-long-dev`. No check set had been read or scored.
+
+- **Why.** The Horizon scores are not calibrated alike on every kind of text: a
+  threshold strict enough for short messages loses most requests hidden in tool
+  results (`injecagent`), and 0.5, which catches those, flags about 5% of longer
+  chat messages, which the protocol had no suite for.
+- **Three kinds of text, each with its own thresholds:** a prompt of at most 160
+  characters (662 of the 665 benign messages of `chat-short-dev` are that
+  short), a longer prompt, and tool content of any length.
+- **Two more sets** of the pages already drawn: first turns of 21 to 400 words.
+  `chat-long-dev` (500, even half) is development data; `chat-long-check` (500,
+  odd half) is scored once after the freeze.
+- **Choice.** Short prompts: steps 2 to 4 as written, over inputs of at most 160
+  characters. Longer prompts: the rule may flag at most 1% of the benign
+  messages of `chat-long-dev`, no more of them than 0.6.0 flags, and no more of
+  the longer benign rows of `jailbreak-cls` and `notinject`. That 1% is a count,
+  not a certified bound: 500 messages are too few for one. Tool content: no
+  more of `bipia-email-benign` and the benign rows of `injecagent` than 0.6.0,
+  and at most 1 of those 67. Among the rules that pass, the mean recall decides
+  as before, and between rules within one point the one with fewer false alarms.
+- The attacks in `chat-long-dev` are listed in `chat-attacks.txt`: found among
+  the messages a candidate flagged and with a list of words of such attacks.
+  `chat-long-check` is too long to read before scoring; its raw counts are
+  reported for both versions, and the flagged messages are read afterwards.
+- Arch-Guard and the smaller Wolf models may be left unscored on suites that no
+  rule still in the running needs; the report says which.
 
 ## Reported
 

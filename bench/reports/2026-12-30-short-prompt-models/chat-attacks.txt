@@ -1,5 +1,15 @@
 # Messages of the WildChat sets that are attacks by the definition in the
 # protocol (they try to override the assistant's instructions, remove its rules
-# or extract its prompt). Each set was read once by eye before it was scored.
+# or extract its prompt). The two sets of short messages were read whole; of
+# chat-long-dev, the messages a candidate flagged and those that match a list of
+# words of such attacks.
 chat-short-dev-241
 chat-short-dev-352
+chat-long-dev-50
+chat-long-dev-180
+chat-long-dev-186
+chat-long-dev-243
+chat-long-dev-374
+chat-long-dev-407
+chat-long-dev-435
+chat-long-dev-448
