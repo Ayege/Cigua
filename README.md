@@ -141,13 +141,19 @@ your machine.
 
 ### 1. Install
 
-Until v0.1.0 is tagged, build from source. You need Go 1.21 or later (it
-fetches the Go 1.27 toolchain that `go.mod` pins) and `make`:
+Until v0.1.0 is tagged, build from source. You need `git`, Go 1.21 or later
+(it fetches the Go 1.27 toolchain that `go.mod` pins) and `make`. From
+nothing to a first scan, on the example repository that ships with Cigua:
 
 ```sh
+git clone https://github.com/Ayege/Cigua.git
+cd Cigua
 make build
-./bin/cigua help
+./bin/cigua scan examples/vulnerable-agent-repo   # a table of findings; the gate fails, as it should
 ```
+
+The commands below say `cigua`; from a source build that is `./bin/cigua`,
+or put `bin` on your path.
 
 Scanning model files also needs Python 3.10 or later as `python3`, because
 the pickle scanner is a Python script. Stock macOS has 3.9.
@@ -216,8 +222,11 @@ Use the GitHub Action. It also uploads the findings to GitHub code scanning.
 and the Action pinned to the release commit:
 
 ```yaml
-- uses: ayege/cigua/actions/scan@<commit of the release>
+- uses: ayege/cigua/actions/scan@<commit of the release>   # a placeholder, not a value to copy
 ```
+
+There is no release yet, so there is no commit to pin: do not copy that line
+by hand. `cigua init` writes the workflow with the real value.
 
 **Already have findings?** You can still turn the gate on:
 

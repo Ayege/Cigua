@@ -336,7 +336,7 @@ by flow control.
 
 ![Confirm page of the same refund with its explanation and exact arguments](assets/guides/07-confirm-flow.png)
 
-
+## In the cluster
 
 ```sh
 helm upgrade --install cigua deploy/helm/cigua --reuse-values \
