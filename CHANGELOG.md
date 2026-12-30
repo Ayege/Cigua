@@ -16,12 +16,63 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `cigua-exfil` looked for `&` between the parameters of a link in the text as sent. JSON may write it as `\u0026`, so in a tool call all parameters read as one long encoded value, and ordinary links were blocked. Each parameter is now judged on its own.
 
+### Fixed (docs and a stale test, from the issues opened on 2026-12-30)
+
+- **The README says that Cigua is not a dependency scanner** (#57): it does not look up CVEs in packages, so a `package.json` with an old library scans clean, and osv-scanner, Trivy or Grype stay needed.
+- **The README lists the model file formats** (#59): what is checked in each, and the formats that are listed as not read (`CG-SC-011`).
+- **The README shows, for four findings of the example repository, the line that causes each and the fix** (#58).
+- **Guide 1 leads with `make build`**, the one install that works before v0.1.0 is tagged; the other four are in a collapsed section that says so (#53).
+- `hack/eval/malskillbench/test_skills.py` read the message of the password-archive lure from the table in `skillbehavior.go`, where the rule no longer is, and failed. It reads the constant of `skilllures.go`.
+
+### Fixed (docs: the privacy statements name the opt-in LLM judge, 2026-12-30)
+
+- The FAQ, the README, the site's home page and guide 1 said without exception that a scan sends nothing. They now say that this is the default, and that `--judge claude` sends the text of skills to the Anthropic API.
+
+### Changed (architecture pages checked against the code, 2026-12-30)
+
+- **[C4 model](docs/c4-model.md) and [architecture](docs/architecture.md) match the code again** (last checked 2026-12-07). Corrected: the adapter, presenter, port and use-case lists (48 ports, 11 of them had no row); the guard's request order, the credential minting order and the approval sequence in the dynamic views; the guard's egress NetworkPolicy, Service ports and the source of component SVIDs (cert-manager csi-driver-spiffe by default, SPIRE for agents); the console's page groups; the CLI command table. Added: NATS JetStream, the S3 audit log, the opt-in Anthropic skill judge and the signed skill indicator feed as external systems; `PolicyBundleReconciler`, `ResponsePlaybook`, A2A and reasoning binding, session identity, `GET /v1/status` and `/readyz`; interfaces I21 to I27. ADR-0042 to ADR-0046 are no longer listed as proposed, and B216 is shown closed. No code changed.
+
+### Changed (README and guides after an outside review)
+
+- **The flow-control claim says what it covers.** The README, the FAQ, the
+  strategy table, the C4 model, the test-suite list, the runtime guard
+  reference and [guide 4](docs/guides/04-secure-an-agent.md) now say that flow
+  control shows which untrusted content the arguments of a privileged or egress
+  call came from and holds that call, that a call taking nothing from such
+  content is for the allow list, and that traffic bypassing the guard is not
+  protected.
+- **The preview how-tos (guides 10, 14, 16, 17 and 20)** carry the same status
+  line as the other preview guides.
+- **A short "Try it" path near the top of the README**; "Install" points to it.
+  The Action example says what `cigua init` really writes: a source build
+  writes a placeholder, not a commit.
+- **The guide index** says which parts of an example differ from run to run;
+  the home page gives guide 1 20 minutes.
+- **Guides 2, 4 and 7 name a short path** at the top and mark their other steps
+  as optional or for an existing repository. No command changed.
+
+### Measured (skill check: a second look at MaliciousSkillBench, 2026-12-30)
+
+- **With the rules of `8a675233` Cigua catches 63 of the 839 malicious skills of the test split and flags 14 of the 545 harmless ones** ([report](bench/reports/2026-12-30-malicious-skill-bench-second-look.md)); the first look, with the rules of 2026-12-20, gave 43 and 34. Cisco's skill-scanner 2.3.3, rules only, catches 65 from `SKILL.md` alone and 173 with the whole package, and flags 22. **It is not a held-out result:** the first fix round was made from the first report's false alarms and missed packages, and 15 of the 20 false alarms that are gone were gone with that round. Of the 20 new catches 17 are generated skills; of the 728 attacks planted in real skills Cigua catches 3. No rule changed.
+- **Without Cisco's 95 failures for a file it cannot read, whole packages are 63 (Cigua) against 78 (Cisco) of 839, p = 0.11** ([section](bench/reports/2026-12-30-malicious-skill-bench-second-look.md#whole-packages-without-ciscos-unreadable-file-failures)). All 95 are attacks planted in real skills; Cigua lists the file it cannot read on every one and passes the gate. On the planted attacks Cisco stays far ahead without them (32 against 3). Looked at after the result, and the benchmark has no harmless packages to price such a failure.
+- `hack/eval/skills/second.py` joins a second look with the first and counts by rule id and reason which rules fire; the protocol's sixth measurement fixes the run, and `packages.py` with the seventh makes the split of the whole packages. `docs/scanner-results.md` and `docs/known-gaps.md` show both looks.
+
+### Added (README: a chart of the runtime guard's false alarms, 2026-12-30)
+
+- The README's previews section shows a third chart, `guard-false-alarms`: ordinary Python files and agent-written programs blocked as tool calls, and ordinary short messages and harmless look-alikes flagged as injections, before and now, each scored once on sets nobody had read. The text under it gives what the two changes gave up.
+- `hack/benchcharts` accepts a quote written as "N of M (P%)", the form the prompt-injection report uses, and still fails when the share is not the count's.
+
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
 
 - **Every cluster row of the `compat` components job has passed**, by hand with its script and versions: Envoy Gateway v1.9.5, v1.10.0 and v1.10.1, Kyverno charts 3.9.2 and 3.10.0, Argo Workflows v4.0.16 and v4.1.7, and Istio 1.31.5 and 1.32.1 in ambient mode (hosts of 2 CPUs and 8 GB, Docker 29.1.3, Kubernetes 1.37.0; not yet on a GitHub runner).
 - `hack/e2e/gateway-inputs.sh` failed on Docker's containerd image store, the default since Docker 29: `kind load` refused the copy of the curl image, which was still the pulled multi-platform index. The copy now has a label.
 - `hack/e2e/components.sh istio` failed on a node of 2 CPUs: istiod's request of 500m left two of the chart's pods Pending. The test cluster installs istiod with 100m.
 - Backlog: B36 is closed.
+
+### Fixed (docs: the FAQ and the home page give the README's scanner results, 2026-12-30)
+
+- The site's home page gave the model-file false alarms of an older round (0.4%, behind the other scanners); it now gives round 8 (0.3%, level). It also gives the wild-skills result on unseen campaigns (16%, against 32%).
+- The FAQ said the Agent Skills check is behind; it now says where it is ahead and where it is behind.
 
 ### Changed (README: the review level is in the note at the top, 2026-12-30)
 
@@ -39,7 +90,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (docs: first run, a broken link and wording from a release review, 2026-12-30)
 
-- README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder that `cigua init` fills in.
+- README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder.
 - Guide 4 no longer says hidden instructions "are stopped before the agent reads them": a recognized one is blocked, in a named session a flagged page passes and the next privileged call waits for a person, and an unrecognized one passes, which is what the allow list and flow control are for.
 - The guide index lists guides for users and how-tos for contributors and maintainers in two tables, and gives guide 1 the 20 minutes its page gives.
 - The console page has its "In the cluster" heading again, which guide 7 links to; the documentation site builds with no warning.
@@ -590,6 +641,7 @@ An audit of the exemptions below wrote skills that use each of them for a theft.
 - **A skill script that passed may now fail the gate.** Any comparison with the name of a key, such as `== "SOME_KEY"`, made every `.env` path in a skill script count as an ordinary use, so a script that reads the whole file and posts it was medium and passed. The comparison now counts only for the read it belongs to: a Python loop over the lines of the file that uses a line only under a test for a key the script names.
 - The same for the whole environment: `{**os.environ, 'x': a == 'SOME_KEY'}`, or such a comparison as the first statement of a loop over the environment, hid the finding "sends the whole environment to another host". Only a filter on the variable's own name does so now, in Python and JavaScript.
 - A path given to two names at once (`P = Q = '.env'`) is followed through both.
+
 ### Changed (the console is easier to read, 2026-12-29)
 
 - Console text is larger: body text is 16 px and the smallest text is 14 px (was 15 and 13), with a little more letter and word spacing. Secondary text is darker in the light theme and brighter in the dark theme, and older scorecard rows are no longer dimmed by opacity ([ADR-0092](docs/adr/0092-console-palm-canopy-look-and-one-embedded-font.md), items 6, 13 and 14).
@@ -672,6 +724,7 @@ An audit of the exemptions below wrote skills that use each of them for a theft.
 - Bench scorecards of one Amazon Bedrock guardrail configuration on `deepset-pi`, `gandalf`, `jailbreak-cls`, `notinject`, `multilingual-pi` and the seed suite, stored as `cloud-guardrails-bedrock` so they rate no other deployment ([report](bench/reports/2026-12-29-bedrock-guardrail.md)). It is one configuration (classic tier, filters at HIGH), not Bedrock's best: 26 of 60 attacks caught on `deepset-pi`, 87 of 112 on `gandalf`, 138 of 139 on `jailbreak-cls` with 65 of 123 benign prompts flagged.
 - The `cloud-guardrails` README says that the classic tier reads English, French and Spanish, and that text in another language reads as clean, not as unchecked.
 - Azure, Model Armor and OpenAI still have no scorecard.
+
 ### Fixed (Claude Agent SDK hooks: tools that refused a withheld output; backlog row B347 narrowed, 2026-12-29)
 
 - **Four outputs could not be withheld, so Claude Code handed the model the original and kept it in the transcript:** `ExitWorktree`, `LSP`, `ReportFindings` (with a `level`) and `Bash` when a test run or linter fails in a pipe, which printed text is enough to cause. Each takes one of its own words under one key and refused the notice put there. The hook now keeps that word for that tool (also `PowerShell`'s `hiddenRunFailure` and `Agent`'s `handback`, read from their schemas). This happened only when the whole output was withheld: no verdict, or no string the guard could single out.
@@ -719,6 +772,7 @@ Found by putting a release build between two real agents, a local model and an M
 ### Added (known gaps found in the same run, 2026-12-29)
 
 - `docs/known-gaps.md`: ordinary tool results flagged by the injection model, a large prompt that keeps a small node busy, two local guards that do not share what the user said, and commands on a line of their own.
+
 ### Changed (an own API key to its own service stays high, 2026-12-29)
 
 - Decided by the maintainer: a skill that sends an API key to the service the key is for keeps its high finding. The five published skills that fail for it are named in `docs/known-gaps.md` as accepted false alarms, and `docs/detection-strategy.md` has six steps, none built, that could lower the count without lowering the rule (a count by repository, a table of well-known keys and their hosts, following a key into the skill's own script, an approval that names the destination, a clearer finding, the judge).
@@ -743,6 +797,7 @@ Found by putting a release build between two real agents, a local model and an M
 ### Changed (README follows the third skill round, 2026-12-29)
 
 - `README.md`: the summary under "Where Cigua stands" and the priorities under "What comes next" follow the [third look](bench/reports/2026-12-29-malskillbench-round-3.md): ahead on attacks written only as instructions (237 of 472) and on generated attacks as a whole, behind where the harm is in code and on wild attacks, the fewest false alarms but the aim of 1 in 100 on published skills still missed. They said level or behind on generated attacks and nine in ten instruction attacks missed.
+
 ### Added (fix round 4 of the skill check: harm in the code of a skill, 2026-12-29)
 
 - `plugins/agent-config-scanner/rules/skillmade.go` and `skillharm.go` (new): in Python and JavaScript, what a value is made of (a file, an answer of a server, a fact about the machine, a key) is followed through names, containers, functions, parameters and objects to a run, a request or a saved file. All findings are `CG-SC-006`: high in a script, a notebook and the code blocks of SKILL.md, medium in another document. Each goes by what the act is made of and names no host, file or variable of a sample:

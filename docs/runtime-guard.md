@@ -72,7 +72,11 @@ a failure:
 Flow control (`flow.mode` in an `AgentPolicy`, on every path above) shows which
 untrusted content the arguments of a privileged or egress tool call came from,
 and holds that exact call for review
-([agent security](agent-security.md)).
+([agent security](agent-security.md)). It tracks where argument values came
+from and whether a session read flagged content; it does not infer every way
+content can influence a model. Traffic that bypasses the guard is not
+protected. Earlier work on the same idea: CaMeL, FIDES, FORGE/SASY, Progent,
+MetaGrail and DP-Bits.
 
 - **A call whose arguments take nothing from untrusted content is outside it,
   by definition.** An injected order that only picks what the agent does, with

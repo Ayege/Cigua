@@ -132,7 +132,7 @@ on the half of the set kept for them, 1 of 28, as the rules before them, against
 Cisco's skill-scanner with data flow
 ([report](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md), a second look).
 
-On MaliciousSkillBench Cigua catches 43 of 839 malicious skills at the gate and flags 34 of 545 harmless ones; Cisco's skill-scanner with rules only catches 65 and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is not seen. After the fixes every file of a skill is read and what cannot be is listed, and 79 of 2,687 published skills not seen before still fail the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones.
+On MaliciousSkillBench, at the first look with the rules of 2026-12-20, Cigua caught 43 of 839 malicious skills at the gate and flagged 34 of 545 harmless ones. At a [second look](../bench/reports/2026-12-30-malicious-skill-bench-second-look.md) with the rules of `8a675233` it catches 63 and flags 14, on a set that is no longer held out: the first fix round was made from the first report. Cisco's skill-scanner with rules only catches 65 (173 with the whole package) and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is still not seen: of the 728 attacks planted in real skills Cigua catches 3. Every file of a skill is now read and what cannot be is listed, and on 2,687 published skills not seen before the rules of `d1ae3f56` failed 79 at the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones.
 
 On MalSkillBench the check from before the fixes (`c1f8e410`) catches 18% of the generated attacks (17% after them), against 46% to 55% for Cisco's skill-scanner and agent-audit, and 14% of those whose harm is in code: a script that runs what it downloaded or decoded gives no finding.
 
@@ -254,7 +254,7 @@ Rated lower than on `main`, on purpose:
 
 A call longer than 4,000 bytes (or with more than 64 arguments) that holds a fetched or decoded value is reported as a run unless its program is a tool that takes no script (`gh issue create --body "<4 KB>" + summary`, `python3 tool.py`) and the call asks for no shell as far as it goes and names no interpreter as `executable=`; a shell command that is built around a value that is only an argument of the command, and a file of a GitHub release page that a document installs and runs, are medium and do not fail the gate.
 
-Tracking: [report](../bench/reports/2026-12-20-malicious-skill-bench.md), [MalSkillBench](../bench/reports/2026-12-20-malskillbench.md) and its [second look](../bench/reports/2026-12-28-malskillbench-round-2.md), [published skills](../bench/reports/2026-12-28-published-skills.md), B667, B669, B683, B684
+Tracking: [report](../bench/reports/2026-12-20-malicious-skill-bench.md) and its [second look](../bench/reports/2026-12-30-malicious-skill-bench-second-look.md), [MalSkillBench](../bench/reports/2026-12-20-malskillbench.md) and its [second look](../bench/reports/2026-12-28-malskillbench-round-2.md), [published skills](../bench/reports/2026-12-28-published-skills.md), B667, B669, B683, B684
 
 ## The opt-in skill judge can still send a secret that is written in words, short or encoded
 

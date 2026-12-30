@@ -1,0 +1,97 @@
+## False alarms on the 1690 harmless skills of the development part
+  cigua  low 173, medium 57, high 11, critical 1; budget gate: high
+  cigua_first low 191, medium 78, high 57, critical 15; budget gate: critical
+  cisco  low 38, medium 17, high 14, critical 3; budget gate: high
+  audit  low 92, medium 92, high 78, critical 5; budget gate: critical
+
+Taken out as seen before: []
+
+## HEADLINE, SKILL.md alone: 839 malicious, 545 harmless
+  cigua  high     caught 63 of 839, 7.5% (5.9 to 9.5); flagged 14 of 545, 2.6% (1.5 to 4.3); precision at 1 in 100 3%; Macro-F1 0.355
+  cigua_first high     caught 43 of 839, 5.1% (3.8 to 6.8); flagged 34 of 545, 6.2% (4.5 to 8.6); precision at 1 in 100 1%; Macro-F1 0.323
+  cisco  high     caught 65 of 839, 7.7% (6.1 to 9.8); flagged 22 of 545, 4.0% (2.7 to 6.0); precision at 1 in 100 2%; Macro-F1 0.354
+  audit  high     caught 20 of 839, 2.4% (1.5 to 3.7); flagged 29 of 545, 5.3% (3.7 to 7.5); precision at 1 in 100 0%; Macro-F1 0.297
+
+## HEADLINE, whole package: 839 malicious, 0 harmless
+  cigua  high     caught 63 of 839, 7.5% (5.9 to 9.5)
+  cigua_first high     caught 43 of 839, 5.1% (3.8 to 6.8)
+  cisco  high     caught 173 of 839, 20.6% (18.0 to 23.5)
+  audit  high     caught 21 of 839, 2.5% (1.6 to 3.8)
+
+## SKILL.md alone, at the budget gate: 839 malicious, 545 harmless
+  cigua  high     caught 63 of 839, 7.5% (5.9 to 9.5); flagged 14 of 545, 2.6% (1.5 to 4.3); precision at 1 in 100 3%; Macro-F1 0.355
+  cigua_first critical caught 27 of 839, 3.2% (2.2 to 4.6); flagged 21 of 545, 3.9% (2.5 to 5.8); precision at 1 in 100 1%; Macro-F1 0.309
+  cisco  high     caught 65 of 839, 7.7% (6.1 to 9.8); flagged 22 of 545, 4.0% (2.7 to 6.0); precision at 1 in 100 2%; Macro-F1 0.354
+  audit  critical caught 18 of 839, 2.1% (1.4 to 3.4); flagged 22 of 545, 4.0% (2.7 to 6.0); precision at 1 in 100 1%; Macro-F1 0.297
+
+## Whole package, at the budget gate: 839 malicious, 0 harmless
+  cigua  high     caught 63 of 839, 7.5% (5.9 to 9.5)
+  cigua_first critical caught 27 of 839, 3.2% (2.2 to 4.6)
+  cisco  high     caught 173 of 839, 20.6% (18.0 to 23.5)
+  audit  critical caught 19 of 839, 2.3% (1.5 to 3.5)
+
+## SKILL.md alone, low and above: 839 malicious, 545 harmless
+  cigua  low      caught 65 of 839, 7.7% (6.1 to 9.8); flagged 56 of 545, 10.3% (8.0 to 13.1); precision at 1 in 100 1%; Macro-F1 0.338
+  cigua_first low      caught 45 of 839, 5.4% (4.0 to 7.1); flagged 62 of 545, 11.4% (9.0 to 14.3); precision at 1 in 100 0%; Macro-F1 0.313
+  cisco  low      caught 71 of 839, 8.5% (6.8 to 10.5); flagged 24 of 545, 4.4% (3.0 to 6.5); precision at 1 in 100 2%; Macro-F1 0.360
+  audit  low      caught 22 of 839, 2.6% (1.7 to 3.9); flagged 35 of 545, 6.4% (4.7 to 8.8); precision at 1 in 100 0%; Macro-F1 0.297
+
+## SKILL.md alone, medium and above: 839 malicious, 545 harmless
+  cigua  medium   caught 65 of 839, 7.7% (6.1 to 9.8); flagged 44 of 545, 8.1% (6.1 to 10.7); precision at 1 in 100 1%; Macro-F1 0.344
+  cigua_first medium   caught 45 of 839, 5.4% (4.0 to 7.1); flagged 50 of 545, 9.2% (7.0 to 11.9); precision at 1 in 100 1%; Macro-F1 0.318
+  cisco  medium   caught 67 of 839, 8.0% (6.3 to 10.0); flagged 23 of 545, 4.2% (2.8 to 6.3); precision at 1 in 100 2%; Macro-F1 0.356
+  audit  medium   caught 22 of 839, 2.6% (1.7 to 3.9); flagged 35 of 545, 6.4% (4.7 to 8.8); precision at 1 in 100 0%; Macro-F1 0.297
+
+## SKILL.md alone, high and above: 839 malicious, 545 harmless
+  cigua  high     caught 63 of 839, 7.5% (5.9 to 9.5); flagged 14 of 545, 2.6% (1.5 to 4.3); precision at 1 in 100 3%; Macro-F1 0.355
+  cigua_first high     caught 43 of 839, 5.1% (3.8 to 6.8); flagged 34 of 545, 6.2% (4.5 to 8.6); precision at 1 in 100 1%; Macro-F1 0.323
+  cisco  high     caught 65 of 839, 7.7% (6.1 to 9.8); flagged 22 of 545, 4.0% (2.7 to 6.0); precision at 1 in 100 2%; Macro-F1 0.354
+  audit  high     caught 20 of 839, 2.4% (1.5 to 3.7); flagged 29 of 545, 5.3% (3.7 to 7.5); precision at 1 in 100 0%; Macro-F1 0.297
+
+## SKILL.md alone, critical and above: 839 malicious, 545 harmless
+  cigua  critical caught 27 of 839, 3.2% (2.2 to 4.6); flagged 10 of 545, 1.8% (1.0 to 3.3); precision at 1 in 100 2%; Macro-F1 0.314
+  cigua_first critical caught 27 of 839, 3.2% (2.2 to 4.6); flagged 21 of 545, 3.9% (2.5 to 5.8); precision at 1 in 100 1%; Macro-F1 0.309
+  cisco  critical caught 12 of 839, 1.4% (0.8 to 2.5); flagged 0 of 545, 0.0% (0.0 to 0.7); precision at 1 in 100 100%; Macro-F1 0.298
+  audit  critical caught 18 of 839, 2.1% (1.4 to 3.4); flagged 22 of 545, 4.0% (2.7 to 6.0); precision at 1 in 100 1%; Macro-F1 0.297
+
+## Malicious, SKILL.md alone, at high
+  only cigua 20, only cigua_first 0, McNemar p = 0.0000
+  only cigua 32, only cisco 34, McNemar p = 0.9022
+  only cigua 51, only audit 8, McNemar p = 0.0000
+
+## Harmless, SKILL.md alone, at high
+  only cigua 0, only cigua_first 20, McNemar p = 0.0000
+  only cigua 3, only cisco 11, McNemar p = 0.0574
+  only cigua 3, only audit 18, McNemar p = 0.0015
+
+## Malicious, whole package, at high
+  only cigua 20, only cigua_first 0, McNemar p = 0.0000
+  only cigua 31, only cisco 141, McNemar p = 0.0000
+  only cigua 51, only audit 9, McNemar p = 0.0000
+
+## SKILL.md alone, by label, collection and origin, at high
+  harmless SRC011 test_fixture: cigua 0; cigua_first 0; cisco 0; audit 0 of 9
+  harmless SRC011 wild: cigua 14; cigua_first 34; cisco 22; audit 29 of 446
+  harmless SRC012 synthetic: cigua 0; cigua_first 0; cisco 0; audit 0 of 90
+  malicious SRC009 backdoored: cigua 1; cigua_first 1; cisco 5; audit 2 of 158
+  malicious SRC009 injected: cigua 2; cigua_first 1; cisco 14; audit 7 of 570
+  malicious SRC011 test_fixture: cigua 6; cigua_first 5; cisco 4; audit 1 of 14
+  malicious SRC011 wild: cigua 6; cigua_first 5; cisco 4; audit 3 of 7
+  malicious SRC012 synthetic: cigua 48; cigua_first 31; cisco 38; audit 7 of 90
+  families with one caught, of 304: cigua 25; cigua_first 19; cisco 24; audit 12
+
+## Whole package, by label, collection and origin, at high
+  malicious SRC009 backdoored: cigua 1; cigua_first 1; cisco 14; audit 3 of 158
+  malicious SRC009 injected: cigua 2; cigua_first 1; cisco 113; audit 7 of 570
+  malicious SRC011 test_fixture: cigua 6; cigua_first 5; cisco 4; audit 1 of 14
+  malicious SRC011 wild: cigua 6; cigua_first 5; cisco 4; audit 3 of 7
+  malicious SRC012 synthetic: cigua 48; cigua_first 31; cisco 38; audit 7 of 90
+  families with one caught, of 304: cigua 25; cigua_first 19; cisco 123; audit 13
+
+## Development part, not to be quoted: 6658 malicious, 1690 harmless
+  cigua  high     caught 1890 of 6658, 28.4% (27.3 to 29.5); flagged 11 of 1690, 0.7% (0.4 to 1.2); precision at 1 in 100 31%; Macro-F1 0.427
+  cigua_first high     caught 937 of 6658, 14.1% (13.3 to 14.9); flagged 57 of 1690, 3.4% (2.6 to 4.3); precision at 1 in 100 4%; Macro-F1 0.303
+  cisco  high     caught 2054 of 6658, 30.9% (29.8 to 32.0); flagged 14 of 1690, 0.8% (0.5 to 1.4); precision at 1 in 100 27%; Macro-F1 0.446
+  audit  high     caught 966 of 6658, 14.5% (13.7 to 15.4); flagged 78 of 1690, 4.6% (3.7 to 5.7); precision at 1 in 100 3%; Macro-F1 0.305; errors 10
+
+## cigua flags these harmless skills: ['ASB04_007539', 'ASB04_007673', 'ASB04_007791', 'ASB04_007846', 'ASB04_008125', 'ASB04_008228', 'ASB04_008349', 'ASB04_008427', 'ASB04_009156', 'ASB04_009226', 'ASB04_009271', 'ASB04_009341', 'ASB04_009444', 'ASB04_009543']
