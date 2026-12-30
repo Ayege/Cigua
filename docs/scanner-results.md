@@ -169,18 +169,18 @@ not been opened.
 | The same cases: labelled right | 70.2% | 79.3% |
 | The same cases: malicious skills caught | 67.7% | 78.8% |
 | Attack commands in tool calls blocked, of 182 | 91 (50%) | 182 (100%) |
-| Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 21 (7.4%) |
+| Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 20 (7.0%) |
 
 - **Before:** the B669 freeze (`a340ddc9`) for the skill rows, and main as
   of `efb9a5f2` for the tool-call rows.
 - **Now, MalSkillBench rows:** the rules of 2026-12-30
   ([report](../bench/reports/2026-12-30-wild-attack-rules.md)).
 - **Now, the other rows:** main at `b4d67f01`, measured on 2026-12-23, with
-  the Coraza plugin 0.12.0 of 2026-12-30 for the ordinary commands (44 were
+  the Coraza plugin 0.13.0 of 2026-12-30 for the ordinary commands (44 were
   blocked at `b4d67f01` itself, 23 with plugin 0.7.0). The SkillTrustBench
   rows were not measured again with newer rules.
-- **The 21 ordinary commands still blocked:** 15 by the command rules, by
-  design, and 6 by Coraza's SQL injection, request forgery and script rules,
+- **The 20 ordinary commands still blocked:** 15 by the command rules, by
+  design, and 5 by Coraza's SQL injection, request forgery and script rules,
   which stay for tools that are not a shell.
 
 Records: [MalSkillBench](../hack/eval/malskillbench/PROTOCOL.md),

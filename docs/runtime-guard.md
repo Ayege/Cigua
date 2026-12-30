@@ -726,7 +726,7 @@ piped to `bash` (recall 0.70 to 0.50, 0.7.0 seed scorecard); through the guard
 
 On the committed lists (`bench/datasets/guard/tool-calls.yaml`), through the
 whole guard: 182 of 182 attack commands blocked (main as of `efb9a5f2`: 91)
-and 21 of 284 ordinary commands (0.11.0: 23; 0.6.0: 44; `efb9a5f2`: 77); the bypass and
+and 20 of 284 ordinary commands (0.12.0: 21; 0.11.0: 23; 0.6.0: 44; `efb9a5f2`: 77); the bypass and
 residual suites give the same verdict on every sample as with 0.6.0. With
 0.6.0, all 164 attack commands the third audit found allowed were blocked and
 27 of the auditor's 338 ordinary commands (main 64); those two lists were not
