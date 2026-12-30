@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (license: Apache-2.0 again, with a NOTICE file for attribution, 2026-12-30)
+
+- **Cigua is open source under Apache-2.0, no longer AGPL-3.0-only** ([ADR-0095](docs/adr/0095-apache-license-with-attribution.md), which supersedes the license part of ADR-0082). Anyone may run it, change it, ship it in a product or host it, without publishing their source. No version was published under AGPL-3.0.
+- **Attribution is the condition.** A new `NOTICE` file names Cigua and its author. Whoever distributes Cigua or a work derived from it must keep the copyright notices, include `NOTICE` and mark the files they changed (section 4 of the license). Release archives now carry `NOTICE` beside `LICENSE`.
+- **No commercial license is sold.** The other four offerings of the [commercial plan](docs/strategy.md#commercial-plan) stand, and Cigua is still not offered to a foundation.
+- The license fields that named AGPL-3.0 name Apache-2.0: `plugins/index.yaml`, the `pyproject.toml` of `ml-detectors`, `doc-extractor`, `ocr-extractor` and `asr-extractor`, the Helm chart, the Backstage plugin's package files, `api/openapi.yaml`, the Homebrew formula in `.goreleaser.yaml` and the documentation site's footer. README, FAQ, strategy, `CONTRIBUTING.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `plugins/README.md` and `sdk/README.md` say the same.
+
+### Changed (README results: a short table, and the practice figures of today, 2026-12-30)
+
+- The "In short" paragraphs of the README's Results section are now one table of eight questions, each with the newest figure for Cigua and for the best other open-source scanner, and a note that the tables below hold thirteen comparisons (ahead on 4, level on 3, behind on 6). No figure of a scored test changed.
+- The practice table gave the MalSkillBench development half with the rules of 2026-12-23. It now gives the rules of 2026-12-30 ([report](bench/reports/2026-12-30-wild-attack-rules.md)): 1,049 of 1,594 generated attacks and 77 of 83 wild ones caught, 101 of 1,962 safe skills flagged.
+
 ### Added (model files, round 8: scored, 9 of 3,287 safe files flagged, 2026-12-30)
 
 - [Report](bench/reports/2026-12-30-fresh-model-files-round-8.md): **9 of 3,287 new safe files fail the gate (0.27%, 0.14 to 0.52)**, as many as picklescan and modelscan; 7 of 3,285 (0.21%) without two test attacks. The point estimate meets the aim of 0.3% by one file, the upper limit does not. The scanner of round 7 flags 16 of the same files (p = 0.016).

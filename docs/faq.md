@@ -66,23 +66,20 @@ See the [roadmap](roadmap.md) for what exists today.
 
 Paid offerings are planned beside it, not instead of it: a hosted service,
 features for teams and auditors, a faster detection feed, and support
-([ADR-0082](adr/0082-license-agpl-and-commercial-plan.md)). None exists yet.
+([strategy](strategy.md#commercial-plan)). None exists yet.
 
 ### Is Cigua open source? Can I put it in my product?
 
-Yes, it is open source: the license is the GNU Affero General Public
-License, version 3 (AGPL-3.0-only).
+Yes, and yes. The license is the Apache License, version 2.0
+([ADR-0095](adr/0095-apache-license-with-attribution.md)).
 
-- Running Cigua yourself is free, changed or unchanged: in your company, your
-  CI and in front of your own applications.
-- If you ship Cigua inside a product, or let others use a changed version
-  over a network, you must publish the complete source of that work under
-  AGPL-3.0.
-- To do that without publishing your source, buy a commercial license from
-  the copyright holder: contact Ayesha Yege on [LinkedIn](https://www.linkedin.com/in/ayesha-yege/).
-- The SDKs in `sdk/` are Apache-2.0, so your client code and plugins carry no
-  such condition. Calling Cigua over its API or command line does not make
-  your program part of it.
+- You may run Cigua, change it, ship it inside a product or offer it as a
+  service, free of charge and without publishing your source.
+- The condition is credit. If you distribute Cigua or something built from
+  it, keep the copyright notices, include the `NOTICE` file, which names
+  Cigua and its author, and mark the files you changed.
+- The SDKs in `sdk/` and the plugins carry the same license.
+- The license does not cover the name Cigua or its logo.
 
 ### Is it production-ready?
 

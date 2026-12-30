@@ -77,8 +77,8 @@ info:
     5xx (501 excepted); a client that is configured to fail open may allow on
     an outage only, never on 401, 403 or another refusal.
   license:
-    name: AGPL-3.0-only
-    identifier: AGPL-3.0-only
+    name: Apache-2.0
+    identifier: Apache-2.0
 servers:
   - url: http://127.0.0.1:8080
     description: A local guard (loopback). Use https for any other host.
