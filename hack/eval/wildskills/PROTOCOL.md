@@ -532,3 +532,17 @@ half is unpacked, read or sent.
 The order of spending: the trial, the 28, the harmless sample of 69, the other
 41 unseen, the SkillHarm sample, its harmless side, the second sample. The
 counting is that of the wild sets.
+
+### The size of the planted samples, written before their first request
+
+The trial, the 28, the 69 harmless and the other 41 are judged: 158 skills,
+156 requests, 0.2932 USD, 0.0019 a skill. At twice that, the whole of both
+samples fits under the cap, so `n` = 465, the whole read half, with 465
+harmless development skills and 100 of the second sample.
+[`msbsample.py`](msbsample.py) lays them out with the split's own `fetch.py`
+and `split.py` of commit `8ddf8dc4`, on the maintainer's machine, as the
+benchmark's earlier runs were, and they are copied to the worker and scanned
+there as the wild sets were, each folder named by its benchmark id. It passed
+over 56 harmless rows whose text does not have the benchmark's hash, and 2
+skills of the second sample (no package, or not a development case's files).
+Of the 465 harmless skills 451 are `SRC010` and 14 `SRC006`.

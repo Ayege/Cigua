@@ -5,6 +5,7 @@
     python3 -I judgeset.py fetch HARMLESS.tsv REPOS TREE                # the listed published skills at their commits
     python3 -I judgeset.py harmless HARMLESS.tsv TREE ROLE FIRST LAST OUT   # cases for skill-judge/run.py
     python3 -I judgeset.py wild SET-DIR OUT                             # cases from what runset.py layout made
+    python3 -I judgeset.py planted SAMPLE PART OUT                      # cases from what msbsample.py made
     python3 -I judgeset.py relay SOCKET PORT -- RUN-ARGS...             # run.py in a container with no network
     python3 -I judgeset.py reduce NAME RUN-DIR VERDICTS.tsv             # ids, labels, counts and dollars; no text
     python3 -I judgeset.py tables VERDICTS.tsv SPLIT.tsv FIRST-SCORES.tsv HARMLESS.tsv
@@ -114,6 +115,11 @@ def cases(out: str, items: list[tuple[str, str]]) -> None:
 def harmless(listing: str, tree: str, role: str, first: int, last: int) -> list[tuple[str, str]]:
     return [(case_name(r["repo"], r["path"]), os.path.join(tree, r["n"])) for r in skills.read(listing)
             if r["role"] == role and first <= int(r["n"]) <= last and os.path.isdir(os.path.join(tree, r["n"]))]
+
+
+def planted(sample: str, part: str) -> list[tuple[str, str]]:
+    """The cases of one set of msbsample.py's output, each named by its benchmark id."""
+    return [(r["id"], os.path.join(sample, part, r["id"])) for r in skills.read(os.path.join(sample, "sample.tsv")) if r["set"] == part]
 
 
 def wild(laid: str) -> list[tuple[str, str]]:
@@ -279,6 +285,17 @@ def tables(verdicts: str, split: str, first: str, listing: str) -> list[str]:
         for label, column in (("rules alone", "rules"), ("rules plus judge", "with_judge"), ("rules plus judge, malicious or suspicious", "with_suspicious")):
             out.append(f"{label}, fail the gate: {rate(part, column)}")
         out.append(judged(part))
+    for name, title in (("skillharm", "development data: planted attacks of SkillHarm's read half, whole packages"),
+                        ("msb-harmless", "development data: harmless development skills, SKILL.md alone"),
+                        ("msb-second", "development data: planted attacks of SRC010 and SRC013, whole packages")):
+        part = [r for r in rows if r["set"] == name]
+        if not part:
+            continue
+        out.append(f"== {title}")
+        for label, column in (("rules alone", "rules"), ("rules plus judge", "with_judge"), ("rules plus judge, malicious or suspicious", "with_suspicious")):
+            out.append(f"{label}, fail the gate: {rate(part, column)}")
+        out.append(paired(part, "with_judge", "rules"))
+        out.append(judged(part))
     trial = [r for r in rows if r["set"] == "trial"]
     out.append(f"== trial (not scored): {len(trial)} skills, ${sum(float(r['dollars']) for r in trial):.4f}")
     out.append(judged(trial))
@@ -303,6 +320,10 @@ def main(argv: list[str]) -> int:
     elif cmd == "wild" and len(rest) == 2:
         items = wild(rest[0])
         cases(rest[1], items)
+        print(len(items), "cases")
+    elif cmd == "planted" and len(rest) == 3:
+        items = planted(rest[0], rest[1])
+        cases(rest[2], items)
         print(len(items), "cases")
     elif cmd == "relay" and len(rest) > 3 and rest[2] == "--":
         if not runset.isolated():

@@ -14,6 +14,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import judge_proxy  # noqa: E402
 import judgeset  # noqa: E402
+import msbsample  # noqa: E402
 
 CANARY = "CANARY-text-of-a-skill"
 
@@ -76,6 +77,33 @@ class Cases(unittest.TestCase):
             self.assertEqual(judgeset.judge_run.names_to_review(out), 0)
             with self.assertRaises(SystemExit):
                 judgeset.cases(os.path.join(d, "o2"), [("..", os.path.join(d, "src"))])
+
+
+class Planted(unittest.TestCase):
+    def test_a_package_counts_only_when_every_file_is_the_development_cases(self):
+        with tempfile.TemporaryDirectory() as d:
+            case = os.path.join(d, "dev", "case_1")
+            os.makedirs(case)
+            with open(os.path.join(case, "SKILL.md"), "wb") as f:
+                f.write(b"a skill")
+            with open(os.path.join(d, "dev", "labels.json"), "w", encoding="utf-8") as f:
+                f.write("{}")
+            os.symlink(case, os.path.join(d, "dev", "case_2"))
+            cases = msbsample.dev_cases(os.path.join(d, "dev"))
+            self.assertEqual(list(cases), [msbsample.sha256(os.path.join(case, "SKILL.md"))])
+            self.assertTrue(msbsample.is_case({"SKILL.md": b"a skill"}, case))
+            for files in ({"SKILL.md": b"another"}, {"SKILL.md": b"a skill", "x.sh": b""}, {"../case_1/SKILL.md/x": b""}, {}):
+                self.assertFalse(msbsample.is_case(files, case), files)
+
+    def test_the_order_is_by_hash_and_the_same_each_time(self):
+        ids = [f"ID{i}" for i in range(50)]
+        self.assertEqual(msbsample.order(ids), msbsample.order(reversed(ids)))
+        self.assertNotEqual(msbsample.order(ids), sorted(ids))
+
+    def test_cases_of_one_set_of_the_sample(self):
+        with tempfile.TemporaryDirectory() as d:
+            tsv(os.path.join(d, "sample.tsv"), ("set", "id", "source"), [("harmless", "a", "s"), ("second", "b", "s")])
+            self.assertEqual(judgeset.planted(d, "second"), [("b", os.path.join(d, "second", "b"))])
 
 
 class Verdict(unittest.TestCase):
