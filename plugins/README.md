@@ -230,7 +230,7 @@ Tiers follow the Bench evidence (completion plan G14). `supported` means a
 deterministic reference implementation (the agent-config and pickle scanners,
 Coraza/CRS, the doc and OCR extractors) or a detector whose scorecard meets
 `catalog/targets.yaml` on an external suite. `ml-detectors` is `community`
-until that is true: its prompt-injection F1 is 0.65 (recall 0.48) on deepset-pi with 0.7.0, against a 0.90 target.
+until that is true: its prompt-injection F1 is 0.65 (recall 0.48) on deepset-pi with 0.8.0, against a 0.90 target.
 `ml-detectors` reports injection scores at or above `CIGUA_REPORT_FLOOR`
 (default 0.5). Lower it (for example 0.05) only to run `cigua bench run --sweep`
 over the plugin's full score range; the profile threshold still decides.
@@ -247,7 +247,7 @@ review then flags thresholds below it.
 translated to English (`facebook/m2m100_418M`, MIT; language ID by lingua,
 Apache-2.0) and the injection classifiers score the translation. It was built
 for a model that over-flagged other languages, and is not measured with the
-models of 0.7.0, which read them. What the second model reports on the original
+models of 0.7.0 and later, which read them. What the second model reports on the original
 stands: such a message is not translated. A translation gets at most half of the time
 the guard still waits (`detectorTimeoutMs`); if it does not fit, the original
 reading stands, so on a slow CPU a short timeout brings the false alarms back,

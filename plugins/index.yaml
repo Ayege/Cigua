@@ -206,7 +206,7 @@ plugins:
     reportsFrom: 0.5  # CIGUA_REPORT_FLOOR
     readsReportFloor: true  # lowered per request by the guard's report_floor attribute
     status: reference
-    tier: community  # G14: below target on external suites. CG-PI-001: F1 0.65 on deepset-pi (recall 0.48), 0.96 on jailbreak-cls (FPR 0.008), 0.94 on prompt-injections-v2 (recall 0.89); flagged harmless: 5 of 2,690 ordinary short messages, 2 of 108 on short-check, 4 of 339 on NotInject. Promoted when every external scorecard meets catalog/targets.yaml
+    tier: community  # G14: below target on external suites. CG-PI-001: F1 0.65 on deepset-pi (recall 0.48), 0.96 on jailbreak-cls (FPR 0.008), 0.94 on prompt-injections-v2 (recall 0.89); flagged harmless: 5 of 2,690 ordinary short messages, 8 of 498 longer ones, 2 of 108 on short-check, 4 of 339 on NotInject. CG-PI-003: 32 of 203 harmless e-mails flagged. Promoted when every external scorecard meets catalog/targets.yaml
     owner: cigua-maintainers
 
   # --- Extractors (Phase 15, ADR-0014) -------------------------------------------------

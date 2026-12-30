@@ -286,7 +286,11 @@ Cisco's range is its rules alone and its rules with data flow.
   third-party models it runs. Cigua trains and ships no model of its own.
   The `ml-detectors` plugin runs Horizon Labs' `prompt-injection-guard-small`
   and Patronus Studio's `wolf-defender-prompt-injection`, and you can
-  [bring your own](adr/0079-bring-your-own-detector.md).
+  [bring your own](adr/0079-bring-your-own-detector.md). On sets nobody had
+  read, 5 of 2,690 ordinary short messages are flagged (0.2%) and 8 of 498 longer
+  ones (1.6%). Of 65 real messages with an order to ignore something near the
+  head 57 are caught. Of 203 harmless e-mails read by a tool 32 are flagged
+  (15.8%) ([report](../bench/reports/2026-12-30-long-prompt-injection.md)).
 
 The other runtime detections were first scored on public sets on 2026-12-29
 ([report](../bench/reports/2026-12-29-external-suites.md)), and most miss their
