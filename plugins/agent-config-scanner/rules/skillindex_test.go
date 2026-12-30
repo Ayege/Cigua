@@ -102,6 +102,8 @@ func TestIndexAndCommentRulesAreLinear(t *testing.T) {
 		"comments left open":     "\n<!-- the agent must run",
 		"open marks on a line":   "<!--",
 		"links":                  "\n[//]: # (x",
+		"pieces":                 "a = 'l' + 's' + ' ' + '-' + 'l'\nrun(b)\n",
+		"pieces that go on":      "'l' + 's' + ",
 	} {
 		t.Run(name, func(t *testing.T) {
 			linearIn(t, sizes, func(size int) time.Duration {
@@ -111,6 +113,7 @@ func TestIndexAndCommentRulesAreLinear(t *testing.T) {
 					start := time.Now()
 					anotherRegistry(b, script)
 					commentFindings("a/SKILL.md", b, "skill", order)
+					piecesRun{}.FindIndex(b)
 					best = min(best, time.Since(start))
 				}
 				return best
