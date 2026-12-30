@@ -349,3 +349,31 @@ not fetch, open or score it. Where it is scored is the maintainer's decision
 and is written here first. What the two sessions knew of it is what
 "What the number is" above lists. The development counts of the frozen rules are
 in the [report](../../../bench/reports/2026-12-30-wild-attack-rules.md).
+
+## Added 2026-12-30: the test half is scored on an AWS worker
+
+The maintainer decided on 2026-12-30, after the rules were frozen and before
+any file of the test half was fetched again, that the test half is scored on a
+worker machine of the project's AWS sandbox. The conditions are those set for
+the half to read:
+
+- only the archives of the test half are fetched to it, by name
+  ([`set1/split.tsv`](set1/split.tsv)), at the pinned commit of the dataset;
+- the machine holds no cloud credential and no instance role;
+- the samples are files in a folder of their own, without an execute bit, and
+  never run; each scanner reads them in a container with no network and the
+  samples mounted read-only;
+- no sample and no text of one is copied to a developer's machine or printed
+  into the session that scores it: ids, digests, counts, rule ids and verdicts
+  come back;
+- the folder is deleted when scoring ends, before the machine's own shutdown
+  at the latest.
+
+**What is run, once.** The Cigua frozen at `881b2107`; the Cigua of the first
+report (`b5c44b88`); and, as "The numbers to quote" asks, the other scanners of
+that report at its versions and settings: Cisco's skill-scanner 2.3.3 (rules,
+and rules with data flow), agent-audit 0.20.0 and SkillSpector 2.14.0. The pass
+rule is the one above. For its MalSkillBench condition the counts that exist
+are those of the development half in the
+[report of the frozen rules](../../../bench/reports/2026-12-30-wild-attack-rules.md);
+this step scores the wild test half and nothing of MalSkillBench.
