@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """The one sealed run of ../malskillbench/PROTOCOL.md, "The sealed run", and its dry run on the development cases (stdlib only).
 
-    python3 -I sealed.py sealed OUT --cigua BIN --source ARCHIVE.zip --ids IDS --truth TRUTH.json --official EVAL.py
-                         [--names-reviewed SHA256] [--content-reviewed SHA256] [--jobs N]
+    python3 -I sealed.py sealed OUT --cigua BIN --judge-frozen COMMIT --source ARCHIVE.zip --ids IDS --truth TRUTH.json
+                         --official EVAL.py [--names-reviewed SHA256] [--content-reviewed SHA256] [--jobs N]
     python3 -I sealed.py dev OUT --cigua BIN --source DEV-DIR --ids IDS --truth TRUTH.json --official EVAL.py
-                         --commit ID --expect MACRO-F1 [the same options]
+                         --commit ID --expect MACRO-F1 [--judge-frozen COMMIT] [the same options]
 
 It writes no scoring of its own: the cases are staged and scanned by ../skill-judge/run.py (stage, release and
 the rules mode of run), the label-file list is labelfiles.py's, and the classes and metrics are score.py's. OUT is
 then a staged set that the judge's run reads as it is.
 
 `sealed` stops before it touches the archive, the IDs or the labels unless the protocol's frozen line names the
-commit that BIN was built from with a clean tree and the SHA-256 of the rules of this checkout, no result is
-committed, no scoring was started, and the process has no network. Both modes list the file names first
+commit that BIN was built from with a clean tree and the SHA-256 of the rules of this checkout, the judge is frozen
+for the same files (the FROZEN.md of the commit --judge-frozen names that commit and the hashes of BIN and of the two
+plugins beside it), no result is committed, no scoring was started, and the process has no network. Both modes list the file names first
 (OUT/labelfiles, OUT/listing.json) and stop with exit code 3 when a list waits for a person: the same command goes
 on from the staged set once it is given the SHA-256 of the lists that were read. The scan starts once: a run that
 was cut off is refused afterwards, and reported as cut off.
@@ -31,6 +32,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -63,6 +65,7 @@ SECTION = "## The sealed run"
 # The commit and the hash stand in one quoted note, so an unfilled note never takes a hash from the text below it.
 FROZEN = re.compile(r"^> Frozen: commit `([0-9a-f]{40})`(?:[^\n]|\n> )*?SHA-256 `([0-9a-f]{64})`", re.M)
 WAITS = 3
+JUDGE_FROZEN = "hack/eval/skill-judge/FROZEN.md"
 
 
 def frozen_line(protocol: str) -> tuple[str, str]:
@@ -99,14 +102,32 @@ def started(out: str, source: str) -> list[str]:
     return [os.path.join(out, "scoring-started.json"), source.rstrip("/") + ".scoring-started"]
 
 
-def guard(out: str, cigua: str, source: str) -> None:
+def judge_frozen(commit: str, facts: dict[str, str]) -> None:
+    """Stops unless the judge's FROZEN.md, as committed at commit, names the program and the plugins of this run."""
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise SystemExit("--judge-frozen takes the 40-character ID of the commit that holds FROZEN.md: nothing was opened")
+    p = subprocess.run(["git", "-C", REPO, "show", f"{commit}:{JUDGE_FROZEN}"], capture_output=True, text=True)
+    if p.returncode != 0:
+        raise SystemExit(f"{commit} holds no {JUDGE_FROZEN}: the judge is not frozen, and nothing was opened")
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "FROZEN.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(p.stdout)
+        want = judge.parse_frozen(path)
+    if (bad := judge.frozen_mismatches(want, facts, judge.BINARY_KEYS)):
+        raise SystemExit(f"the judge's FROZEN.md at {commit} names other files, so nothing was opened:\n  " + "\n  ".join(bad))
+
+
+def guard(cigua: str, judge_commit: str) -> None:
     """Every refusal of the sealed run that needs nothing of the sealed set."""
     commit, rules = frozen_line(PROTOCOL)
-    built = judge.binary_facts(cigua)["cigua_commit"]
+    facts = judge.binary_facts(cigua)
+    built = facts["cigua_commit"]
     if built != commit:
         raise SystemExit(f"{cigua} was built from {built} and the protocol froze {commit}: nothing was opened")
     if (have := rules_sha256(RULES)) != rules:
         raise SystemExit(f"the rules of this checkout have SHA-256 {have} and the protocol froze {rules}: nothing was opened")
+    judge_frozen(judge_commit, facts)
     if (done := glob.glob(RESULTS)):
         raise SystemExit(f"a result of the sealed run is committed ({os.path.basename(done[0])}): it is scored once")
     if (nets := interfaces()):
@@ -209,9 +230,13 @@ def run(a: argparse.Namespace) -> int:
     if any(map(os.path.exists, marks)):
         raise SystemExit("a scoring was started before: it is not repeated, and one that was cut off is reported as cut off")
     if sealed:
-        guard(a.out, a.cigua, a.source)
-    elif (built := judge.binary_facts(a.cigua)["cigua_commit"]) != a.commit:
-        raise SystemExit(f"{a.cigua} was built from {built}, not from {a.commit}")
+        guard(a.cigua, a.judge_frozen)
+    else:
+        facts = judge.binary_facts(a.cigua)
+        if facts["cigua_commit"] != a.commit:
+            raise SystemExit(f"{a.cigua} was built from {facts['cigua_commit']}, not from {a.commit}")
+        if a.judge_frozen:
+            judge_frozen(a.judge_frozen, facts)
     with open(a.official, "rb") as f:
         if not score.official_ok(f.read()):
             raise SystemExit(f"{a.official} is not the pinned evaluate_predictions.py")
@@ -261,8 +286,9 @@ def main(argv: list[str] | None = None) -> int:
         s.add_argument("out")
         for flag in ("--cigua", "--source", "--ids", "--truth", "--official"):
             s.add_argument(flag, required=True)
-        s.add_argument("--names-reviewed", metavar="SHA256")
-        s.add_argument("--content-reviewed", metavar="SHA256")
+        s.add_argument("--judge-frozen", metavar="COMMIT", required=mode == "sealed", help="the commit that holds the judge's FROZEN.md")
+        s.add_argument("--names-reviewed", metavar="SHA256", help="the SHA-256 of review_names.tsv, once a person has read it")
+        s.add_argument("--content-reviewed", metavar="SHA256", help="the SHA-256 of review_content.tsv, once a person has read it")
         s.add_argument("--jobs", type=int, default=2)
         if mode == "dev":
             s.add_argument("--commit", required=True, help="the commit whose recorded number is expected")

@@ -27,15 +27,16 @@ python3 -I labelfiles.py CASES-DIR NEW-LIST-DIR [--remove]     # amendment 3, be
 
 ### The sealed run
 
-One command, once, after the protocol's frozen line is filled in. It is run without a network, here in
+One command, once, after the protocol's frozen line is filled in and the judge's `FROZEN.md` is
+committed for the same files (`COMMIT` is the full ID of the commit that holds it). It is run without a network, here in
 an empty network namespace on Linux:
 
 ```sh
-sudo unshare -n sudo -u "$USER" python3 -I sealed.py sealed OUT --cigua BIN --source skilltrustbench_556_v1_1.zip \
-    --ids ids_556.txt --truth ground_truth.json --official DEST/evaluate_predictions.py
+sudo unshare -n sudo -u "$USER" python3 -I sealed.py sealed OUT --cigua BIN --judge-frozen COMMIT \
+    --source skilltrustbench_556_v1_1.zip --ids ids_556.txt --truth ground_truth.json --official DEST/evaluate_predictions.py
 ```
 
-It stops with exit code 3 when a list waits for a person, and prints the flags (`--names-reviewed`,
+It stops with exit code 3 when a list waits for a person (the maintainer, not an agent), and prints the flags (`--names-reviewed`,
 `--content-reviewed`) with which the same command goes on from the staged set; the archive is opened
 once. After the scan has started it is never run again. `OUT` holds the lists (`listing.json`,
 `labelfiles/`, `review_names.tsv`, `review_content.tsv`), the staged set that the judge's run reads,
@@ -48,6 +49,8 @@ recorded for the commit:
 python3 -I sealed.py dev OUT --cigua BIN --source DEV-DIR --ids dev-ids.txt --truth ground_truth_dev.json \
     --official DEST/evaluate_predictions.py --commit COMMIT --expect 0.758
 ```
+
+With `--judge-frozen` it checks a `FROZEN.md` too.
 
 The dataset's script is CC BY-NC-SA like its cases and is never committed: `official` writes it to a
 path outside the repository (or one that git ignores). Its pin is the dataset commit

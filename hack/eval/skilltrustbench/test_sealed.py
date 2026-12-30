@@ -9,6 +9,7 @@ import io
 import json
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -70,7 +71,9 @@ class Sealed(unittest.TestCase):
         self.pack({})
         self.freeze(COMMIT, hashlib.sha256(b"package a\n").hexdigest())
         self.out = os.path.join(d, "out")
-        for target, name, value in ((sealed, "PROTOCOL", os.path.join(d, "PROTOCOL.md")), (sealed, "RULES", os.path.join(d, "rules")),
+        self.repo = os.path.join(d, "repo")
+        self.judge = self.commit_frozen()
+        for target, name, value in ((sealed, "PROTOCOL", os.path.join(d, "PROTOCOL.md")), (sealed, "RULES", os.path.join(d, "rules")), (sealed, "REPO", self.repo),
                                     (sealed, "RESULTS", os.path.join(d, "reports", "*skilltrustbench-sealed*")), (sealed, "CASES", len(CASES)),
                                     (sealed, "TRUTH_BLOB", sealed.git_blob(self.truth)), (score, "OFFICIAL_SHA256", sha(self.official)),
                                     (score, "DEV_IDS_SHA256", score.ids_hash(list(CASES))), (sealed, "interfaces", lambda: [])):
@@ -93,6 +96,15 @@ class Sealed(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
+    def commit_frozen(self, **other: str) -> str:
+        """Commits a FROZEN.md for the made-up program, with the values of other in place of its own; the commit's ID."""
+        values = {k: "made-up" for k in sealed.judge.FROZEN_KEYS} | sealed.judge.binary_facts(self.cigua) | other
+        put(os.path.join(self.repo, sealed.JUDGE_FROZEN), "".join(f"{k}: {values[k]}\n" for k in sealed.judge.FROZEN_KEYS if values[k]))
+        git = ["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+        for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "--allow-empty", "-m", "made up"]):
+            subprocess.run(git + args, check=True, capture_output=True)
+        return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
     def freeze(self, commit: str, rules: str, section: str = "## The sealed run: made up") -> None:
         put(os.path.join(self.d, "PROTOCOL.md"), f"## Another round\n\n> Frozen: commit `{'b' * 40}`. SHA-256 `{'c' * 64}`.\n\n{section}\n\n"
             f"> Frozen: commit `{commit}`, on a day. The rules (`rules/*.go`,\n> joined) have SHA-256 `{rules}`.\n\nArchive: SHA-256 `{'d' * 64}`.\n")
@@ -101,7 +113,7 @@ class Sealed(unittest.TestCase):
         text = io.StringIO()
         with contextlib.redirect_stdout(text):
             code = sealed.main([mode, self.out, "--cigua", self.cigua, "--source", source or self.archive, "--ids", self.ids,
-                                "--truth", self.truth, "--official", self.official, *more])
+                                "--truth", self.truth, "--official", self.official, "--judge-frozen", self.judge, *more])
         return code, text.getvalue()
 
     def refused(self, why: str, *more: str, **kw) -> None:
@@ -164,6 +176,26 @@ class Sealed(unittest.TestCase):
     def test_other_rules_open_nothing(self):
         put(os.path.join(self.d, "rules", "b.go"), "package a\n")
         self.untouched("the rules of this checkout")
+
+    def test_a_judge_that_is_not_frozen_for_these_files_opens_nothing(self):
+        good = self.judge
+        for other, why in (({"cigua_commit": "f" * 40}, "names other files"), ({"cigua_sha256": "0" * 64}, "names other files"),
+                           ({"plugin_agent_config_scanner_sha256": "0" * 64}, "names other files"), ({"plugin_pickle_scanner_sha256": "0" * 64}, "names other files"),
+                           ({"prompt_sha256": ""}, "lacks: prompt_sha256")):
+            self.judge = self.commit_frozen(**other)
+            self.refused(why)
+            self.assertFalse(os.path.exists(self.out), other)
+        for self.judge, why in (("0" * 40, "holds no"), ("HEAD", "40-character"), (good[:12], "40-character")):
+            self.refused(why)
+        # a FROZEN.md that is only in the working tree is not committed: the commit's own is read
+        self.judge = self.commit_frozen(cigua_sha256="0" * 64)
+        with open(os.path.join(self.repo, sealed.JUDGE_FROZEN), "w", encoding="utf-8") as f:
+            f.write("")
+        self.untouched("names other files")
+
+    def test_a_plugin_that_changed_after_the_freeze_opens_nothing(self):
+        put(os.path.join(self.d, "bin", "cigua-pickle-scanner"), "built again\n")
+        self.untouched("plugin_pickle_scanner_sha256")
 
     def test_a_committed_result_opens_nothing(self):
         put(os.path.join(self.d, "reports", "2000-01-01-skilltrustbench-sealed.md"), "made up\n")

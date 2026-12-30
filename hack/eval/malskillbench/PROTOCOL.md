@@ -930,15 +930,24 @@ named below; its rules were changed on development data in between.
 > joined) have SHA-256 `to be filled in`.
 
 The two values are filled in by a commit of their own that changes this note
-and no code, after the frozen commit is on `main` and before the archive is
-opened. No rule and no line of the mapping changes after it.
+and no code. No rule and no line of the mapping changes after it.
+
+**The order.** The judge's protocol asks that the sealed cases are not opened,
+listed or hashed until the judge is frozen for them, so:
+
+1. the frozen commit is on `main`, and the note above is filled in;
+2. `cigua` and its plugins are built from it once, and their SHA-256 are
+   written down. The two columns use these files and no other build;
+3. the judge's `FROZEN.md`, with that commit and those hashes, is committed;
+4. only then is the archive opened, listed, staged and scored for column (a).
 
 **What is scored.** The 556 IDs of the leaderboard's v1.1 subset (316
 malicious, 74 suspicious, 166 normal), from the archive of amendment 1 at the
 dataset commit `ef338a55117c6039de7f408c24b3f05eedf0a6e3`, against that
 commit's `subsets/skilltrustbench_556_v1_1/ground_truth.json` (git blob
 `ffa8c08ef88b071dc58286acc3e49d6f86d7c323`). The labels are fetched after the
-frozen line is filled in, and read only after the predictions are written.
+judge's `FROZEN.md` is committed. The file is hashed before the scan and
+parsed only after the predictions are written.
 
 **The mapping** from findings to the three classes is the table of
 [../skilltrustbench/README.md](../skilltrustbench/README.md#the-mapping), as
@@ -953,11 +962,11 @@ it is in `score.py`.
   owns the judge runs it, after column (a), under
   [../skill-judge/PROTOCOL.md](../skill-judge/PROTOCOL.md), on the set staged
   for column (a). The judge's prompt and settings are those of commit
-  `a8368077`, unchanged. A `FROZEN.md` that names the frozen commit and the
-  hashes of the plugins is committed before that run. The judge was not tuned
-  again on the new rules, and the report says so. If its one small check of
-  the settings on development cases fails, it is not run, and the report says
-  "not run".
+  `a8368077`, unchanged. The judge was not tuned again on the new rules, and
+  the report says so. That session does not open the archive or the labels:
+  the metrics of its predictions are made here with `score.py metrics`. If its
+  one small check of the settings on development cases fails, it is not run,
+  and the report says "not run".
 
 **The metrics.** Macro F1, by which the board ranks, then accuracy, and the
 F1, precision and recall of each class, with the confusion matrix. The
@@ -996,8 +1005,9 @@ only the board can give one.
 **How it is run.** One command, `sealed.py sealed`, in
 [../skilltrustbench](../skilltrustbench/README.md#the-sealed-run). It refuses to
 touch the archive unless the note above names the commit the program was
-built from (with a clean tree) and the SHA-256 of the rules, and it refuses
-when a result is committed, when a scoring was started before, or when the
+built from (with a clean tree) and the SHA-256 of the rules, and unless the
+judge's `FROZEN.md`, as committed at the ID it is given, names that commit and
+the hashes of the very files it runs. It also refuses when a result is committed, when a scoring was started before, or when the
 process has a network. It then:
 
 1. checks the archive's SHA-256, unpacks it, and lists every file name with
@@ -1007,7 +1017,8 @@ process has a network. It then:
    that hold a label by their content (amendment 3 of that protocol);
 3. stops before any scan while a list waits for a person: the names with
    `label`, `verdict` or `answer`, and the files held back. It goes on from
-   the staged set when it is given the SHA-256 of the lists that were read;
+   the staged set when it is given the SHA-256 of the lists that were read.
+   The maintainer reads them; no agent gives a hash on its own reading;
 4. scans, maps and scores.
 
 The two protocols differ in two points, and the command settles neither. A
@@ -1016,9 +1027,11 @@ file) stops the run for the maintainer. A file held back by its content is
 scanned under amendment 3 here and waits under the judge's: the run waits
 until a person has read the list and released the files. If one of them does
 hold a label, the maintainer decides, and nothing is scored before that.
+What is released stays released for column (b), so both read the same files.
 
 The counts of both lists, and the names on them, go into the report. The
-staged set stays on the worker for column (b) and is deleted after it.
+staged set, the ID file and the labels stay on the worker for column (b) and are
+deleted after it.
 
 **What is published.** The metrics, the confusion matrix and the lists of
 names. No case, label or text of the dataset is committed (CC BY-NC-SA 4.0).
