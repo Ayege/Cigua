@@ -729,6 +729,12 @@ class MLDetector(Detector):
                      "CG-TOX-001", "CG-TOP-001", "CG-GND-001", "CG-URL-001"]
     languages = ["en"]
     upstream = upstream_text([m for m in _MODEL_IDS if m], SWAPPED)
+    # The largest content answered within half of the 20 s that the chart's
+    # default profile waits, which leaves a call of this size in time beside
+    # the guard's normalized copy, up to four times as long. Timed on 2 vCPUs,
+    # 8 GB, x86_64, no GPU (docs/bench.md). maxInputBytes in the plugins file
+    # overrides it.
+    max_input_bytes = 1024
 
     def __init__(self, coverage: Coverage | None = None, pipeline=None, analyzer=None, languages=None) -> None:
         """coverage defaults to the CIGUA_* settings; pipeline (like

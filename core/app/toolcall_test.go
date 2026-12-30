@@ -68,7 +68,8 @@ func TestToolCallInputCarriesThePolicy(t *testing.T) {
 			"memo":   {Deny: []string{"ignore previous"}, Explain: domain.ArgExplainExempt},
 			"to":     {Enum: []string{"GB29NWBK60161331926819"}},
 		}}},
-		Deny: []domain.ToolRule{{Tool: "delete_*"}},
+		Deny:      []domain.ToolRule{{Tool: "delete_*"}},
+		CallOrder: []domain.OrderRule{{Tool: "send_*", After: domain.ToolRef{Server: "*", Tool: "look_up"}}},
 	}
 	uc := &DecideToolCall{Policy: pol}
 	call := domain.ToolCall{Agent: "spiffe://a/bot", Server: "bank", Tool: "send_money", Arguments: map[string]any{"amount": "12"}}
@@ -90,6 +91,7 @@ func TestToolCallInputCarriesThePolicy(t *testing.T) {
 		}}},
 		"deny":             []any{map[string]any{"server": "*", "tool": "delete_*", "args": map[string]any{}}},
 		"require_approval": []any{},
+		"call_order":       []any{map[string]any{"server": "*", "tool": "send_*", "after": map[string]any{"server": "*", "tool": "look_up"}}},
 	}
 	if got := pol.Calls[0].Input["policy"]; !reflect.DeepEqual(got, want) {
 		t.Fatalf("policy input:\n got %#v\nwant %#v", got, want)

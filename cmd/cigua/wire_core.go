@@ -32,6 +32,7 @@ func coreCommands() []cli.Command {
 		{Name: "policy test", Summary: "run Rego unit tests (bundle + --policy-dir) and report rule coverage", Run: runPolicyTest},
 		{Name: "policy sign", Summary: "sign a policy directory: write bundle.dsse over the digest of every file (ADR-0045)", Run: runPolicySign},
 		{Name: "policy verify", Summary: "verify a policy directory against its bundle.dsse and compile it, as the guard loads it", Run: runPolicyVerify},
+		{Name: "policy tool-digests", Summary: "print the approvedDefinitions entries of an AgentPolicy for a tool list (ADR-0083)", Run: runToolDigests},
 		{Name: "plugin verify", Summary: "run the conformance kit against a Detector plugin", Run: runPluginVerify},
 	}
 }

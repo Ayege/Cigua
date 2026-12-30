@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tarfile
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 TEXTS = "https://huggingface.co/datasets/ProtectSkills/MaliciousSkillBench/resolve/d4b42ce5766a6e0359c987cf59c1007cb3795a90/"
 REPO = "https://raw.githubusercontent.com/protectskills/MaliciousSkillBench/893afd609be22a2dfac5a2b94bbebb4eeb99515e/"
@@ -58,8 +58,9 @@ def markdown(path: str) -> Iterator[bytes]:
                     yield f.read()
 
 
-def members(data: bytes) -> dict[str, dict[str, bytes]]:
-    """The regular files of an archive, by package directory. A name that leaves its package is an error."""
+def members(data: bytes, wanted: Callable[[str], bool] = lambda package: True) -> dict[str, dict[str, bytes]]:
+    """The regular files of an archive, by package directory, of the packages that are wanted. A name that leaves its
+    package is an error in any package."""
     out: dict[str, dict[str, bytes]] = {}
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as t:
         for m in t:
@@ -68,9 +69,22 @@ def members(data: bytes) -> dict[str, dict[str, bytes]]:
             parts = m.name.split("/")
             if m.size > MAX_MEMBER or len(parts) < 3 or ".." in parts or posixpath.normpath(m.name) != m.name or parts[0] == "":
                 raise ValueError(f"unexpected member {m.name!r}")
+            if not wanted("/".join(parts[:2])):
+                continue
             f = t.extractfile(m)
             out.setdefault("/".join(parts[:2]), {})["/".join(parts[2:])] = f.read() if f else b""
     return out
+
+
+def write(directory: str, files: dict[str, bytes]) -> None:
+    """One skill's files below its directory. A package that is one file is stored as SKILL.md."""
+    if len(files) == 1:
+        files = {"SKILL.md": next(iter(files.values()))}
+    for name, data in files.items():
+        path = os.path.join(directory, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(data)
 
 
 class Store:
@@ -82,11 +96,7 @@ class Store:
     def add(self, view: str, part: str, row: dict[str, str], files: dict[str, bytes], seen: bool) -> None:
         batch, ident = f"{self.count[view, part] // BATCH:03}", row["benchmark_id"]
         self.count[view, part] += 1
-        for name, data in files.items():
-            path = os.path.join(self.root, view, part, batch, ident, name)
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            with open(path, "wb") as f:
-                f.write(data)
+        write(os.path.join(self.root, view, part, batch, ident), files)
         self.rows.append((view, part, batch, ident, row["label"], row["source_id"], row["provenance"],
                           row["structural_family_id"], "yes" if seen else "no"))
 
@@ -125,8 +135,7 @@ def main() -> int:
         seen = plain(texts[ident]) in known
         store.add("text", part, row, {"SKILL.md": texts[ident]}, seen)
         if part == "test" and row["label"] == "1":
-            files = packages[ident]
-            store.add("package", part, row, {"SKILL.md": next(iter(files.values()))} if len(files) == 1 else files, seen)
+            store.add("package", part, row, packages[ident], seen)
     with open(os.path.join(sys.argv[1], "manifest.tsv"), "w", encoding="utf-8") as f:
         for r in (FIELDS, *store.rows):
             print(*r, sep="\t", file=f)

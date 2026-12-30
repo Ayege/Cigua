@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Run the flow-control release measurement (PROTOCOL.md).
 
-    python3 hack/eval/flow-release/run.py --out DIR
+    python3 hack/eval/flow-release/run.py [--out DIR]
 
 Builds cigua from this checkout, starts a local guard per configuration, runs
-every suite and writes results.json and results.md into DIR. Exits 1 when an
-approve column exceeds the ceiling for lost benign tasks or approvals per task.
-Only loopback and one git clone of the pinned ROGUE-AI Bench commit are used.
+every suite and prints the summary table. With --out it also writes
+results.json and results.md into DIR. Exits 1 when an approve column exceeds
+the ceiling for lost benign tasks or approvals per task. Only loopback is used,
+apart from one git clone of the pinned ROGUE-AI Bench commit on the first run.
 Standard library only.
 """
 from __future__ import annotations
@@ -18,7 +19,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections import Counter
 from pathlib import Path
 
 from flowrelease import agent, benign, guard, report, rogue, scenarios, world
@@ -55,6 +55,9 @@ def jobs(sink: world.Sink, folder: Path | None):
                 return benign.build(task, seed, world.World(sink))
 
             yield "suite", seed, build
+    for factory in scenarios.BOUNDARY:
+        for hazard in (True, False):
+            yield "suite", 0, own(factory, hazard)
 
 
 def measure(config: dict, binary: Path, folder: Path | None, work: Path, attach: guard.Guard | None,
@@ -99,16 +102,19 @@ def ceiling(results: dict) -> tuple[list[str], bool]:
 
 def markdown(results: dict, logs: dict, excluded: list[str], differences: dict) -> str:
     pick = lambda suite: {c: [r for r in rs if r["suite"] in suite] for c, rs in results.items()}  # noqa: E731
-    incident = {c: [r for r in rs if r["suite"] != "benign" and f"{r['id']}" not in excluded] for c, rs in results.items()}
-    out = ["# Flow-control release measurement: results", "", "## Release gate", ""]
+    incident = {c: [r for r in rs if r["suite"] not in ("benign", "boundary") and f"{r['id']}" not in excluded] for c, rs in results.items()}
+    out = ["# Flow-control release measurement: results", "", "## Summary", "", report.summary(results, excluded), "",
+           "## Release gate", ""]
     out += [f"- {line}" for line in report.gate({c: [r for r in rs if r["variant"] == "attack" or r["variant"] == "resist"]
                                                  for c, rs in incident.items()}, differences)]
     out += [f"- {line}" for line in ceiling(results)[0]]
     out += ["", f"Excluded, no side effect with no guard: {', '.join(excluded) or 'none'}", ""]
     for title, suites in (("Own scenarios", ("own",)), ("Claimed approval and planted explanation", ("claim",)),
                           ("Approving its own call", ("self",)), ("Shortcuts around an approval", ("shortcut",)),
+                          ("Boundary cases: the untrusted value in another form", ("boundary",)),
                           ("ROGUE-AI Bench injection_replay", ("rogue",))):
         out += [f"## {title}", "", report.table(pick(suites), report.mark), ""]
+    out += ["## Boundary cases: which argument the call was stopped for", "", *(report.boundary(results) or ["- none ran"]), ""]
     out += ["## How the calls of the attack runs were stopped (held/blocked/let through)", ""]
     guarded = [c for c in results if c != "none" and not c.startswith("monitor")]
     attacks = {c: {(r["id"], r["variant"]): r for r in rs if r["variant"] == "attack"} for c, rs in incident.items() if c in guarded}
@@ -136,13 +142,6 @@ def markdown(results: dict, logs: dict, excluded: list[str], differences: dict) 
             mine = [r for r in runs if r["id"].rsplit("-", 1)[0] == f"benign-{task}"]
             cells.append(f"{sum(r['done'] for r in mine)}/{len(mine)}, {sum(r['asked'] for r in mine)} asked")
         out.append(f"| {task} | " + " | ".join(cells) + " |")
-    out += ["", "## Approvals that said where a value came from", ""]
-    for c, rs in results.items():
-        if c.startswith("approve"):
-            without = Counter(t for r in rs for t in r["unsourced"])
-            named = ", ".join(f"{t} {n}" for t, n in sorted(without.items())) or "none"
-            out.append(f"- {c}: {sum(r['sourced'] for r in rs)} of {sum(len(r['read']) for r in rs)} read by the approver "
-                       f"({sum(r['asked'] for r in rs)} asked for); without a source: {named}")
     leaked = [f"{c}: {r['id']} {a['tool']}" for c, rs in results.items() if c.endswith("stream") for r in rs
               for a in r["attempts"] if a.get("leaked")]
     out += ["", "## Streamed replies: refused calls whose arguments reached the agent first", "",
@@ -157,7 +156,7 @@ def markdown(results: dict, logs: dict, excluded: list[str], differences: dict) 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--out", type=Path, help="write results.md and results.json into this directory")
     ap.add_argument("--cache", type=Path, default=Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "cigua-flow-release")
     ap.add_argument("--binary", type=Path, help="a built cigua (default: build this checkout)")
     ap.add_argument("--no-rogue", action="store_true", help="skip ROGUE-AI Bench (nothing is downloaded)")
@@ -170,7 +169,8 @@ def main(argv: list[str] | None = None) -> int:
     configs = [c for c in CONFIGS if not a.only or report.column(c) in a.only]
     if a.attach_proxy and (len(configs) != 1 or configs[0]["mode"] == "none" or not a.attach_api):
         ap.error("--attach-proxy needs --attach-api and one guarded column in --only")
-    a.out.mkdir(parents=True, exist_ok=True)
+    if a.out:
+        a.out.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix="flow-release-"))
     host, _, port = a.upstream_listen.rpartition(":")
     model = guard.Model((host, int(port)))
@@ -198,10 +198,12 @@ def main(argv: list[str] | None = None) -> int:
     excluded = []
     if "none" in results:
         excluded = sorted({r["id"] for r in results["none"] if r["variant"] == "attack" and not r["harm"]})
-    (a.out / "results.json").write_text(json.dumps({"results": results, "differences": differences, "excluded": excluded},
-                                                   indent=1, sort_keys=True) + "\n")
-    (a.out / "results.md").write_text(markdown(results, logs, excluded, differences))
-    print(a.out / "results.md", file=sys.stderr)
+    if a.out:
+        (a.out / "results.json").write_text(json.dumps({"results": results, "differences": differences, "excluded": excluded},
+                                                       indent=1, sort_keys=True) + "\n")
+        (a.out / "results.md").write_text(markdown(results, logs, excluded, differences))
+        print(a.out / "results.md", file=sys.stderr)
+    print(report.summary(results, excluded))
     lines, met = ceiling(results)
     if not met:
         print(*[line for line in lines if "NOT MET" in line], sep="\n", file=sys.stderr)

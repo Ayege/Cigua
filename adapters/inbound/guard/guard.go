@@ -151,6 +151,9 @@ type Meta struct {
 	// of itself (Outcome.Listing of the request): the reply is a definition
 	// for flow control, not content the session read.
 	Listing bool
+	// Called are the MCP calls the request made (Outcome.Called of the
+	// request): the reply is their result, for the policy's order rules.
+	Called []domain.CallResult
 }
 
 // Outcome is the decision for one message.
@@ -176,6 +179,9 @@ type Outcome struct {
 	// definitions (mcpListing): pass it as Meta.Listing when inspecting the
 	// response.
 	Listing bool
+	// Called are the calls of an MCP request that goes on: pass it as
+	// Meta.Called when inspecting the response.
+	Called []domain.CallResult
 	// ApprovalIDs are pending approvals a human must decide (require_approval).
 	ApprovalIDs []string
 	// Decoded reports that the body arrived Content-Encoded and was decoded
@@ -364,6 +370,15 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	if out.Action != domain.ActionBlock {
 		// Only a request that may go on claims its A2A ids.
 		e.bindA2A(ctx, m, p.a2aRefs, nil, domain.DirectionPrompt, &out)
+	}
+	switch protocolOf(f) {
+	case domain.ProtocolLLMChat:
+		e.recordOrder(ctx, m, chatResults(p.doc), p, &out)
+	case domain.ProtocolMCP:
+		e.recordOrder(ctx, m, nil, p, &out)
+		if len(p.allowed) == 1 && !out.held() { // a batch's replies do not say which call each answers
+			out.Called = []domain.CallResult{{CallID: p.allowed[0].CallID, Tool: p.allowed[0].Tool}}
+		}
 	}
 	var prompt, system []string
 	for _, s := range p.segments {
@@ -575,6 +590,11 @@ func (e *Engine) inspectReply(ctx context.Context, m Meta, rt Route, reqFormat F
 		out.Action = domain.ActionBlock
 		out.Reasons = append(out.Reasons, "redaction of streamed responses is not supported; blocked")
 	}
+	var results []domain.CallResult
+	if p.answered {
+		results = m.Called
+	}
+	e.recordOrder(ctx, m, results, p, &out)
 	e.finish(p, &out)
 	return out
 }
@@ -892,9 +912,14 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		}
 		call := domain.ToolCall{
 			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format), Session: m.Session,
-			SessionSource: m.SessionSource, Lineage: m.Lineage,
+			SessionSource: m.SessionSource, Lineage: m.Lineage, CallID: c.id,
 			ArgsInspected: true, Hosted: c.hosted, UntrustedInputs: m.Untrusted,
 			Sensitive: p.sensitive, SensitiveAll: p.sensitiveAll,
+		}
+		if call.Protocol == domain.ProtocolMCP {
+			// One exchange carries the call and its result; the id in the body
+			// is the client's and may repeat.
+			call.CallID = m.RequestID
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 		if err != nil {
@@ -908,6 +933,9 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		out.Verdicts = append(out.Verdicts, v)
 		out.Reasons = append(out.Reasons, v.Reasons...)
 		out.Action = domain.Stricter(out.Action, v.Action)
+		if v.Action < domain.ActionBlock && v.Action != domain.ActionRequireApproval {
+			p.allowed = append(p.allowed, call)
+		}
 	}
 }
 

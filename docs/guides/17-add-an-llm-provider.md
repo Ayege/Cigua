@@ -13,6 +13,8 @@ files a new provider touches, in three cases:
 - **B.** It has its own wire format: the guard learns its fields.
 - **C.** Red-team campaigns should attack it: a target adapter.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 30 minutes to read; the change itself depends on the provider.
 >
 > **You need:** a clone of this repository, Go, and the provider's API

@@ -417,3 +417,114 @@ test_flow_holds_an_unlisted_call_the_default_allows if {
 	d := agent.decision with input as {"call": flow_call, "policy": p, "flow": tainted}
 	d.action == "require_approval"
 }
+
+# Call order (ADR-0096).
+
+order_pol(order) := object.union(pol, {
+	"allow": [{"server": "*", "tool": "*", "args": {}}], "deny": [], "require_approval": [],
+	"call_order": order,
+})
+
+after_check := [{"server": "*", "tool": "apply_*", "after": {"server": "*", "tool": "check_approval"}}]
+
+order_flow(mode, answered) := {
+	"mode": mode, "match": "taint", "class": "read", "untrusted": false, "flagged": false, "tainted_name": false,
+	"tainted_args": [], "unexplained_args": [], "unexplained_numbers": [], "unsourced_ids": [], "destinations": [], "off_allowlist": [],
+	"saturated": false, "store_error": false, "unknown_session": false, "answered": answered,
+}
+
+order_action(tool, order, mode, answered) := action if {
+	action := agent.decision.action with input as {
+		"policy": order_pol(order), "call": call("ops", tool, {}), "flow": order_flow(mode, answered),
+	}
+}
+
+test_order_holds_a_call_before_its_prerequisite if {
+	order_action("apply_change", after_check, "approve", []) == "require_approval"
+	order_action("apply_change", after_check, "strict", []) == "block"
+	order_action("apply_change", after_check, "monitor", []) == "allow"
+}
+
+test_order_says_what_is_missing if {
+	d := agent.decision with input as {"policy": order_pol(after_check), "call": call("ops", "apply_change", {}), "flow": order_flow("approve", [])}
+	d.control == "flow"
+	some r in d.reasons
+	contains(r, "call_order: ops/apply_change may be called only after a result of */check_approval")
+}
+
+test_order_met if order_action("apply_change", after_check, "strict", [{"server": "*", "tool": "check_approval"}]) == "allow"
+
+test_order_leaves_other_tools_alone if order_action("read_page", after_check, "strict", []) == "allow"
+
+test_order_needs_every_entry if {
+	two := array.concat(after_check, [{"server": "ops", "tool": "apply_change", "after": {"server": "ci", "tool": "run_tests"}}])
+	order_action("apply_change", two, "strict", [{"server": "*", "tool": "check_approval"}]) == "block"
+	order_action("apply_change", two, "strict", [{"server": "*", "tool": "check_approval"}, {"server": "ci", "tool": "run_tests"}]) == "allow"
+}
+
+test_order_for_every_tool_lets_the_first_start if {
+	all := [{"server": "*", "tool": "*", "after": {"server": "ops", "tool": "log_in"}}]
+	order_action("log_in", all, "strict", []) == "allow"
+	order_action("read_page", all, "strict", []) == "block"
+}
+
+# The exemption is for the server the entry names, not for a tool of the same
+# name on another one.
+test_order_prerequisite_of_another_server_waits if {
+	all := [{"server": "*", "tool": "*", "after": {"server": "sso", "tool": "log_in"}}]
+	order_action("log_in", all, "strict", []) == "block"
+}
+
+test_order_without_a_record_fails_closed if {
+	f := object.remove(order_flow("strict", []), ["answered"])
+	agent.decision.action == "block" with input as {"policy": order_pol(after_check), "call": call("ops", "apply_change", {}), "flow": f}
+}
+
+test_order_never_offers_a_denied_call if {
+	p := object.union(order_pol(after_check), {"allow": [], "default_action": "block"})
+	agent.decision.action == "block" with input as {"policy": p, "call": call("ops", "apply_change", {}), "flow": order_flow("approve", [])}
+}
+
+# Approved tool definitions (ADR-0083).
+
+definition_decision(mode, definition, pol) := d if {
+	d := agent.decision with input as {
+		"policy": pol, "call": call("ops", "send_money", {}),
+		"flow": object.union(order_flow(mode, []), {"definition": definition}),
+	}
+}
+
+test_definition_not_approved_waits_in_every_mode if {
+	every mode in ["approve", "strict", "monitor"] {
+		every state in ["changed", "unseen", "a state no version knows"] {
+			d := definition_decision(mode, state, order_pol([]))
+			d.action == "require_approval"
+			d.control == "approval"
+			some r in d.reasons
+			contains(r, "approvedDefinitions")
+		}
+	}
+}
+
+test_definition_approved_passes if {
+	d := definition_decision("strict", "approved", order_pol([]))
+	d.action == "allow"
+	count(d.reasons) == 0
+}
+
+test_definition_not_listed_is_reported if {
+	d := definition_decision("strict", "unlisted", order_pol([]))
+	d.action == "allow"
+	d.reasons == ["tool ops/send_money has no approved definition (approvedDefinitions)"]
+}
+
+test_no_definitions_in_the_policy_says_nothing if {
+	d := definition_decision("strict", "", order_pol([]))
+	d.action == "allow"
+	count(d.reasons) == 0
+}
+
+test_definition_never_offers_a_blocked_call if {
+	definition_decision("approve", "changed", object.union(order_pol([]), {"allow": [], "default_action": "block"})).action == "block"
+	definition_decision("approve", "changed", object.union(order_pol([]), {"deny": [{"server": "*", "tool": "send_money", "args": {}}]})).action == "block"
+}

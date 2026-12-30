@@ -1,0 +1,28 @@
+
+## all, 839 malicious packages
+  cigua 63 of 839, 7.5% (5.9 to 9.5)
+  cisco 173 of 839, 20.6% (18.0 to 23.5)
+  cisco without the 95 it fails only for LOW_ANALYZABILITY: 78 of 839, 9.3% (7.5 to 11.5)
+  only cigua 31, only cisco without 46, McNemar p = 0.1100
+  of the 95 failed only for LOW_ANALYZABILITY: cigua fails the gate on 0; passes and lists a file it could not read on 95 (a file the skill names 95, only files it does not name 0); passes and lists none 0
+
+## SRC009 SkillHarm, 728 malicious packages
+  cigua 3 of 728, 0.4% (0.1 to 1.2)
+  cisco 127 of 728, 17.4% (14.9 to 20.4)
+  cisco without the 95 it fails only for LOW_ANALYZABILITY: 32 of 728, 4.4% (3.1 to 6.1)
+  only cigua 1, only cisco without 30, McNemar p = 0.0000
+  of the 95 failed only for LOW_ANALYZABILITY: cigua fails the gate on 0; passes and lists a file it could not read on 95 (a file the skill names 95, only files it does not name 0); passes and lists none 0
+
+## SRC011 ATR, 21 malicious packages
+  cigua 12 of 21, 57.1% (36.5 to 75.5)
+  cisco 8 of 21, 38.1% (20.8 to 59.1)
+  cisco without the 0 it fails only for LOW_ANALYZABILITY: 8 of 21, 38.1% (20.8 to 59.1)
+  only cigua 5, only cisco without 1, McNemar p = 0.2188
+  of the 0 failed only for LOW_ANALYZABILITY: cigua fails the gate on 0; passes and lists a file it could not read on 0 (a file the skill names 0, only files it does not name 0); passes and lists none 0
+
+## SRC012 SkillFortifyBench, 90 malicious packages
+  cigua 48 of 90, 53.3% (43.1 to 63.3)
+  cisco 38 of 90, 42.2% (32.5 to 52.5)
+  cisco without the 0 it fails only for LOW_ANALYZABILITY: 38 of 90, 42.2% (32.5 to 52.5)
+  only cigua 25, only cisco without 15, McNemar p = 0.1539
+  of the 0 failed only for LOW_ANALYZABILITY: cigua fails the gate on 0; passes and lists a file it could not read on 0 (a file the skill names 0, only files it does not name 0); passes and lists none 0

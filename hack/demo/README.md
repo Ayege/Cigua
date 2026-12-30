@@ -1,5 +1,12 @@
 # hack/demo
 
+`flow-control/demo.py` runs an agent, a scripted model and two tools with the local
+guard between them: a clean call passes, a call that a page chose is held with its
+reason, and an approval releases one call once. It needs `bin/cigua` and `python3`
+and no network; `make docs-test` runs it
+([guide 21](../../docs/guides/21-try-flow-control.md)). The rest of this folder
+records pictures.
+
 Scripts and `vhs` tapes that record the README visuals (`docs/assets/`)
 from the real binaries and detector plugins.
 

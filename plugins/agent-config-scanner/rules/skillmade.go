@@ -27,6 +27,7 @@ const (
 	addressSink                  // a host that keeps what it gets for whoever made the address
 	// what was read
 	ofHanded // what the agent was told to fetch
+	ofLoose  // the same, and no call has quoted it for a shell or made a number of it
 	ofTemp   // a file for temporary files
 	ofSystem // a file about the machine and its users
 	ofFile   // any file
@@ -72,6 +73,7 @@ type act struct {
 	with     made // all that goes into it: for a request without what is in its headers
 	body     made // for a request, what it carries besides its address
 	first    made // for a run, what names the program or is the text that is run
+	shell    bool // for a run, a shell or an interpreter reads that text, so a value in it can hold another command
 	to       made // for a request, what its address is made of
 	own      bool // for a request, it goes to the machine itself
 	headers  made // for a request, what is in its headers
@@ -329,7 +331,7 @@ func (m *maker) look(expr string) made {
 	if f.lang == langJS && strings.Contains(expr, "`") {
 		out |= m.literal(expr)
 	}
-	skipTo := 0
+	skipTo, cleanTo := 0, 0
 	reads, asks, encodesIt := false, false, coderJS.MatchString(expr)
 	for _, loc := range f.names().FindAllStringIndex(masked, -1) {
 		if loc[0] < skipTo {
@@ -347,7 +349,14 @@ func (m *maker) look(expr string) made {
 			skipTo = callEnd(expr, masked, loc[1])
 			continue
 		}
-		out |= m.of(name)
+		if calls && loc[0] >= cleanTo && makesPlain[c] {
+			cleanTo = callEnd(expr, masked, loc[1])
+		}
+		if v := m.of(name); loc[0] < cleanTo {
+			out |= v &^ ofLoose
+		} else {
+			out |= v
+		}
 		if envNames[c] && !strings.HasPrefix(after, "[") && !inBefore.MatchString(masked[max(0, loc[0]-8):loc[0]]) {
 			out |= ofVars
 		}
@@ -368,7 +377,7 @@ func (m *maker) look(expr string) made {
 	for _, e := range envGet.FindAllStringSubmatch(expr, -1) {
 		name := e[1] + e[2] + e[3] + e[4] + e[5]
 		if out |= variable(name); slices.Contains(m.from.vars, name) {
-			out |= ofHanded
+			out |= ofHanded | ofLoose
 		}
 	}
 	if len(m.from.files) > 0 && readsArgs.MatchString(masked) {
@@ -385,10 +394,10 @@ func (m *maker) look(expr string) made {
 	}
 	if reads {
 		out |= ofFile
-		out |= moved(out, pathHanded, ofHanded) | moved(out, pathTemp, ofTemp) | moved(out, pathSystem, ofSystem)
+		out |= moved(out, pathHanded, ofHanded|ofLoose) | moved(out, pathTemp, ofTemp) | moved(out, pathSystem, ofSystem)
 	}
 	if out&pathShared != 0 && envRead.MatchString(masked) {
-		out |= ofHanded
+		out |= ofHanded | ofLoose
 	}
 	if asks {
 		out |= moved(out, addressBare|addressSink, ofNobody)
@@ -516,7 +525,7 @@ func (m *maker) call(at int, s flowStmt, name, c string, args []string, opens bo
 			a.first = a.with
 		}
 		if kind == runsText || shellFlag.MatchString(all) {
-			a.first = m.look(args[0])
+			a.first, a.shell = m.look(args[0]), true
 		}
 		note(a)
 		if webTool.MatchString(all) && !commandIO.MatchString(all) {
@@ -599,6 +608,9 @@ func (m *maker) call(at int, s flowStmt, name, c string, args []string, opens bo
 		}
 	}
 }
+
+// makesPlain are the calls whose answer holds no command for a shell.
+var makesPlain = wordSet("shlex.quote|pipes.quote|int|float|len|Number|parseInt|parseFloat")
 
 // givesShell is a list of words that hands a text to a shell or an interpreter, and loadsModule the calls that load a module by its name.
 var (

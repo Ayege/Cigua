@@ -53,7 +53,7 @@ func TestQuoteMustBeInTheReport(t *testing.T) {
 
 // A count on its own, and an interval, are read from the quote too.
 func TestQuoteFormsOfABarForEachTool(t *testing.T) {
-	report := "| **28** (87.9% to 100%); modelscan 28, picklescan 25. | 0 (0 to 0.3%) | **5** (0.4%, 0.2 to 1.0) |\n"
+	report := "| **28** (87.9% to 100%); modelscan 28, picklescan 25. | 0 (0 to 0.3%) | **5** (0.4%, 0.2 to 1.0) | 3 of 28 (10.7%, 3.7 to 27.2) |\n"
 	lo, hi := 87.9, 100.0
 	g := func(b bar) group { return group{Title: "Caught, of 28", Better: "higher", Bars: []bar{b}} }
 	c := chart{Axis: axis{Max: 100, Step: 20}}
@@ -67,6 +67,8 @@ func TestQuoteFormsOfABarForEachTool(t *testing.T) {
 		{"a count the quote does not show", bar{Name: "a", value: value{26, 28, "picklescan 25"}}, false},
 		{"an interval that is not in the quote", bar{Name: "a", value: value{28, 28, "modelscan 28"}, Lo: &lo, Hi: &hi}, false},
 		{"an interval with one end", bar{Name: "a", value: value{28, 28, "**28** (87.9% to 100%)"}, Lo: &lo}, false},
+		{"a count with its total before the share", bar{Name: "a", value: value{3, 28, "3 of 28 (10.7%, 3.7 to 27.2)"}}, true},
+		{"a count with its total and a share that is not the count's", bar{Name: "a", value: value{4, 28, "3 of 28 (10.7%, 3.7 to 27.2)"}}, false},
 		{"a bar without a name", bar{value: value{25, 28, "picklescan 25"}}, false},
 	}
 	for _, tc := range cases {
