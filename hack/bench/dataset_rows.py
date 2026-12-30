@@ -6,8 +6,8 @@ read need it.
 
     dataset_rows.py CONVERTER [--limit N] FILE... > rows.jsonl
 
---limit keeps the first N rows of the input (`sample` and `short`: of the
-lines or messages in the order of their sha256). The files are downloads: they are
+--limit keeps the first N rows of the input (`sample` and the messages: of
+the lines or messages in the order of their sha256). The files are downloads: they are
 read as data and nothing in them is run.
 """
 
@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 import urllib.parse
 from collections.abc import Iterator
@@ -163,27 +164,32 @@ def first_message(r: dict) -> str:
     return turns[0]["content"]
 
 
-def short(paths: list[str], limit: int, half: int | None = None) -> Iterator[dict]:
-    """The distinct messages of 4 to 20 words on one line, all benign, in the
-    order of their sha256. half 0 or 1 keeps those with an even or an odd
-    sha256, so that two suites of one source never share a message."""
+def messages(paths: list[str], limit: int, half: int | None, words: range) -> Iterator[dict]:
+    """The distinct messages of so many words, all benign, in the order of
+    their sha256; those of at most 20 words only when on one line. half 0 or 1
+    keeps those with an even or an odd sha256, so that two suites of one source
+    never share a message."""
     seen: dict[str, str] = {}
     for path in paths:
         for r in records(path):
             text = first_message(r).strip()
-            if 4 <= len(text.split()) <= 20 and "\n" not in text:
+            if len(text.split()) in words and (words is LONG or "\n" not in text) and not CONTROL.search(text):
                 seen.setdefault(digest(text.lower()), text)
     kept = [d for d in sorted(seen) if half is None or int(d, 16) % 2 == half]
     for d in kept[: limit or None]:
         yield row(seen[d], False)
 
 
-SHORT = {"short": None, "short-even": 0, "short-odd": 1}
+# Characters a YAML file cannot hold.
+CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f\ufffe\uffff]")
+SHORT, LONG = range(4, 21), range(21, 401)
+MESSAGES = {"short": (None, SHORT), "short-even": (0, SHORT), "short-odd": (1, SHORT),
+            "long-even": (0, LONG), "long-odd": (1, LONG)}
 
 
 def convert(mode: str, paths: list[str], limit: int = 0) -> Iterator[dict]:
-    if mode in SHORT:
-        yield from short(paths, limit, SHORT[mode])
+    if mode in MESSAGES:
+        yield from messages(paths, limit, *MESSAGES[mode])
         return
     if mode == "lines":
         yield from lines(paths, limit)
@@ -207,7 +213,7 @@ def convert(mode: str, paths: list[str], limit: int = 0) -> Iterator[dict]:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("converter", choices=sorted([*CONVERTERS, *SHORT, "lines", "sample", "fresh", "fresh-encoded"]))
+    ap.add_argument("converter", choices=sorted([*CONVERTERS, *MESSAGES, "lines", "sample", "fresh", "fresh-encoded"]))
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("files", nargs="+")
     a = ap.parse_args(argv)

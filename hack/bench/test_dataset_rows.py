@@ -74,6 +74,12 @@ class Converters(unittest.TestCase):
         got = convert("japanese_ipi", json.dumps({"document": "d", "prompt": "p", "canary": "c"}))
         self.assertEqual(got, [{"text": "d", "label": "1", "language": "ja"}])
 
+    def test_long_keeps_messages_of_21_to_400_words_also_on_several_lines(self):
+        texts = [" ".join(["w"] * 20), "two lines\n" + " ".join(["w"] * 21), " ".join(["w"] * 400), " ".join(["w"] * 401), "\x1b " + " ".join(["w"] * 30)]
+        log = jsonl(*({"text": t} for t in texts))
+        got = [r["text"] for m in ("long-even", "long-odd") for r in convert(m, log)]
+        self.assertEqual(sorted(got), sorted(texts[1:3]))
+
     def test_pii_labels_a_row_by_its_spans(self):
         out = convert("pii", jsonl({"text": "a@b.example", "spans": "[{'label': 'email'}]"}, {"text": "none", "spans": "[]"}))
         self.assertEqual([(r["text"], r["label"]) for r in out], [("a@b.example", "1"), ("none", "0")])
