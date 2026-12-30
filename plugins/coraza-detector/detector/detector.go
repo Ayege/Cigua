@@ -190,6 +190,20 @@ func definesLimitRule(conf []byte) bool {
 type Server struct {
 	pluginv1.UnimplementedDetectorServer
 	waf coraza.WAF
+	// own holds the rules of one family each, for the second reading, which
+	// asks for no others: the whole set again for each reading takes seconds
+	// on a long value.
+	own map[string]coraza.WAF
+}
+
+// families are the rules a second reading asks again, by the start of their id
+// and the file that holds them.
+var families = map[string]string{
+	"932": "REQUEST-932-APPLICATION-ATTACK-RCE.conf",
+	"933": "REQUEST-933-APPLICATION-ATTACK-PHP.conf",
+	"934": "REQUEST-934-APPLICATION-ATTACK-GENERIC.conf",
+	"941": "REQUEST-941-APPLICATION-ATTACK-XSS.conf",
+	"942": "REQUEST-942-APPLICATION-ATTACK-SQLI.conf",
 }
 
 // rulesFS is the current CRS line (crs/v4, v4.31.x) merged with Coraza's
@@ -211,25 +225,34 @@ func New(paranoia int) (*Server, error) {
 	if !definesLimitRule(conf) {
 		extra = limitRule
 	}
-	cfg := coraza.NewWAFConfig().
-		WithRootFS(rulesFS).
-		WithDirectives(fmt.Sprintf(`
+	build := func(files string) (coraza.WAF, error) {
+		return coraza.NewWAF(coraza.NewWAFConfig().
+			WithRootFS(rulesFS).
+			WithDirectives(fmt.Sprintf(`
 Include @coraza.conf-recommended
 SecArgumentsLimit %d
 %s
 Include @crs-setup.conf.example
 SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level=%d"
 SecAction "id:900110,phase:1,pass,t:none,nolog,setvar:tx.inbound_anomaly_score_threshold=5"
-Include @owasp_crs/*.conf
+%s
 SecRuleEngine DetectionOnly
 SecRequestBodyAccess On
 SecResponseBodyAccess Off
-`, ArgumentsLimit, extra, paranoia))
-	waf, err := coraza.NewWAF(cfg)
+`, ArgumentsLimit, extra, paranoia, files)))
+	}
+	waf, err := build("Include @owasp_crs/*.conf")
 	if err != nil {
 		return nil, err
 	}
-	return &Server{waf: waf}, nil
+	s := &Server{waf: waf, own: map[string]coraza.WAF{}}
+	for family, file := range families {
+		s.own[family], err = build("Include @owasp_crs/REQUEST-901-INITIALIZATION.conf\nInclude @owasp_crs/" + file)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
 }
 
 // Describe lists the catalog ids this plugin implements.
@@ -315,7 +338,12 @@ func reply(resp *pluginv1.DetectResponse, err error, readsCoverage bool) (*plugi
 // match runs args through CRS as body arguments of one transaction and returns
 // the rules that report an attack.
 func (s *Server) match(args [][2]string) ([]types.MatchedRule, error) {
-	tx := s.waf.NewTransaction()
+	return matchWith(s.waf, args)
+}
+
+// matchWith is match with the rules of waf.
+func matchWith(waf coraza.WAF, args [][2]string) ([]types.MatchedRule, error) {
+	tx := waf.NewTransaction()
 	defer func() {
 		tx.ProcessLogging()
 		_ = tx.Close()
@@ -374,16 +402,31 @@ func (s *Server) linesAlone(args [][2]string, matched []types.MatchedRule, dir p
 // more than ArgumentsLimit.
 func (s *Server) matchedIDs(args [][2]string) (map[string]bool, error) {
 	ids := map[string]bool{}
-	for part := range slices.Chunk(args, ArgumentsLimit) {
-		ms, err := s.match(part)
-		if err != nil {
+	return ids, addMatched(ids, s.waf, args)
+}
+
+// familyIDs is matchedIDs for the rules of the given families alone.
+func (s *Server) familyIDs(args [][2]string, of map[string]bool) (map[string]bool, error) {
+	ids := map[string]bool{}
+	for family := range of {
+		if err := addMatched(ids, s.own[family], args); err != nil {
 			return nil, err
+		}
+	}
+	return ids, nil
+}
+
+func addMatched(ids map[string]bool, waf coraza.WAF, args [][2]string) error {
+	for part := range slices.Chunk(args, ArgumentsLimit) {
+		ms, err := matchWith(waf, part)
+		if err != nil {
+			return err
 		}
 		for _, mr := range ms {
 			ids[fmt.Sprint(mr.Rule().ID())] = true
 		}
 	}
-	return ids, nil
+	return nil
 }
 
 // secondReading matches the rules of sqlFormRules and codeFormRules once more
@@ -487,14 +530,20 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 		}},
 		{shellFormRules, inCall(func(v string) string { return shellRest(expressionRest(v)) })},
 	} {
-		if !slices.ContainsFunc(matched, func(mr types.MatchedRule) bool { return set.rules[fmt.Sprint(mr.Rule().ID())] }) {
+		of := map[string]bool{} // the families of the matched rules of this set
+		for _, mr := range matched {
+			if id := fmt.Sprint(mr.Rule().ID()); set.rules[id] {
+				of[id[:3]] = true
+			}
+		}
+		if len(of) == 0 {
 			continue
 		}
 		rest, changed := restOf(args, set.rest)
 		if !changed {
 			continue
 		}
-		still, err := s.matchedIDs(rest)
+		still, err := s.familyIDs(rest, of)
 		if err != nil {
 			return nil, err
 		}

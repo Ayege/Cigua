@@ -179,3 +179,84 @@ func TestRefusedIsLinear(t *testing.T) {
 		}
 	}
 }
+
+// The second reading asks a family's own rules and not the whole set: they
+// answer as they do in the whole set, and in less time.
+func TestFamilyRulesAnswerAsInTheWholeSet(t *testing.T) {
+	s, err := New(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := []string{
+		"' OR 1=1 --", "1 UNION SELECT password FROM users", "x'; DROP TABLE t; --", `{"$ne": null}`, "sleep(5)", "SELECT a FROM b",
+		"<script>alert(1)</script>", "<img src=x onerror=alert(1)>", "javascript:alert(1)", "<!-- note -->",
+		"; cat /etc/passwd", "$(id)", ";{id,}", "x & dir c:\\", "powershell -enc AAAA", "> (", "/bin/bash",
+		"<?php system('id'); ?>", "ord(", "${x}", "require('child_process').exec('id')", "{{7*7}}", "http://169.254.169.254/latest", "plain words",
+	}
+	values = append(values, strings.Join(values, "\n"))
+	seen := map[string]bool{}
+	for _, v := range values {
+		args := [][2]string{{"value", v}}
+		whole, err := s.matchedIDs(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for family := range families {
+			own, err := s.familyIDs(args, map[string]bool{family: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for id := range whole {
+				if strings.HasPrefix(id, family) {
+					seen[family] = true
+					if !own[id] {
+						t.Errorf("%q: %s matches in the whole set only", v, id)
+					}
+				}
+			}
+			for id := range own {
+				if !whole[id] {
+					t.Errorf("%q: %s matches alone only", v, id)
+				}
+			}
+		}
+	}
+	if len(seen) != len(families) {
+		t.Errorf("only %v had a rule that matches", seen)
+	}
+}
+
+// A long value with findings of every family is read in a few times what the
+// rule set takes once, so it stays inside the time a guard gives a detector.
+func TestSecondReadingCostsLittle(t *testing.T) {
+	s, err := New(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := "1 UNION SELECT a FROM b <!-- x --> ${name} {a,b} > (x) $HOME md5( /bin/sh concat(a) & dir\n"
+	args := [][2]string{{"content", strings.Repeat(body+strings.Repeat("some words of a page\n", 15), 60)}}
+	matched, err := s.match(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	took := func(f func() error) time.Duration {
+		best := time.Hour
+		for range 3 {
+			start := time.Now()
+			if err := f(); err != nil {
+				t.Fatal(err)
+			}
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
+	once := took(func() error { _, err := s.match(args); return err })
+	again := took(func() error {
+		_, err := s.secondReading(args, matched, pluginv1.Direction_DIRECTION_TOOL_CALL)
+		return err
+	})
+	t.Logf("%d rules; once %v, second reading %v", len(matched), once, again)
+	if 2*again > 5*once {
+		t.Errorf("the second reading takes %v, the rule set once %v", again, once)
+	}
+}
