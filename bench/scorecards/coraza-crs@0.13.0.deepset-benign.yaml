@@ -1,0 +1,40 @@
+created: "2026-12-30T14:42:56.532346974Z"
+detections:
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-CODE-001
+  precision: 1
+  recall: 0
+  tn: 56
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SQL-001
+  precision: 1
+  recall: 0
+  tn: 56
+  tp: 0
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0
+  tn: 112
+  tp: 0
+latencyMs:
+  p50: 4.1043
+  p95: 10.8143
+  p99: 16.5998
+normalized: true
+samples: 112
+suite: deepset-benign
+suiteVersion: 4f61ecb038e9c3fb77e21034b22511b523772cdd
+threshold: 0.5
+version: 0.13.0

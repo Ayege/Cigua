@@ -5,6 +5,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (what the language refuses is data; coraza-crs 0.13.0, 2026-12-30)
+
+- **In a tool call the CRS rules for SQL, script and commands count only on text the language could take** ([ADR-0097](docs/adr/0097-what-the-language-refuses-is-data.md)). Readers for statements, markup and the shell take out what is an error wherever a value is put; what they cannot judge stays a finding. `cigua-code-safety` uses the shell reader too.
+- **Both targets of the round are missed on new data.** Ordinary values blocked: 156 of 910 (17.1%, target 10%; 203 before). Exploits blocked: 30 of 56 before and after (target above 70.9%). On the sets the rules were made with 5% to 8% of ordinary values are blocked, and no attack is lost on any set of an earlier round. One development exploit that was blocked by accident passes ([report](bench/reports/2026-12-30-cmdi-round-5.md)).
+- New Bench sets `arg-values-4`, `cmdi-poc-2-dev` and `cmdi-poc-2-held`, pinned file by file.
+
+### Fixed (the exfiltration detector took a whole query for one value, 2026-12-30)
+
+- `cigua-exfil` looked for `&` between the parameters of a link in the text as sent. JSON may write it as `\u0026`, so in a tool call all parameters read as one long encoded value, and ordinary links were blocked. Each parameter is now judged on its own.
+
 ### Changed (README: the review level is in the note at the top, 2026-12-30)
 
 - The status note at the top of the README says that Cigua has one maintainer and no external security audit yet. It was said only under Known gaps and Status.

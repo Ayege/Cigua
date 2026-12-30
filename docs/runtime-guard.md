@@ -671,6 +671,22 @@ the command line or the statement the value is put into: `;{id,}`, `;${x:-id}` a
 `; drop table t` are findings as before (`structure.go`). A value that is a whole
 program in Python or shell keeps the verdict of the rule set (`program.go`).
 
+**What the language refuses is data (coraza-crs 0.13.0,
+[ADR-0097](adr/0097-what-the-language-refuses-is-data.md)).** A database, a shell or PHP
+reads a text whole before it runs it, so a value that is an error wherever it is put runs
+nothing. In a tool call the rules of CRS therefore count only on what is left without it:
+
+- *SQL* (`statement.go`): behind each place where a value can leave a statement, the text
+  up to the first certain error. `' OR 1=1 --` stays, `- Create a page, and` does not.
+- *Script* (`markup.go`): comments and elements that can run nothing. An element or an
+  attribute the reader does not know stays.
+- *Unix commands and PHP* (`refused.go`, `core/domain/shellsyntax.go`): a value that dash,
+  bash and busybox ash refuse in every quoting, such as `x*(a|b)`, and the expressions of
+  workflows and pages (`${{ vars.NAME }}`). `cigua-code-safety` uses the same reader for a
+  tool call's arguments, but not for one that is declared as a command.
+
+`cigua-exfil` reads the parameters of a link apart also where JSON writes `&` as `\u0026`.
+
 The other rules of the set apply as before. What this costs is in the
 [known gaps](known-gaps.md#sql-and-code-written-whole-are-judged-by-what-an-injection-leaves-behind).
 

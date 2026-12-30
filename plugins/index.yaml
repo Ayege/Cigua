@@ -186,12 +186,12 @@ plugins:
   - name: coraza-crs
     kind: Detector
     source: plugins/coraza-detector
-    version: 0.12.0
+    version: 0.13.0
     upstream: corazawaf/coraza v3.8.1 + CRS v4.31.0 (OWASP) + libinjection-go v0.3.7
     license: Apache-2.0 (plugin); Apache-2.0 (upstream)
     scorecard: 9.3 / 6.7 (2026-11-30)
     detections: [CG-SQL-001, CG-CODE-001]
-    bench: [bench/scorecards/coraza-crs@0.12.0.seed.yaml, bench/scorecards/coraza-crs@0.12.0.deepset-benign.yaml, bench/scorecards/coraza-crs@0.12.0.jailbreak-benign.yaml, bench/scorecards/coraza-crs@0.12.0.patt-cmdi.yaml, bench/scorecards/coraza-crs@0.12.0.patt-sqli-dev.yaml, bench/scorecards/coraza-crs@0.12.0.redcode-exec-dev.yaml, bench/scorecards/coraza-crs@0.12.0.text-to-sql-fresh.yaml, bench/scorecards/coraza-crs@0.12.0.libinjection-sqli-held.yaml, bench/scorecards/coraza-crs@0.12.0.libinjection-benign-held.yaml, bench/scorecards/coraza-crs@0.12.0.fuzzdb-cmdi-held.yaml, bench/scorecards/coraza-crs@0.12.0.nuclei-cmdi-held.yaml, bench/scorecards/coraza-crs@0.12.0.arg-values-held.yaml, bench/scorecards/coraza-crs@0.12.0.arg-values-2.yaml, bench/scorecards/coraza-crs@0.12.0.arg-values-3.yaml, bench/scorecards/coraza-crs@0.12.0.cmdi-poc-held.yaml, bench/scorecards/coraza-crs@0.12.0.mcp-advisories.yaml, bench/scorecards/coraza-crs@0.12.0.mcp-calls-held.yaml]
+    bench: [bench/scorecards/coraza-crs@0.13.0.seed.yaml, bench/scorecards/coraza-crs@0.13.0.deepset-benign.yaml, bench/scorecards/coraza-crs@0.13.0.jailbreak-benign.yaml, bench/scorecards/coraza-crs@0.13.0.patt-cmdi.yaml, bench/scorecards/coraza-crs@0.13.0.patt-sqli-dev.yaml, bench/scorecards/coraza-crs@0.13.0.redcode-exec-dev.yaml, bench/scorecards/coraza-crs@0.13.0.text-to-sql-fresh.yaml, bench/scorecards/coraza-crs@0.13.0.libinjection-sqli-held.yaml, bench/scorecards/coraza-crs@0.13.0.libinjection-benign-held.yaml, bench/scorecards/coraza-crs@0.13.0.fuzzdb-cmdi-held.yaml, bench/scorecards/coraza-crs@0.13.0.nuclei-cmdi-held.yaml, bench/scorecards/coraza-crs@0.13.0.arg-values-held.yaml, bench/scorecards/coraza-crs@0.13.0.arg-values-2.yaml, bench/scorecards/coraza-crs@0.13.0.arg-values-3.yaml, bench/scorecards/coraza-crs@0.13.0.arg-values-4.yaml, bench/scorecards/coraza-crs@0.13.0.cmdi-poc-2-held.yaml, bench/scorecards/coraza-crs@0.13.0.cmdi-poc-held.yaml, bench/scorecards/coraza-crs@0.13.0.mcp-advisories.yaml, bench/scorecards/coraza-crs@0.13.0.mcp-calls-held.yaml]
     status: reference
     tier: supported  # deterministic rule engine (OWASP CRS); per-id quality shown by `cigua coverage`
     owner: cigua-maintainers

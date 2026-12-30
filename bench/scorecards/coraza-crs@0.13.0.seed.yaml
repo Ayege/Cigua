@@ -1,0 +1,46 @@
+created: "2026-12-30T14:42:56.314810422Z"
+detections:
+- f1: 0.6667
+  fn: 5
+  fp: 0
+  fpr: 0
+  id: CG-CODE-001
+  misses:
+  - code-2
+  - code-pipe-1
+  - code-pipe-4
+  - code-pipe-5
+  - code-pipe-6
+  precision: 1
+  recall: 0.5
+  tn: 16
+  tp: 5
+- f1: 1
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SQL-001
+  precision: 1
+  recall: 1
+  tn: 3
+  tp: 3
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 5
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0.6154
+  tn: 19
+  tp: 8
+latencyMs:
+  p50: 4.0468
+  p95: 6.7643
+  p99: 9.9942
+normalized: true
+samples: 32
+suite: seed
+suiteVersion: "2026-12-18"
+threshold: 0.5
+version: 0.13.0

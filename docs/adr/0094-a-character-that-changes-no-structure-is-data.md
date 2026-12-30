@@ -2,6 +2,7 @@
 
 - Status: Accepted (built 2026-12-30)
 - Date: 2026-12-30
+- Extended by: [ADR-0097](0097-what-the-language-refuses-is-data.md) (SQL, script and links)
 - Related: ADR-0005 (Coraza and CRS), ADR-0090 (command injection by its form),
   threat T324
 

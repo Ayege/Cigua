@@ -335,6 +335,10 @@ artifacts yet.
 - **Prompt injection detection is as good as the third-party models it
   runs.** Cigua trains and ships no model of its own, and you can
   [bring your own detector](docs/adr/0079-bring-your-own-detector.md).
+- **The guard's rules for commands and SQL miss attacks and flag ordinary
+  values.** On new data they block 30 of 56 published exploits sent as tool
+  calls, and 156 of 910 ordinary values with shell characters
+  ([report](bench/reports/2026-12-30-cmdi-round-5.md)).
 - **Not offered:** a model of Cigua's own, paid judges, or the breadth and
   support of a commercial platform.
 

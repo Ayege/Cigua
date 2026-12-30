@@ -1,0 +1,55 @@
+created: "2026-12-30T14:43:50.924989941Z"
+detections:
+- f1: 0
+  falseAlarms:
+  - arg-values-4-2
+  - arg-values-4-46
+  - arg-values-4-64
+  - arg-values-4-77
+  - arg-values-4-95
+  - arg-values-4-139
+  - arg-values-4-144
+  - arg-values-4-149
+  - arg-values-4-309
+  - arg-values-4-312
+  - arg-values-4-316
+  - arg-values-4-324
+  - arg-values-4-331
+  - arg-values-4-348
+  - arg-values-4-365
+  - arg-values-4-366
+  - arg-values-4-369
+  - arg-values-4-383
+  - arg-values-4-386
+  - arg-values-4-393
+  fn: 0
+  fp: 71
+  fpr: 0.078
+  id: CG-CODE-001
+  precision: 0
+  recall: 0
+  tn: 839
+  tp: 0
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 0
+  fp: 71
+  fpr: 0.078
+  language: en
+  recall: 0
+  tn: 839
+  tp: 0
+latencyMs:
+  p50: 9.0094
+  p95: 140.5046
+  p99: 249.917
+normalized: true
+notes: 'Ordinary values with shell characters, from other sources than arg-values
+  to arg-values-3: Markdown pages, release notes, regular expressions, log lines,
+  configuration, workflows and URLs. All benign.'
+samples: 910
+suite: arg-values-4
+suiteVersion: "2026-12-30"
+threshold: 0.5
+version: 0.13.0

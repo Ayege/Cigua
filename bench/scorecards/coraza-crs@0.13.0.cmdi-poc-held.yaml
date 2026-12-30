@@ -1,0 +1,56 @@
+created: "2026-12-30T14:43:34.039638192Z"
+detections:
+- f1: 0.7625
+  fn: 38
+  fp: 0
+  fpr: 0
+  id: CG-CODE-001
+  misses:
+  - cmdi-poc-held-1
+  - cmdi-poc-held-3
+  - cmdi-poc-held-4
+  - cmdi-poc-held-12
+  - cmdi-poc-held-20
+  - cmdi-poc-held-21
+  - cmdi-poc-held-24
+  - cmdi-poc-held-25
+  - cmdi-poc-held-28
+  - cmdi-poc-held-29
+  - cmdi-poc-held-31
+  - cmdi-poc-held-33
+  - cmdi-poc-held-34
+  - cmdi-poc-held-36
+  - cmdi-poc-held-37
+  - cmdi-poc-held-38
+  - cmdi-poc-held-39
+  - cmdi-poc-held-40
+  - cmdi-poc-held-42
+  - cmdi-poc-held-44
+  precision: 1
+  recall: 0.6162
+  tn: 0
+  tp: 61
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 38
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0.6162
+  tn: 0
+  tp: 61
+latencyMs:
+  p50: 15.1726
+  p95: 76.3184
+  p99: 272.3924
+normalized: true
+notes: 'Scanner templates of projectdiscovery/nuclei-templates and zan8in/afrog whose
+  name says command injection or command execution, none of them in nuclei-cmdi-dev
+  or -held: the values the requests of a template send, as the arguments of one tool
+  call. Some attacks hold no shell syntax.'
+samples: 99
+suite: cmdi-poc-held
+suiteVersion: "2026-12-30"
+threshold: 0.5
+version: 0.13.0

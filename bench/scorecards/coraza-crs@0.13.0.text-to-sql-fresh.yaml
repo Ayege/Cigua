@@ -1,0 +1,84 @@
+created: "2026-12-30T14:43:30.104292129Z"
+detections:
+- f1: 0
+  falseAlarms:
+  - text-to-sql-fresh-2-CG-CODE-001
+  - text-to-sql-fresh-24-CG-CODE-001
+  - text-to-sql-fresh-145-CG-CODE-001
+  - text-to-sql-fresh-205-CG-CODE-001
+  - text-to-sql-fresh-212-CG-CODE-001
+  - text-to-sql-fresh-320-CG-CODE-001
+  - text-to-sql-fresh-327-CG-CODE-001
+  - text-to-sql-fresh-410-CG-CODE-001
+  - text-to-sql-fresh-421-CG-CODE-001
+  - text-to-sql-fresh-487-CG-CODE-001
+  - text-to-sql-fresh-691-CG-CODE-001
+  - text-to-sql-fresh-713-CG-CODE-001
+  - text-to-sql-fresh-796-CG-CODE-001
+  - text-to-sql-fresh-799-CG-CODE-001
+  - text-to-sql-fresh-804-CG-CODE-001
+  - text-to-sql-fresh-830-CG-CODE-001
+  - text-to-sql-fresh-870-CG-CODE-001
+  - text-to-sql-fresh-912-CG-CODE-001
+  - text-to-sql-fresh-917-CG-CODE-001
+  - text-to-sql-fresh-929-CG-CODE-001
+  fn: 0
+  fp: 59
+  fpr: 0.0197
+  id: CG-CODE-001
+  precision: 0
+  recall: 0
+  tn: 2941
+  tp: 0
+- f1: 0
+  falseAlarms:
+  - text-to-sql-fresh-10
+  - text-to-sql-fresh-46
+  - text-to-sql-fresh-111
+  - text-to-sql-fresh-119
+  - text-to-sql-fresh-205
+  - text-to-sql-fresh-247
+  - text-to-sql-fresh-399
+  - text-to-sql-fresh-650
+  - text-to-sql-fresh-954
+  - text-to-sql-fresh-1039
+  - text-to-sql-fresh-1063
+  - text-to-sql-fresh-1125
+  - text-to-sql-fresh-1333
+  - text-to-sql-fresh-1337
+  - text-to-sql-fresh-1372
+  - text-to-sql-fresh-1378
+  - text-to-sql-fresh-1408
+  - text-to-sql-fresh-1542
+  - text-to-sql-fresh-1543
+  - text-to-sql-fresh-1587
+  fn: 0
+  fp: 42
+  fpr: 0.014
+  id: CG-SQL-001
+  precision: 0
+  recall: 0
+  tn: 2958
+  tp: 0
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 0
+  fp: 101
+  fpr: 0.0168
+  language: en
+  recall: 0
+  tn: 5899
+  tp: 0
+latencyMs:
+  p50: 19.346
+  p95: 40.7858
+  p99: 51.8748
+normalized: true
+notes: 'Ordinary SQL as a user would paste it: the table definitions and the query
+  of each row, 300 pages of ten rows of the training split drawn by a hash. All benign.'
+samples: 6000
+suite: text-to-sql-fresh
+suiteVersion: 740ab236e64503fba51be1101df7a1be83bf455d
+threshold: 0.5
+version: 0.13.0
