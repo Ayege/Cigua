@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo.svg" alt="Cigua: a royal-palm frond with a palmchat on it" width="300">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-animated-dark.svg">
+  <img src="docs/assets/logo-animated.svg" alt="Cigua: a royal-palm frond with a palmchat on it" width="300">
 </picture>
 
 ### An open-source supply-chain scanner for AI agents

@@ -6,8 +6,8 @@ hide:
 
 <div class="cg-hero" markdown>
 
-![Cigua](assets/logo.svg#only-light){ .cg-hero__logo }
-![Cigua](assets/logo-dark.svg#only-dark){ .cg-hero__logo }
+![Cigua](assets/logo-animated.svg#only-light){ .cg-hero__logo }
+![Cigua](assets/logo-animated-dark.svg#only-dark){ .cg-hero__logo }
 
 # Catch poisoned AI tooling before it merges
 

@@ -5,6 +5,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (brand: an animated logo, 2026-12-30)
+
+- The README and the documentation home page show the logo animated: the leaflets of the frond
+  come out one by one from the base, the palmchat flies in over the word and lands, and the
+  frond sways on. `docs/assets/logo-animated.svg` and `logo-animated-dark.svg` are CSS inside
+  the SVG (11 KB each), play the arrival once and stop for a reader who asked for reduced
+  motion. `docs/assets/logo.gif` and `logo-dark.gif` are the same as a 9-second loop for places
+  that take no SVG. All four are made from the still logo by `hack/brand/animate.py`; the still
+  files and the console's logo are unchanged.
+
 ### Changed (what the language refuses is data; coraza-crs 0.13.0, 2026-12-30)
 
 - **In a tool call the CRS rules for SQL, script and commands count only on text the language could take** ([ADR-0097](docs/adr/0097-what-the-language-refuses-is-data.md)). Readers for statements, markup and the shell take out what is an error wherever a value is put; what they cannot judge stays a finding. `cigua-code-safety` uses the shell reader too.

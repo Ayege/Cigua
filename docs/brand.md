@@ -16,7 +16,15 @@ sharp.
 |---|---|
 | [`assets/logo.svg`](assets/logo.svg) | Light backgrounds |
 | [`assets/logo-dark.svg`](assets/logo-dark.svg) | Dark backgrounds (dark-mode GitHub, slides) |
+| [`assets/logo-animated.svg`](assets/logo-animated.svg), [`assets/logo-animated-dark.svg`](assets/logo-animated-dark.svg) | The README and the documentation home page: the leaflets come out one by one from the base, the palmchat flies in over the word and lands, and the frond sways on |
+| [`assets/logo.gif`](assets/logo.gif), [`assets/logo-dark.gif`](assets/logo-dark.gif) | The same as a 9-second loop, for places that take no SVG (posts, slides, chat). A GIF has no partial transparency, so each has a solid ground: sand `#FAF7F0` and palm shadow `#0D1513` |
 | [`assets/brand/mark.svg`](assets/brand/mark.svg) | The mark alone: avatars, favicons, stickers |
+
+The animated files are made from the two still ones by `python3 hack/brand/animate.py --gif`
+and are never edited by hand: change the still logo, then run it again. The
+animation is CSS inside the SVG, it stops for a reader who asked the system
+for reduced motion, and it ends on the still logo. Use the still files
+wherever the logo is small (under about 120 px wide) or repeated on a page.
 
 The mark is one arching royal-palm frond with a small palmchat perched
 where the frond starts to bend. Frond and bird are one flat shape in one
