@@ -267,6 +267,15 @@ cigua suppressions remove ID
 cigua alerts                     # rules and when each last fired
 ```
 
+Every `cigua` command that sends a key to an API (`findings`, `decisions`,
+`suppressions`, `alerts`, `feedback`, `approvals`, `agent quarantine`,
+`release` and `grant`, `coverage --scan-api`, `ui`) takes an `https` URL, or
+`http` to a loopback host. It refuses `http` to any other host, because the
+key would cross the network in clear text, and it never follows a redirect.
+Where the network encrypts for you (a service mesh with mTLS), set
+`CIGUA_ALLOW_INSECURE_HTTP=1` to allow `http`; the Helm chart sets it for the
+console, which reaches the guard and the store at their Services.
+
 | Route | Access |
 |---|---|
 | `GET /v1/alerts` | query or approver key |

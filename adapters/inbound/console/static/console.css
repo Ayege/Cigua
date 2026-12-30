@@ -83,7 +83,16 @@ p code.cmd,.ag code.cmd{white-space:normal;overflow-wrap:anywhere}
 .side-foot a{justify-content:flex-start}
 .side-foot .ver{padding:0 8px;font-size:14px;color:var(--side-text-2)}
 .side :focus-visible{outline-color:#F1E6CC}
-.navt,.navl{display:none}
+/* The navigation is a disclosure only on small screens. Wider, the summary is
+   hidden and the content shows whether the details is open or not; a browser
+   without ::details-content keeps the Menu summary, so the links stay in reach. */
+.navd{display:flex;flex-direction:column;flex:1;min-height:0}
+.navl{cursor:pointer;list-style:none;align-self:flex-start;margin-top:12px;padding:4px 8px;font-weight:600}
+.navl::-webkit-details-marker{display:none}
+@supports selector(::details-content){
+  .navl{display:none}
+  .navd::details-content{display:flex;flex-direction:column;flex:1;content-visibility:visible}
+}
 button[hidden]{display:none}
 
 /* ---------- top bar ---------- */
@@ -576,13 +585,15 @@ details>summary{cursor:pointer;color:var(--text-2);margin:8px 0}
   .shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}
   .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px 16px;border-right:0;border-bottom:1px solid var(--line)}
   .brand{padding:0}
-  .navt{display:block;position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0)}
-  .navl{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border:1px solid var(--side-line);border-radius:var(--r);font-weight:600;color:var(--side-text);cursor:pointer}
+  /* The details takes the row under the brand; its summary sits beside the brand. */
+  .side{position:relative}
+  .navd{display:block;flex:0 0 100%}
+  .navl{display:inline-flex;position:absolute;top:8px;right:16px;margin:0;align-items:center;gap:8px;min-height:36px;padding:0 12px;border:1px solid var(--side-line);border-radius:var(--r);font-weight:600;color:var(--side-text);cursor:pointer}
   .navl::after{content:"▾"}
-  .navt:checked+.navl::after{content:"▴"}
-  .navt:focus-visible+.navl{outline:2px solid var(--focus);outline-offset:2px}
-  .navt:not(:checked)~.nav,.navt:not(:checked)~.side-foot{display:none}
-  .nav,.side-foot{flex-basis:100%;margin-top:8px}
+  .navd[open]>.navl::after{content:"▴"}
+  .navd::details-content{display:block;content-visibility:hidden}
+  .navd[open]::details-content{content-visibility:visible}
+  .nav,.side-foot{margin-top:8px}
   .topbar{padding:12px 16px;position:static}
   main{padding:16px 16px 48px}
   .rules{grid-template-columns:minmax(0,1fr)}

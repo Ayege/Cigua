@@ -51,10 +51,12 @@ right about the text and 1 is kept on purpose. (Worked out after the scan: 19 of
 **Three rounds of single fixes did not lower the rate on new skills** (24 to 23
 of 540, 25 to 24 of 662, 26 to 25 of 559, each on its own new set). So the aim
 of 1 in 100 published skills is replaced by this measured rate for now
-(maintainer, 2026-12-30). The open question is one of design: whether a finding
-that rests on words alone stays below the gate. It would clear many of these
-false alarms and let some attacks pass that are written only as instructions. It
-is undecided, and is taken up together with the design for wild attacks.
+(maintainer, 2026-12-30). The design question this left, whether a finding
+that rests on words alone stays below the gate, is decided:
+a finding that rests on words alone keeps failing the gate (maintainer, 2026-12-30). Of the 14 false alarms on the 559 new skills, 6 rest on words alone (3 warnings that quote injected text, 3 ordinary sentences); the other 8 come from code or from data read as a secret or a payload. Moving words-alone findings below the gate would leave 8 of 559 (1.4%), still above 1 in 100, and would stop the gate from failing on attacks written only as instructions, the kind the check finds from words and the one where it is ahead of the other scanners.
+The decision is looked at again if a count on
+new skills shows words-alone false alarms growing, or once another judge of
+instructions exists.
 
 How round 5 went: the 37 false alarms of the two sets of fix round 4 were grouped by the rule that fired. A group got
 a mechanism only where the safe use and the attack differ in structure:
@@ -207,9 +209,13 @@ nothing is measured; the third is proposed.
    install a program from an outside address first.
    **Rules after it, frozen 2026-12-30** ([report](../bench/reports/2026-12-30-wild-attack-rules.md)):
    set 1 was split by campaign into a half to read and a half to test. Nine
-   rules came of the first; the second is not scored yet. On seen data no
-   attack is lost and no more safe skills are flagged, and five of the nine
-   find nothing there, so only the second half can say what they are worth.
+   rules came of the first. On seen data no attack is lost and no more safe
+   skills are flagged, and five of the nine find nothing there.
+   **The second half, scored 2026-12-30**
+   ([report](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md), a
+   second look at set 1): 1 of 28 with the nine rules and without them,
+   against 8 for Cisco's skill-scanner with data flow. The round is missed,
+   and rules written from known campaigns did not reach other ones.
 2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
    accepted 2026-12-29): content digests, near copies and addresses of known
    campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).

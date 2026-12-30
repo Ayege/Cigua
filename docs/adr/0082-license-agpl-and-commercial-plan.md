@@ -1,6 +1,6 @@
 # ADR-0082: AGPL-3.0 with a commercial license, no foundation, and the commercial plan
 
-- Status: Accepted
+- Status: Superseded in part by [ADR-0095](0095-apache-license-with-attribution.md): decisions 1 to 4 (the license, the commercial license, the SDK exception, the terms of contributions) and the commercial-license line of decision 7 no longer hold. Decisions 5 and 6 and the rest of 7 stand.
 - Date: 2026-12-23
 
 ## Context

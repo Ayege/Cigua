@@ -2,7 +2,8 @@
 """Splits a scored set by campaign into a half to read and a half that stays unread (PROTOCOL.md, "Set 1 in two halves").
 
     python3 -I split.py MEMBERS.tsv SCORES.tsv SPLIT.tsv       # writes the split: id, campaign, seen, half
-    python3 -I split.py unpack ARCHIVES SPLIT.tsv OUT          # unpacks the entries of the half to read, and no other
+    python3 -I split.py unpack ARCHIVES SPLIT.tsv OUT [HALF]   # unpacks the entries of one half (read, the default), and no other
+    python3 -I split.py only GATHERED.tsv SPLIT.tsv HALF OUT.tsv   # the rows of one half, which runset.py layout lays out alone
 
 The unseen campaigns are sorted by the SHA-256 of SEED and their name, and go to "read" and "test" in turn, the first to
 "read". Every skill of a seen campaign is "read". Only the entries that were scored are named: a repeat, a copy or an entry that
@@ -23,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import runset  # noqa: E402
 
 SEED = "wild set 1, two halves: "
+HALVES = ("read", "test")
 
 
 def rows(path: str) -> list[dict[str, str]]:
@@ -33,7 +35,7 @@ def rows(path: str) -> list[dict[str, str]]:
 def halves(campaigns: set[str]) -> dict[str, str]:
     """The half of each unseen campaign."""
     order = sorted(campaigns, key=lambda c: hashlib.sha256((SEED + c).encode()).hexdigest())
-    return {c: ("read", "test")[i % 2] for i, c in enumerate(order)}
+    return {c: HALVES[i % 2] for i, c in enumerate(order)}
 
 
 def split(members: str, scores: str) -> list[tuple[str, str, str, str]]:
@@ -43,9 +45,29 @@ def split(members: str, scores: str) -> list[tuple[str, str, str, str]]:
     return [(r["id"], r["campaign"], r["seen"], "read" if r["seen"] == "true" else half[r["campaign"]]) for r in scored]
 
 
-def unpack(archives: str, table: str, out: str) -> int:
-    """Unpacks the half to read with runset.unpack, from a folder that holds links to those entries alone."""
-    wanted = {r["id"] for r in rows(table) if r["half"] == "read"}
+def of_half(table: str, half: str) -> set[str]:
+    if half not in HALVES:
+        raise SystemExit(f"no half {half!r}")
+    return {r["id"] for r in rows(table) if r["half"] == half}
+
+
+def only(gathered: str, table: str, half: str, out: str) -> int:
+    """Writes the rows of gathered.tsv that are of one half, as they stand, and stops when one has no row."""
+    wanted = of_half(table, half)
+    with open(gathered, encoding="utf-8") as f:
+        head, *lines = f.read().splitlines()
+    at = head.split("\t").index("id")
+    kept = [line for line in lines if line.split("\t")[at] in wanted]
+    if {line.split("\t")[at] for line in kept} != wanted:
+        raise SystemExit(f"{len(wanted)} skills of the half, rows for {len(kept)}")
+    with open(out, "x", encoding="utf-8") as f:
+        print(head, *kept, sep="\n", file=f)
+    return len(kept)
+
+
+def unpack(archives: str, table: str, out: str, half: str = "read") -> int:
+    """Unpacks one half with runset.unpack, from a folder that holds copies of those entries' archives alone."""
+    wanted = of_half(table, half)
     with tempfile.TemporaryDirectory() as tmp:
         for ident in sorted(wanted):
             found = glob.glob(os.path.join(glob.escape(os.path.join(archives, ident)), "*.zip"))
@@ -58,8 +80,11 @@ def unpack(archives: str, table: str, out: str) -> int:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) == 4 and argv[0] == "unpack":
+    if len(argv) in (4, 5) and argv[0] == "unpack":
         print(unpack(*argv[1:]), "entries unpacked")
+        return 0
+    if len(argv) == 5 and argv[0] == "only":
+        print(only(*argv[1:]), "rows")
         return 0
     if len(argv) != 3:
         print(__doc__, file=sys.stderr)
@@ -69,7 +94,7 @@ def main(argv: list[str]) -> int:
         print("id", "campaign", "seen", "half", sep="\t", file=f)
         for r in got:
             print(*r, sep="\t", file=f)
-    for half in ("read", "test"):
+    for half in HALVES:
         here = [r for r in got if r[3] == half and r[2] != "true"]
         print(f"{half}: {len(here)} unseen skills of {len({r[1] for r in here})} campaigns")
     print(f"read also: {sum(r[2] == 'true' for r in got)} skills of seen campaigns")

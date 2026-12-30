@@ -2,11 +2,10 @@
 
 Reference plugins, each built as its own signed, digest-pinned image.
 
-The plugins in this folder are AGPL-3.0-only, like the rest of Cigua
-([ADR-0082](../docs/adr/0082-license-agpl-and-commercial-plan.md)); the
+The plugins in this folder are Apache-2.0, like the rest of Cigua
+([ADR-0095](../docs/adr/0095-apache-license-with-attribution.md)); the
 upstream tools and models they wrap keep their own licenses, named in
-`index.yaml`. A plugin made with `cigua plugin new` and the SDKs in
-[`sdk/`](../sdk/) are Apache-2.0.
+`index.yaml`.
 
 | Plugin | Kind | Notes |
 |---|---|---|

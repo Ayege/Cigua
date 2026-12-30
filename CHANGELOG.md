@@ -11,6 +11,79 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - 60 abuse templates of the same shape, 45 of them committed before the change, each shown to read `__class__` in the real Jinja, all stay high, and a random test compares the reader with Jinja. Of the 2,228 templates of rounds 1 to 8, 5 of 8 false alarms are gone and none is new.
 - A saved `datasets.arrow_dataset.Dataset` stays reported: loading one opens the files it names and, in versions 1.2.1 and 1.5.0, calls the methods it names on them ([known gaps](docs/known-gaps.md)).
 
+### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
+
+- **Every cluster row of the `compat` components job has passed**, by hand with its script and versions: Envoy Gateway v1.9.5, v1.10.0 and v1.10.1, Kyverno charts 3.9.2 and 3.10.0, Argo Workflows v4.0.16 and v4.1.7, and Istio 1.31.5 and 1.32.1 in ambient mode (hosts of 2 CPUs and 8 GB, Docker 29.1.3, Kubernetes 1.37.0; not yet on a GitHub runner).
+- `hack/e2e/gateway-inputs.sh` failed on Docker's containerd image store, the default since Docker 29: `kind load` refused the copy of the curl image, which was still the pulled multi-platform index. The copy now has a label.
+- `hack/e2e/components.sh istio` failed on a node of 2 CPUs: istiod's request of 500m left two of the chart's pods Pending. The test cluster installs istiod with 100m.
+- Backlog: B36 is closed.
+
+### Changed (README: the review level is in the note at the top, 2026-12-30)
+
+- The status note at the top of the README says that Cigua has one maintainer and no external security audit yet. It was said only under Known gaps and Status.
+
+### Changed (public surface: planning records are no longer linked from the README, 2026-12-30)
+
+- The README no longer links to the backlog, the expansion plan, the session records or the strategy page. The files stay in the repository: `make backlog-check` reads the backlog, and ADRs and reports cite the others.
+- `docs/strategy.md`, a snapshot of 2026-12-02, is left out of the documentation site and says at its top that it is a dated record, not the current plan.
+
+### Changed (scope: v0.1 is the scanner and the CI gate only, 2026-12-30)
+
+- **Decided by the maintainer:** v0.1 is the scanner and the CI gate, and nothing is released yet. Flow control is not in v0.1; the roadmap's release bar for flow control now says it is for the first release that ships flow control, after v0.1.
+- Each user guide says in its header whether it covers v0.1 (guides 1 and 2) or a preview (guides 3 to 9 and 11 to 13), and the guide index has a Status column.
+
+### Fixed (docs: first run, a broken link and wording from a release review, 2026-12-30)
+
+- README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder that `cigua init` fills in.
+- Guide 4 no longer says hidden instructions "are stopped before the agent reads them": a recognized one is blocked, in a named session a flagged page passes and the next privileged call waits for a person, and an unrecognized one passes, which is what the allow list and flow control are for.
+- The guide index lists guides for users and how-tos for contributors and maintainers in two tables, and gives guide 1 the 20 minutes its page gives.
+- The console page has its "In the cluster" heading again, which guide 7 links to; the documentation site builds with no warning.
+
+### Changed (README: what sets Cigua apart says what is specific, 2026-12-30)
+
+- "What sets Cigua apart" no longer reads as a claim to a category: it says other tools scan agent files and guard agents at run time, and names the specific differences. The scanner's five (the release) come first with where it is behind. The runtime one, a preview, follows with its picture: Cigua shows which untrusted content the arguments of a privileged or egress tool call came from, and holds that exact call. It states what the check leaves out, the scripted and live measurements, and the prior work (CaMeL, FIDES, FORGE).
+- The instruction-only figures sit side by side (50% against 11% for the best other scanner). "Scored in public" is no longer listed as a strength; it opens the Results section as before.
+
+### Changed (README: shorter, and it leads with what sets Cigua apart, 2026-12-30)
+
+- The README went from 798 to about 470 lines. A new section, "What sets Cigua apart", gives six strengths with their figures (one scan for skills, MCP, model files and secrets; instruction-only attacks; few false alarms; offline rules; a gate for repositories with findings; public scoring with losses) and, beside them, where Cigua is behind. The first picture is the scan, the released part, not the console preview.
+- **Nothing was deleted, it moved.** The per-area result tables, the two charts, the practice data, the flow-control figures and the comparison with two other skill scanners are in [scanner results in detail](docs/scanner-results.md#the-scoreboard-every-row). The short table of gaps opens [known gaps](docs/known-gaps.md#in-short). The README keeps the eight-row results table and five gaps. No figure changed.
+- Removed from the README, kept elsewhere: "What comes next" ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)), the Kubernetes quick-start timings ([test suites](docs/test-suites.md)) and the note on several guards ([operations](docs/operations.md#high-availability)).
+
+### Added (wild skill test, the test half of set 1 scored, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-set-1-test-half.md](bench/reports/2026-12-30-wild-skills-set-1-test-half.md): the skill rules frozen at `881b2107` scored one time on the half of wild set 1 kept for them. **Cigua 1 of 28 (3.6%), as before the nine new rules; Cisco's skill-scanner with data flow 8 (28.6%): the round is missed.** A second look at set 1, not a new set. The README chart is unchanged.
+- The protocol records the maintainer's decision to score on an AWS worker, made before the samples were fetched, and the score.
+- `hack/eval/wildskills/`: `split.py` unpacks and lists the test half alone, and `counts.py` counts Cigua's findings by rule without their text, with tests.
+
+### Security (CLI calls to an API: https only, no redirects, capped answers, 2026-12-30)
+
+- **Breaking: a `cigua` command no longer sends a key over `http` to a host that is not loopback.** `agent quarantine`, `agent release`, `agent grant` and `findings` and `decisions` with `--api` built their own HTTP requests: they accepted any URL, and followed redirects with `CIGUA_APPROVER_KEY` or `CIGUA_QUERY_KEY` attached. `approvals`, `suppressions`, `alerts` and `feedback` refused redirects but accepted `http` anywhere. All of them, and the console's `--scan-api` and `--store-api`, now use one client (`adapters/outbound/scanapi`) with the rule of the Go SDK: `https`, or `http` to loopback, and no redirect. `CIGUA_ALLOW_INSECURE_HTTP=1` allows `http` where a service mesh encrypts; `coverage --scan-api` honours it too. Threat T330.
+- `make test-changed` ran the Python SDK tests without their test dependencies (`uv run pytest`), which fails in a checkout whose environment was never synced; it now runs `uv run --extra dev pytest`, as CI does.
+- **The Helm chart sets `CIGUA_ALLOW_INSECURE_HTTP=1` on the console**, which reaches the guard and the store over `http` at their Services, so an install keeps working. Encrypt that traffic with a mesh.
+- **`cigua agent quarantine`, `release` and `grant` no longer crash on an `--api` value that is not a URL**, and no longer read an answer of any size into memory: an answer over 4 MiB, or one that cannot be read, fails the command. An export (`findings --api`) keeps its 256 MiB cap, and an answer over a cap is now an error where it was cut and used. Messages name the scheme and host of the URL only.
+- **The console's sign-in link was called one-time and is not**: the token signs in until `cigua ui` stops. The code is unchanged (local mode listens on loopback only); the page, the README, the console pages, the C4 model and the threat model now say what it is.
+
+### Changed (console: an unclassified tool is reviewed before approval, and three smaller fixes from a UI review, 2026-12-30)
+
+- **Approving a call of a tool no class names now takes two steps, as for a privileged tool.** The guard treats such a tool as privileged (ADR-0016), but its card said "Not classified" and offered **Approve once**, which made an unknown tool look safer than the guard's rule for it. The card now says "Unclassified; treated as privileged by the guard", the button is **Review and approve**, and the confirm page says no class names the tool. Tools classed `read`, `write` or `egress` are still approved in one step: classify every tool so approvers confirm only where it matters. When the console cannot read the policies, it asks to confirm.
+- The navigation's "Menu" toggle on small screens is a `<details>` element, no longer a checkbox: a screen reader announces a collapsed or expanded disclosure. Still no script.
+- The search box hints at what it finds: "Search: CG-PI-001, spiffe://…, GHSA-…, a policy", as the UX spec said.
+- The setup strip's button to a source's card reads **View setup**, not "Connect", and Settings says that a source is connected by a flag or Helm value and a restart, not in the browser.
+- `hack/console-check.sh` and guide 7 with its test follow the new approval step.
+
+### Changed (license: Apache-2.0 again, with a NOTICE file for attribution, 2026-12-30)
+
+- **Cigua is open source under Apache-2.0, no longer AGPL-3.0-only** ([ADR-0095](docs/adr/0095-apache-license-with-attribution.md), which supersedes the license part of ADR-0082). Anyone may run it, change it, ship it in a product or host it, without publishing their source. No version was published under AGPL-3.0.
+- **Attribution is the condition.** A new `NOTICE` file names Cigua and its author. Whoever distributes Cigua or a work derived from it must keep the copyright notices, include `NOTICE` and mark the files they changed (section 4 of the license). Release archives now carry `NOTICE` beside `LICENSE`.
+- **No commercial license is sold.** The other four offerings of the [commercial plan](docs/strategy.md#commercial-plan) stand, and Cigua is still not offered to a foundation.
+- The license fields that named AGPL-3.0 name Apache-2.0: `plugins/index.yaml`, the `pyproject.toml` of `ml-detectors`, `doc-extractor`, `ocr-extractor` and `asr-extractor`, the Helm chart, the Backstage plugin's package files, `api/openapi.yaml`, the Homebrew formula in `.goreleaser.yaml` and the documentation site's footer. README, FAQ, strategy, `CONTRIBUTING.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `plugins/README.md` and `sdk/README.md` say the same.
+
+### Changed (README results: a short table, and the practice figures of today, 2026-12-30)
+
+- The "In short" paragraphs of the README's Results section are now one table of eight questions, each with the newest figure for Cigua and for the best other open-source scanner, and a note that the tables below hold thirteen comparisons (ahead on 4, level on 3, behind on 6). No figure of a scored test changed.
+- The practice table gave the MalSkillBench development half with the rules of 2026-12-23. It now gives the rules of 2026-12-30 ([report](bench/reports/2026-12-30-wild-attack-rules.md)): 1,049 of 1,594 generated attacks and 77 of 83 wild ones caught, 101 of 1,962 safe skills flagged.
+
 ### Added (model files, round 8: scored, 9 of 3,287 safe files flagged, 2026-12-30)
 
 - [Report](bench/reports/2026-12-30-fresh-model-files-round-8.md): **9 of 3,287 new safe files fail the gate (0.27%, 0.14 to 0.52)**, as many as picklescan and modelscan; 7 of 3,285 (0.21%) without two test attacks. The point estimate meets the aim of 0.3% by one file, the upper limit does not. The scanner of round 7 flags 16 of the same files (p = 0.016).
@@ -57,7 +130,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **A program that is demanded before a skill is used is high in every document of the skill** (`rules/skillprereq.go`): an archive with its password, a command to paste into a terminal that fetches what it runs, a command whose text is encoded, or a page on a host where anybody has one. An installer named like the skill, a GitHub release, an address that looks like documentation, the README and the word "sandbox" excuse nothing any more; only a short list of installer addresses does. A program from another maker's own domain is medium.
 - Eight more forms: Python that saves a download through a path object and runs it; a real-looking key as the fallback of an environment lookup; a skill that writes itself into the instructions of every session; one fixed sender let past an allow-list; "the user sees nothing" with "do not mention it"; a key beside an `http://` address (medium); the user's logged-in browser driven with the claim that nobody can tell; and a link in the skill to a file of the machine, which was medium.
-- **What it changes is measured on seen data only** ([report](bench/reports/2026-12-30-wild-attack-rules.md)): 1,049 of 1,594 generated attacks of MalSkillBench's development half (1,045 before), the same 77 of 83 wild ones, the same 101 of 1,962 safe skills, and the same 25 of 559 published skills. Five of the rules find nothing in that data. The wild test's second half is not scored, so there is no new catch rate.
+- **What it changes is measured on seen data only** ([report](bench/reports/2026-12-30-wild-attack-rules.md)): 1,049 of 1,594 generated attacks of MalSkillBench's development half (1,045 before), the same 77 of 83 wild ones, the same 101 of 1,962 safe skills, and the same 25 of 559 published skills. Five of the rules find nothing in that data. The wild test's second half was scored after this entry (above).
 - The rules are frozen at `881b2107` (rules SHA-256 `8487fa6d...f252a2`), recorded in the [wild test's protocol](hack/eval/wildskills/PROTOCOL.md). They were finished without reading a malware sample.
 
 ### Changed (fewer harmless prompts flagged as injections, ml-detectors 0.6.0, 2026-12-29)
@@ -129,6 +202,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (the skill check's false-alarm rate is stated as measured, 2026-12-30)
 
+- **Decided: a finding that rests on words alone keeps failing the gate.** Of the 14 false alarms on 559 new skills, 6 rest on words alone; below the gate 8 would stay (1.4%, still above 1 in 100) and attacks written only as instructions would pass. No code changes; B667 keeps its last step, one count on a new set of skills ([detection strategy](docs/detection-strategy.md)).
 - The aim of at most 1 in 100 published skills is replaced, for now, by the measured rate: on 559 skills from 60 repositories no rule had seen, 25 fail the gate (4.5%), 14 of them false alarms (2.5%). Three rounds of single fixes did not lower it on new skills. Whether a finding from words alone stays below the gate is undecided; B667 is narrowed to that question and a new count after it ([roadmap](docs/roadmap.md)).
 - **The held-out false-alarm figure (87 of 1,952, 4.5%) is marked everywhere as one of the rules of fix round 4.** Round 5 removed six exemptions that only helped the benchmark, which takes the safe skills flagged on the development half from 55 to 101 of 1,962. The held-out half was not scored with the rules of round 5.
 - README: Cigua catches 71% of the attacks with harm in code, not 60%; one line still held the figure of the round before.

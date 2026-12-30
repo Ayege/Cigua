@@ -4,7 +4,7 @@
   {{template "meter" (list (print $o.Connected " of " $o.SetupTotal " sources connected") (segs $o.SetupTotal $o.Connected "ok"))}}
   <span>{{$o.Connected}} of {{$o.SetupTotal}} sources connected</span>
   {{with index $o.Setup 0}}<span class="grow" title="Connect {{.Name}} to see {{.Shows}}.">Next: connect {{.Name}}<span class="more-text"> to see {{.Shows}}</span>.</span>
-  <a class="btn btn-sm" href="/sources#src-{{.Key}}">Connect<span class="sr"> {{.Name}}</span></a>{{end}}
+  <a class="btn btn-sm" href="/sources#src-{{.Key}}">View setup<span class="sr"> of {{.Name}}</span></a>{{end}}
   <a class="btn btn-sm btn-quiet" href="/sources">All integrations</a>
   <form method="post" action="/setup/hide"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn btn-sm btn-quiet" type="submit">Hide<span class="sr"> the setup strip</span></button></form>
 </section>{{end}}

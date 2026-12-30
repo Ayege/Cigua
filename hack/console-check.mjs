@@ -128,8 +128,8 @@ eq(await here(), "/", "the link signs in and drops the token from the address");
 
 step("menu closed at 700 px");
 const menu = async () => ({
-  open: await js(() => document.querySelector("#navt").checked),
-  toggle: await visible("label.navl"),
+  open: await js(() => document.querySelector("details.navd").open),
+  toggle: await visible("summary.navl"),
   nav: await visible("nav.nav"),
   foot: await visible(".side-foot"),
 });
@@ -140,7 +140,7 @@ ok((await visible("nav.nav a")).every((v) => !v), "a link of the closed menu is 
 await shot("menu-closed-700");
 
 step("menu opened by a click");
-await click("label.navl");
+await click("summary.navl");
 eq(await menu(), { open: true, toggle: [true], nav: [true], foot: [true] }, "the open menu");
 const links = (await text("nav.nav .nav-items a span:first-child"));
 for (const want of ["Overview", "Approvals", "Findings", "Agents", "Coverage", "Audit log"]) {
@@ -150,22 +150,22 @@ ok((await visible("nav.nav .nav-items a")).every(Boolean), "a link of the open m
 eq(await visible(".side-foot a"), [true], "the Settings link");
 eq(await text('nav.nav a[aria-current="page"]'), ["Overview"], "the current page in the menu");
 eq(await text('nav.nav a[href="/approvals"] .nav-count'), ["1 need action"], "the count beside Approvals");
-await fits("nav.nav a, .side-foot a, label.navl", "the open menu at 700 px");
+await fits("nav.nav a, .side-foot a, summary.navl", "the open menu at 700 px");
 await shot("menu-open-700");
 await click("details.nav-more > summary");
 ok((await visible("details.nav-more a")).length > 0 && (await visible("details.nav-more a")).every(Boolean), "More shows no links");
-await click("label.navl");
+await click("summary.navl");
 eq(await menu(), { open: false, toggle: [true], nav: [false], foot: [false] }, "the menu closed again");
 
 step("menu from the keyboard");
 await go("/");
 let focused = "";
-for (let i = 0; i < 6 && focused !== "navt"; i++) {
+for (let i = 0; i < 6 && focused !== "navl"; i++) {
   await press("Tab");
-  focused = await js(() => document.activeElement.id);
+  focused = await js(() => document.activeElement.className);
 }
-eq(focused, "navt", "Tab reaches the menu toggle");
-eq(await js(() => getComputedStyle(document.querySelector("label.navl")).outlineStyle), "solid", "the focused toggle has an outline");
+eq(focused, "navl", "Tab reaches the menu toggle");
+eq(await js(() => getComputedStyle(document.querySelector("summary.navl")).outlineStyle), "solid", "the focused toggle has an outline");
 await press("Space");
 eq((await menu()).nav, [true], "Space opens the menu");
 await press("Space");
@@ -173,8 +173,8 @@ eq((await menu()).nav, [false], "Space closes the menu");
 
 step("menu at a phone's width, and a link followed from it");
 await size(390, 800);
-await click("label.navl");
-await fits("nav.nav a, .side-foot a, label.navl", "the open menu at 390 px");
+await click("summary.navl");
+await fits("nav.nav a, .side-foot a, summary.navl", "the open menu at 390 px");
 await shot("menu-open-390");
 await loads(() => click('nav.nav a[href="/approvals"]'));
 eq(await here(), "/approvals", "the link of the menu");
@@ -183,7 +183,7 @@ eq(await menu(), { open: false, toggle: [true], nav: [false], foot: [false] }, "
 step("where the toggle starts");
 for (const [width, folded] of [[900, true], [901, false], [999, false]]) {
   await size(width);
-  eq(await visible("label.navl"), [folded], `the toggle at ${width} px`);
+  eq(await visible("summary.navl"), [folded], `the toggle at ${width} px`);
   eq(await visible("nav.nav"), [!folded], `the navigation at ${width} px`);
   await fits("nav.nav a, .appr, .decide button, .decide input", `approvals at ${width} px`);
 }
