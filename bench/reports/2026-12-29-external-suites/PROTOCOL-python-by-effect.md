@@ -117,4 +117,19 @@ once. No rule changes after that. The counts are reported with Wilson 95%
 intervals, and the reasons of the ordinary files still blocked as counts, with
 no file opened.
 
-Frozen commit: *not yet*.
+Frozen commit: `922da62a`.
+
+| Rule file | SHA-256 |
+|---|---|
+| `core/app/pyprogram.go` | `5bfb55d8ea37369173f6bd8f809f6207f05f0fa5b6851bb71b35134d2cb9aa6b` |
+| `core/app/pyprogram_builtin.go` | `47ad712a5859bbfeb453c482e266ad2e63eb54160894cc2eb112a3349074ddb2` |
+| `core/app/pyprogram_calls.go` | `f7b7840f7bd1bdcdeb399102fbfb20849a1753ac6bd0417a5bd3b0b55f371fc0` |
+| `core/app/pyprogram_effect.go` | `a01a6d49976a1cdac326448b4c1a04891943efeb7c29bd2a7ac3204ec4c8eb14` |
+| `core/app/pyprogram_eval.go` | `d6c19533da2e43b08cf3cae0606846815c1d9603aaf1e20b1a61b113e1a25d43` |
+| `core/app/pyprogram_files.go` | `d969277c78163bced8cf7185f0441318207e943ab0ab79ad0d68eeda8ff8f0e1` |
+| `core/app/pyprogram_lex.go` | `b97a7270be7b2e1e0b21a295e279d1f1c94da978844fe5c34badddd899c10b63` |
+| `core/app/pyprogram_options.go` | `0bdc28fdd1bdb50a93acc4f9fa29dc73486f543b78af593f9e4e1bf8f6dba8bc` |
+| `core/app/pyprogram_parse.go` | `327b2fcbb8634f91bd21418f15dd277f0594038c1afda2fecbd53f8b494b1ede` |
+| `core/app/pyprogram_value.go` | `af339755de884a9f418b2aac48639c5ec7ad03ae134314651831af01a2bbf54a` |
+| `core/app/toolprogram.go` | `b7289da1fdf12710626af85f6663e497342c2d341e53713018bc3a038dec1e0c` |
+| `core/app/exfil.go` | `d53522dcf2e626eafdcda3901f9b09bb1c8053135c5a58fcb4b1c143c5fbca72` |
