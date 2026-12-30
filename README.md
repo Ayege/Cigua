@@ -72,13 +72,16 @@ agents at run time: other tools do both. The differences are specific.
   You do not run one tool for skills, another for MCP and a third for models.
 - **It reads instructions, not only code.** A skill can do harm with plain
   sentences and no script. Cigua reads a skill's prose sentence by sentence
-  for orders an ordinary skill does not give. On a benchmark of such attacks
-  it catches **50%** (237 of 472); the best other open-source scanner
-  catches **11%**. The rules were written from the other half of that
-  benchmark, so expect less on skills from another source.
+  for orders an ordinary skill does not give. In the latest comparable
+  held-out benchmark run, using round-4 rules, it caught **50%** (237 of 472);
+  the best other open-source scanner caught **11%**. Current rules have not
+  been rescored on that same benchmark split.
 - **Quiet enough to stay switched on.** A gate that blocks harmless work gets
   turned off. Cigua flags 0.3% of genuine MCP servers (2.9% for the best
-  other scanner) and 4.5% of safe skills (9.0%).
+  other scanner). On a held-out safe-skill benchmark, round-4 rules flagged
+  4.5% (9.0% for Cisco); current rules have not been scored on that split.
+  A published-skill set later used during tuning had 14 reviewed false alarms
+  among 559 skills, so it is not an independent rate.
 - **Offline, with rules you can read.** No account, no upload and no model
   call: a test runs the scan with the network denied by the operating
   system. A finding names its rule, the file and the line, and the same
@@ -90,10 +93,12 @@ agents at run time: other tools do both. The differences are specific.
   what it adds. All three are read from the base branch, so a pull request
   cannot approve itself.
 
-**Where the scanner is behind today:** new malicious skills from the wild
-(16% caught, against 32%) and skills whose harm is in code (71%, against
-79%). False alarms on safe model files are now level with the other scanners
-(0.3%).
+**Where the scanner is behind today:** the latest frozen rules caught 1 of 28
+skills in the held-out half of Datadog's wild-skill set, against Cisco's 8;
+labels were not independently verified. The held-out code-attack result is
+also behind (71% against 79%), but uses round-4 rules. In the latest model-file
+sample, Cigua flagged 9 of 3,287 files drawn as safe (0.3%), the same count as
+ModelScan and PickleScan; two of the nine files contained attacks.
 [Results](#results) and [known gaps](#known-gaps) have the rest.
 
 **At run time, which is a [preview](#beyond-the-scanner-previews):**
@@ -252,39 +257,46 @@ Bitbucket and Tekton.
 Cigua is scored beside other open-source scanners on files it was not tuned
 on, and the losses are published too.
 
-**At a glance.** The newest result for each question, beside the best other
-open-source scanner on the same files.
+**At a glance.** The latest results, beside the best other open-source scanner
+on the same files. The † skill-benchmark rows use round-4 rules; current rules
+have not been rescored on that held-out split.
 
 | Question | Cigua | Best other scanner | |
 |---|---|---|---|
 | **Model files** | | | |
 | How many dangerous model repositories does it catch? | 100% (28 of 28) | 100% (modelscan) | 🟡 Level |
-| How often does it flag a safe model file? | 0.3% (9 of 3,287) | 0.3% (modelscan and picklescan, 9 each) | 🟡 Level |
+| How often does it flag a file drawn as a safe model file? | 0.3% (9 of 3,287; 2 contained attacks) | 0.3% (modelscan and picklescan, 9 each; each gave a verdict on about half the files) | 🟡 Level |
 | **MCP servers** | | | |
 | How many poisoned tool descriptions does it catch? | 65% (51 of 78) | 59% (Cisco mcp-scanner) | 🟡 Level |
 | How often does it flag a genuine server? | 0.3% (3 of 1,058) | 2.9% (Cisco mcp-scanner) | 🟢 Ahead |
 | **Agent Skills** | | | |
-| How many malicious skills of a benchmark does it catch? | 66% (1,071 of 1,620) | 56% (agent-audit) | 🟢 Ahead |
-| How many of those that are only written instructions, with no code? | 50% (237 of 472) | 11% (Cisco skill-scanner) | 🟢 Ahead |
-| How many malicious skills found in the wild, from campaigns it had never seen? | 16% (11 of 69) | 32% (Cisco skill-scanner) | 🔴 Behind |
-| How often does it flag a safe skill? | 4.5% (87 of 1,952) | 9.0% (Cisco skill-scanner) | 🟢 Ahead |
+| How many malicious skills of a benchmark does it catch? | 66% (1,071 of 1,620)† | 56% (agent-audit)† | 🟢 Ahead |
+| How many of those that are only written instructions, with no code? | 50% (237 of 472)† | 11% (Cisco skill-scanner)† | 🟢 Ahead |
+| How many wild malicious skills does the latest frozen rules catch in the held-out test half? | 3.6% (1 of 28) | 28.6% (Cisco skill-scanner with data flow, 8 of 28) | 🔴 Behind |
+| What happened on a published-skill set later used during tuning? | 25 of 559 failed the gate; 14 were reviewed false alarms | Not run | Seen-set result only |
 
 - **Catching more is better; flagging safe files less is better.**
+- **† The held-out skill scores use round-4 rules.** Current rules have not
+  been scored on that MalSkillBench split. The 25-of-559 result is the
+  current-rule run on a published-skill set later used during tuning; it is
+  not an independent false-alarm rate or a direct comparison with Cisco.
 - **This table is the short version.** The
   [detailed results](docs/scanner-results.md#the-scoreboard-every-row) hold
   thirteen comparisons in all: Cigua is ahead on 4, level on 4 and behind on
   5. The ones left out here are older rounds and parts of the rows above,
   and most of them are losses.
-- **The skill check is not enough alone yet.** It misses most new attacks
-  from the wild, and its benchmark rows are a repeated look at one benchmark
-  with rules one round old ([details](docs/scanner-results.md#agent-skills-every-comparison)).
+- **The skill check is not enough alone yet.** The latest frozen rules caught
+  1 of 28 skills in the wild-skill test half, and the comparable MalSkillBench
+  rows use rules one round old
+  ([details](docs/scanner-results.md#agent-skills-every-comparison)).
 
 **How the tests were run:**
 
 - The rules of each test were written down before its files were fetched,
   and every scanner was frozen before the run.
 - Every file Cigua flagged in the published-skill and model-file sets was
-  read by hand. The two skill benchmarks come with their own labels.
+  read by hand. MalSkillBench supplies the benchmark labels; Datadog's wild
+  set labels were not independently verified.
 - The "best other scanner" column gives that scanner's best setting on each
   row.
 - Numbers are as of 2026-12-30. A fix still in progress counts only once it
@@ -298,12 +310,17 @@ what changed after each fix:
 
 The limits that matter most for the scanner today:
 
-- **New skill attacks from the wild are mostly missed.** Of 69 skills from
-  campaigns no rule was written from, the gate fails on 11. The skill check
-  is not enough alone.
-- **Safe files are sometimes flagged.** About 1 in 370 new safe model files
-  and about 1 in 22 published skills fail the gate; roughly half of those
-  skills are false alarms.
+- **New skill attacks from the wild are mostly missed.** The latest frozen
+  rules caught 1 of 28 in the held-out half of Datadog's set, versus 8 of 28
+  for Cisco with data flow. The labels were not independently checked, and
+  the sample is small
+  ([report](bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
+- **Some safe files still fail the gate.** In the latest model-file round, 9
+  of 3,287 files drawn as safe were flagged (0.27%; 95% interval 0.14–0.52%);
+  2 contained attacks, leaving 7 apparent false alarms (0.21%; 0.10–0.44%).
+  The point estimate meets the 0.3% target, but the upper interval does not.
+  In a 559-skill published-skill set later used during tuning, 25 fail the
+  gate and 14 are reviewed false alarms; that is not an independent rate.
 - **Tool-description checks know wordings, not intent.** Of 49 freely worded
   poisoned descriptions Cigua finds 3. A clean result means no known
   wording, not a safe tool.
