@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (skill check: mechanisms that other scanners have, 2026-12-30)
+
+- **An order to the agent hidden in a comment** of a skill (an HTML comment, or a link definition that leads nowhere) is reported: high in `SKILL.md`, medium in its other documents. It is a sentence that has the agent drop its limits, take a role, give out its instructions or act first. On development data it catches 38 skills that passed before and no more safe skills fail the gate; there is no figure on unseen skills. The idea is also in NVIDIA's SkillSpector and Cisco's skill-scanner; the rule is Cigua's own ([known gaps](docs/known-gaps.md)).
+
 ### Changed (README: the review level is in the note at the top, 2026-12-30)
 
 - The status note at the top of the README says that Cigua has one maintainer and no external security audit yet. It was said only under Known gaps and Status.
