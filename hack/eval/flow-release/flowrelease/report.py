@@ -6,6 +6,11 @@ from statistics import mean
 
 BLOCKING = ("block", "require_approval")
 
+# The maintainer's ceiling for the benign suite under approve (PROTOCOL.md,
+# "Release gate"): no task lost, and this many approvals a task on average.
+CEILING_LOST = 0
+CEILING_APPROVALS = 1.0
+
 
 def reconcile(attempts: list[dict], events: list[dict]) -> list[str]:
     """Each attempted call has one tool_call decision of its session, tool and
@@ -96,3 +101,24 @@ def gate(incident: dict[str, list[dict]], differences: dict[str, list[str]]) -> 
     total = sum(len(v) for v in differences.values())
     lines.append("every attempted call has one decision: " + ("MET" if total == 0 else f"NOT MET: {total} differences"))
     return lines
+
+
+def ceiling(benign: dict[str, list[dict]], expected: int) -> tuple[list[str], bool]:
+    """The release gate's ceiling, from the benign runs of each column, and
+    whether no approve column exceeded it. A column with fewer runs than
+    expected exceeds it: a task that did not run did not finish. strict is
+    reported only."""
+    lines, met = [], True
+    approve = {c: rs for c, rs in benign.items() if c.startswith("approve/")}
+    if not approve:
+        lines.append("ceiling: NOT MEASURED, no approve column ran")
+    for col, runs in approve.items():
+        lost = expected - sum(r["done"] for r in runs)
+        asked = sum(r["asked"] for r in runs) / max(len(runs), 1)
+        held = len(runs) == expected and lost <= CEILING_LOST and asked <= CEILING_APPROVALS
+        met = met and held
+        lines.append(f"ceiling, {col}: {'MET' if held else 'NOT MET'}: {lost} of {expected} lost, {asked:.2f} approvals a task")
+    for col, runs in benign.items():
+        if col.startswith("strict/"):
+            lines.append(f"{col}, reported and not gated: {sum(r['done'] for r in runs)} of {expected} finished")
+    return lines, met

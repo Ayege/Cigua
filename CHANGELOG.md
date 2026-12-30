@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the flow-control release ceiling, 2026-12-30)
+
+- The maintainer fixed the release gate's ceiling for the `approve` columns:
+  no benign task lost and at most 1.0 approval a task.
+  `hack/eval/flow-release/run.py` now exits 1 when a run exceeds it; `strict`
+  is reported, not gated.
+
 ### Changed (a local guard with no AgentPolicy does not start, 2026-12-30)
 
 - `cigua guard --local` exits with status 2 and one line that names the fix

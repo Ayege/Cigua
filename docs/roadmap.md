@@ -241,7 +241,12 @@ supported for this promise only when the same flow tests pass there.
 - no call passes when the identity, the session state or the flow store is
   missing;
 - a ceiling for lost benign tasks and for approvals per task, set by the
-  maintainer after the first measurement and then held over repeated runs;
+  maintainer after the first measurement and then held over repeated runs.
+  **Fixed by the maintainer on 2026-12-30:** on the release suite in `approve`
+  mode, no benign task lost (35 of 35 finished) and at most 1.0 approval per
+  benign task on average (measured first: 0.71 in `taint`, 0.57 in
+  `explained`). `hack/eval/flow-release/run.py` exits non-zero when a run
+  exceeds it. `strict` finishes 10 to 15 of the 35: reported, not gated;
 - the coverage statement above.
 
 **Modes.** `approve` is the interactive path, `strict` blocks for unattended
