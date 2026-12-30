@@ -286,3 +286,20 @@ them, so rules may be written from it, and they are no unseen test.
 
 **Storage** is as above: on the lab only, never run, read as text, deleted
 after the round.
+
+## Added 2026-12-30: the half to read may be on an AWS worker
+
+The lab went offline during the reading, and the maintainer asked for the work
+to be done on AWS. For the **half to read** only, "on the test lab only" now
+also allows one worker machine of the project's own AWS sandbox:
+
+- only the archives of the half to read are fetched to it, by name; the test
+  half's archives are never downloaded there;
+- the machine holds no cloud credential and no instance role;
+- the samples are read as text in a folder of their own, without an execute
+  bit, and never run; nothing is copied to a developer's machine;
+- the folder is deleted when the reading ends, before the machine's own
+  shutdown at the latest.
+
+Where the test half is scored is decided, and written here, before it is
+scored.
