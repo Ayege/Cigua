@@ -28,7 +28,8 @@ env:
 # has a timeout, so a hung test costs minutes and not the six-hour default.
 jobs:
   # The jobs that only code can break are skipped when a change touches
-  # documentation only (hack/ci-changes.sh). gates, the chart checks and the
+  # documentation only, or only the folders whose own jobs always run
+  # (hack/ci-changes.sh). gates, the chart checks and the
   # SDK jobs always run: they read docs/ (backlog-check, reference-check,
   # docs/reference/metrics.md) or take seconds. A failure here skips nothing.
   changes:

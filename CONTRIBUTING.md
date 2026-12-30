@@ -103,7 +103,8 @@ gives `make ci` the other packages (`TEST_PKGS`). `make fuzz` runs in three
 ([hack/fuzz-shard.sh](hack/fuzz-shard.sh)). `make ci` and `make fuzz` on your
 machine still run everything.
 A change that touches documentation only (`docs/`, `mkdocs.yml`, root
-Markdown, a folder's `README.md`) skips `race-rules`, `contracts`, `quality`,
+Markdown, a folder's `README.md`), or only `console/`, `sdk/typescript/` and
+`hack/docs/site/`, whose jobs always run, skips `race-rules`, `contracts`, `quality`,
 `fuzz`, `lint`, `compliance` and `plugins`; `gates` always runs
 ([hack/ci-changes.sh](hack/ci-changes.sh)). A Go job in a workflow starts with
 `uses: ./.github/actions/go` and a `cache-name`, not `actions/setup-go`: jobs

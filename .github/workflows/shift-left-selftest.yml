@@ -2,10 +2,15 @@
 # vulnerable fixture repo and pass on the clean one.
 name: shift-left self-test
 
+# Not on a change to docs/, mkdocs.yml or root Markdown only: the scanner is
+# built from code and the fixtures are in examples/. No check here is a
+# required one, so a pull request that skips the workflow is not left waiting.
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "mkdocs.yml", "*.md"]
   pull_request:
+    paths-ignore: ["docs/**", "mkdocs.yml", "*.md"]
 
 permissions:
   contents: read
