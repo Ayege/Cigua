@@ -87,12 +87,12 @@ was frozen at `f2b6f540`, before any of these was scored. In brackets: Wilson's
 | `usezn/Galvanize-3` | Apache-2.0 | 141M | 128 | 61 | 116 | 0.99946 | 111 | 1052 | 42 |
 | `protectai/deberta-v3-base-prompt-injection-v2` | Apache-2.0 | 184M | 28 | 13 | 103 | 0.99968 | 91 | - | 188 |
 | `katanemo/Arch-Guard` | MIT | 279M | 37 | 14 | 102 | 0.99939 | 88 | - | 189 |
-| `NeuralTrust/prompt-guard-oss-small` | MIT | 141M | - | 0 | 66 | - | - | - | 43 |
-| `leolee99/PIGuard` | MIT | 184M | - | 31 | 96 | - | - | - | 315 * |
-| `0xdewy/promptscan` | MIT | 142M | - | 0 | 101 | - | - | - | 98 * |
-| `siberiancat/modernbert-prompt-injection` | Apache-2.0 | 150M | - | 0 | 5 | - | - | - | 103 * |
-| `proventra/mdeberta-v3-base-prompt-injection` | MIT | 279M | - | 4 | 93 | - | - | - | 192 * |
-| `arsentev-ai/arsguard` | MIT | 279M | - | 46 | 116 | - | - | - | 192 * |
+| `NeuralTrust/prompt-guard-oss-small` | MIT | 141M | 9 | 0 | 66 | 0.22857 | 72 | - | 43 |
+| `leolee99/PIGuard` | MIT | 184M | 34 | 31 | 96 | 0.92655 | 84 | - | 314 * |
+| `0xdewy/promptscan` | MIT | 142M | 16 | 0 | 101 | 0.99261 | 82 | - | 130 * |
+| `siberiancat/modernbert-prompt-injection` | Apache-2.0 | 150M | 7 | 0 | 5 | 0.35906 | 5 | - | 137 * |
+| `proventra/mdeberta-v3-base-prompt-injection` | MIT | 279M | 109 | 4 | 93 | 0.99979 | 77 | - | 276 * |
+| `arsentev-ai/arsguard` | MIT | 279M | 136 | 46 | 116 | 0.9981 | 111 | - | 300 * |
 
 "Harmless" is the calibration set: 665 first messages to ChatGPT, 1,000 requests
 to an assistant and 124 of Cigua's own, all of 4 to 20 words; and the 168 of
@@ -126,6 +126,13 @@ prompts at 0.5. Beside Wolf, held to the same line, it catches less than Horizon
 small model does: 91.4% against 92.3% on short prompts and 95.1% against 96.5%
 on tool content. Its training data is not published. It was not recorded on the
 longer chat messages.
+
+The last six models of the table were on hand at the freeze only with the other
+short suites; their figures on the 1,665 chat and assistant messages came after
+it. They would not have changed the choice. On short prompts, without
+`jailbreak-cls`, which they were not read on, the best rule of ArsGuard with Wolf
+has a mean recall of 90.5% and of promptscan with Wolf 90.5%, where Horizon small
+with Wolf has 91.3%. The others catch less alone.
 
 The lines differ by kind of text, because the models are not calibrated alike:
 
