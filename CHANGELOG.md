@@ -5,6 +5,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (brand: an animated logo, 2026-12-30)
+
+- The README and the documentation home page show the logo animated: the leaflets of the frond
+  come out one by one from the base, the palmchat flies in over the word and lands, and the
+  frond sways on. `docs/assets/logo-animated.svg` and `logo-animated-dark.svg` are CSS inside
+  the SVG (11 KB each), play the arrival once and stop for a reader who asked for reduced
+  motion. `docs/assets/logo.gif` and `logo-dark.gif` are the same as a 9-second loop for places
+  that take no SVG. All four are made from the still logo by `hack/brand/animate.py`; the still
+  files and the console's logo are unchanged.
+
 ### Changed (README: the blind round on planted skill attacks and the judge's rows, 2026-12-30)
 
 - The README's results table gains two rows from the round scored once on the unread half of the planted attacks, with the rules alone and with the opt-in judge side by side: the rules catch 10 of 263, Cisco's skill-scanner 65 (12 without the skills it fails only for a file it cannot read), and Cigua with the opt-in LLM judge 109; 11 of 263 harmless published skills fail with the rules, 16 with the judge and 38 with Cisco. The notes under the table say that the judge is not the default scan, what it cost, that two of its runs disagree on 22 of 251 attacks, and that Cisco is ahead by attack family when all its failures are counted.
