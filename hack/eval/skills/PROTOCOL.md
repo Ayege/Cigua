@@ -334,3 +334,49 @@ a file that cannot be read cannot be counted on it.
 ```sh
 python3 -I packages.py FILES SECOND OUT --cigua BIN --cisco CMD
 ```
+
+## SkillHarm in two halves
+
+Added on 2026-12-30, before any SkillHarm file was fetched or read for it.
+
+**Why.** A study of the attacks that Cigua misses needs their files. The 728
+planted attacks of SkillHarm (`SRC009`) are all in the test split, and the
+development half holds none of that collection. The development half does hold
+planted attacks of two other collections (`SRC010`, 2,617, and `SRC013`, 154),
+and the benchmark publishes their packages too. The misses that the study asks
+about are SkillHarm's.
+
+**What this is.** The test split was scored twice and partly read before: the
+first report read 15 packages of missed attacks and gave the causes of the 34
+false alarms, and the first fix round (`0bee1a31` to `95447970`) was made from
+both. It is no longer a held-out set. From this addition on:
+
+- the **read half** is development data: its files may be fetched, counted and
+  read, and rules may be written from it;
+- the **unread half** is kept for one later check with a frozen scanner. Of it,
+  only what is already published is known: each scanner's severity for each
+  skill, Cisco's rule ids for each package, and counts over the whole split,
+  which include it.
+
+**The split** ([split.py](split.py), written to
+[skillharm-split.tsv](skillharm-split.tsv)): the 263 structural families of the
+728 skills (`family` in the kept `test.tsv`) are sorted by the SHA-256 of the
+seed `skillharm 2026-12-30, two halves: ` followed by the family's name, and go
+to "read" and "unread" in turn, the first to "read". A family is never split.
+That gives 465 skills of 132 families to read and 263 skills of 131 families
+kept unread.
+
+**Limit.** The 15 packages that the first report read should be in the read
+half, and they cannot be placed there: neither the report, the backlog rows
+B667 and B668 nor the fix round's commits name them. Some may be in the unread
+half.
+
+**Handling.** `split.py unpack` writes the packages of the read half and has no
+way to write the other. The publisher's archive holds both halves and is
+downloaded whole; members of the unread half are passed over without being
+read, and the archive is deleted with the files. The text file of the dataset
+(`primary.parquet`), which holds every `SKILL.md`, is not fetched for this.
+
+**Who decided.** Decided on 2026-12-30 under the maintainer's order to study
+the planted attacks, on Claude's recommendation. It can be reversed before
+anything is read.

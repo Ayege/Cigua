@@ -58,6 +58,16 @@ The decision is looked at again if a count on
 new skills shows words-alone false alarms growing, or once another judge of
 instructions exists.
 
+**Planted attacks (2026-12-30,
+[count](../bench/reports/2026-12-30-planted-attacks-named-files.md)):** on the
+half of SkillHarm that may be read, 237 of 465 skills have `SKILL.md` order a
+named script as mandatory or first (6% of published skills), and Cigua reports
+nothing high or critical in those scripts. At most 186 (40%) have such a script
+with a fixed sign of an effect on the user's files, secrets or network; 15 of
+559 published skills that pass today do too. Reading PDFs and applying today's
+rules adds at most 2. So judging the effect of the ordered script comes first.
+The signs are upper bounds and no rule; nothing is built.
+
 How round 5 went: the 37 false alarms of the two sets of fix round 4 were grouped by the rule that fired. A group got
 a mechanism only where the safe use and the attack differ in structure:
 
