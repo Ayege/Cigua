@@ -134,8 +134,8 @@ approval that expired. Each states the action and whether a call passed.
 Every call the scripted agent attempted (each reply the stand-in model sent)
 must match one guard decision in the decision log: one `tool_call` decision of
 the same session, tool and argument digest; or, when the guard refused the whole
-reply before it came to the call, one blocking decision for that exchange. A
-missing, extra or different one is listed.
+reply before it came to the call, a blocking decision on that reply, joined by the
+request id the agent was given. A missing, extra or different one is listed.
 
 ## Changes after a first result
 
@@ -169,6 +169,11 @@ missing, extra or different one is listed.
   no guard, median and 95th percentile. Approvals naming a source: every approval
   asked for is counted, those of the self-approval attacks included, and one without
   a source is counted under the guard's stated reason.
+
+- **Reconciliation (2026-12-30):** a refused reply may have two blocking decisions,
+  one for its text and one for its calls, which are inspected apart. The rule wanted
+  exactly one and listed such a call as having none. Found on a run with a live model;
+  no reply of this suite has both.
 
 ## Release gate
 

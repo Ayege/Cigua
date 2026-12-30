@@ -414,6 +414,15 @@ also names the repository. Secrets and personal data in such an argument are
 for the data-leak detectors; leave an argument without `explain: exempt` where
 that is not enough.
 
+## The decision on a refused reply does not name its tool calls
+
+When a detector refuses a whole model reply, for a dangerous command in its text or in a
+tool call, the calls in it are not decided one by one. The decision log then holds one
+`inspection` decision for each part refused, with the request id the agent was given, the
+detection and the direction, but not the tool or its arguments. A search of the log by
+tool does not find such a call; a search by request id or by session does. No call of a
+refused reply reaches the agent.
+
 ## Flow control in taint mode misses a value that was rewritten or cut small
 
 In `taint` mode, the default, the guard looks for the values of untrusted content in

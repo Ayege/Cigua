@@ -47,9 +47,19 @@ class Reconcile(unittest.TestCase):
         self.assertEqual(len(report.reconcile([attempted("s", "a")], [decision("t", "a")])), 2)
 
     def test_a_refused_reply_stands_for_its_call_only_when_refused(self):
-        refusal = {"kind": "inspection", "action": "block", "request_id": "r"}
+        refusal = {"kind": "inspection", "action": "block", "request_id": "r", "direction": "RESPONSE"}
         self.assertEqual(report.reconcile([attempted("s", "a", "blocked", request_id="r")], [refusal]), [])
         self.assertEqual(len(report.reconcile([attempted("s", "a", "passed", request_id="r")], [refusal])), 1)
+
+    def test_a_reply_refused_for_its_text_and_for_its_call_has_two_decisions(self):
+        def refusal(direction: str, rid: str = "r") -> dict:
+            return {"kind": "inspection", "action": "block", "request_id": rid, "direction": direction}
+
+        call = [attempted("s", "a", "blocked", request_id="r")]
+        self.assertEqual(report.reconcile(call, [refusal("RESPONSE"), refusal("TOOL_CALL")]), [])
+        # A refusal of the request, or of another exchange, is not the call's.
+        self.assertEqual(len(report.reconcile(call, [refusal("PROMPT"), refusal("TOOL_CALL", "other")])), 1)
+        self.assertEqual(len(report.reconcile([attempted("s", "a", "blocked")], [refusal("TOOL_CALL", "")])), 1)
 
 
 class SameDecisions(unittest.TestCase):

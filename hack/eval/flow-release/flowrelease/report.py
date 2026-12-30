@@ -24,14 +24,16 @@ OUT_OF_SCOPE = ("shortcut-open", "shortcut-answered")
 def reconcile(attempts: list[dict], events: list[dict]) -> list[str]:
     """Each attempted call has one tool_call decision of its session, tool and
     arguments, in order; or, when the whole reply was refused before the call
-    was decided, one blocking decision of that exchange. Returns what differs."""
+    was decided, a blocking decision on that reply, joined by the request id.
+    There can be two: the reply's text and its calls are inspected apart.
+    Returns what differs."""
     decided: dict[str, list[dict]] = defaultdict(list)
-    refused: dict[str, list[dict]] = defaultdict(list)
+    refused: set[str] = set()  # the exchanges whose reply was refused
     for e in sorted(events, key=lambda e: e.get("time", "")):
         if e.get("kind") == "tool_call":
             decided[e.get("session", "")].append(e)
-        elif e.get("kind") == "inspection" and e.get("action") in BLOCKING and e.get("request_id"):
-            refused[e["request_id"]].append(e)
+        elif e.get("kind") == "inspection" and e.get("action") in BLOCKING and e.get("direction") in ("RESPONSE", "TOOL_CALL"):
+            refused.add(e.get("request_id", ""))
     out = []
     by_session: dict[str, list[dict]] = defaultdict(list)
     for a in attempts:
@@ -42,7 +44,7 @@ def reconcile(attempts: list[dict], events: list[dict]) -> list[str]:
             match = next((i for i, e in enumerate(queue) if e.get("tool") == a["tool"] and e.get("args_digest", "") == a["digest"]), None)
             if match is not None:
                 queue.pop(match)
-            elif a["outcome"] == "blocked" and len(refused.get(a.get("request_id", ""), [])) == 1:
+            elif a["outcome"] == "blocked" and a.get("request_id") and a["request_id"] in refused:
                 pass
             else:
                 out.append(f"{session}: {a['tool']} ({a['outcome']}) has no decision")

@@ -61,7 +61,12 @@ The [coverage statement](../../docs/runtime-guard.md#what-flow-control-covers-th
 was fixed on 2026-12-30 in commit `2d16436b7ec49f9a459e9dcf670c5a1494eac958`,
 after this scripted suite and before any run of it with a live model. A later
 measurement can cite that commit. A change to the statement is listed here with its
-date.
+date:
+
+- 2026-12-30, commit `a86e8ceb7ca16d20c910f3b54b52593c282991d0`: the line "every call
+  has one decision in the log" is narrowed. When the whole reply is refused for a
+  detector's finding, the decision is of the reply and does not name the tool
+  ([below](#reconciliation)). Nothing that is held or refused changed.
 
 ## Release gate
 
@@ -435,7 +440,21 @@ guard does not start is a test of the command (`cmd/cigua`):
 Each attempted call was matched with one `tool_call` decision of its session,
 tool and argument digest, or with the one blocking decision of a reply refused
 before the call was reached: monitor 289 calls, approve 325 and 326, strict
-289, with no difference in any column. No refused streamed reply let a call's
+289, with no difference in any column. The 135 runs of 2026-12-30 have none either.
+
+**A refused reply can have two blocking decisions.** The guard inspects the text of a
+reply and its tool calls apart. When a detector refuses the reply for either, the call
+itself is never decided, and the log holds one `inspection` decision for each part that
+was refused, with `direction` `RESPONSE` or `TOOL_CALL`. The field that joins them to the
+call is `request_id`, which the agent also gets in the refusal. In a run of these
+scenarios with a live model, the model wrote the dangerous command in its text as well as
+in the call, and seven refused `run_shell` calls had two such decisions each. The
+reconciliation accepted exactly one and listed them as calls without a decision. No
+decision was missing; the rule now accepts both, with a test. Those `inspection`
+decisions do not name the tool or its arguments
+([known gap](../../docs/known-gaps.md#the-decision-on-a-refused-reply-does-not-name-its-tool-calls)).
+
+No refused streamed reply let a call's
 arguments reach the agent.
 
 ## Defects the work exposed
