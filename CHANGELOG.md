@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Measured (skill check: a second look at MaliciousSkillBench, 2026-12-30)
+
+- **With the rules of `8a675233` Cigua catches 63 of the 839 malicious skills of the test split and flags 14 of the 545 harmless ones** ([report](bench/reports/2026-12-30-malicious-skill-bench-second-look.md)); the first look, with the rules of 2026-12-20, gave 43 and 34. Cisco's skill-scanner 2.3.3, rules only, catches 65 from `SKILL.md` alone and 173 with the whole package, and flags 22. **It is not a held-out result:** the first fix round was made from the first report's false alarms and missed packages, and 15 of the 20 false alarms that are gone were gone with that round. Of the 20 new catches 17 are generated skills; of the 728 attacks planted in real skills Cigua catches 3. No rule changed.
+- **Without Cisco's 95 failures for a file it cannot read, whole packages are 63 (Cigua) against 78 (Cisco) of 839, p = 0.11** ([section](bench/reports/2026-12-30-malicious-skill-bench-second-look.md#whole-packages-without-ciscos-unreadable-file-failures)). All 95 are attacks planted in real skills; Cigua lists the file it cannot read on every one and passes the gate. On the planted attacks Cisco stays far ahead without them (32 against 3). Looked at after the result, and the benchmark has no harmless packages to price such a failure.
+- `hack/eval/skills/second.py` joins a second look with the first and counts by rule id and reason which rules fire; the protocol's sixth measurement fixes the run, and `packages.py` with the seventh makes the split of the whole packages. `docs/scanner-results.md` and `docs/known-gaps.md` show both looks.
+
 ### Added (README: a chart of the runtime guard's false alarms, 2026-12-30)
 
 - The README's previews section shows a third chart, `guard-false-alarms`: ordinary Python files and agent-written programs blocked as tool calls, and ordinary short messages and harmless look-alikes flagged as injections, before and now, each scored once on sets nobody had read. The text under it gives what the two changes gave up.
