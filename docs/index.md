@@ -14,7 +14,7 @@ than they should, and malicious Agent Skills. One offline command gates the
 pull request, and its SARIF goes to GitHub code scanning. Open source
 (Apache-2.0), no account, and by default nothing leaves your machine.
 
-[Get started in 15 minutes](guides/01-getting-started.md){ .md-button .md-button--primary }
+[Get started in 20 minutes](guides/01-getting-started.md){ .md-button .md-button--primary }
 [See the results](scanner-results.md){ .md-button }
 [Read the FAQ](faq.md){ .md-button }
 

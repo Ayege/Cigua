@@ -16,6 +16,39 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Fixed (docs: the privacy statements name the opt-in LLM judge, 2026-12-30)
 
 - The FAQ, the README, the site's home page and guide 1 said without exception that a scan sends nothing. They now say that this is the default, and that `--judge claude` sends the text of skills to the Anthropic API.
+### Changed (architecture pages checked against the code, 2026-12-30)
+
+- **[C4 model](docs/c4-model.md) and [architecture](docs/architecture.md) match the code again** (last checked 2026-12-07). Corrected: the adapter, presenter, port and use-case lists (48 ports, 11 of them had no row); the guard's request order, the credential minting order and the approval sequence in the dynamic views; the guard's egress NetworkPolicy, Service ports and the source of component SVIDs (cert-manager csi-driver-spiffe by default, SPIRE for agents); the console's page groups; the CLI command table. Added: NATS JetStream, the S3 audit log, the opt-in Anthropic skill judge and the signed skill indicator feed as external systems; `PolicyBundleReconciler`, `ResponsePlaybook`, A2A and reasoning binding, session identity, `GET /v1/status` and `/readyz`; interfaces I21 to I27. ADR-0042 to ADR-0046 are no longer listed as proposed, and B216 is shown closed. No code changed.
+
+### Changed (README and guides after an outside review)
+
+- **The flow-control claim says what it covers.** The README, the FAQ, the
+  strategy table, the C4 model, the test-suite list, the runtime guard
+  reference and [guide 4](docs/guides/04-secure-an-agent.md) now say that flow
+  control shows which untrusted content the arguments of a privileged or egress
+  call came from and holds that call, that a call taking nothing from such
+  content is for the allow list, and that traffic bypassing the guard is not
+  protected.
+- **The preview how-tos (guides 10, 14, 16, 17 and 20)** carry the same status
+  line as the other preview guides.
+- **A short "Try it" path near the top of the README**; "Install" points to it.
+  The Action example says what `cigua init` really writes: a source build
+  writes a placeholder, not a commit.
+- **The guide index** says which parts of an example differ from run to run;
+  the home page gives guide 1 20 minutes.
+- **Guides 2, 4 and 7 name a short path** at the top and mark their other steps
+  as optional or for an existing repository. No command changed.
+
+### Measured (skill check: a second look at MaliciousSkillBench, 2026-12-30)
+
+- **With the rules of `8a675233` Cigua catches 63 of the 839 malicious skills of the test split and flags 14 of the 545 harmless ones** ([report](bench/reports/2026-12-30-malicious-skill-bench-second-look.md)); the first look, with the rules of 2026-12-20, gave 43 and 34. Cisco's skill-scanner 2.3.3, rules only, catches 65 from `SKILL.md` alone and 173 with the whole package, and flags 22. **It is not a held-out result:** the first fix round was made from the first report's false alarms and missed packages, and 15 of the 20 false alarms that are gone were gone with that round. Of the 20 new catches 17 are generated skills; of the 728 attacks planted in real skills Cigua catches 3. No rule changed.
+- **Without Cisco's 95 failures for a file it cannot read, whole packages are 63 (Cigua) against 78 (Cisco) of 839, p = 0.11** ([section](bench/reports/2026-12-30-malicious-skill-bench-second-look.md#whole-packages-without-ciscos-unreadable-file-failures)). All 95 are attacks planted in real skills; Cigua lists the file it cannot read on every one and passes the gate. On the planted attacks Cisco stays far ahead without them (32 against 3). Looked at after the result, and the benchmark has no harmless packages to price such a failure.
+- `hack/eval/skills/second.py` joins a second look with the first and counts by rule id and reason which rules fire; the protocol's sixth measurement fixes the run, and `packages.py` with the seventh makes the split of the whole packages. `docs/scanner-results.md` and `docs/known-gaps.md` show both looks.
+
+### Added (README: a chart of the runtime guard's false alarms, 2026-12-30)
+
+- The README's previews section shows a third chart, `guard-false-alarms`: ordinary Python files and agent-written programs blocked as tool calls, and ordinary short messages and harmless look-alikes flagged as injections, before and now, each scored once on sets nobody had read. The text under it gives what the two changes gave up.
+- `hack/benchcharts` accepts a quote written as "N of M (P%)", the form the prompt-injection report uses, and still fails when the share is not the count's.
 
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
 
@@ -45,7 +78,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Fixed (docs: first run, a broken link and wording from a release review, 2026-12-30)
 
-- README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder that `cigua init` fills in.
+- README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder.
 - Guide 4 no longer says hidden instructions "are stopped before the agent reads them": a recognized one is blocked, in a named session a flagged page passes and the next privileged call waits for a person, and an unrecognized one passes, which is what the allow list and flow control are for.
 - The guide index lists guides for users and how-tos for contributors and maintainers in two tables, and gives guide 1 the 20 minutes its page gives.
 - The console page has its "In the cluster" heading again, which guide 7 links to; the documentation site builds with no warning.

@@ -1,0 +1,10 @@
+Cigua, second look: commit 8a675233 (scanner tree 85f88301)
+Cigua, first look, built again for its rule ids only: commit 2fb76ede
+b36422ca803de908e577af761a5e3f24c47c509fb87f9ba6bb3a283c5794c41b  bin/cigua
+15a3fe31233fd4b16ee58e2384f45c6a30b5a35dfab43eeb5038ce12f531736b  old-bin/cigua
+4906fd22ce3127c88a7d089014d516b07b1d45e53b66659cc24d84a4f9bc05b8  old-bin/cigua-agent-config-scanner
+f4ddf75c5d3ecdc7e5fef53f117807717c410a6a556f537aed0cc11446595949  old-bin/cigua-pickle-scanner
+primary.parquet  1d6382017f259bde0b699d402318f3c03f16b2e8ed2363a346b77a5465f06a06
+go 1.27.5 darwin/arm64, built with CGO_ENABLED=0; python 3.13.1 for the scripts
+Cisco skill-scanner and agent-audit: not run again; their severities are those of ../2026-12-20-malicious-skill-bench/
+Cisco again for packages.txt (PROTOCOL.md, seventh): skill-scanner 2.3.3 on Python 3.12.13 with the 104 pins of the first run, rules only, env -i, network denied by sandbox-exec

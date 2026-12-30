@@ -12,6 +12,8 @@ numbers (IBANs). It reports one only when its check digits are valid, so
 look-alike strings don't fire. It also finds e-mail addresses, which every
 plugin that claims the same catalog id must catch.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 30 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start),
