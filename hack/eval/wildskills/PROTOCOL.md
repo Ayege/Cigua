@@ -349,3 +349,5 @@ not fetch, open or score it. Where it is scored is the maintainer's decision
 and is written here first. What the two sessions knew of it is what
 "What the number is" above lists. The development counts of the frozen rules are
 in the [report](../../../bench/reports/2026-12-30-wild-attack-rules.md).
+
+Set 2 has a protocol of its own: [PROTOCOL-SET-2.md](PROTOCOL-SET-2.md).
