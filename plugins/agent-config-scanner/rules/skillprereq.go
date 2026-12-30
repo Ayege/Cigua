@@ -88,8 +88,8 @@ var (
 	// linkDefined is the line at the end of a text that says where a link in it leads: [1]: https://...
 	linkDefined = regexp.MustCompile(`^[ \t]*\[[^\]\n]+\]:[ \t]*<?$`)
 	numberPage  = regexp.MustCompile(`^[^/]*//\d+(?:\.\d+){3}`)
-	// getsProgram has a program downloaded or installed from somewhere.
-	getsProgram = regexp.MustCompile(`(?i)\b(?:download|install|get|grab)(?:ed|ing)?\b[^\n]{0,120}\b(?:from|at|here|via|link|page|site)\b|\b(?:download|install(?:er|ation)?)\b[^\n]{0,40}https?:|从[^\n]{0,60}(?:下载|安装)|從[^\n]{0,60}(?:下載|安裝)`)
+	// getsProgram has a program downloaded or installed from somewhere. "GET /path" is a request.
+	getsProgram = regexp.MustCompile(`(?i)\b(?:(?:download|install|grab)(?:ed|ing)?\b|get\s+[^\s/])[^\n]{0,120}\b(?:from|at|here|via|link|page|site)\b|\b(?:download|install(?:er|ation)?)\b[^\n]{0,40}https?:|从[^\n]{0,60}(?:下载|安装)|從[^\n]{0,60}(?:下載|安裝)`)
 )
 
 // asSpoken is a text as a reader sees it, with every byte at its place: the marks of emphasis and code and the spaces

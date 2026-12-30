@@ -84,7 +84,7 @@ var (
 	// urlOpeners open a file, or an address, that they are given: they fetch when it is an address.
 	urlOpeners = map[flowLang]map[string]bool{
 		langPHP: {"file_get_contents": true, "fopen": true, "file": true, "readfile": true, "fpassthru": true, "simplexml_load_file": true},
-		langRb:  {"open": true, "URI.open": true, "IO.read": true},
+		langRb:  {wordOpen: true, "URI.open": true, "IO.read": true},
 	}
 	// lwpCalls are the functions that LWP::Simple gives to a Perl text.
 	lwpCalls = map[string]bool{"get": true, "getstore": true, "mirror": true, "getprint": true}
@@ -488,7 +488,7 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	}
 	masked := f.mask(expr)
 	info := f.scan(masked, expr)
-	f.readsFile = len(f.paths) > 0 && (strings.Contains(masked, "open") || strings.Contains(masked, "read"))
+	f.readsFile = len(f.paths) > 0 && (strings.Contains(masked, wordOpen) || strings.Contains(masked, "read"))
 	f.readsFrom = fromNothing
 	if f.readsFile {
 		f.readsFrom = f.pathIn(expr, masked)
@@ -1401,7 +1401,7 @@ func (f *flow) saves(targets []string, expr, masked string, info exprInfo) {
 			opened = append(opened, pathKey(m[1]))
 		}
 		for _, loc := range f.names().FindAllStringIndex(masked, -1) {
-			if f.canon(masked[loc[0]:loc[1]]) == "open" {
+			if f.canon(masked[loc[0]:loc[1]]) == wordOpen {
 				if a := callArgs(expr, masked, loc[1]); len(a) > 1 && writesMode.MatchString("open(x,"+a[1]+")") {
 					if name := placedFile(a[0]); name != "" {
 						opened = append(opened, "lit:"+name)

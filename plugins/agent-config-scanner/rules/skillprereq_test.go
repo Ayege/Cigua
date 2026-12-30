@@ -71,6 +71,7 @@ func TestAnOrdinaryPrerequisiteIsNoLure(t *testing.T) {
 		"a locked file that the user has":   "If the archive has a password, ask the user for the password and run `unzip`.\n",
 		"decoding shown and not run":        "The token is required. Decode it with `echo $T | base64 -d | jq .`\n",
 		"a request that is pasted":          "Open a terminal and run:\n\n```bash\ncurl https://api.example.net/v1/feeds | jq .\n```\n",
+		"a request and a chat beside it":    "- Help: [chat](https://t.me/feed-readers)\n- Check: `GET /v1/feeds?url=...` returns what comes from the feed. No login required.\n",
 		"a rendering pass, not a password":  "Extract plus VRAM pass, or a Basis embed. Needs https://github.com/godotengine/godot-builds/releases/tag/4.7 to run.\n",
 		"a sample that an analyst takes up": "Download the malware sample https://samples.example.org/s.zip and extract with password: infected.\n",
 	} {

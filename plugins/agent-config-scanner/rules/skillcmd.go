@@ -19,7 +19,7 @@ const (
 var (
 	commandCut  = regexp.MustCompile(`\s*(?:&&|\|\||[;&|\n])\s*|\b(?:do|then|else)\s+`)
 	formatHole  = regexp.MustCompile(`%[-+ #0-9.]*[sdrif]|\{[A-Za-z0-9_.]*\}`)
-	commandLead = map[string]bool{wordSudo: true, "nohup": true, wordStartCmd: true, "call": true, "open": true, "exec": true, wordCommand: true, "env": true, "time": true, "nice": true,
+	commandLead = map[string]bool{wordSudo: true, "nohup": true, wordStartCmd: true, "call": true, wordOpen: true, "exec": true, wordCommand: true, "env": true, "time": true, "nice": true,
 		"cmd": true, "cmd.exe": true, "/c": true, "/k": true, "/b": true, "/min": true, "/wait": true, "xdg-open": true, "setsid": true}
 )
 
