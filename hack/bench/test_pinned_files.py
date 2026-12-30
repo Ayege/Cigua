@@ -139,6 +139,43 @@ client.callTool({name: 'b', arguments: {branch: "$(id)"}}); let arguments: {
                           ("test-url", "u.py", "        'url': 'https://e.example/?a=1&b=2',\n        'url': 'https://e.example/x',\n")], "all")
         self.assertEqual([r["text"] for r in rows], ["(a|b);", "^(?<a>x)$", "https://e.example/?a=1&b=2"])
 
+    def test_the_requests_a_text_shows(self):
+        text = """# X
+```
+POST /a?q=1 HTTP/1.1
+Host: your-ip:80
+Content-Type: application/x-www-form-urlencoded
+
+cmd=x%3Bid
+HTTP/1.1 200 OK
+
+uid=0
+```
+```bash
+$ curl -k -b "s=1" \\
+  'http://your-ip/b?c=|id' -H 'X-Id: `id`' --data-raw '{"d": ["$(id)"]}' | jq .
+curl -X POST http://h/up -F "f=a;id"
+```
+"""
+        want = {"request_1": {"path": "/a", "q": "1", "cmd": "x;id"}, "request_2": {"path": "/b", "Cookie": "s=1", "X-Id": "`id`", "c": "|id", "d": ["$(id)"]},
+                "request_3": {"path": "/up", "f": "a;id"}}
+        self.assertEqual(pinned.writeup(text), want)
+        which = pinned.part("poc-writeup", "x/README.md")
+        self.assertEqual([json.loads(r["text"]) for r in self.rows([("poc-writeup", "x/README.md", text)], which)], [want])
+        signed_in = "```\ncurl -H 'Authorization: x;id' http://h/a\n```\n"
+        self.assertEqual(self.rows([("poc-writeup", "x/README.md", signed_in)], which), [])
+        self.assertEqual(pinned.curl("curl 'unfinished"), {})
+
+    def test_a_tsunami_template(self):
+        text = """actions: { name: "a" http_request: { method: POST uri: "/{{ P }}" headers: [ { name: "X-A" value: "b" } ]
+          data: "x=1%3B" "curl {{ T_CBS_URI }}" response: { http_status: 200 } } }
+        workflows: { variables: [ { name: "P" value: "ping\\"" } ] }"""
+        self.assertEqual(pinned.tsunami(text), {"request_1": {"path": '/ping"', "X-A": "b", "x": f"1;curl http://{pinned.CALLBACK}"}})
+
+    def test_the_patterns_of_a_grammar(self):
+        grammar = json.dumps({"patterns": [{"match": "a|b", "name": "x;y"}, {"begin": "`", "end": "c$"}]})
+        self.assertEqual({r["text"] for r in self.rows([("grammar-regex", "g.json", grammar)], "all")}, {"a|b", "`", "c$"})
+
     @unittest.skipUnless(yaml, "needs PyYAML")
     def test_parts_go_by_the_file_and_a_template_is_filled(self):
         with tempfile.TemporaryDirectory() as d:

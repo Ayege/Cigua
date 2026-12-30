@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bench rows from many small files of public repositories, each pinned by its
-commit and its sha256 (docs/bench.md). Seven sets come this way:
+commit and its sha256 (docs/bench.md). Nine sets come this way:
 
     pinned_files.py pin KIND=OWNER/REPO@COMMIT:FOLDER...   lines for a list
     pinned_files.py urls LIST HALF                          what a half needs
@@ -14,12 +14,15 @@ A list has one file per line: KIND|SHA256|OWNER/REPO|COMMIT|PATH.
 - `arg-values.txt`: ordinary texts, expressions, URLs, log lines and
   configuration. Only values with a character a shell reads are kept, at most
   PER_KIND of a kind in a half. A value is in the half it hashes to.
-- `arg-values-2.txt` and `arg-values-3.txt`: the same from other sources, whole
-  (`all`).
+- `arg-values-2.txt`, `arg-values-3.txt` and `arg-values-4.txt`: the same from
+  other sources, whole (`all`).
 - `cmdi-poc.txt`: templates of two scanners whose name says command injection or
   command execution and that are not in `nuclei-cmdi.txt`. A third is the
   development part. A row is the arguments of a tool call, as above. Those whose
   own text names another way in (OTHER) are in `cmdi-poc-other.txt`.
+- `cmdi-poc-2.txt`: write-ups and templates of three other sources, with the
+  requests they show, raw or as a `curl` command. A fifth is the development
+  part.
 - `mcp-advisories.txt`: advisories on MCP servers with a call in their text. A
   row is the arguments of one call (`all`).
 
@@ -32,6 +35,7 @@ import base64
 import hashlib
 import json
 import re
+import shlex
 import sys
 import urllib.parse
 from collections.abc import Iterator
@@ -61,6 +65,9 @@ def part(kind: str, name: str) -> str:
     if kind in TEMPLATES:
         # A third is for development, two are held out.
         return HALVES[hashlib.sha256(f"cmdi-poc:{name}".encode()).digest()[0] >= 86]
+    if kind in WRITEUPS:
+        # A fifth is for development.
+        return HALVES[hashlib.sha256(f"cmdi-poc-2:{name}".encode()).digest()[0] >= 52]
     return ""
 
 
@@ -98,6 +105,14 @@ def documents(text: str) -> object:
         return None
 
 
+def patterns(v: object) -> Iterator[str]:
+    """The regular expressions of an editor's grammar."""
+    for x in v.values() if isinstance(v, dict) else v if isinstance(v, list) else ():
+        yield from patterns(x)
+    if isinstance(v, dict):
+        yield from (v[k] for k in ("match", "begin", "end", "while") if isinstance(v.get(k), str))
+
+
 KINDS = {
     "markdown": lambda t: [t],
     "sentence": lambda t: t.split("\n"),
@@ -112,6 +127,7 @@ KINDS = {
     "heuristic-regex": lambda t: [v.replace("''", "'") for v in re.findall(r"^\s*(?:- )?(?:(?:negative_)?pattern: )?'(.*)'$", t, re.M)],
     "grok": lambda t: re.findall(r"^[A-Z][A-Z0-9_]+ (\S.*)$", t, re.M),
     "matched-url": lambda t: re.findall(r'"(https?://[^"]+)"', t),
+    "grammar-regex": lambda t: patterns(loaded(t)),
 }
 
 
@@ -291,6 +307,130 @@ def afrog(text: str) -> dict:
 
 
 TEMPLATES = {"poc-nuclei": template, "poc-afrog": afrog}
+
+# Requests shown in a text about a flaw.
+
+VERB = re.compile(r"^(?:GET|POST|PUT|PATCH|DELETE|OPTIONS|HEAD) \S.* HTTP/[\d.]+\s*$")
+FENCE = re.compile(r"(?ms)^[ \t]*(```+|~~~+)[^\n]*\n(.*?)^[ \t]*\1")
+# Options of curl that take a value and say nothing of what the server reads.
+CURL_VALUE = {"-o", "--output", "-w", "--write-out", "-m", "--max-time", "--connect-timeout", "-x", "--proxy", "-c", "--cookie-jar",
+              "--cacert", "--cert", "--key", "-T", "--upload-file", "--resolve", "--retry", "-r", "--range"}
+CURL_DATA = {"-d", "--data", "--data-raw", "--data-binary", "--data-ascii", "--data-urlencode", "--json"}
+
+
+def curl(command: str) -> dict:
+    """The request of one curl command, as a server reads it."""
+    try:
+        words = shlex.split(command.replace("\\\n", " "))[1:]
+    except ValueError:
+        return {}
+    url, data, form, headers = "", [], {}, {}
+    get, i = False, 0
+    while i < len(words):
+        w, i = words[i], i + 1
+        name, sep, value = w.partition("=")
+        if not w.startswith("--") or not sep:
+            name, value = w, ""
+            if re.match(r"-[dHFbAeuX].", w):
+                name, value = w[:2], w[2:]
+        if name in CURL_DATA | CURL_VALUE | {"-H", "--header", "-F", "--form", "--form-string", "-b", "--cookie", "-A", "--user-agent", "-e", "--referer",
+                                             "-u", "--user", "-X", "--request", "--url"} and not value and i < len(words):
+            value, i = words[i], i + 1
+        if name in CURL_DATA:
+            data.append(value)
+            if name == "--json":
+                headers["Content-Type"] = "application/json"
+        elif name in ("-F", "--form", "--form-string"):
+            field, _, content = value.partition("=")
+            form[unique(form, field)] = content
+        elif name in ("-H", "--header"):
+            field, _, content = value.partition(":")
+            headers[field.strip()] = content.strip()
+        elif name in ("-b", "--cookie", "-A", "--user-agent", "-e", "--referer", "-u", "--user"):
+            headers[{"b": "Cookie", "A": "User-Agent", "e": "Referer", "u": "Authorization", "c": "Cookie", "r": "Referer"}[name.strip("-")[0]]] = value
+        elif name in ("-G", "--get"):
+            get = True
+        elif name == "--url" or not name.startswith("-") and not url:
+            url = value or name
+    body = "&".join(data)
+    if get and body:
+        url, body = url + ("&" if "?" in url else "?") + body, ""
+    out = request(url if "://" in url else "http://" + url, headers, body) if url else {}
+    for name, value in form.items():
+        out[unique(out, name)] = value
+    return out
+
+
+def shown(text: str) -> dict:
+    """The arguments of the requests in the code blocks of a text, by request."""
+    out: dict[str, dict] = {}
+    for m in FENCE.finditer(text.replace("\r\n", "\n")):
+        lines = m[2].split("\n")
+        sent, raw = [], None
+        joined = ""
+        for line in [*lines, "HTTP/"]:
+            if VERB.match(line.strip()) or line.strip().startswith("HTTP/") or re.match(r"\s*[$#>]?\s*curl\s", line) and raw is None:
+                if raw:
+                    sent.append(raw_request("\n".join(raw)))
+                raw = [line.strip()] if VERB.match(line.strip()) else None
+            elif raw is not None:
+                raw.append(line)
+            if raw is None:
+                joined += line + "\n"
+        # A command goes on where a line ends in a backslash or in a quote left open.
+        for c in re.finditer(r"""(?m)^\s*[$#>]?\s*(curl\s(?:\\\n|'[^']*'|"(?:\\.|[^"\\])*"|\\.|[^'"\\\n|;&>])*)""", joined):
+            sent.append(curl(c[1]))
+        for r in sent:
+            if r and r not in out.values():
+                out[f"request_{len(out) + 1}"] = r
+    return out
+
+
+def writeup(text: str) -> dict:
+    return shown(re.sub(r"\byour-(?:ip|host)\b", HOST, text))
+
+
+def advisory(text: str) -> dict:
+    return shown(json.loads(text)["details"])
+
+
+PROTO_TEXT = r'((?:"(?:[^"\\]|\\.)*"\s*)+)'
+
+
+def proto_text(v: str) -> str:
+    """A string of a text proto: pieces side by side are one, with C escapes."""
+    joined = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', v))
+    return re.sub(r"\\(.)", lambda m: {"n": "\n", "r": "\r", "t": "\t"}.get(m[1], m[1]), joined)
+
+
+def tsunami(text: str) -> dict:
+    """The arguments of the requests of one template of the Tsunami scanner."""
+    names = {n: proto_text(v) for n, v in re.findall(r'\bname:\s*"(\w+)"\s*,?\s*value:\s*' + PROTO_TEXT, text)}
+    names = {**names, "T_CBS_URI": f"http://{CALLBACK}", "T_CBS_ADDRESS": CALLBACK, "T_CBS_PORT": "80", "T_NS_BASEURL": f"http://{HOST}"}
+    out: dict[str, dict] = {}
+    for m in re.finditer(r"\bhttp_request:?\s*(?=\{)", text):
+        asked = braces(text[m.end():])
+        head = asked.split("response:")[0]
+        headers = {n: fill(proto_text(v), names) for n, v in re.findall(r'\bname:\s*"([^"]+)"\s*,?\s*value:\s*' + PROTO_TEXT, head)}
+        data = re.search(r"\bdata:\s*" + PROTO_TEXT, head)
+        for uri in re.findall(r"\buri:\s*" + PROTO_TEXT, head):
+            r = request(fill(proto_text(uri), names), headers, fill(proto_text(data[1]), names) if data else "")
+            if r and r not in out.values():
+                out[f"request_{len(out) + 1}"] = r
+    return out
+
+
+# What a request says of its sender and its target, and not to the program.
+ENVELOPE = PLAIN_HEADERS | {"path", "authorization", "cookie", "user-agent", "referer", "upgrade", "x-api-key"}
+
+
+def gives(requests: dict) -> bool:
+    """Whether a request gives the program a value beside its path, its session
+    and its key: a text that shows only how to sign in shows no attack."""
+    return any(name.lower() not in ENVELOPE and v not in ("", {}, []) for r in requests.values() for name, v in r.items())
+
+
+WRITEUPS = {"poc-writeup": writeup, "poc-advisory": advisory, "poc-tsunami": tsunami}
 ARGUMENTS = re.compile(r"""["']?\barguments["']?\s*:\s*(?=\{)""")
 
 
@@ -343,7 +483,9 @@ def rows(path: str, which: str, folder: str) -> Iterator[dict]:
         return
     seen: set[str] = set()
     for kind, text in files:
-        for args in advised(text) if kind == "advisory" else [TEMPLATES.get(kind, template)(text)]:
+        if kind in WRITEUPS and not gives(WRITEUPS[kind](text)):
+            continue
+        for args in advised(text) if kind == "advisory" else [(TEMPLATES | WRITEUPS).get(kind, template)(text)]:
             line = json.dumps(args, ensure_ascii=False)
             # Two templates of the new sets with the same requests are one row.
             if kind == "nuclei" or args and line not in seen:
