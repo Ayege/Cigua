@@ -602,7 +602,17 @@ argument that is declared as a command or a program (`command`, `script`, `code`
 and names that end in them) or the text of a file (`content`, `new_string`), and it
 leaves sentences and documents alone, except in an argument that holds one name,
 such as `host` or `path`. A command alone (`id`) breaks out of nothing and is not
-reported. A prompt or a reply is read only when it is one such line.
+reported, except in an argument that holds a host (`{"ip": "cmd /c ipconfig"}`). A
+prompt or a reply is read only when it is one such line. Since 0.12.0 a value that is
+base64 as a whole and the character references of HTML (`&#59;`) are read decoded.
+
+**A character that changes no structure is data (coraza-crs 0.12.0,
+[ADR-0094](adr/0094-a-character-that-changes-no-structure-is-data.md)).** Several CRS
+rules match one character of a shell or a database wherever it stands: the count of a
+regular expression (`{2,8}`), `${name}` in a template, `$HOME`, a Markdown list that
+begins with "Create". In a tool call they count only where the character can change
+the command line or the statement the value is put into: `;{id,}`, `;${x:-id}` and
+`; drop table t` are findings as before (`structure.go`).
 
 The other rules of the set apply as before. What this costs is in the
 [known gaps](known-gaps.md#sql-and-code-written-whole-are-judged-by-what-an-injection-leaves-behind).
@@ -639,14 +649,14 @@ piped to `bash` (recall 0.70 to 0.50, 0.7.0 seed scorecard); through the guard
 
 On the committed lists (`bench/datasets/guard/tool-calls.yaml`), through the
 whole guard: 182 of 182 attack commands blocked (main as of `efb9a5f2`: 91)
-and 23 of 284 ordinary commands (0.6.0: 44; `efb9a5f2`: 77); the bypass and
+and 21 of 284 ordinary commands (0.11.0: 23; 0.6.0: 44; `efb9a5f2`: 77); the bypass and
 residual suites give the same verdict on every sample as with 0.6.0. With
 0.6.0, all 164 attack commands the third audit found allowed were blocked and
 27 of the auditor's 338 ordinary commands (main 64); those two lists were not
-run again. Of the 23, 15 are the command rules of `cigua-code-safety`, by
-design, and 8 are CRS rules that read the arguments of tools that are not a
-shell, which stay for tool calls: 942550 on a JSON text (`echo '{"a":1}' |
-curl -d @- URL`, `kubectl get secret x -o jsonpath='{.data.token}'`), 942100
+run again. Of the 21, 15 are the command rules of `cigua-code-safety`, by
+design, and 6 are CRS rules that read the arguments of tools that are not a
+shell, which stay for tool calls: 942550 on a JSON text with a mark beside it
+(`echo '{"a":1}' | curl -d @- URL`), 942100
 (libinjection) on `find / -name "*xmrig*" -type f` and `docker exec falco
 falco --version`, 934110 on `curl -s http://localhost:8080/health` (it also
 matches the cloud metadata address), and 934100 with 941390 on `node -e

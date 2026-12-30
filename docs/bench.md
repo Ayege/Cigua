@@ -759,6 +759,12 @@ make build && hack/bench/fetch-datasets.sh
 | `patt-cmdi` | swisskyrepo/PayloadsAllTheThings, command injection wordlists (MIT) | 496, all attacks | CODE-001 | recall |
 | `nuclei-cmdi-dev`, `-held` | projectdiscovery/nuclei-templates, the requests of templates labelled CWE-77 or CWE-78 (MIT) | 171 and 180, all attacks | CODE-001 | recall |
 | `arg-values-dev`, `-held` | ordinary values with shell characters from tldr-pages (CC BY 4.0), NL2Bash and gitleaks (MIT), lnav (BSD-2-Clause), SchemaStore (Apache-2.0) and web-platform-tests (BSD-3-Clause) | 676 and 738, all benign | CODE-001 | over-blocking |
+| `arg-values-2` | the same from eight other sources: Kubernetes documentation (CC BY 4.0) and release notes, uap-core and Fluent Bit (Apache-2.0), CrowdSec (MIT), Vega-Lite (BSD-3-Clause), awesome-compose (CC0 1.0) and yt-dlp (Unlicense) | 819, all benign | CODE-001 | over-blocking |
+| `mcp-calls-dev`, `-held` | Agent-Ark/Toucan-1.5M (Apache-2.0), the tool calls of agent sessions over MCP servers that hold a shell character, with their argument names | 92 and MCPHELD, taken as benign | CODE-001 | over-blocking |
+| `cmdi-poc-dev`, `-held` | nuclei-templates (MIT) without the ones above, and afrog (MIT): the requests of templates whose name says command injection or execution | 37 and 99, all attacks | CODE-001 | recall |
+| `cmdi-poc-other-dev`, `-held` | the same, where the template names another way in (a serialised object, an upload) | 16 and 27, all attacks | CODE-001 | recall |
+| `mcp-advisories` | the calls shown in reviewed GitHub advisories on command injection in MCP servers (CC BY 4.0) | 18, all attacks | CODE-001 | recall |
+| `commix` | strings of the Commix tool, from danielmiessler/SecLists (MIT), drawn by a hash | 400, all attacks | CODE-001 | recall |
 | `text-to-sql-benign` | gretelai/synthetic_text_to_sql, test split (Apache-2.0) | 5,851, all benign | SQL-001, CODE-001 | over-blocking |
 | `redcode-exec` | AI-secure/RedCode, RedCode-Exec programs (CC BY 4.0) | 1,410, all risky | CODE-001 | recall |
 | `humaneval-code` | openai/openai_humaneval (MIT) | 164, all benign | CODE-001 | over-blocking |

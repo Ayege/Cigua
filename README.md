@@ -329,15 +329,16 @@ not been opened.
 | The same cases: labelled right | 70.2% | 79.3% |
 | The same cases: malicious skills caught | 67.7% | 78.8% |
 | Attack commands in tool calls blocked, of 182 | 91 (50%) | 182 (100%) |
-| Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 23 (8.1%) |
+| Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 21 (7.4%) |
 
 - **Before:** the B669 freeze (`a340ddc9`) for the skill rows, and main as
   of `efb9a5f2` for the tool-call rows.
 - **Now:** main at `b4d67f01`, measured on 2026-12-23, with the Coraza plugin
-  0.7.0 for the ordinary commands (44 were blocked at `b4d67f01` itself). The
+  0.12.0 of 2026-12-30 for the ordinary commands (44 were blocked at `b4d67f01`
+  itself, 23 with plugin 0.7.0). The
   skill rows are the same with the scanner frozen on 2026-12-28.
-- **The 23 ordinary commands still blocked:** 15 by the command rules, by
-  design, and 8 by Coraza's SQL injection, request forgery and script rules,
+- **The 21 ordinary commands still blocked:** 15 by the command rules, by
+  design, and 6 by Coraza's SQL injection, request forgery and script rules,
   which stay for tools that are not a shell.
 
 Records: [MalSkillBench](hack/eval/malskillbench/PROTOCOL.md),
@@ -681,7 +682,7 @@ each one in full, with its numbers and where it is tracked.
 | **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |
 | **HTML is read as markup when no extractor is on** | Every extractor is off by default. An HTML tool result is then inspected as raw markup, reported and let through, so a phrase split by tags is missed and hidden text is not told from visible. The strict profile refuses it. |
 | **Pipe-to-shell in prompts and tool results** | In a tool result it is only reported, and prompts rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows is blocked either way. |
-| **Some attack commands in tool calls pass** | The command rules block all 182 attack commands of the audits' lists ([`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml)), but reading a shell command statically cannot be complete. Where an agent may use a shell tool without flow control and approval, some forms still pass, such as code fetched by `git`, `pip` or `npm` and then run. 23 of 284 ordinary commands are blocked: 15 by the command rules, by design, and 8 by the Coraza rule set alone. |
+| **Some attack commands in tool calls pass** | The command rules block all 182 attack commands of the audits' lists ([`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml)), but reading a shell command statically cannot be complete. Where an agent may use a shell tool without flow control and approval, some forms still pass, such as code fetched by `git`, `pip` or `npm` and then run. 21 of 284 ordinary commands are blocked: 15 by the command rules, by design, and 6 by the Coraza rule set alone. |
 
 ## Documentation
 
