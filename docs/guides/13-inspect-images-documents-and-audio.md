@@ -9,6 +9,8 @@ requests and MCP replies, watch the guard block a hidden instruction and
 personal data in a file, see what happens to parts nothing can read, and
 check an extractor with the conformance kit.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start)

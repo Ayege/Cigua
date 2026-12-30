@@ -5,6 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README: the review level is in the note at the top, 2026-12-30)
+
+- The status note at the top of the README says that Cigua has one maintainer and no external security audit yet. It was said only under Known gaps and Status.
+
+### Changed (public surface: planning records are no longer linked from the README, 2026-12-30)
+
+- The README no longer links to the backlog, the expansion plan, the session records or the strategy page. The files stay in the repository: `make backlog-check` reads the backlog, and ADRs and reports cite the others.
+- `docs/strategy.md`, a snapshot of 2026-12-02, is left out of the documentation site and says at its top that it is a dated record, not the current plan.
+
+### Changed (scope: v0.1 is the scanner and the CI gate only, 2026-12-30)
+
+- **Decided by the maintainer:** v0.1 is the scanner and the CI gate, and nothing is released yet. Flow control is not in v0.1; the roadmap's release bar for flow control now says it is for the first release that ships flow control, after v0.1.
+- Each user guide says in its header whether it covers v0.1 (guides 1 and 2) or a preview (guides 3 to 9 and 11 to 13), and the guide index has a Status column.
+
 ### Fixed (docs: first run, a broken link and wording from a release review, 2026-12-30)
 
 - README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder that `cigua init` fills in.

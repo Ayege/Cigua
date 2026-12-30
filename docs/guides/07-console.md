@@ -8,6 +8,8 @@ tool call the agent made, check detector coverage, routes, the supply chain
 of a sample repository, agent policies, compliance evidence and the audit
 log, and you learn what to do about each page.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 20 minutes
 >
 > **You need:** A clone of the repository, the binaries from [Before you start](README.md#before-you-start), a web browser and three terminals. No Docker or cluster

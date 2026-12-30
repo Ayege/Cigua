@@ -8,6 +8,8 @@ search the records from the command line: by severity, detection, agent,
 session and time, as tables, CSV, OCSF and SARIF, with saved views and
 counts.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start)
