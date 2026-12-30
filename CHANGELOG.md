@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (ml-detectors declares an input budget of 1,024 bytes, 2026-12-30)
+
+- `ml-detectors` declares `max_input_bytes` 1,024 (B229 closed). Timed on 2 vCPUs, 8 GB, x86_64, no GPU, harmless text of 1 KiB took at most 0.9 s in English and 6.9 s in the densest form tried; at 1.5 KiB the densest took 11 s, over half of the 20 s the chart waits ([table](docs/bench.md)).
+- **What changes:** a timeout on content over 1,024 bytes no longer counts against the plugin's health. The guard assumed 64 KiB before, so at the chart's wait five requests of 8 KiB of base64 (30 s each) would have degraded the plugin for every caller. The other side: a plugin that hangs is degraded only by calls of at most 1,024 bytes, or by another kind of failure.
+- With a shorter `detectorTimeoutMs` than the chart's, or faster hardware, set `maxInputBytes` in the plugins file or the CiguaPlugin.
+
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
 
 - **Every cluster row of the `compat` components job has passed**, by hand with its script and versions: Envoy Gateway v1.9.5, v1.10.0 and v1.10.1, Kyverno charts 3.9.2 and 3.10.0, Argo Workflows v4.0.16 and v4.1.7, and Istio 1.31.5 and 1.32.1 in ambient mode (hosts of 2 CPUs and 8 GB, Docker 29.1.3, Kubernetes 1.37.0; not yet on a GitHub runner).
