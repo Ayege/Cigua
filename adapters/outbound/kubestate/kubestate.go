@@ -42,6 +42,9 @@ const (
 	// annotationDecidedBy is Approval.DecidedBy. An annotation, not a spec
 	// field: a cluster with an older CRD would prune an unknown field.
 	annotationDecidedBy = "cigua.dev/decided-by"
+	// annotationHeld is Approval.Held as JSON, an annotation for the same
+	// reason.
+	annotationHeld = "cigua.dev/held"
 	// annotationAt is when Put last quarantined the agent: an upsert keeps
 	// the object, so its creationTimestamp is the first quarantine's.
 	annotationAt = "cigua.dev/quarantined-at"
@@ -108,7 +111,7 @@ func toApproval(t *v1alpha1.ToolApproval) domain.Approval {
 	a := domain.Approval{ID: t.Name, CallHash: t.Spec.CallHash, Agent: t.Spec.Agent, Server: t.Spec.Server, Tool: t.Spec.Tool,
 		Session: t.Spec.Session, Status: domain.ApprovalStatus(t.Spec.Status), Reason: t.Spec.Reason, Approver: t.Spec.Approver,
 		Created: t.Spec.Created.Time, ExpiresAt: t.Spec.ExpiresAt.Time, Version: t.ResourceVersion,
-		DecidedBy: t.Annotations[annotationDecidedBy]}
+		DecidedBy: t.Annotations[annotationDecidedBy], Held: heldFrom(t.Annotations)}
 	if t.Spec.Decided != nil {
 		a.Decided = t.Spec.Decided.Time
 	}
@@ -137,7 +140,42 @@ func fromApproval(a domain.Approval, ns string) (*v1alpha1.ToolApproval, error) 
 	if a.DecidedBy != "" {
 		t.Annotations = map[string]string{annotationDecidedBy: a.DecidedBy}
 	}
+	if a.Held != nil {
+		if t.Annotations == nil {
+			t.Annotations = map[string]string{}
+		}
+		t.Annotations[annotationHeld] = heldAnnotation(a.Held)
+	}
 	return t, nil
+}
+
+// maxHeldAnnotation keeps the detail well under the API server's bound on an
+// object's annotations.
+const maxHeldAnnotation = 200 << 10
+
+// unreadHeld stands for a detail that cannot be kept or read: what was to be
+// masked is not known, so every argument is.
+func unreadHeld() *domain.HoldDetail { return &domain.HoldDetail{SensitiveAll: true, Cut: true} }
+
+func heldAnnotation(h *domain.HoldDetail) string {
+	b, err := json.Marshal(h)
+	if err != nil || len(b) > maxHeldAnnotation {
+		b, _ = json.Marshal(unreadHeld()) // a struct of two flags marshals
+	}
+	return string(b)
+}
+
+// heldFrom is nil for a resource written before the detail was kept.
+func heldFrom(annotations map[string]string) *domain.HoldDetail {
+	s, ok := annotations[annotationHeld]
+	if !ok {
+		return nil
+	}
+	var h domain.HoldDetail
+	if len(s) > maxHeldAnnotation || json.Unmarshal([]byte(s), &h) != nil {
+		return unreadHeld()
+	}
+	return &h
 }
 
 const (

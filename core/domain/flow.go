@@ -136,6 +136,10 @@ const (
 type ProvenanceRecord struct {
 	Label  ProvenanceLabel
 	Values []ValueHash
+	// Sources say where values came from, for the explanation of a held
+	// call. No decision reads them: a store keeps the first source of a
+	// value, up to MaxSources per session and label.
+	Sources []SourcedValues
 }
 
 // ProvenanceView is a session's flow state as a store reports it.
@@ -148,6 +152,11 @@ type ProvenanceView struct {
 	// Labels holds, for each looked-up hash seen under a live label, those
 	// labels. A hash never seen is absent.
 	Labels map[ValueHash]ProvenanceLabel
+	// Sources holds, for a looked-up hash seen in untrusted content or a
+	// tool definition, where it was first seen, when that was kept.
+	Sources map[ValueHash]ContentSource
+	// Flagged are the sources whose findings marked the session.
+	Flagged []ContentSource
 	// AgentLive has the labels live in any session of the key's agent, this
 	// one included, but for LabelFlagged: a session the store has never seen (Live 0) still learns
 	// that its agent read untrusted content elsewhere (ADR-0044).

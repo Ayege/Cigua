@@ -35,8 +35,9 @@ jetstream`) shares them through NATS JetStream (ADR-0041, B227,
 With the memory store, run one replica, or pin each session to one replica
 yourself (Envoy's ring_hash and maglev do not give affinity on ext_proc,
 measured: [operations](operations.md#session-affinity-behind-envoy-ext_proc))
-and set the chart's `guard.flowRouting: session-affine`; the install notes
-warn when the guard runs more than one replica without it.
+and set the chart's `guard.flowRouting: session-affine`; the chart refuses
+more than one replica on the memory store without that, or without
+`accept-split`.
 
 ```sh
 hack/e2e/phase5-agents.sh   # goal hijack via MCP tool result blocked, + 13 more checks
@@ -119,6 +120,19 @@ Reduce them without weakening the rule:
   `cigua_approvals_requested_total` over `cigua_tool_call_sessions_total`
   is approvals per session (the Grafana dashboard charts both, and how
   long approvals wait; [runtime guard](runtime-guard.md#limits-and-metrics)).
+
+## What the approver sees
+
+A held call's card, confirm page and `GET /v1/approvals` entry say which control
+held it, which arguments are affected and which untrusted content a matching
+value was first seen in (a tool result by tool and call id, a file, another
+agent's message, a tool definition), or which finding marked the session and on
+what. It holds that exact call: single use, bound to its arguments and session.
+Cigua does not infer every way content can influence a model. Details and limits:
+[console](console.md#why-a-call-was-held),
+[ADR-0016](adr/0016-agent-information-flow-control.md) amendment 13. Tracking
+where values come from, and asking a person before a privileged action, is
+earlier work: CaMeL, FIDES, FORGE/SASY, Progent, MetaGrail, DP-Bits.
 
 ## Provider-run tools
 

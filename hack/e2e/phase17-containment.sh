@@ -48,7 +48,7 @@ fi
 ENVOY_NAME=${ENVOY_NAME:-cigua-envoy-p17}
 PIDS=()
 cleanup() {
-  for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
+  stop_pids ${PIDS[@]+"${PIDS[@]}"}
   docker rm -f "$ENVOY_NAME" >/dev/null 2>&1 || true
   if [ -n "${KEEP_CLUSTER:-}" ]; then kind_kept; else kind_delete || true; fi
   rm -rf "$WORK"

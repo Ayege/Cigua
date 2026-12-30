@@ -243,8 +243,13 @@ func (s *Sessions) Update(ctx context.Context, agent, key string, now time.Time,
 	if err := s.leases.hold(ctx, agent, leaseID(sum), exp, t, ttl); err != nil {
 		return domain.SessionState{}, err
 	}
+	unlock, err := s.b.lock(ctx, sk)
+	if err != nil {
+		return domain.SessionState{}, err
+	}
+	defer unlock()
 	snap := s.witness.before(sk, t)
-	for range maxRetries {
+	for attempt := range maxRetries {
 		rec, rev, present, found, err := s.load(ctx, sk, 0)
 		if err != nil {
 			return domain.SessionState{}, err
@@ -279,6 +284,9 @@ func (s *Sessions) Update(ctx context.Context, agent, key string, now time.Time,
 		if !conflict {
 			s.witness.wrote(sk, next.writes, exp, t)
 			return st, found
+		}
+		if err := backoff(ctx, attempt); err != nil {
+			return domain.SessionState{}, err
 		}
 	}
 	return domain.SessionState{}, fmt.Errorf("flow store: session: %d concurrent writes in a row", maxRetries)

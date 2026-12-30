@@ -188,7 +188,9 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   day, and `ci.rego` decides on them ([ADR-0076](adr/0076-ci-baseline-exceptions-new-only.md)).
 - **Flow state:** `app.ProvenanceTracker` hashes, extracts and matches
   values; the `ProvenanceStore` port only keeps keyed hashes with label bits
-  per session and reports saturation; `PlanStore` keeps declared plans. The
+  per session and reports saturation, and keeps beside them where each value
+  was first seen (identifiers only, read by no decision; ADR-0016 amendment
+  13); `PlanStore` keeps declared plans. The
   memory adapter (`adapters/outbound/flowstore`) refuses a new session when
   full of live ones and never evicts; the contract suite
   (`flowstoretest`) is what a shared backend must pass. The JetStream

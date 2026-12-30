@@ -193,7 +193,7 @@ chain behind and its successor starts a new one. Verify each chain on its own
 
 ```sh
 kubectl -n cigua-system create secret generic cigua-audit-key --from-file=key=signer.key
-helm upgrade cigua deploy/helm/cigua --set guard.auditLog.keySecret=cigua-audit-key \
+helm upgrade cigua deploy/helm/cigua --reuse-values --set guard.auditLog.keySecret=cigua-audit-key \
   --set guard.auditLog.location='s3://audit-bucket/cigua/prod?region=eu-west-1' \
   --set guard.auditLog.credentialsSecret=cigua-audit-s3
 cigua audit verify --log 's3://audit-bucket/cigua/prod/<pod name>?region=eu-west-1' --key signer.pub

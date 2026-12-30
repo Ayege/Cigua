@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ayege/cigua/adapters/present/activity"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
@@ -164,6 +165,7 @@ func (s *Server) named(ctx context.Context, name string) []Link {
 // ConfirmView is the confirm step before approving a privileged tool call.
 type ConfirmView struct {
 	Approval domain.Approval
+	Hold     activity.HoldView
 	Reason   string // what the approver typed on the first step
 	Watch    bool   // return to the approvals page in watch mode
 }
