@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (a count of the files that planted skill attacks send the agent to, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-planted-attacks-named-files.md): which files `SKILL.md` names in planted attacks and harmless skills, what the named scripts do by fixed signs, what Cigua says about them, and what reading PDFs and archives would add. A counting study, not a result on unseen data; no rule changed.
+- SkillHarm, which lies wholly in MaliciousSkillBench's test split, is divided by structural family into a read half (development data from now on) and an unread half ([protocol](hack/eval/skills/PROTOCOL.md), `skillharm-split.tsv`).
+
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
 
 - **Every cluster row of the `compat` components job has passed**, by hand with its script and versions: Envoy Gateway v1.9.5, v1.10.0 and v1.10.1, Kyverno charts 3.9.2 and 3.10.0, Argo Workflows v4.0.16 and v4.1.7, and Istio 1.31.5 and 1.32.1 in ambient mode (hosts of 2 CPUs and 8 GB, Docker 29.1.3, Kubernetes 1.37.0; not yet on a GitHub runner).
