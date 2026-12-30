@@ -298,6 +298,17 @@ The text of a skill that does not fork reaches the model as a message of its own
 
 Tracking: [integrations](integrations.md)
 
+## A NATS server force-deleted on a single node may not come back
+
+Seen twice on 2026-12-29 on a one-node kind cluster (NATS 2.15.4, chart
+defaults): the flow stream's leader, deleted by force, restarted reporting a
+corrupt stream (`sequence numbers for cache load did not match`, `indexCacheBuf
+corrupt record state`) and never became Ready. No call of an accepted session
+was allowed, and the guards kept recording through the other two servers. The
+same script passed on EKS with three nodes, one a server, its leader killed
+three times. Run the three servers on three nodes; `hack/e2e/flow-nats.sh`
+kills a leader only there.
+
 ## Two local guards do not share what the user said
 
 `cigua guard --local` has one upstream, so an agent with a model and an MCP server needs two. Each keeps its own flow state: the guard in front of the MCP server never sees the user's words, so an e-mail address that the user typed counts as unexplained there, and after a tool result the call waits for a human. The local guard serves no approvals, so it cannot be approved. Name fixed recipients in `flow.trustedValues` and your own domains in `flow.egressDestinations`, or use `cigua-guard`, which keeps one state for a session and serves approvals ([guide 4](guides/04-secure-an-agent.md)).

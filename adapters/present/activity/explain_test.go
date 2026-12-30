@@ -111,7 +111,7 @@ func TestExplain(t *testing.T) {
 		{name: "held by the approval control", e: toolCall(func(e *domain.DecisionEvent) {
 			e.Action, e.Control = domain.ActionRequireApproval, domain.ControlApproval
 		}),
-			outcome: "Held for approval by an approver."},
+			outcome: "Held for approval by the AgentPolicy."},
 		{name: "approval decided", e: domain.DecisionEvent{Kind: domain.KindApprovalDecided, Action: domain.ActionBlock, Actor: "oncall"},
 			outcome: "An approver denied the call by oncall."},
 		{name: "approval decided for a person", e: domain.DecisionEvent{Kind: domain.KindApprovalDecided, Action: domain.ActionAllow, Actor: "console", DecidedBy: "alice"},

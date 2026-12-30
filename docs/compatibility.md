@@ -77,6 +77,18 @@ AgentPolicies print one. Remove the field from your files
    ```sh
    helm upgrade cigua deploy/helm/cigua -n cigua-system --reuse-values --wait
    ```
+
+   **If you ran the old default of two guards** (a chart of this repository
+   from before 2026-12-29), the default is now one:
+   - With `--reuse-values`, as above, you keep two guards on the memory flow
+     store, and the upgrade is refused before anything changes. Add one of
+     `--set guard.replicas=1`; `--set guard.flowStore.backend=jetstream --set
+     guard.flowStore.url=... --set guard.flowStore.hmacKeySecret=...` (the
+     old `backend: memory` is carried over, so name the backend); or `--set
+     guard.flowRouting=accept-split`.
+   - Without `--reuse-values`, the release goes to **one guard**, with no
+     PodDisruptionBudget. Set `guard.replicas` and the flow store to keep two
+     ([install](install.md#on-kubernetes)).
 4. To roll back, run `helm rollback cigua -n cigua-system`. The CRDs keep
    serving the earlier version, so the earlier release still works.
 

@@ -292,6 +292,7 @@ table.kv td{padding:8px 0;overflow-wrap:anywhere}
 .facts dd{margin:0;overflow-wrap:anywhere}
 .why-list{margin:0;padding-left:18px}
 .why-list li{margin:4px 0}
+.held{min-width:0;overflow-wrap:anywhere}.held-outcome{margin:6px 0}.held .facts{margin:10px 0}.held-arg{margin:0 0 8px}.held-arg code{white-space:normal}
 .drawer .facts{margin:16px 0}
 .drawer-head .sev{margin-bottom:4px}
 .drawer-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}

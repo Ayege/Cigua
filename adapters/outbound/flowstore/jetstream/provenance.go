@@ -118,32 +118,48 @@ func (p *Provenance) Record(ctx context.Context, key domain.ProvenanceKey, rec d
 	lk := labelKey(keyID(sess), idx)
 	values := keyed(k, rec.Values)
 	var writes uint64
-	snap := p.witness.before(lk, t)
-	err = p.b.update(ctx, lk, func(cur []byte, ok bool) ([]byte, error) {
+	var snap seen
+	var expires int64
+	record := func(cur []byte, ok bool) ([]byte, int64, error) {
 		s, err := decodeLabelSet(cur, ok)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		// A loss is reported by Lookup until the lost state would have
-		// expired; the record still goes in.
-		p.witness.check(lk, snap, ok, s.writes, s.expires, t)
 		if s.expires <= t {
 			s = labelSet{writes: s.writes} // an expired label starts empty
 		}
-		s.expires = exp
+		// A record written with this one, or before it, may live longer.
+		s.expires = max(s.expires, exp)
 		s.add(values, p.maxValues)
 		s.writes++
-		writes = s.writes
-		return s.encode(), nil
+		writes, expires = s.writes, s.expires
+		return s.encode(), 0, nil
+	}
+	err = p.b.submit(ctx, lk, &change{apply: record, now: t,
+		before: func() { snap = p.witness.before(lk, t) },
+		// A loss is reported by Lookup until the lost state would have
+		// expired; the record still goes in.
+		read: func(cur []byte, ok bool) {
+			if s, err := decodeLabelSet(cur, ok); err == nil {
+				p.witness.check(lk, snap, ok, s.writes, s.expires, t)
+			}
+		},
+		stored: func() { p.witness.wrote(lk, writes, expires, t) },
 	})
 	if err != nil {
 		return err
 	}
-	p.witness.wrote(lk, writes, exp, t)
-	if idx >= agentLabels {
-		return nil
+	if idx < agentLabels {
+		if err := p.renewAgent(ctx, agentKey(k, key.Agent), idx, t, exp, ttl); err != nil {
+			return err
+		}
 	}
-	return p.renewAgent(ctx, agentKey(k, key.Agent), idx, t, exp, ttl)
+	// Best effort, and last: it has only the time the writes above, which
+	// decide, left over.
+	if len(rec.Sources) > 0 {
+		_ = p.recordSources(ctx, k, keyID(sess), idx, rec.Sources, t, expires)
+	}
+	return nil
 }
 
 // count keeps the session in the session index until at least exp. A new
@@ -228,6 +244,7 @@ func (p *Provenance) lookup(ctx context.Context, k []byte, key domain.Provenance
 	}
 	keys = append(keys, ak)
 	var snaps [labels]seen
+	var live domain.ProvenanceLabel
 	for i := range labels {
 		snaps[i] = p.witness.before(keys[i], now)
 	}
@@ -250,6 +267,7 @@ func (p *Provenance) lookup(ctx context.Context, k []byte, key domain.Provenance
 		}
 		bit := domain.ProvenanceLabel(1 << i)
 		v.Live |= bit
+		live |= bit
 		if s.saturated {
 			v.Saturated |= bit
 		}
@@ -259,6 +277,7 @@ func (p *Provenance) lookup(ctx context.Context, k []byte, key domain.Provenance
 			}
 		}
 	}
+	p.lookupSources(ctx, sid, hashes, probes, now, live, v)
 	r := res[labels]
 	if r.err != nil {
 		return r.err

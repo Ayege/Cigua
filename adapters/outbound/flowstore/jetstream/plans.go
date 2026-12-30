@@ -83,8 +83,13 @@ func (s *Plans) put(ctx context.Context, p domain.Plan, now time.Time, lim ports
 	k := s.keys.Current
 	pk, id := planKey(k, p.Agent, p.Session)
 	exp := p.ExpiresAt.UnixNano()
+	unlock, err := s.b.lock(ctx, pk)
+	if err != nil {
+		return p, err
+	}
+	defer unlock()
 	snap := s.witness.before(pk, t)
-	for range maxRetries {
+	for attempt := range maxRetries {
 		old, rev, ok, live, err := readRecord[planValue](ctx, s.b, s.witness, pk, snap, t, "plan of agent "+p.Agent)
 		if err != nil {
 			return p, err
@@ -94,9 +99,9 @@ func (s *Plans) put(ctx context.Context, p domain.Plan, now time.Time, lim ports
 			return old.plan(p.Agent, p.Session), ports.ErrExists
 		case live:
 			// Same key: the counts do not change, the counted expiry may grow.
-			err = s.b.reserveOwned(ctx, k, p.Agent, id, exp, t, 0, 0, s.shards)
+			_, err = s.b.reserveOwned(ctx, k, p.Agent, id, exp, exp, t, 0, 0, s.shards)
 		default:
-			err = s.b.reserveOwned(ctx, k, p.Agent, id, exp, t, lim.PerAgent, lim.Max, s.shards)
+			_, err = s.b.reserveOwned(ctx, k, p.Agent, id, exp, exp, t, lim.PerAgent, lim.Max, s.shards)
 		}
 		if err != nil {
 			return p, err
@@ -113,6 +118,9 @@ func (s *Plans) put(ctx context.Context, p domain.Plan, now time.Time, lim ports
 		if !conflict {
 			s.witness.wrote(pk, next.Writes, exp, t)
 			return p, nil
+		}
+		if err := backoff(ctx, attempt); err != nil {
+			return p, err
 		}
 	}
 	return p, fmt.Errorf("flow store: plan of agent %s: %d concurrent writes in a row", p.Agent, maxRetries)

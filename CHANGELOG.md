@@ -33,6 +33,49 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The protocol changed before any scan: Datadog's label confirms a skill in place of a hand check, tests are left out by name, and addresses link campaigns by a fixed rule. The near-copy measure was fixed before the set was fetched.
 - `hack/eval/wildskills/`: `gather.py`, `campaigns/` and `runset.py` (unpack, layout, a run that refuses a machine with a network, findings without their text), with tests.
 
+### Added (a held tool call says why it was held, 2026-12-29)
+
+- The console's approval card and confirm page show what held the call, the affected arguments, the untrusted content a matching value was first seen in (tool result with tool name and call id, file, agent message or tool definition), what marked the session when a finding did, and what approving does by the tool's class. `GET /v1/approvals` and `cigua approvals list` carry it as `explanation` and `held`. No value and no content is shown; names are cut and escaped ([ADR-0016](docs/adr/0016-agent-information-flow-control.md), amendment 13).
+- Arguments a `sensitive_data` detector reported on a held call are masked in the console and the API. The stored arguments, which the approval is bound to, do not change.
+- New stored data: the flow state keeps, per session and label, the identifiers of up to 64 sources (a tool name or call id is cut at 128 bytes) and the first source of each value, 12,000 values a key in JetStream, where they count against `-flow-store-max-bytes`; past a bound the first stand, the call is held as before and says no source was recorded; a `ToolApproval` keeps the decision and those sources in the annotation `cigua.dev/held` (no CRD change). An older approval says "No detail recorded". Older replicas of a rolling upgrade do not record sources, and one that updates an approval drops its annotation.
+- "Held for approval by an approver." now reads "Held for approval by the AgentPolicy.", and the sentence about a call without a session id is said once.
+- Guide 7 has a step that holds a call by flow control, and docs/console.md shows its card and confirm page; `hack/console-shot.mjs` can click before it pictures.
+
+### Changed (the NATS e2e kills a stream leader only on three nodes, 2026-12-30)
+
+- `hack/e2e/flow-nats.sh` says that its leader-kill step is not run on a cluster of fewer than three nodes, instead of failing on a server that never comes back: on one node a force-deleted NATS server came back with a corrupt stream ([known gaps](docs/known-gaps.md#a-nats-server-force-deleted-on-a-single-node-may-not-come-back)).
+
+### Changed (behaviour on upgrade: one guard by default, and several need a shared flow store, backlog row B302 narrowed, 2026-12-30)
+
+- **The chart's default is now one guard** (`guard.replicas: 1`; it was 2), on the in-memory flow store. A default `helm install` works as before, with one guard and no PodDisruptionBudget.
+- **More than one guard replica, or autoscaling, needs a flow store choice**, or `helm install` and `helm upgrade` stop with a message before anything changes: `guard.flowStore.url` and `guard.flowStore.hmacKeySecret` (your NATS 2.14 or later with JetStream; the chart deploys none), or `guard.flowRouting=accept-split`. A session mark or taint written on one replica was not seen by the other.
+- **If you ran the old default of two**: an upgrade with `--reuse-values` is refused until you choose; without it the release goes to one guard. See [upgrading](docs/compatibility.md#upgrading).
+- `guard.flowStore.backend` is empty by default: jetstream when more than one replica can run and a URL is given, else memory.
+- The install notes of a one-guard release say what a second needs, and those of `guard.flowRouting=accept-split` what it accepts. See [ADR-0041 amendment 11](docs/adr/0041-shared-flow-state.md).
+
+### Fixed (e2e scripts: the next script could find a port in use, 2026-12-29)
+
+- An e2e script killed its background processes and exited without waiting for them, so a script run straight after could not bind (`phase4-guard.sh` after `phase5-agents.sh`, port 50061). Every script now stops them with `stop_pids` (`hack/lib/e2e.sh`), which also stops what a job started: killing a backgrounded shell function left its `kubectl port-forward` holding the port (`state-shared.sh`, `calibration.sh`, `scanner-jobs.sh`).
+
+### Changed (window times on cloud nodes, 2026-12-29)
+
+- `hack/e2e/window-times.sh` also runs on a cluster you made. On three m7i-flex.large nodes (2 vCPU) with two guards and the chart's other defaults, four 513 KB documents at once were all blocked at the 10 s deadline of a body; one at a time all passed in 3.7 s ([operations](docs/operations.md#large-documents)).
+
+### Fixed (a killed NATS server left guards refusing for minutes; two guards on a NATS cluster, backlog row B301 closed, 2026-12-29)
+
+- **A NATS server that went away without closing its connections left every guard connected to it refusing for minutes**: untrusted content blocked and sensitive calls held until the client library gave up on its two-minute pings (4 min 40 s measured, after one server pod was deleted by force). The guard now pings every 2 s and connects again, about 6 s after the server goes.
+- **Guards with the jetstream flow store restarted twice at install** on a new NATS cluster, when a bucket's creation took more than 5 s. They now ask again for up to 60 s, and the chart gives the guard a `startupProbe` of 90 s.
+- New `hack/e2e/flow-nats.sh` runs two guards behind Envoy Gateway with three NATS servers: a session tainted through one guard has its call held by the other, three kills of the stream leader allow nothing that should be held, no server means nothing allowed, and the taint survives a restart of the cluster. It passed on EKS 1.37 with three m7i-flex.large nodes and NATS 2.15.4. The mock LLM answers `#mail` with a `send_email` call.
+
+### Fixed (the shared flow store under concurrent requests, backlog row B302 narrowed, 2026-12-29)
+
+- **Requests that record into one key no longer fail against each other.** With `guard.flowStore.backend: jetstream`, requests of one agent without a session id (or of one session) swapped the same key in turn, and one that lost 32 times in a row failed: at 16 clients 7 to 10% of records, at 64 clients 32 to 44%, each failing closed (untrusted content blocked). A replica now writes a key for one request at a time and applies all that wait in one write, and a lost swap waits before it tries again ([ADR-0041 amendment 9](docs/adr/0041-shared-flow-state.md#amendment-9-2026-12-29-a-key-is-written-once-for-the-changes-that-wait-on-it-b302)).
+- **The load generator's `-agents` named the agent in an attribute the guard does not read**, so every request went to one key and the published laptop numbers measured only that. `docs/operations.md` has new numbers from three separate nodes, and `hack/e2e/flow-load.sh` repeats them.
+
+### Changed (A2A renewals write the owner's indexes once per slack, backlog row B482 closed, 2026-12-29)
+
+- With the JetStream flow store, an A2A binding that its owner keeps using no longer rewrites both counted indexes (up to 160 KB at 10,000 bindings) on each use. An expired binding that was renewed now counts against the owner's bound for up to ttl/40 longer.
+
 ### Added (fix round 4 of the skill check is scored, 2026-12-29)
 
 - [bench/reports/2026-12-29-malskillbench-round-4.md](bench/reports/2026-12-29-malskillbench-round-4.md): the skill check frozen at `b5c44b88` (rules SHA-256 `31465823...2cde85`) and scored one time on MalSkillBench's held-out half. **Harm in code: 689 of 975 attacks caught (589 before; Cisco's skill-scanner with data flow 630, agent-audit 773)**; generated attacks 1,071 of 1,620 (66.1%, 971 before); wild attacks 61 of 110, unchanged; safe skills flagged 87 of 1,952 (4.5%, 127 before). It is the fourth look at that half, and weaker evidence than each before it.

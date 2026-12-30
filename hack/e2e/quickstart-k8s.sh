@@ -29,7 +29,7 @@ BLOCK_WAIT=${BLOCK_WAIT:-600}
 PF=
 WORK=$(mktemp -d)
 cleanup() {
-  [ -n "$PF" ] && kill "$PF" 2>/dev/null || true
+  [ -z "$PF" ] || stop_pids "$PF"
   if [ -n "${KEEP_CLUSTER:-}" ]; then kind_kept; else kind_delete || true; fi
   rm -rf "$WORK"
 }

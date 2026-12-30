@@ -43,7 +43,7 @@ if version_lt "$KYVERNO_COSIGN" v3.1.6; then
 fi
 
 cleanup() {
-  [ -n "${OP_PID:-}" ] && kill "$OP_PID" 2>/dev/null || true
+  [ -z "${OP_PID:-}" ] || stop_pids "$OP_PID"
   if [ "$KEEP" = "--keep" ]; then kind_kept; else kind_delete || true; fi
   [ -f "$WORK/operator.log" ] && cp "$WORK/operator.log" /tmp/cigua-operator.log
   rm -rf "$WORK"

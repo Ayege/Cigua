@@ -11,7 +11,7 @@ cd "$ROOT"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 PIDS=()
-cleanup() { for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
+cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; rm -rf "$WORK"; }
 trap cleanup EXIT
 wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout: $2"; tail -20 "$1"; exit 1; }
 
@@ -22,7 +22,8 @@ go build -o bin/mockmcp ./hack/mockmcp
 (cd plugins/coraza-detector && go build -o "$ROOT/bin/coraza-detector" .)
 
 log "start detectors, mock MCP server, local guard, guard API"
-pkill -f "coraza-detector -listen 127.0.0.1:50061" 2>/dev/null || true
+# One left over from a run that was killed still holds the port for a moment.
+pkill -f "coraza-detector -listen 127.0.0.1:50061" 2>/dev/null && sleep 1 || true
 { bin/coraza-detector -listen 127.0.0.1:50061 >"$WORK/coraza.log" 2>&1 & PIDS+=($!); }
 # E2E_REUSE_DETECTORS=1 keeps an ML detector that is already listening (its
 # models take minutes to load); otherwise a fresh one is started.

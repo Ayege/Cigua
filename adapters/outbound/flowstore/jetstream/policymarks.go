@@ -112,7 +112,7 @@ func (s *PolicyMarks) Raise(ctx context.Context, dir string, at time.Time) (time
 	}
 	k := s.keys.Current
 	key := policyMarkKey(k, dir)
-	for range maxRetries {
+	for attempt := range maxRetries {
 		cur, rev, ok, err := s.read(ctx, k, dir, t)
 		if err != nil {
 			return time.Time{}, err
@@ -133,6 +133,9 @@ func (s *PolicyMarks) Raise(ctx context.Context, dir string, at time.Time) (time
 		if !conflict {
 			s.witness.wrote(key, next.Writes, next.ExpiresAt.UnixNano(), t)
 			return next.SignedAt, nil
+		}
+		if err := backoff(ctx, attempt); err != nil {
+			return time.Time{}, err
 		}
 	}
 	return time.Time{}, fmt.Errorf("flow store: %s: %d concurrent writes in a row", policyMarkWhat, maxRetries)
