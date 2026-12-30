@@ -285,6 +285,11 @@ Rules:
    its severities are compared with the kept ones as a check that the files
    are the same. The table of the first look stays the kept one.
 
+Added after the scores were read: `rules.tsv` holds only the high and critical
+findings, each with Cigua's own reason for it and with what the reason quotes
+taken out, because one rule id (`CG-SC-006`) covers most of the skill check.
+No score or count changed.
+
 ```sh
 python3 -I score.py FILES test RUN --cigua BIN
 python3 -I score.py FILES development RUN --cigua BIN

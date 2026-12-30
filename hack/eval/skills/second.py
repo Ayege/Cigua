@@ -15,6 +15,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,20 +29,21 @@ FIELDS = ("view", "part", "batch", "id", "label", "source", "provenance", "famil
 SAME = ("label", "source", "family")  # what has to hold for two rows to be the same skill
 HIGH = LEVELS.index("high")
 Key = tuple[str, str, str]  # part, view, id
-Rules = dict[Key, dict[str, str]]
+Skill = dict[tuple[str, str, str], None]  # the findings of a skill: rule, severity, reason
+Rules = dict[Key, Skill]
 
 
-def rules_of(binary: str, target: str) -> dict[str, dict[str, str]]:
-    """The worst severity of each rule, by the skill directory in target."""
+def rules_of(binary: str, target: str) -> dict[str, Skill]:
+    """The findings by the skill directory in target."""
     code, out, err = call([binary, "scan", "-format", "json", "DIR"], target)
     if code not in (0, 1) or "failed on" in err:
         raise RuntimeError(f"{binary} on {target}: exit {code} {err[-500:]}")
-    got: dict[str, dict[str, str]] = {}
+    got: dict[str, Skill] = {}
     for f in (json.loads(line) for line in out.splitlines() if line.startswith("{")):
-        rule, sev = f["finding_info"]["analytic"]["uid"], level(f["severity"])
+        reason = " ".join(re.sub(r'"(?:[^"\\]|\\.)*"', '"..."', f["message"]).split())
+        finding = (f["finding_info"]["analytic"]["uid"], level(f["severity"]), reason)
         for r in f["resources"]:
-            skill = got.setdefault(ident_of(r["uid"], target), {})
-            skill[rule] = worst(skill.get(rule, "none"), sev)
+            got.setdefault(ident_of(r["uid"], target), {})[finding] = None
     return got
 
 
@@ -57,7 +59,7 @@ def disagree(rows: list[Row], rules: Rules, column: str) -> list[str]:
     out = []
     for r in rows:
         top = "none"
-        for sev in rules[r["part"], r["view"], r["id"]].values():
+        for _, sev, _ in rules[r["part"], r["view"], r["id"]]:
             top = worst(top, sev)
         if r[column] != "error" and r[column] != top:
             out.append(f"{r['view']}/{r['id']}")
@@ -77,6 +79,11 @@ def join(now: list[Row], first: list[Row]) -> list[Row]:
     return out
 
 
+def counted(skill: Skill) -> set[str]:
+    """The rules that flag a skill."""
+    return {rule for rule, sev, _ in skill if LEVELS.index(sev) >= HIGH}
+
+
 def table(rows: list[Row], scans: dict[str, Rules]) -> None:
     """Per part, view and label: how many skills each rule flags at high or critical, the first look then now."""
     for part, view, label in sorted({(r["part"], r["view"], r["label"]) for r in rows}):
@@ -84,9 +91,8 @@ def table(rows: list[Row], scans: dict[str, Rules]) -> None:
         counts = {name: {} for name in scans}
         for name, rules in scans.items():
             for key in ids:
-                for rule, sev in rules[key].items():
-                    if LEVELS.index(sev) >= HIGH:
-                        counts[name][rule] = counts[name].get(rule, 0) + 1
+                for rule in counted(rules[key]):
+                    counts[name][rule] = counts[name].get(rule, 0) + 1
         every = sorted({rule for c in counts.values() for rule in c})
         print(f"{part} {view} {'malicious' if label == '1' else 'harmless'}, at high: "
               + ", ".join(f"{rule} " + " then ".join(str(counts[n].get(rule, 0)) for n in scans) for rule in every))
@@ -96,8 +102,8 @@ def table(rows: list[Row], scans: dict[str, Rules]) -> None:
                 moved: dict[str, int] = {}
                 number = 0
                 for key in ids:
-                    top = {rule for rule, sev in was[key].items() if LEVELS.index(sev) >= HIGH}
-                    if top and not any(LEVELS.index(sev) >= HIGH for sev in other[key].values()):
+                    top = counted(was[key])
+                    if top and not counted(other[key]):
                         number += 1
                         for rule in top:
                             moved[rule] = moved.get(rule, 0) + 1
@@ -137,9 +143,9 @@ def main() -> int:
             raise ValueError(f"the rules found do not give the severities score.py wrote for {len(wrong)} skills: {wrong[:10]}")
         if name == "first":
             print(f"first scanner: {len(wrong)} severities differ from the kept ones {wrong[:10]}")
-    write(os.path.join(a.out, "rules.tsv"), ("scanner", "part", "view", "id", "label", "rule", "severity"),
-          [(name, r["part"], r["view"], r["id"], r["label"], rule, sev) for name, rules in scans.items() for r in rows
-           for rule, sev in sorted(rules[r["part"], r["view"], r["id"]].items())])
+    write(os.path.join(a.out, "rules.tsv"), ("scanner", "part", "view", "id", "label", "rule", "severity", "reason"),
+          [(name, r["part"], r["view"], r["id"], r["label"], *finding) for name, rules in scans.items() for r in rows
+           for finding in sorted(rules[r["part"], r["view"], r["id"]]) if LEVELS.index(finding[1]) >= HIGH])
     table(rows, scans)
     return 0
 

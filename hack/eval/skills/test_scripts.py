@@ -263,7 +263,7 @@ class Second(unittest.TestCase):
         self.row = {i: ["text", "test", i, i, label, "S", "injected", "F1", "no"] for i, label in (("000", "0"), ("001", "1"))}
         self.write("run", ["cigua"], [["000", "none"], ["001", "critical"]])
         self.write("first", ["cigua", "cisco", "audit"], [["000", "high", "none", "low"], ["001", "none", "high", "none"]])
-        self.now = {"001": [("R1", "Critical"), ("R2", "Low"), ("R1", "Medium")]}
+        self.now = {"001": [("R1", "Critical"), ("R2", "Low"), ("R1", "Medium"), ("R1", "High")]}
         self.before = {"000": [("R3", "High")]}
 
     def write(self, side: str, tools: list[str], answers: list[list[str]], change: dict[str, str] | None = None):
@@ -278,7 +278,7 @@ class Second(unittest.TestCase):
         def call(cmd, target):
             batch = os.path.basename(target)
             found = (self.before if cmd[0] == "old" else self.now).get(batch, [])
-            out = "".join(json.dumps({"severity": sev, "finding_info": {"analytic": {"uid": rule}},
+            out = "".join(json.dumps({"severity": sev, "finding_info": {"analytic": {"uid": rule}}, "message": f'{sev} of "a name" here',
                                       "resources": [{"uid": os.path.join(target, batch, "SKILL.md")}]}) + "\n" for rule, sev in found)
             return 0, out, ""
 
@@ -297,8 +297,10 @@ class Second(unittest.TestCase):
         out = self.run_main()
         self.assertEqual([line.split("\t")[9:] for line in self.lines("test.tsv")],
                          [["none", "high", "none", "low"], ["critical", "none", "high", "none"]])
-        self.assertEqual(self.lines("rules.tsv"), ["first\ttest\ttext\t000\t0\tR3\thigh", "now\ttest\ttext\t001\t1\tR1\tcritical",
-                                                   "now\ttest\ttext\t001\t1\tR2\tlow"])
+        # only what is counted, each reason once, and nothing a finding quotes from a skill
+        self.assertEqual(self.lines("rules.tsv"), ['first\ttest\ttext\t000\t0\tR3\thigh\tHigh of "..." here',
+                                                   'now\ttest\ttext\t001\t1\tR1\tcritical\tCritical of "..." here',
+                                                   'now\ttest\ttext\t001\t1\tR1\thigh\tHigh of "..." here'])
         self.assertIn("test text harmless, at high: R3 1 then 0", out)
         self.assertIn("test text malicious, at high: R1 0 then 1", out)
         self.assertIn("first scanner: 0 severities differ from the kept ones", out)
