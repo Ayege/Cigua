@@ -592,8 +592,12 @@ unset CIGUA_APPROVER_KEY
 
 - An `AgentPolicy` allows, denies and constrains tool calls per agent
   identity; anything not allowed is blocked.
-- The guard inspects tool results as well as calls, so instructions hidden in
-  fetched content are stopped before the agent reads them.
+- The guard inspects tool results as well as calls. A hidden instruction
+  that a detector recognizes is blocked before the agent reads it. In a named
+  session a flagged page passes, and the agent's next privileged call
+  waits for a human (step 6). An instruction no detector recognizes passes
+  unflagged, so do not rely on detection alone: the `AgentPolicy` allow
+  list and information-flow control decide what the agent may then do.
 - Human approvals are single use and bound to exact arguments, and only
   approver keys can give them.
 - Quarantine stops an agent everywhere at once and is undone with

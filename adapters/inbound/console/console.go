@@ -98,7 +98,8 @@ var pageTitles = map[string]string{
 	"finding": "Finding", "decision": labelDecision, pageConfirm: "Approve this call?",
 }
 
-// pageConfirm is the confirm step before approving a privileged tool call.
+// pageConfirm is the confirm step before approving a call of a privileged or
+// unclassified tool.
 const pageConfirm = "confirm"
 
 // pageTemplate maps pages that share a template.
@@ -699,12 +700,12 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 		back = "/approvals?watch=1"
 	}
 	// A call to a tool its policy classes as privileged (money, identity,
-	// deletion, code execution) is approved in two steps: the first click
-	// shows the call alone, the second approves it.
+	// deletion, code execution), or names in no class, is approved in two
+	// steps: the first click shows the call alone, the second approves it.
 	if d == decisionApprove && r.PostFormValue("confirm") != "1" {
-		if a, ok := s.pendingPrivileged(r.Context(), id); ok {
+		if a, class, ok := s.pendingReview(r.Context(), id); ok {
 			s.render(w, pageConfirm, view{Title: pageTitles[pageConfirm], Active: pageConfirm, Version: s.Version, CSRF: s.csrf(u), User: u,
-				Snap: s.Data.Snapshot(r.Context(), 0), Body: ConfirmView{Approval: a, Hold: activity.Hold(a), Reason: reason, Watch: back != "/approvals"}})
+				Snap: s.Data.Snapshot(r.Context(), 0), Body: ConfirmView{Approval: a, Hold: activity.Hold(a), Reason: reason, Watch: back != "/approvals", Unclassified: class == ""}})
 			return
 		}
 	}

@@ -5,6 +5,24 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (docs: first run, a broken link and wording from a release review, 2026-12-30)
+
+- README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder that `cigua init` fills in.
+- Guide 4 no longer says hidden instructions "are stopped before the agent reads them": a recognized one is blocked, in a named session a flagged page passes and the next privileged call waits for a person, and an unrecognized one passes, which is what the allow list and flow control are for.
+- The guide index lists guides for users and how-tos for contributors and maintainers in two tables, and gives guide 1 the 20 minutes its page gives.
+- The console page has its "In the cluster" heading again, which guide 7 links to; the documentation site builds with no warning.
+
+### Changed (README: what sets Cigua apart says what is specific, 2026-12-30)
+
+- "What sets Cigua apart" no longer reads as a claim to a category: it says other tools scan agent files and guard agents at run time, and names the specific differences. The scanner's five (the release) come first with where it is behind. The runtime one, a preview, follows with its picture: Cigua shows which untrusted content the arguments of a privileged or egress tool call came from, and holds that exact call. It states what the check leaves out, the scripted and live measurements, and the prior work (CaMeL, FIDES, FORGE).
+- The instruction-only figures sit side by side (50% against 11% for the best other scanner). "Scored in public" is no longer listed as a strength; it opens the Results section as before.
+
+### Changed (README: shorter, and it leads with what sets Cigua apart, 2026-12-30)
+
+- The README went from 798 to about 470 lines. A new section, "What sets Cigua apart", gives six strengths with their figures (one scan for skills, MCP, model files and secrets; instruction-only attacks; few false alarms; offline rules; a gate for repositories with findings; public scoring with losses) and, beside them, where Cigua is behind. The first picture is the scan, the released part, not the console preview.
+- **Nothing was deleted, it moved.** The per-area result tables, the two charts, the practice data, the flow-control figures and the comparison with two other skill scanners are in [scanner results in detail](docs/scanner-results.md#the-scoreboard-every-row). The short table of gaps opens [known gaps](docs/known-gaps.md#in-short). The README keeps the eight-row results table and five gaps. No figure changed.
+- Removed from the README, kept elsewhere: "What comes next" ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)), the Kubernetes quick-start timings ([test suites](docs/test-suites.md)) and the note on several guards ([operations](docs/operations.md#high-availability)).
+
 ### Added (wild skill test, the test half of set 1 scored, 2026-12-30)
 
 - [bench/reports/2026-12-30-wild-skills-set-1-test-half.md](bench/reports/2026-12-30-wild-skills-set-1-test-half.md): the skill rules frozen at `881b2107` scored one time on the half of wild set 1 kept for them. **Cigua 1 of 28 (3.6%), as before the nine new rules; Cisco's skill-scanner with data flow 8 (28.6%): the round is missed.** A second look at set 1, not a new set. The README chart is unchanged.
@@ -18,6 +36,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The Helm chart sets `CIGUA_ALLOW_INSECURE_HTTP=1` on the console**, which reaches the guard and the store over `http` at their Services, so an install keeps working. Encrypt that traffic with a mesh.
 - **`cigua agent quarantine`, `release` and `grant` no longer crash on an `--api` value that is not a URL**, and no longer read an answer of any size into memory: an answer over 4 MiB, or one that cannot be read, fails the command. An export (`findings --api`) keeps its 256 MiB cap, and an answer over a cap is now an error where it was cut and used. Messages name the scheme and host of the URL only.
 - **The console's sign-in link was called one-time and is not**: the token signs in until `cigua ui` stops. The code is unchanged (local mode listens on loopback only); the page, the README, the console pages, the C4 model and the threat model now say what it is.
+
+### Changed (console: an unclassified tool is reviewed before approval, and three smaller fixes from a UI review, 2026-12-30)
+
+- **Approving a call of a tool no class names now takes two steps, as for a privileged tool.** The guard treats such a tool as privileged (ADR-0016), but its card said "Not classified" and offered **Approve once**, which made an unknown tool look safer than the guard's rule for it. The card now says "Unclassified; treated as privileged by the guard", the button is **Review and approve**, and the confirm page says no class names the tool. Tools classed `read`, `write` or `egress` are still approved in one step: classify every tool so approvers confirm only where it matters. When the console cannot read the policies, it asks to confirm.
+- The navigation's "Menu" toggle on small screens is a `<details>` element, no longer a checkbox: a screen reader announces a collapsed or expanded disclosure. Still no script.
+- The search box hints at what it finds: "Search: CG-PI-001, spiffe://…, GHSA-…, a policy", as the UX spec said.
+- The setup strip's button to a source's card reads **View setup**, not "Connect", and Settings says that a source is connected by a flag or Helm value and a restart, not in the browser.
+- `hack/console-check.sh` and guide 7 with its test follow the new approval step.
 
 ### Changed (license: Apache-2.0 again, with a NOTICE file for attribution, 2026-12-30)
 

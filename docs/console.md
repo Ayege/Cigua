@@ -62,7 +62,7 @@ turns it on.
 | Page | Shows |
 |---|---|
 | Overview | "What needs a person now, and how protected are we?" **Needs attention** first: a sentence that says how many things need a person now and how many can wait, then one numbered line per thing a person should act on, most severe first, each with a button to the page that handles it (pending approvals, quarantined agents, agents without a policy or, on the same line, AgentPolicies and routes with a high-severity risk, a failed red-team gate, failing posture checks, firing alert rules, expired register approvals, detection ids below target, active suppressions). The first button is the primary one, and what is fine is one quiet line. Beside it: **Posture** (the share of checks that pass, failures by severity; "Not measured" without an inventory), **Findings** of the last 7 days by severity (each bar opens them), **Coverage** (meets target or rule-based, with the not-measured count in the header), **Riskiest assets** (malicious packages, advisories, failing checks), and verdicts per hour with the most frequent detections when Prometheus is connected |
-| Approvals | (Reads AgentPolicies for each tool's class.) A queue of held tool calls, least time left first. Each shows the time left, the tool and server, the agent by name, the tool's class, "Why was this held?" (on the card, with no click: see [below](#why-a-call-was-held)), the exact arguments (those a detector marked sensitive are masked), and **Approve once** or **Deny**; the argument digest and ids are under Technical details. Calls expiring within 5 minutes are announced at the top. Views: All waiting, Expiring within 1 hour, Privileged tools, Decided by me; filters for agent, tool and tool class, and for decisions status and decided by. Recent decisions (approved, denied, used, expired) show who decided, with the approver key the guard recorded when it is not that person ("alice via console": the person is the approval's `decided_by`, or the `[console:USER]` tag in the reason on a guard that does not take that field; any approver key can write either), or "Nobody" for a call that expired undecided |
+| Approvals | (Reads AgentPolicies for each tool's class.) A queue of held tool calls, least time left first. Each shows the time left, the tool and server, the agent by name, the tool's class, "Why was this held?" (on the card, with no click: see [below](#why-a-call-was-held)), the exact arguments (those a detector marked sensitive are masked), and **Approve once** (**Review and approve** for a privileged or unclassified tool) or **Deny**; the argument digest and ids are under Technical details. Calls expiring within 5 minutes are announced at the top. Views: All waiting, Expiring within 1 hour, Privileged tools, Decided by me; filters for agent, tool and tool class, and for decisions status and decided by. Recent decisions (approved, denied, used, expired) show who decided, with the approver key the guard recorded when it is not that person ("alice via console": the person is the approval's `decided_by`, or the `[console:USER]` tag in the reason on a guard that does not take that field; any approver key can write either), or "Nobody" for a call that expired undecided |
 | Alerts | "Which rules are firing, and which have we muted on purpose?" Tabs **Firing**, **Muted** and **All rules**, each with its count. A rule shows its severity, what it counts (a link to the records), the threshold and window ("3 or more in 1h"), its channels and when it last fired; a firing rule says when it can fire again. A mute shows what it hides, why, who muted it and when it expires ("Soon" within 5 minutes), and expired mutes fold away under the list. Selecting a rule or mute opens it in a side panel (`?open=rule:NAME`, `?open=mute:ID`) with one primary button to the records and the `cigua` command to mute or end the mute. Without a store, or a store without alerting, the page is one setup panel. Read-only: changes go through the audited `cigua alerts` and `cigua suppressions` commands |
 | Tool calls | Every tool call an agent made in a time range (1h to 30d), grouped by tool, MCP server and agent, with how many were blocked or held for approval, the classes and controls that decided, and how many came from sessions that read untrusted content or left the plan. Each row opens those calls in Activity |
 | Findings | Search over stored findings with the [query language](query.md). The list is most severe first and grouped by detection: one heading per detection (severity, title, id, count) and one row per place it was found, with the end of a long path always shown; Display, Group by, None gives the flat list. Views as tabs (Last 24 hours, Critical and high, Blocked, From red teaming), then saved views (`catalog/views.yaml` and your `--views-file`). "+ Filter" adds or excludes a value of an indexed field, with its count: severity, detection, category, action, control, coverage, agent, route, tool, OWASP (2025 and 2026), agentic (ASI) and ATLAS. Every query term is a removable chip; a time range (1h, 24h, 7d, 30d, custom dates); Display groups rows (severity, detection, agent, asset), picks columns and sets density; CSV, OCSF or SARIF downloads. The table shows severity, the finding and its id, asset, verdict and age. A row opens the finding in a side panel (`?open=`) with the suppress, false-positive and quarantine commands filled in; "Open full record" opens the record's page: why it happened in plain words (the outcome, then the facts behind it; arguments are named, never their values), its fields, its full OCSF record, and the decisions and findings of the same request |
@@ -189,16 +189,19 @@ How the pages behave:
   suppression shows its `cigua suppressions remove` command. Values that
   are not plain printable ASCII are left as a placeholder, and anything
   outside a small safe set is single-quoted (T174).
-- **A privileged tool call is approved in two steps.** When the agent's
+- **A privileged or unclassified tool call is approved in two steps.** When the agent's
   AgentPolicy classes the tool as `privileged` (`toolClasses`, ADR-0016),
   the card says "Privileged tool", and "Review and approve" first shows the
   call alone on a page ("Nothing has been approved yet") with "Approve this
   call once" and "Back, approve nothing". Enter in that page's reason field
   approves nothing: only the button does. Denying always takes one step. A tool no
-  class names takes one step too, although the guard treats it as
-  privileged: confirming every call would teach approvers to click
-  through. Classify the tools that move money, change identity, delete or
-  run code.
+  class names takes two steps too, because the guard treats it as
+  privileged: its card says "Unclassified; treated as privileged by the
+  guard" and the confirm page says no class names it. Until 2026-12-30 such
+  a call took one step, which made an unknown tool look safer than the
+  guard's rule for it. Classify every tool (`read`, `write`, `egress`,
+  `privileged`): the classes other than `privileged` are approved in one
+  step, so approvers confirm only where it matters.
 - **Approvals:** denying needs a reason (approving does not); the field
   is marked required and Approve skips the check. The guard is what refuses a
   blank reason, for the console as for every other caller, and the console
@@ -216,7 +219,8 @@ How the pages behave:
 - **Threat intel warns when its cache is over 7 days old**, since an old
   cache reads as "no advisories".
 - **Small screens** (900 px wide or less): the navigation folds behind a
-  "Menu" toggle, which is a checkbox and needs no script, the page is one
+  "Menu" toggle, which is a `<details>` element (announced as a
+  disclosure, collapsed or expanded) and needs no script, the page is one
   column, and long names and arguments wrap or scroll inside their card.
   Under 1280 px the overview's side column becomes a row.
   `hack/console-check.sh` checks this, watch mode and the confirm page in
@@ -324,7 +328,7 @@ to a hash of that call and the detail is no part of it.
 
 A refund held by flow control, from
 [guide 7](guides/07-console.md#13-hold-a-call-for-what-the-agent-read): the
-card, then the confirm page of a tool its policy classes `privileged`. The
+card, then the confirm page of a tool its policy classes `privileged` (a tool no class names gets the same page). The
 Approvals picture under [Pages](#pages) shows a hold by the AgentPolicy over one
 by flow control.
 
@@ -332,7 +336,7 @@ by flow control.
 
 ![Confirm page of the same refund with its explanation and exact arguments](assets/guides/07-confirm-flow.png)
 
-
+## In the cluster
 
 ```sh
 helm upgrade --install cigua deploy/helm/cigua --reuse-values \

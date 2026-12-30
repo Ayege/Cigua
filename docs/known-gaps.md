@@ -6,6 +6,37 @@ short. Rows named `B<number>` are tracked in the
 [backlog](https://github.com/Ayege/Cigua/blob/main/docs/backlog.md), and
 `T<number>` in the [threat model](threat-model.md).
 
+## In short
+
+The biggest limits today, one line each. The sections below give each one in
+full.
+
+**Scanner (v0.1)**
+
+| Gap | In short |
+|---|---|
+| **The skill check misses many malicious skills** | On a fourth look at MalSkillBench's held-out half it catches 66.1% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 55.5% of wild ones (Cisco 62% to 63%) and 50% of those written only as instructions. Where the harm is in code it catches 71%, against 79% for agent-audit. These figures are of the rules of fix round 4. The half was looked at before and comes from the generator the rules were written against, so a benchmark from another source may give less. |
+| **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
+| **The skill check raises false alarms** | Of 559 published skills from 60 repositories no rule had seen, 25 fail the gate (4.5%) and 14 of them are false alarms (2.5%). Three rounds of single fixes did not lower that rate on new skills. A finding that rests on words alone keeps failing the gate, so that attacks written only as instructions do not pass; 6 of the 14 false alarms are of that kind. |
+| **Model-file scanning raises false alarms** | 0.3% of new safe files fail the gate in the newest round (9 of 3,287, 0.14% to 0.52%; 7 of 3,285 without 2 files that hold an attack), as many as picklescan and modelscan flag. The aim of 3 in 1,000 is met by one file and not by the upper limit. Chat templates that look up a table by a computed key still fail closed (4 of the 9), as do saved `datasets` objects and one part of a split file. TorchScript archives (3 of 37 in round 6) and scikit-learn files that hold any function (`FunctionTransformer`) fail more often. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
+| **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
+| **Chat-template scan** | A template that takes attribute names from chat messages, one per subscript, is not reported. A genuine template can be flagged high. |
+| **The opt-in skill judge can still send some secrets** | It redacts what the secret rules match and tokens that look random, and holds back files with a secret finding. A passphrase, a short token, or a split or encoded key, in a file that no rule reports, still leaves with the skill. |
+| **The inventory lists only models that are written out** | On six new repositories it listed 203 of 522 models (39%), on six others 183 of 228 (80%); the fix made between them had nothing to act on in the second six, so it is not shown to help. A model name the code computes is not listed, and the AI-BOM says its completeness is unknown. |
+
+**Runtime guard (preview)**
+
+| Gap | In short |
+|---|---|
+| **Prompt injection is below target** | Two open models find it; Cigua ships none of its own. Ordinary short messages are rarely flagged: 5 of 2,690 (0.2%) in three sets nobody had read. Attacks are missed: F1 is 0.65 on deepset (recall 0.48); 439 of 491 attacks of a public multilingual set are caught. An order to ignore instructions at the head of a long, ordinary text mostly is not. Harmless tool results are flagged more often: 6 of 31 in the one fresh set. By default these findings do not block a user's own prompt, only flag it. |
+| **A flagged injection still reaches the model** | A finding in a tool result or a page restricts the session: its privileged and egress calls wait for approval, and the conversation goes on. That does not stop a false answer. For a public chatbot set `injection.userPrompts: untrusted`; to refuse the text, `untrustedContent: block` ([details](runtime-guard.md#prompt-injection-who-wrote-the-text)). |
+| **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (tested on a cluster; 7.5 GB image, 4 to 6 GiB a pod). On a 4-CPU node a prompt of 8,000 characters took 11 s to check; the default profile then waits up to 20 s, and lets a prompt that takes longer pass, flagged. No release has published the image yet. |
+| **Non-English prompts** | None of 28 harmless messages in 14 languages is flagged, against 10 with the models before. Two messages a language are too few for a rate. |
+| **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |
+| **HTML is read as markup when no extractor is on** | Every extractor is off by default. An HTML tool result is then inspected as raw markup, reported and let through, so a phrase split by tags is missed and hidden text is not told from visible. The strict profile refuses it. |
+| **Pipe-to-shell in prompts and tool results** | In a tool result it is only reported, and prompts rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows is blocked either way. |
+| **Some attack commands in tool calls pass** | The command rules block all 182 attack commands of the audits' lists ([`bench/datasets/guard/tool-calls.yaml`](../bench/datasets/guard/tool-calls.yaml)), but reading a shell command statically cannot be complete. Where an agent may use a shell tool without flow control and approval, some forms still pass, such as code fetched by `git`, `pip` or `npm` and then run. 21 of 284 ordinary commands are blocked: 15 by the command rules, by design, and 6 by the Coraza rule set alone. |
+
 ## A default Helm install has no ML detectors
 
 The chart's guard lists only the Coraza + CRS detector by default, so prompt injection, PII, toxicity, topics and grounding are not detected after `helm install`, while the chart's default profile still asks to redact `CG-DLP-001`, which no deployed detector emits. The install notes say so, and the console's protection view reports at high severity the detections a route's profile names and no ready plugin checks.
