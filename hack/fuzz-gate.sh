@@ -5,7 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-recipe=$(make -s -n fuzz FUZZTIME=1s GO=go)
+# A plugin that is a module of its own is tested from its folder: `cd M && go
+# test ./P/` runs ./M/P/.
+recipe=$(make -s -n fuzz FUZZTIME=1s GO=go | sed 's#^cd \([^ ]*\) && \(.*\) \./#\2 ./\1/#')
 missing=0
 while IFS= read -r f; do
 	dir=$(dirname "$f")

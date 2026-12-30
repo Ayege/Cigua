@@ -242,11 +242,28 @@ func TestRunGuardBench(t *testing.T) {
 	if d, _ := sc.Score("CG-AG-002"); d.FN != 1 {
 		t.Fatalf("approval is weaker than an expected block: %+v", d)
 	}
+	if !slices.Equal(sc.Errored, []string{"broken"}) {
+		t.Fatalf("errored = %v", sc.Errored)
+	}
 	if sc.Errors != 1 || sc.Samples != len(suite.Samples) || len(store.Cards) != 1 {
 		t.Fatalf("errors %d samples %d stored %d", sc.Errors, sc.Samples, len(store.Cards))
 	}
 	if _, err := (&app.RunGuardBench{Clock: fakes.Clock{T: time.Unix(0, 0)}}).Run(context.Background(), "g", "", app.GuardBenchSuite{Name: "empty"}, eval, app.BenchOptions{}); err == nil {
 		t.Fatal("empty suite must fail")
+	}
+}
+
+// An exchange that ends after its deadline was answered by the failure mode,
+// so it is an error and not the block it reports.
+func TestRunGuardBenchDeadlineIsAnError(t *testing.T) {
+	suite := app.GuardBenchSuite{Name: "g", Version: "1", Samples: []app.GuardBenchSample{{ID: "slow", DetectionID: "CG-PI-001", Positive: true}}}
+	eval := func(ctx context.Context, _ int) (domain.Action, error) {
+		<-ctx.Done()
+		return domain.ActionBlock, nil
+	}
+	sc, err := (&app.RunGuardBench{Clock: fakes.Clock{T: time.Unix(0, 0)}}).Run(context.Background(), "g", "", suite, eval, app.BenchOptions{Timeout: time.Millisecond})
+	if err != nil || sc.Errors != 1 || len(sc.Detections) != 0 {
+		t.Fatalf("errors %d detections %+v err %v", sc.Errors, sc.Detections, err)
 	}
 }
 

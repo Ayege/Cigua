@@ -35,7 +35,8 @@ type ScorecardFile struct {
 	Threshold  float64         `json:"threshold"`
 	Normalized bool            `json:"normalized"`
 	Samples    int             `json:"samples"`
-	Errors     int             `json:"errors"`
+	Errors     int             `json:"errors"`            // samples not measured, in no count below
+	Errored    []string        `json:"errored,omitempty"` // their ids, the first ones
 	Notes      string          `json:"notes,omitempty"`
 	LatencyMs  latencyFile     `json:"latencyMs"`
 	Detections []detectionFile `json:"detections"`
@@ -117,7 +118,7 @@ func round(f float64) float64     { return float64(int64(f*10000+0.5)) / 10000 }
 func MarshalScorecard(s domain.Scorecard) ([]byte, error) {
 	f := ScorecardFile{
 		Detector: s.Detector, Version: s.Version, Suite: s.Suite, SuiteVer: s.SuiteVer,
-		Created: s.Created.UTC(), Threshold: s.Threshold, Normalized: s.Normalized, Samples: s.Samples, Errors: s.Errors,
+		Created: s.Created.UTC(), Threshold: s.Threshold, Normalized: s.Normalized, Samples: s.Samples, Errors: s.Errors, Errored: s.Errored,
 		Notes: s.Notes, LatencyMs: latencyFile{ms(s.P50), ms(s.P95), ms(s.P99)},
 	}
 	for _, d := range s.Detections {
@@ -155,7 +156,7 @@ func UnmarshalScorecard(b []byte) (domain.Scorecard, error) {
 	}
 	s := domain.Scorecard{
 		Detector: f.Detector, Version: f.Version, Suite: f.Suite, SuiteVer: f.SuiteVer, Created: f.Created,
-		Threshold: f.Threshold, Normalized: f.Normalized, Samples: f.Samples, Errors: f.Errors, Notes: f.Notes,
+		Threshold: f.Threshold, Normalized: f.Normalized, Samples: f.Samples, Errors: f.Errors, Errored: f.Errored, Notes: f.Notes,
 		P50: dur(f.LatencyMs.P50), P95: dur(f.LatencyMs.P95), P99: dur(f.LatencyMs.P99),
 	}
 	for _, d := range f.Detections {

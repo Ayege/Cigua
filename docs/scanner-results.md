@@ -226,9 +226,13 @@ the three is:
 
 | Bench scanner suite, model files | Cigua | picklescan 1.0.5 | ModelAudit 0.3.3 |
 |---|---|---|---|
-| Attacks in pickle files, caught of 24 | **24** | 17 | **24** |
-| Attacks in all model files, caught of 35 | **35** | 17 | **35** (34 by a finding of its own) |
+| Attacks in pickle files, caught of 24 | **24** | 15, and 2 not read (17 as first counted) | **24** |
+| Attacks in all model files, caught of 35 | **35** | 15, and 2 not read (17 as first counted) | 34, and 1 not read (35 as first counted) |
 | Benign model files flagged, of 12 | **0** | **0** | 1 |
+
+"Not read" is a file the tool could not parse. Until 2026-12-29 Bench counted
+the wrapper's report of that as a catch; it now counts for no tool. Cigua's
+scanner left no file unread, so its figures did not change.
 
 On new files ModelAudit's false alarms are the larger matter: 546 of 921 files
 with no attack in round 4 (148 of them because the test had cut GGUF files),
@@ -240,6 +244,13 @@ The other half of the scan, MCP configurations and agent skills, is
 [measured beside two other scanners](../bench/reports/2026-12-19-agent-config-comparison.md).
 On risky MCP configurations from outside Cigua reports 12 of 13 with no
 false alarm on 27 safe ones, after fixes made from the first run (7 of 13).
+
+**It misses most malicious skills from a source it was not written from.** Of
+69 skills of Datadog's malicious set that no rule was written from, the gate
+fails on 11 (15.9%, [report](../bench/reports/2026-12-29-wild-skills-set-1.md)), fewer than
+any other scanner run on them (18 to 22 at their own gates). It misses all 39 skills of one
+campaign that tell the reader to install a program from an outside web page
+before use. The label of those 69 skills is Datadog's and was not checked.
 
 **The check of agent skills is not good enough to rely on.** On a
 [public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md) that

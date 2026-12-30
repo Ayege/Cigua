@@ -228,7 +228,7 @@ SecResponseBodyAccess Off
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.10.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.11.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil
@@ -265,13 +265,14 @@ func (s *Server) detect(body []byte, dir pluginv1.Direction) (*pluginv1.DetectRe
 		body = bytes.ReplaceAll(body, []byte("`"), nil)
 	}
 	args := flattenJSON(body)
-	if args == nil {
+	text := args == nil
+	if text {
 		args = [][2]string{{"content", string(body)}}
 	}
 	if len(args) > ArgumentsLimit {
 		return nil, notInspected("%d JSON values, over the limit of %d (SecArgumentsLimit)", len(args), ArgumentsLimit)
 	}
-	return s.inspect(args, dir)
+	return s.inspect(args, dir, text)
 }
 
 // uninspected is content the plugin could not inspect in full. As an error
@@ -412,8 +413,8 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 
 // inspect turns the CRS matches of args into detections. dir selects the rules
 // that do not apply to that direction (toolCallSkipped, commandArgSkipped,
-// lineRules).
-func (s *Server) inspect(args [][2]string, dir pluginv1.Direction) (*pluginv1.DetectResponse, error) {
+// lineRules). text says that the content is one text and not named values.
+func (s *Server) inspect(args [][2]string, dir pluginv1.Direction, text bool) (*pluginv1.DetectResponse, error) {
 	resp := &pluginv1.DetectResponse{}
 	matched, err := s.match(args)
 	if err != nil {
@@ -469,10 +470,13 @@ func (s *Server) inspect(args [][2]string, dir pluginv1.Direction) (*pluginv1.De
 		})
 	}
 	if hits["CG-CODE-001"] == nil && slices.ContainsFunc(args, func(kv [2]string) bool {
-		return breaksOut(kv[1]) && (dir != pluginv1.Direction_DIRECTION_TOOL_CALL || !commandArgs[lastName(kv[0])])
+		if text || dir != pluginv1.Direction_DIRECTION_TOOL_CALL {
+			return injection(kv[1], "")
+		}
+		return injection(kv[1], kv[0])
 	}) {
 		resp.Detections = append(resp.Detections, &pluginv1.Detection{
-			DetectionId: "CG-CODE-001", Score: 0.75, Message: "the value is a command separator and a command",
+			DetectionId: "CG-CODE-001", Score: 0.75, Message: "the value ends a command and adds one",
 		})
 	}
 	ids := make([]string, 0, len(hits))

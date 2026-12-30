@@ -90,7 +90,7 @@ func TestPlanStoreFailClosed(t *testing.T) {
 	if err != nil || plan == nil || len(plan["tools"].([]any)) != 0 {
 		t.Fatalf("an unreadable plan must reach the policy as an empty plan: %v %v", plan, err)
 	}
-	if len(v.Reasons) == 0 {
+	if len(v.Reasons) == 0 || v.Unmeasured() == "" {
 		t.Fatalf("the verdict must name the plan store error: %+v", v)
 	}
 	if fmt.Sprint(ops) != "[submit get]" {

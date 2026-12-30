@@ -188,7 +188,7 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 	var lat []time.Duration
 	for _, r := range results {
 		if r.err != nil {
-			sc.Errors++
+			addErrored(&sc, r.s.ID, o.MaxIDs)
 			continue
 		}
 		lat = append(lat, r.d)
@@ -225,6 +225,14 @@ func (uc *RunBench) Run(ctx context.Context, detector string, suite domain.Bench
 		}
 	}
 	return sc, nil
+}
+
+// addErrored counts a sample that was not measured and keeps the first max ids.
+func addErrored(sc *domain.Scorecard, id string, max int) {
+	sc.Errors++
+	if len(sc.Errored) < max {
+		sc.Errored = append(sc.Errored, id)
+	}
 }
 
 // benchTally counts one bench run's confusion matrix per detection id and
@@ -424,7 +432,10 @@ type GuardBenchSuite struct {
 	Samples       []GuardBenchSample
 }
 
-// GuardEvaluator replays sample i through the guard and returns its action.
+// GuardEvaluator replays sample i through the guard and returns its action. A
+// verdict reached while part of the guard failed (domain.Verdict.Unmeasured) is
+// an error, whatever the action: a guard that fails closed blocks everything,
+// and one that fails open catches nothing.
 type GuardEvaluator func(ctx context.Context, i int) (domain.Action, error)
 
 // RunGuardBench measures the whole guard path (parsing, normalization,
@@ -464,6 +475,9 @@ func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suit
 		defer cancel()
 		start := time.Now()
 		a, err := eval(cctx, i)
+		if err == nil {
+			err = cctx.Err() // what answers past the deadline is the failure mode
+		}
 		results[i] = res{act: a, err: err, d: time.Since(start)}
 	})
 	if err := ctx.Err(); err != nil {
@@ -476,7 +490,7 @@ func (uc *RunGuardBench) Run(ctx context.Context, detector, version string, suit
 	for i, r := range results {
 		s := suite.Samples[i]
 		if r.err != nil {
-			sc.Errors++
+			addErrored(&sc, s.ID, o.MaxIDs)
 			continue
 		}
 		lat = append(lat, r.d)

@@ -28,6 +28,16 @@ reports anything under that id. No scan errored.
 | Whole suite, 99 (35, 64) | attacks caught | **35** | 17 | **35** (34 by a finding of its own) |
 | | counted as false alarms | **0** | **0** | 2 |
 
+**Correction (2026-12-29).** Until 2026-12-29 Bench counted a file a tool could not read as caught, because the
+wrapper reports it at high severity. Counted as Bench does since, such a file is
+an error and no catch: picklescan catches 15 with 2 not read (`pickle-zlib-joblib`,
+`pickle-tar-legacy`) where the table says 17, ModelAudit 34 with 1 not read
+(`safetensors-trailing-pickle`) where it says 35, and Cigua's figures are the same,
+as it left no file unread. picklescan's two were identified in a run of the same
+version on 2026-12-29; its table was not scored again.
+The scorecards in the folder are as first
+counted.
+
 - **Pickle files** are the samples named `pickle-*`. **All model files** adds
   the Keras, GGUF, ONNX, safetensors, tokenizer and chat template samples.
 - **picklescan's misses.** Among the pickle files: the pickle renamed, with no

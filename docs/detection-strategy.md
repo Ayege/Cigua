@@ -184,6 +184,10 @@ nothing is measured; the third is proposed.
    malicious skills from sources no rule was written from, grouped by
    campaign so that many copies count once, scored one time for each
    release. Every other step needs it to have a number.
+   **Set 1, scored 2026-12-29** ([report](../bench/reports/2026-12-29-wild-skills-set-1.md)):
+   11 of 69 unseen skills of Datadog's set (15.9%), against 18 to 22 for the
+   other scanners at their gates, and none of 39 skills that tell the reader to
+   install a program from an outside address first.
 2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
    accepted 2026-12-29): content digests, near copies and addresses of known
    campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).
