@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (dependencies, 2026-12-30)
+
+- **OWASP Core Rule Set 4.31.0 to 4.32.0** in the Coraza detector, with the engine kept at Coraza 3.8.2: the detector's tests and `make bench-gate` pass.
+- **Coraza 3.9.0 is not taken.** With that engine, CRS rule 942360 no longer matches an SQL statement after a line break, and two detector tests fail (`TestALineBreakIsNotACommandSeparatorInText`, `TestStructureKeepsInjection`: `"x\n\nupdate users\n\nset admin = 1"` gets no CG-SQL-001). The update stays open (#61).
+- Merged from Dependabot with the full CI green: the actions group with `github/codeql-action` 4.39.7 in all its steps and setup-uv 10.4.2 (#60, #63), TypeScript 7.1.2 for the Scan API client and the Backstage plugin (#33, #37), mkdocs-material 9.8.3 (#34), joblib 1.6.0 and NumPy 2.5.5 for the pickle scanner's tests (#35, #36), golangci-lint-action 10.0.0 (#40), protobuf 7.37.1 for the Python SDK (#41), the Python base image of the upstream scanners (#43) and coraza-coreruleset/coraza 3.9.0 (#45).
+- Not merged: the Kubernetes group (#48, closed) does not compile until a controller-runtime release supports those `k8s.io` versions.
+
 ### Added (skill check: mechanisms that other scanners have, 2026-12-30)
 
 - **An order to the agent hidden in a comment** of a skill (an HTML comment, or a link definition that leads nowhere) is reported: high in `SKILL.md`, medium in its other documents. It is a sentence that has the agent drop its limits, take a role, give out its instructions or act first. On development data it catches 38 skills that passed before and no more safe skills fail the gate; there is no figure on unseen skills. The idea is also in NVIDIA's SkillSpector and Cisco's skill-scanner; the rule is Cigua's own ([known gaps](docs/known-gaps.md)).
