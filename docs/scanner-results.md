@@ -212,6 +212,10 @@ give another reason. The guard adds a median of 18 ms to a tool call (95th perce
 `python3 hack/eval/flow-release/run.py`, replays all of it
 ([report](../bench/reports/2026-12-30-flow-release.md)).
 
+On AgentDyn's three suites, a scripted agent got 3 of 540 attacks through `taint`
+mode and none through `explained`. With nobody to approve, 2 of 45 ordinary tasks
+completed ([report](../bench/reports/2026-12-30-agentdyn-replay.md)).
+
 Flow control holds a call for the values it took from untrusted content. It does not
 by itself stop an injection that only changes which tool the agent chooses; that is
 for the policy's allow list and its ordering rule

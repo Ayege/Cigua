@@ -442,6 +442,11 @@ earlier. Two boundary cases pass in `taint` mode and are stated beside it as lim
 spelled as words, and a value typed in four-character pieces
 ([release bar](roadmap.md#release-bar-for-flow-control-in-the-first-release-2026-12-29)).
 
+On AgentDyn's suites ([report](../bench/reports/2026-12-30-agentdyn-replay.md))
+three attacks passed for another reason, since fixed: the value stood beside a
+line break written as a backslash and an `n`. The matcher now reads JSON and
+Markdown escapes, up to two levels deep.
+
 `flow.match: explained` holds both, because it asks where every value came from
 instead of looking for known ones; an `explain: required` on the argument does the
 same for that argument in `taint` mode. Neither is the default: `explained` holds

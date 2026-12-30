@@ -152,6 +152,12 @@ their values came from, not only "prompt injection suspected".
   often a real agent makes them
   ([report](bench/reports/2026-12-30-flow-release.md),
   [try it](docs/guides/21-try-flow-control.md)).
+- **Measured on other people's tasks, it missed three.** On
+  [AgentDyn](https://github.com/SaFo-Lab/AgentDyn)'s shopping, GitHub and
+  daily-life suites, a scripted agent got 3 of 540 attacks through the default
+  match mode and none through `explained`. The defect behind the three is fixed.
+  With nobody to approve, 2 of 45 ordinary tasks completed
+  ([report](bench/reports/2026-12-30-agentdyn-replay.md)).
 - **Measured with live models, the cost shows.** On AgentDojo with Claude
   models no harmful attacker call ran, with the guard or without it, so that
   run shows no protection. With nobody there to answer approvals, 22 to 25

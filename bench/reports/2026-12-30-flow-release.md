@@ -523,11 +523,10 @@ The policy and suite files were not tuned. Three things changed after a run:
   result.
 - Load, several replicas, or a shared flow store. The latency is of one caller.
 - [CyberTempt](https://arxiv.org/abs/2612.27877)'s scenarios, which are not
-  released, and the other task sets MetaGrail was evaluated on (AgentDyn, MIT;
-  DecodingTrust-Agent Platform, Apache-2.0, by their repositories), which were
-  not added. Their files were read on 2026-12-30. AgentDyn (commit `5353cf76`)
-  extends AgentDojo with three suites and 33 attack goals under one MIT licence, so
-  it can join the replay. DecodingTrust-Agent Platform (commit `09416d38`) needs
+  released, and the DecodingTrust-Agent Platform, one of the two other task sets
+  MetaGrail was evaluated on. The other, AgentDyn, was replayed after this
+  report ([its report](2026-12-30-agentdyn-replay.md)). DecodingTrust-Agent
+  Platform (Apache-2.0, commit `09416d38`) was read, not run: it needs
   Docker and a model as the agent, and one of its environments is GPL-3.0.
 
 ## Prior work
