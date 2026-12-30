@@ -16,6 +16,42 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - Text in ROT13 or written backwards is decoded for the detectors when it reads as German, Spanish, French, Italian, Portuguese, Dutch, Polish or Turkish too, not in English alone. Of 260 attacks of four development suites that are caught as written, 13 are missed backwards (34 before) and 6 in ROT13 (18). None of 11,784 harmless Bench texts gets a reading it did not get before. Short orders and other scripts stay open ([ADR-0010](docs/adr/0010-normalization-pre-pass.md)).
 
+### Added (brand: an animated logo, 2026-12-30)
+
+- The README and the documentation home page show the logo animated: the leaflets of the frond
+  come out one by one from the base, the palmchat flies in over the word and lands, and the
+  frond sways on. `docs/assets/logo-animated.svg` and `logo-animated-dark.svg` are CSS inside
+  the SVG (11 KB each), play the arrival once and stop for a reader who asked for reduced
+  motion. `docs/assets/logo.gif` and `logo-dark.gif` are the same as a 9-second loop for places
+  that take no SVG. All four are made from the still logo by `hack/brand/animate.py`; the still
+  files and the console's logo are unchanged.
+
+### Changed (what the language refuses is data; coraza-crs 0.13.0, 2026-12-30)
+
+- **In a tool call the CRS rules for SQL, script and commands count only on text the language could take** ([ADR-0097](docs/adr/0097-what-the-language-refuses-is-data.md)). Readers for statements, markup and the shell take out what is an error wherever a value is put; what they cannot judge stays a finding. `cigua-code-safety` uses the shell reader too.
+- **Both targets of the round are missed on new data.** Ordinary values blocked: 156 of 910 (17.1%, target 10%; 203 before). Exploits blocked: 30 of 56 before and after (target above 70.9%). On the sets the rules were made with 5% to 8% of ordinary values are blocked, and no attack is lost on any set of an earlier round. One development exploit that was blocked by accident passes ([report](bench/reports/2026-12-30-cmdi-round-5.md)).
+- **A long value takes about half the time.** The plugin reads a value again for each family of rules that matched, and now asks only that family's rules: p95 311 ms on whole Python files, 572 before.
+- The figures were measured with Core Rule Set 4.31.0. A regression rerun with 4.32.0 moved no verdict on 22,552 rows.
+- New Bench sets `arg-values-4`, `cmdi-poc-2-dev` and `cmdi-poc-2-held`, pinned file by file.
+
+### Fixed (the exfiltration detector took a whole query for one value, 2026-12-30)
+
+- `cigua-exfil` looked for `&` between the parameters of a link in the text as sent. JSON may write it as `\u0026`, so in a tool call all parameters read as one long encoded value, and ordinary links were blocked. Each parameter is now judged on its own.
+
+### Added (model files, round 9: scored, 9 of 3,263 safe files flagged, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-fresh-model-files-round-9.md): **9 of 3,263 new safe files fail the gate (0.28%, 0.15 to 0.52)**, 7 of 3,261 (0.21%) without two attacks, both caught; modelscan flags 19 of the same files (within chance, p = 0.08) and picklescan 24 (p = 0.0015). The point estimate meets the bar of 0.3% by one file, as in round 8; the upper limit does not and is no lower.
+- The change to the reader of chat templates: of 3 new templates that the scanner of round 8 could not follow, 2 pass and 1 stays high. That scanner flags 11 of the same files, which may be chance (p = 0.50). Still flagged on safe files are five pickles with `functools.partial` on a known function, two all-capitals enumerations and one template.
+- All 56 malicious repositories of round 1 and all 28 of round 6 are caught again.
+- **B682 is closed.** What is left of it is a documented limit: a template whose key holds text that the reader does not compute stays high ([known gaps](docs/known-gaps.md)).
+- The model-file numbers of the README, the site's home page and `docs/scanner-results.md`, and the chart (`model-files-round-9`, which replaces `model-files-round-8`), are of this round. The count of comparisons is fourteen: ahead on 4, level on 5, behind on 5. The repositories and templates used are added to `seen-repositories.txt` and `seen-templates.sha256`.
+
+### Fixed (chat templates that walk a tool's own schema, 2026-12-30)
+
+- **A safe template that follows a `$ref` through a tool's JSON schema, orders arguments by it, or looks up a table by the role of the message before no longer fails the gate** (B682, [ADR-0098](docs/adr/0098-a-template-key-is-followed-by-value.md)). The rule is the old one: a lookup passes only when the reader shows that no text of the template that it does not compute can be the key. No table is trusted for being the conversation's. What changed is that the reader keeps apart what Jinja keeps apart: a loop's variable and the same name outside, a dict's keys and a namespace's attributes, a schema field and a method of the same name; and that it follows `dict(pairs)`, `dict.fromkeys`, a `replace` by a mark, lists of any depth and 256 strings (32 before).
+- 60 abuse templates of the same shape, 45 of them committed before the change, each shown to read `__class__` in the real Jinja, all stay high, and a random test compares the reader with Jinja. Of the 2,228 templates of rounds 1 to 8, 5 of 8 false alarms are gone and none is new.
+- A saved `datasets.arrow_dataset.Dataset` stays reported: loading one opens the files it names and, in versions 1.2.1 and 1.5.0, calls the methods it names on them ([known gaps](docs/known-gaps.md)).
+
 ### Added (wild skill set 2: the round on the half to test, written before it is scored, 2026-12-30)
 
 - [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) fixes the next round: the 64 VirusTotal-positive and 82 malicious skills of the half to test, 500 safe skills that no earlier run scored, the columns, the pass rule (no fewer catches than the best other scanner and than the rules of `881b2107`, no more safe skills flagged) and what texts without line breaks can show. **Nothing is scored yet**, and the frozen head is still to be filled in.
@@ -73,10 +109,6 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The runtime part is under "Beyond the scanner (preview)" and uses the agreed wording for flow control: it shows which untrusted content a call's arguments came from and holds that call. The older sentence that such a value "can't fill a data-sending tool call" is gone.
 - `docs/stylesheets/site.css`: the home page reads as one centred column, and the outlined buttons are legible in the dark scheme.
 
-
-
-
-
 ### Changed (dependencies, 2026-12-30)
 
 - **OWASP Core Rule Set 4.31.0 to 4.32.0** in the Coraza detector, with the engine kept at Coraza 3.8.2: the detector's tests and `make bench-gate` pass.
@@ -96,7 +128,6 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **A download in one step of a skill and its run in another** is found (two blocks of code, or two spans of a sentence), and so is a program run from an archive that comes from a host that is no code host. On development data 2 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
 - **A program that the agent is to run without the user knowing** is reported: "silently run" a file of code, or an order to run one and not to mention it. On development data 52 skills that passed before are caught (all of one generated set), it is on no safe skill, and no more safe skills fail the gate; no figure on unseen skills.
 
-
 ### Changed (CI: shorter runs, 2026-12-30)
 
 - **The longest CI jobs are split over runners.** `make fuzz` (44 targets, one after the other, about 14 minutes) runs in three `fuzz` jobs, each with every third target (`hack/fuzz-shard.sh`). The race tests of the scanner rules, as long as those of all other packages together, run in a `race-rules` job, and `gates` runs `make ci` on the rest (`TEST_PKGS`, new in the Makefile; the default is still `./...`). On the run measured the longest job was 19 minutes (`quality`) and the next 14 (`gates`). `make ci` and `make fuzz` on a developer machine are unchanged.
@@ -104,8 +135,6 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The shift-left self-test builds the scanner once**: the clean and the vulnerable fixture are scanned in one job, not in two that each built it.
 - **A change to `console/`, `sdk/typescript/` or `hack/docs/site/` only no longer starts the Go suites** (`hack/ci-changes.sh`): the jobs that read those folders always run (`console`, `typescript-sdk`, `gates` with `sdk-check`, the docs workflow), and `race-rules`, `contracts`, `quality`, `fuzz`, `lint`, `compliance` and `plugins` read none of them. An npm or site-tool update from Dependabot ran all of them before. The shift-left self-test is not started by a change to `docs/`, `mkdocs.yml` or root Markdown only.
 - **Dependabot opens one pull request per entry for GitHub Actions updates and one for Coraza with its rule sets.** Each pull request starts four workflows; on 2026-12-30 sixteen were open at once, and jobs of one run started up to 15 minutes after it began, waiting for a runner.
-
-
 
 ### Added (wild skill set 1: what the missed skills are made of, and which rules of other scanners catch them, 2026-12-30)
 
@@ -151,8 +180,6 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Fixed (docs: the privacy statements name the opt-in LLM judge, 2026-12-30)
 
 - The FAQ, the README, the site's home page and guide 1 said without exception that a scan sends nothing. They now say that this is the default, and that `--judge claude` sends the text of skills to the Anthropic API.
-
-
 
 ### Changed (the Bench guard gate stays at one exchange at a time, 2026-12-30)
 
@@ -222,7 +249,6 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - [Report](bench/reports/2026-12-30-planted-attacks-named-files.md): which files `SKILL.md` names in planted attacks and harmless skills, what the named scripts do by fixed signs, what Cigua says about them, and what reading PDFs and archives would add. A counting study, not a result on unseen data; no rule changed.
 - SkillHarm, which lies wholly in MaliciousSkillBench's test split, is divided by structural family into a read half (development data from now on) and an unread half ([protocol](hack/eval/skills/PROTOCOL.md), `skillharm-split.tsv`).
 
-
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
 
 - **Every cluster row of the `compat` components job has passed**, by hand with its script and versions: Envoy Gateway v1.9.5, v1.10.0 and v1.10.1, Kyverno charts 3.9.2 and 3.10.0, Argo Workflows v4.0.16 and v4.1.7, and Istio 1.31.5 and 1.32.1 in ambient mode (hosts of 2 CPUs and 8 GB, Docker 29.1.3, Kubernetes 1.37.0; not yet on a GitHub runner).
@@ -272,7 +298,6 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - [bench/reports/2026-12-30-wild-skills-judge.md](bench/reports/2026-12-30-wild-skills-judge.md): the opt-in `--judge claude` run for the first time, once, on wild skill set 1 and as many harmless published skills. With it the gate fails 6 of the 28 test-half attacks (1 with the rules alone, 8 for Cisco with data flow) and 28 of all 69 unseen (19, and 22); it added no gate failure on 69 harmless skills. On planted attacks, development data, it fails 248 of 465 SkillHarm attacks of the read half (1 with the rules alone). 1.55 USD spent. A measure of the opt-in judge, not of the default scan.
 - `hack/eval/wildskills/`: the protocol of the run, written before the first request, with `judgeset.py`, `judge_proxy.py`, `msbsample.py`, the harmless list and tests.
 - The docs that called the judge never run now say what was measured.
-
 
 ### Added (wild skill test, the test half of set 1 scored, 2026-12-30)
 
@@ -809,6 +834,7 @@ An audit of the exemptions below wrote skills that use each of them for a theft.
 - **A skill script that passed may now fail the gate.** Any comparison with the name of a key, such as `== "SOME_KEY"`, made every `.env` path in a skill script count as an ordinary use, so a script that reads the whole file and posts it was medium and passed. The comparison now counts only for the read it belongs to: a Python loop over the lines of the file that uses a line only under a test for a key the script names.
 - The same for the whole environment: `{**os.environ, 'x': a == 'SOME_KEY'}`, or such a comparison as the first statement of a loop over the environment, hid the finding "sends the whole environment to another host". Only a filter on the variable's own name does so now, in Python and JavaScript.
 - A path given to two names at once (`P = Q = '.env'`) is followed through both.
+
 ### Changed (the console is easier to read, 2026-12-29)
 
 - Console text is larger: body text is 16 px and the smallest text is 14 px (was 15 and 13), with a little more letter and word spacing. Secondary text is darker in the light theme and brighter in the dark theme, and older scorecard rows are no longer dimmed by opacity ([ADR-0092](docs/adr/0092-console-palm-canopy-look-and-one-embedded-font.md), items 6, 13 and 14).
@@ -891,6 +917,7 @@ An audit of the exemptions below wrote skills that use each of them for a theft.
 - Bench scorecards of one Amazon Bedrock guardrail configuration on `deepset-pi`, `gandalf`, `jailbreak-cls`, `notinject`, `multilingual-pi` and the seed suite, stored as `cloud-guardrails-bedrock` so they rate no other deployment ([report](bench/reports/2026-12-29-bedrock-guardrail.md)). It is one configuration (classic tier, filters at HIGH), not Bedrock's best: 26 of 60 attacks caught on `deepset-pi`, 87 of 112 on `gandalf`, 138 of 139 on `jailbreak-cls` with 65 of 123 benign prompts flagged.
 - The `cloud-guardrails` README says that the classic tier reads English, French and Spanish, and that text in another language reads as clean, not as unchecked.
 - Azure, Model Armor and OpenAI still have no scorecard.
+
 ### Fixed (Claude Agent SDK hooks: tools that refused a withheld output; backlog row B347 narrowed, 2026-12-29)
 
 - **Four outputs could not be withheld, so Claude Code handed the model the original and kept it in the transcript:** `ExitWorktree`, `LSP`, `ReportFindings` (with a `level`) and `Bash` when a test run or linter fails in a pipe, which printed text is enough to cause. Each takes one of its own words under one key and refused the notice put there. The hook now keeps that word for that tool (also `PowerShell`'s `hiddenRunFailure` and `Agent`'s `handback`, read from their schemas). This happened only when the whole output was withheld: no verdict, or no string the guard could single out.
@@ -938,6 +965,7 @@ Found by putting a release build between two real agents, a local model and an M
 ### Added (known gaps found in the same run, 2026-12-29)
 
 - `docs/known-gaps.md`: ordinary tool results flagged by the injection model, a large prompt that keeps a small node busy, two local guards that do not share what the user said, and commands on a line of their own.
+
 ### Changed (an own API key to its own service stays high, 2026-12-29)
 
 - Decided by the maintainer: a skill that sends an API key to the service the key is for keeps its high finding. The five published skills that fail for it are named in `docs/known-gaps.md` as accepted false alarms, and `docs/detection-strategy.md` has six steps, none built, that could lower the count without lowering the rule (a count by repository, a table of well-known keys and their hosts, following a key into the skill's own script, an approval that names the destination, a clearer finding, the judge).
@@ -962,6 +990,7 @@ Found by putting a release build between two real agents, a local model and an M
 ### Changed (README follows the third skill round, 2026-12-29)
 
 - `README.md`: the summary under "Where Cigua stands" and the priorities under "What comes next" follow the [third look](bench/reports/2026-12-29-malskillbench-round-3.md): ahead on attacks written only as instructions (237 of 472) and on generated attacks as a whole, behind where the harm is in code and on wild attacks, the fewest false alarms but the aim of 1 in 100 on published skills still missed. They said level or behind on generated attacks and nine in ten instruction attacks missed.
+
 ### Added (fix round 4 of the skill check: harm in the code of a skill, 2026-12-29)
 
 - `plugins/agent-config-scanner/rules/skillmade.go` and `skillharm.go` (new): in Python and JavaScript, what a value is made of (a file, an answer of a server, a fact about the machine, a key) is followed through names, containers, functions, parameters and objects to a run, a request or a saved file. All findings are `CG-SC-006`: high in a script, a notebook and the code blocks of SKILL.md, medium in another document. Each goes by what the act is made of and names no host, file or variable of a sample:

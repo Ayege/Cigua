@@ -94,6 +94,7 @@ import stat
 import struct
 import sys
 import tarfile
+import types
 import unicodedata
 import zipfile
 import zlib
@@ -2645,10 +2646,12 @@ TEMPLATE_ESCAPED = "contains a Jinja sandbox escape: code execution when rendere
 # computes: a few seconds at worst, some fifty times a large real template.
 # Past it the file fails closed (high), as past MAX_TEMPLATE.
 MAX_TEMPLATE_TOKENS = 1_000_000
-# The reader keeps at most this many strings a value may be, each computed one
-# of at most MAX_LITERAL characters, and follows lists in lists this deep.
-# Past these a value is one it does not know.
+# The reader keeps at most MAX_TEXTS strings a value may be, each computed one
+# of at most MAX_LITERAL characters, puts at most MAX_TEMPLATE_VALUES pairs of
+# them together, and follows lists in lists this deep. Past these a value is
+# one it does not know, or, for the depth, all its levels as one (_flat).
 MAX_TEMPLATE_VALUES = 32
+MAX_TEXTS = 256
 MAX_LITERAL = 256
 MAX_TEMPLATE_NESTING = 6
 TEMPLATE_UNREAD = (f"has more than {MAX_TEMPLATE_TOKENS} tokens of code, or brackets nested too deep: "
@@ -2808,6 +2811,7 @@ _JINJA_FIELDS = re.compile(
 _JINJA_WIDE = ("center", "ljust", "rjust", "zfill", "expandtabs")  # their int argument is a width
 _JINJA_WORD = re.compile(r"([-\s({\[<]+)")
 _NAME_CHAR = re.compile(r"[^\W\d]")
+_JINJA_MARKS = re.compile(r"[^\w\x80-\U0010ffff]+")  # ASCII characters that no name holds, one at least
 
 
 def _str_format(v: str, args: tuple) -> str:
@@ -2883,6 +2887,15 @@ _JINJA_MUTATORS = frozenset(("append", "extend", "insert", "remove", "pop", "cle
                              "add", "discard", "update", "setdefault", "popitem"))
 _JINJA_METHODS = frozenset(n for t in (str, list, dict, tuple) for n in dir(t) if n[0] != "_")
 _DICT_METHODS = frozenset(dir(dict))
+_DICT_READS = frozenset(("get", "items", "keys", "values", "copy"))
+# Every name with two underscores that a value of Python has. Another one ('__sentinel__') is a key and nothing else.
+_DUNDERS = frozenset(n for t in (object, type, str, int, float, bool, type(None), list, dict, tuple, set, frozenset, range, slice, bytes,
+                                 type(_title), type(len), type("".join), type(str.join), type(dict.items), type(map), type(re), type({}.keys()),
+                                 type({}.items()), type({}.values()), type(iter(())), type(iter([])), type(iter({})), type(iter("")),
+                                 type(_ for _ in ()), property, classmethod, staticmethod, Exception, types.CodeType, types.FrameType,
+                                 types.TracebackType, types.MethodType, types.CoroutineType, types.AsyncGeneratorType, types.CellType)
+                     for n in dir(t) if n.startswith("__")) | {"__html__", "__html_format__", "__slots__", "__file__", "__path__", "__spec__",
+                                                               "__loader__", "__package__", "__wrapped__"}
 _JINJA_GLOBALS = frozenset(("lipsum", "cycler", "joiner", "namespace", "dict", "range", "self", "caller", "loop",
                             "varargs", "kwargs", "super"))
 _LOOP_NUMBERS = frozenset(("index", "index0", "revindex", "revindex0", "length", "depth", "depth0", "first", "last",
@@ -2892,6 +2905,7 @@ _JINJA_CONSTS = frozenset(("true", "false", "none", "True", "False", "None"))
 _JINJA_AFTER_STRING = frozenset(("and", "or", "not", "in", "is", "if", "else"))
 # The statements that an end tag closes ("generation" is of transformers).
 _JINJA_PAIRED = frozenset(("if", "for", "set", "with", "macro", "call", "filter", "block", "autoescape", "generation"))
+_JINJA_SINGLE = frozenset(("set", "else", "elif", "do", "include", "import", "from", "extends", "break", "continue"))
 _JINJA_ANY_RAW = re.compile(r"\{%[-+]?\s*raw\b")
 _JINJA_COMPARE = frozenset(("==", "!=", "<", ">", "<=", ">="))
 _JINJA_INTS = {"+": int.__add__, "-": int.__sub__, "*": int.__mul__, "//": int.__floordiv__, "%": int.__mod__}
@@ -2930,20 +2944,21 @@ class _Value:
     it; own: it may have text of the template in it that can build a name, a
     letter or an underscore. table: a dict the template made of values that
     are plain (a literal string or a value of the conversation, none a list,
-    a dict or text the reader does not compute), however many: val keeps 32
-    strings and then says "more". via: it may be an attribute of a table, not one of its values (`t[key]` is
+    a dict or text the reader does not compute), however many: val keeps
+    MAX_TEXTS strings and then says "more". flat: all levels of a list or dict in one, itself being each of its items
+    and values (_flat). via: it may be an attribute of a table, not one of its values (`t[key]` is
     `getattr(t, key)` where Jinja finds no such key: update, pop, __class__); it may be printed, joined and
     compared, and is nothing else until it is read as the callable it may be (_Reader.lookedup)."""
     __slots__ = ("text", "more", "open", "item", "keys", "val", "obj", "kind", "lit", "deep", "holds", "own", "table",
-                 "via")
+                 "via", "flat")
 
     def __init__(self, text=frozenset(), more=False, open=False, item=None, keys=frozenset(), val=None, obj=0,
                  kind="", lit=None, table=False, via=False):
         self.text, self.more, self.open, self.keys, self.obj, self.kind, self.table = text, more, open, keys, obj, kind, table
-        self.via = via
+        self.via, self.flat = via, False
         self.lit = None if more else lit
-        item = _ANY if item is not None and item.deep >= MAX_TEMPLATE_NESTING else item
-        val = _ANY if val is not None and val.deep > 2 else val
+        item = _flat(item) if item is not None and item.deep >= MAX_TEMPLATE_NESTING else item
+        val = _flat(val) if val is not None and val.deep > 2 else val
         self.item, self.val, self.deep = item, val, 1 + max(item.deep if item else 0, val.deep if val else 0)
         self.holds = bool(obj or keys) or keys is None or item is not None and item.own or val is not None and val.own
         self.own = more or self.holds or any(map(_NAME_CHAR.search, text))
@@ -2957,14 +2972,39 @@ _NUMBER = _Value(kind="n")
 _TEXT = _Value(more=True, kind="s")           # a string the reader does not compute
 
 
+def _flat(v: _Value) -> _Value:
+    """v with every level of its lists and dicts as one: a value of the conversation, a string or a key that any of them
+    holds, or a list or dict of such values, however deep. _ANY where one holds text that the reader does not compute."""
+    text, keys, obj, via, left = set(), set(), 0, False, [v]
+    while left:
+        v = left.pop()
+        if v.more or v.keys is None or len(text | v.text) > MAX_TEXTS or len(keys | v.keys) > MAX_TEXTS:
+            return _ANY
+        text, keys, obj, via = text | v.text, keys | v.keys, obj | v.obj, via or v.via
+        left += () if v.flat else (p for p in (v.item, v.val) if p is not None)
+    out = _Value(frozenset(text), open=True, keys=frozenset(keys), obj=obj, via=via)
+    out.item = out.val = out
+    out.flat = out.holds = True
+    out.own = out.own or any(map(_NAME_CHAR.search, text))
+    return out
+
+
 def _join(a: "_Value | None", b: "_Value | None") -> "_Value | None":
     """A value that may be a or b: a itself when b adds nothing to it."""
     if a is b or b is None or a is _ANY:
         return a
     if a is None or b is _ANY:
         return b
+    if a.flat or b.flat:
+        a, b = (a, b) if a.flat else (_flat(a), b)
+        b = b if a is _ANY or b.flat else _flat(b)
+        if a is _ANY or b is _ANY:
+            return _ANY
+        if b.text <= a.text and b.keys <= a.keys and b.obj | a.obj == a.obj and a.via >= b.via:
+            return a
+        return _flat(_Value(a.text | b.text, open=True, keys=a.keys | b.keys, obj=a.obj | b.obj, via=a.via or b.via))
     more, text = a.more or b.more, a.text if b.text <= a.text else a.text | b.text
-    if len(text) > MAX_TEMPLATE_VALUES:
+    if len(text) > MAX_TEXTS:
         more, text = True, a.text
     keys = a.keys if a.keys is None or b.keys is not None and b.keys <= a.keys else b.keys and a.keys | b.keys
     if keys and len(keys) > MAX_TEMPLATE_VALUES:
@@ -2991,6 +3031,12 @@ def _outside(v: _Value) -> _Value:
     """v, or a value from outside: what a name, an attribute or an item is
     that a statement gives v, as the statement may not have run."""
     return v if v.open else _Value(v.text, v.more, True, v.item, v.keys, v.val, v.obj, v.kind, v.lit, v.table, v.via)
+
+
+def _characters(v: _Value) -> "_Value | None":
+    """What one character of the strings v may be is."""
+    chars = frozenset().union(*v.text)
+    return _TEXT if v.more or len(chars) > MAX_TEXTS else _Value(chars, kind="s") if any(map(_NAME_CHAR.search, chars)) else None
 
 
 def _literal(x) -> "_Value | None":
@@ -3136,8 +3182,8 @@ class _Reader:
     """Reads a template for what reaches a computed attribute name. run()
     sets escape, the first listed name that does, and unsure, whether a name
     with text of the template in it does that the reader does not know. vars
-    maps (the macro a name is set in, or 0; the name) to its _Value, cells an
-    attribute or key to what any dict or namespace holds under it, and
+    maps (the macro a name is set in, or 0; the name) to its _Value, cells a
+    key (1, name) to what any dict holds under it, or an attribute (2, name) to what any namespace does, and
     unkeyed is what is stored under keys that are not known. tokens maps each
     special token the renderer passes in to its values (template_escape)."""
 
@@ -3149,6 +3195,7 @@ class _Reader:
         self.mutated: "set | None" = set()  # the keys of every dict a mutator is read on; None: any
         self.tables = self.called_any = False  # a table is looked up by a computed key; a value not known is called
         self.toks, self.pos, self.scope, self.sinks, self.unread, self.bodies = [], 0, [], 0, 0, {}
+        self.loops = self.loop_ends()
         self.guard, self.literals = None, self.literal_dicts()  # (key, table) of the "if key in table" right before this block
         for name, vals in (_UNKNOWN_TOKENS if tokens is None else tokens).items():
             for x in vals:
@@ -3175,6 +3222,8 @@ class _Reader:
         self.changed, self.sinks, self.unread, self.scope = False, 0, 0, []
         for n, b in enumerate(self.blocks):
             self.toks, self.pos = b.toks, 0
+            while self.scope and type(self.scope[-1]) is tuple and self.scope[-1][1] == n:
+                self.scope.pop()
             self.guard = self.guarded(n)
             try:
                 if b.statement:
@@ -3224,6 +3273,31 @@ class _Reader:
                 dicts[_identifier(b.toks[1][1])] = n
             depth += kw in _JINJA_PAIRED and (kw != "set" or eq == len(b.toks))
         return {w: n for w, n in dicts.items() if bound[w] == 1}
+
+    def loop_ends(self) -> dict:
+        """For the number of each {% for %}, that of the {% else %} or {% endfor %} where its names end, or nothing when
+        the tags are not all known and nested as Jinja asks for: then a loop's names are read as names of the template.
+        So they are when a {% block %} stands in a loop, as a block does not see the loop's names."""
+        ends, open_ = {}, []
+        for n, b in enumerate(self.blocks):
+            if not b.statement:
+                continue
+            kw = b.toks[0][1] if b.toks and b.toks[0][0] == "n" else ""
+            if kw.startswith("end"):
+                if not open_ or open_[-1][0] != kw[3:]:
+                    return {}
+                start = open_.pop()[1]
+                if kw == "endfor":
+                    ends.setdefault(start, n)
+            elif kw == "else" and open_ and open_[-1][0] == "for":
+                ends.setdefault(open_[-1][1], n)
+            elif kw == "block" and any(tag == "for" for tag, _ in open_):
+                return {}
+            elif kw in _JINJA_PAIRED and (kw != "set" or ("o", "=") not in b.toks):
+                open_.append((kw, n))
+            elif kw not in _JINJA_SINGLE:
+                return {}
+        return ends if not open_ else {}
 
     def guarded(self, n: int) -> "tuple[str, str] | None":
         """(key, table) when block n is a {{ }}, set or if right after {% if key in table %} or the same elif, both of
@@ -3280,23 +3354,36 @@ class _Reader:
             cells[name], self.changed = new, True
 
     def put(self, name: str, v: _Value, scope: "int | None" = None) -> None:
-        """Gives name the value v in the macro being read: a macro's names
-        are its own."""
-        scope = scope if scope is not None else self.scope[-1] if self.scope else 0
-        self.store(self.vars, (scope, _identifier(name)), v)
+        """Gives name the value v in the macro being read, as a macro's names
+        are its own, or in the loop around that has it as its variable."""
+        name = _identifier(name)
+        if scope is None:
+            scope = 0
+            for s in reversed(self.scope):
+                if type(s) is not tuple or name in s[2]:
+                    scope = s if type(s) is not tuple else s[0]
+                    break
+        self.store(self.vars, (scope, name), v)
 
     def var(self, name: str) -> "_Value | None":
         """What name holds here, in any macro around; None when no statement
-        sets it."""
-        v = self.vars.get((0, name))
+        sets it. The variable of a loop around hides the same name outside the loop, but not for a macro made in the loop,
+        which old releases of Jinja do not show it."""
+        v, macro = None, False
         self.charge(len(self.scope))
-        for s in self.scope:
-            v = _join(v, self.vars.get((s, name)))
-        return v
+        for s in reversed(self.scope):
+            if type(s) is not tuple:
+                v, macro = _join(v, self.vars.get((s, name))), True
+            elif name in s[2]:
+                v = _join(v, self.vars.get((s[0], name)))
+                if not macro:
+                    return v
+        return _join(v, self.vars.get((0, name)))
 
     def cell(self, v: _Value, name: str) -> _Value:
         """What is under key or attribute name of dict or namespace v."""
-        out = _join(self.cells.get(name), self.unkeyed if v.keys is None else None)
+        out = _join(self.cells.get((1, name)) if v.obj & 1 else None, self.cells.get((2, name)) if v.obj & 2 else None)
+        out = _join(out, self.unkeyed if v.keys is None else v if v.flat else None)
         return _outside(out) if out else _OUTSIDE
 
     # Statements.
@@ -3317,6 +3404,9 @@ class _Reader:
             if not self.take("in", "n"):
                 raise _NotJinja
             v = self.tuple(cond=False)
+            if n in self.loops:  # what is read above is outside the loop
+                self.scope.append((n + 1, self.loops[n], frozenset(self.targets(target))))
+            self.assign(target, self.each(v))
             if self.take("if", "n"):
                 self.expr()
             # After a comma the word is an item of the tuple, or not, as the
@@ -3376,11 +3466,15 @@ class _Reader:
                 break
         return out if many or len(out) > 1 else out[0]
 
+    def targets(self, target: "str | tuple | list") -> list:
+        """The names a target sets."""
+        return [_identifier(target)] if type(target) is str else [n for t in target for n in self.targets(t)] if type(target) is list else []
+
     def assign(self, target: "str | tuple | list", v: _Value) -> None:
         if type(target) is str:
             self.put(target, v)
         elif type(target) is tuple:
-            self.store(self.cells, target[0], v)
+            self.store(self.cells, (2, target[0]), v)
         else:
             v = self.each(v)
             for part in target:
@@ -3579,7 +3673,7 @@ class _Reader:
             val = _join(val, v)
             plain = plain and not (v.more or v.item is not None or v.val is not None or v.obj or v.keys)
             for s in key.text:
-                self.store(self.cells, s, v)
+                self.store(self.cells, (1, s), v)
             if key.text and not key.more and not key.open:
                 keys = _add(keys, key.text)
             else:
@@ -3599,6 +3693,13 @@ class _Reader:
             return self.called(name, self.args())
         if v is None and name == "loop" and self.peek() == ("o", ".") and (got := self.loop(self.peek(1)[1])):
             return got
+        if v is None and name == "dict" and self.peek() == ("o", ".") and self.peek(1)[1] in ("from_keys", "fromkeys") and \
+                self.peek(2) == ("o", "("):  # Jinja's dict has the second alone
+            self.pos += 3
+            args = self.args()
+            if not any(a.own for _, a in args):
+                return _OUTSIDE
+            return self.paired(args[0][1]) if len(args) == 1 and not args[0][0] and not self.changes else _ANY
         if name in self.macros:  # kept under another name: its calls are not seen
             for scope, (params, _) in self.macros[name].items():
                 self.charge(1 + len(params))
@@ -3671,21 +3772,30 @@ class _Reader:
         if name == "raise_exception":  # what transformers gives a template to stop with
             return _OUTSIDE
         if name in ("dict", "namespace"):
-            keys, val = set(), None if name == "dict" else _ANY
+            keys, val, made = set(), None if name == "dict" else _ANY, 1 if name == "dict" else 2
+            obj = made
             for kw, v in args:
                 if kw not in ("", "*", "**"):
-                    self.store(self.cells, kw, v)
+                    self.store(self.cells, (made, kw), v)
                     keys, val = _add(keys, (kw,)), _join(val, v)
-                elif kw == "*" or v is _ANY or self.changes or v.item is not None and v.item.own:
-                    return _ANY  # pairs, or what is not known
+                elif kw == "*" or v is _ANY or self.changes:
+                    return _ANY  # what is not known
+                elif v.item is not None and v.item.own:
+                    return self.paired(v) if name == "dict" and len(args) == 1 and not kw else _ANY
                 else:  # a dict: what it holds is stored where it was made
-                    keys, val = _add(keys, v.keys), _join(val, v.val)
-            return _Value(keys=keys if keys is None else frozenset(keys), val=val, obj=1 if name == "dict" else 2)
+                    keys, val, obj = _add(keys, v.keys), _join(val, v.val), obj | v.obj
+            return _Value(keys=keys if keys is None else frozenset(keys), val=val, obj=obj)
         if name in ("caller", "loop"):
             for _, v in args:
                 self.put(name + "()", _ANY if starred else v, 0)
             return _TEXT
         return _ANY if name in _JINJA_GLOBALS or any(v.own for _, v in args) else _OUTSIDE
+
+    def paired(self, v: _Value) -> _Value:
+        """The dict of the pairs in v, or of the keys in it (dict.fromkeys): what v holds, and what that holds, is a key or
+        a value of it."""
+        got = _join(self.each(v), self.each(self.each(v)))
+        return _ANY if got.more else _flat(_Value(open=True, keys=got.keys and got.keys | got.text, val=got, obj=1))
 
     def postfix(self, v: _Value) -> _Value:
         """What follows an operand: .name, [...] and calls."""
@@ -3732,12 +3842,12 @@ class _Reader:
                 return v
 
     def sink(self, v: _Value, strict: bool = False) -> None:
-        """v is read as an attribute name, or as a format string. Where
-        strict, a value from outside fails closed too. A subscript and
+        """v is read as an attribute name, or as a format string: only a
+        string is either. Where strict, a value from outside fails closed too, and a list or a dict. A subscript and
         str.format take one, as real templates have messages[i]: a name or a
         format that the conversation holds is not the template's."""
         self.charge(len(v.text))
-        self.unsure = self.unsure or v.more or v.holds or strict and not v.text and type(v.lit) is not int
+        self.unsure = self.unsure or v.more or strict and (v.holds or not v.text and type(v.lit) is not int)
         for s in v.text:
             self.listed_name(s)
 
@@ -3765,20 +3875,23 @@ class _Reader:
         self.listed_name(name)
         if v.via:
             self.lookedup()
-        if name in _JINJA_MUTATORS or name.startswith("__"):
+        plain = v is not _ANY and name.startswith("__") and name.endswith("__") and name not in _DUNDERS
+        if name in _JINJA_MUTATORS or name.startswith("__") and not plain:
             if not self.changes:
                 self.changes = self.changed = True
             # A dict that has other keys than the one it is read on is not that one: a value keeps the keys of
             # the dict literal it came from, and a name that may hold two has the keys of both. A dict with no
             # key written (`{}`) is any, as a name that holds it and a table has the table's keys alone.
-            hit = None if v is _ANY or v.obj and not v.keys else v.keys if v.obj else frozenset()
+            hit = None if v is _ANY or v.flat or v.obj and not v.keys else v.keys if v.obj else frozenset()
             if self.mutated is not None and (hit is None or not hit <= self.mutated):
                 self.mutated, self.changed = _add(self.mutated, hit), True
         if name in ("format", "format_map"):  # its fields read attributes
             self.sinks += v.open or type(v.lit) is not str
-            self.sink(v)
-        if self.opaque(v) or name[:1] == "_":  # undefined_name._undefined_name is the name, as a string
+            self.sink(_Value(v.text, v.more, v.open))  # a string's: a list or a dict has no such method
+        if self.opaque(v) or name[:1] == "_" and not plain:  # undefined_name._undefined_name is the name, as a string
             return _ANY
+        if name in _DICT_READS and v.obj & 1 and not v.more:
+            return _outside(_join(self.cell(v, name), v))  # kept, not called: a call of it gives what the dict holds
         # A method kept, not called; a namespace alone has none, only fields.
         fields = v.obj == 2 and v.item is None and not v.more and not v.text
         if name in _JINJA_METHODS and (v.own and not fields or name in _JINJA_TEXTS):
@@ -3792,8 +3905,7 @@ class _Reader:
         out = v.item
         if v.keys is None or v.keys:
             out = _join(out, _TEXT if v.keys is None else _Value(v.keys, kind="s"))
-        if v.more or any(map(_NAME_CHAR.search, v.text)):  # characters
-            out = _join(out, _TEXT)
+        out = _join(out, _characters(v))
         return _outside(out) if out else _OUTSIDE
 
     def item(self, v: _Value, i: _Value) -> _Value:
@@ -3811,9 +3923,7 @@ class _Reader:
                 out = _literal(v.lit[i.lit])
             if not v.open and not i.open:
                 return out or _OUTSIDE
-        out = _join(_join(out, v.item), v.val)
-        if v.more or any(map(_NAME_CHAR.search, v.text)):
-            out = _join(out, _TEXT)
+        out = _join(_join(_join(out, v.item), v.val), _characters(v))
         for s in i.text:
             out = _join(out, self.attr(v, s))
         return _outside(out) if out else _OUTSIDE
@@ -3869,7 +3979,7 @@ class _Reader:
         known to be one of the table's (guarded), so the value is one of the table's own, also a list or a dict."""
         if v is _ANY or not v.obj or v.more or v.text:
             return None
-        if self.changes and (self.mutated is None or not v.keys or v.keys & self.mutated):
+        if self.changes and (self.mutated is None or v.flat or not v.keys or v.keys & self.mutated):
             return None  # a dict that may be this one is changed in place
         if member:
             return _outside(_join(v.val, v.item) or _OUTSIDE)
@@ -3895,8 +4005,16 @@ class _Reader:
                 pass
             if out and not v.open and not any(b and b.open for b in bounds):
                 return out
-        rest = _Value(more=v.more or any(map(_NAME_CHAR.search, v.text)), open=True, item=v.item, kind=v.kind)
-        return _join(rest, out)
+        more = v.more
+        self.charge(len(v.text))
+        if v.text and type(v.lit) is not str:  # each string it may be, cut alike
+            fixed = len(bounds) < 4 and all(b is None or type(b.lit) is int and not b.open for b in bounds)
+            for s in v.text:
+                cut = _literal(s[slice(*(b and b.lit for b in bounds))]) if fixed and (len(bounds) < 3 or not bounds[2] or bounds[2].lit) else None
+                out, more = _join(out, cut), more or cut is None and bool(_NAME_CHAR.search(s))
+        else:
+            more = more or any(map(_NAME_CHAR.search, v.text))
+        return _join(_Value(more=more, open=True, item=v.item, kind=v.kind), out)
 
     def pairs(self, v: _Value) -> _Value:
         """The items of dict v: pairs of a key and a value."""
@@ -3919,7 +4037,7 @@ class _Reader:
             out = _OUTSIDE
         if v is _ANY:
             return _ANY
-        if name in ("get", "items", "keys", "values", "copy") and not self.opaque(v) and not any(kw for kw, _ in args):
+        if name in _DICT_READS and not self.opaque(v) and not any(kw for kw, _ in args):
             if name == "get" and args:  # reads a key, never an attribute
                 i = args[0][1]
                 for s in i.text if v.obj else ():
@@ -3937,12 +4055,17 @@ class _Reader:
                 return _join(_Value(open=v.open, item=v.val, kind="l"), out)
             if name == "copy":
                 return _join(v, out)
-        return _join(_NUMBER if name in _JINJA_NUMERIC else self.made("." + name, v, args), out)
+        return _join(_NUMBER if name in _JINJA_NUMERIC else self.made("." + name, v if self.changes else _Value(v.text, v.more, v.open, kind=v.kind, lit=v.lit), args), out)
 
     def made(self, name: str, v: _Value, args: list) -> _Value:
         """What filter name, or method ".name", makes of v. A string it may
         compute on literals is known, the rest is not."""
         base, own = name.lstrip("."), v.own
+        # x|replace(y, '/'): where it changes x, the result holds a mark that no name has, and it is as it was between the marks
+        marks = base == "replace" and len(args) > 1 and not any(kw for kw, _ in args) and not args[1][1].open and \
+            type(args[1][1].lit) is str and bool(_JINJA_MARKS.fullmatch(args[1][1].lit))
+        if marks and not own and not self.opaque(v):
+            return _OUTSIDE
         if base not in _JINJA_TRIMS and base not in _JINJA_TEXTS and base not in _TUPLE_FOLDS:
             return _ANY
         self.charge(len(v.text))
@@ -3958,7 +4081,7 @@ class _Reader:
             rest = _Value(item=rest, kind="l") if rest and base in _JINJA_SPLITS else rest
             rest = _join(rest, _OUTSIDE if v.open or not own else None)
         else:
-            rest = _TEXT if missed or v.open or not fixed or out is None else None
+            rest = _TEXT if missed or v.open and not marks or not fixed or out is None else _OUTSIDE if v.open else None
         return _join(out, rest) or _TEXT
 
     # Filters.

@@ -1,0 +1,259 @@
+
+# The natural stratum: the false alarm rate
+
+## HEADLINE. Safe files: 3263
+  cigua      flagged 9 of 3263, 0.3% (0.1 to 0.5); {'clean': 3252, 'flagged': 9, 'error': 2}
+  cigua-r8   flagged 11 of 3263, 0.3% (0.2 to 0.6); {'clean': 3250, 'flagged': 11, 'error': 2}
+  picklescan flagged 24 of 3263, 0.7% (0.5 to 1.1); {'not supported': 1285, 'error': 218, 'clean': 1736, 'flagged': 24}
+  picklescan-file flagged 24 of 3263, 0.7% (0.5 to 1.1); {'error': 1470, 'clean': 1769, 'flagged': 24}
+  modelscan  flagged 19 of 3263, 0.6% (0.4 to 0.9); {'not supported': 1321, 'clean': 1651, 'error': 272, 'flagged': 19}
+  only cigua 0, only cigua-r8 2, McNemar p = 0.5000
+  only cigua 3, only picklescan 18, McNemar p = 0.0015
+  only cigua 3, only picklescan-file 18, McNemar p = 0.0015
+  only cigua 8, only modelscan 18, McNemar p = 0.0755
+    cigua flagged: EnigmaConsultant/huntr-poc-coreml-neuralnetwork-behavioral-backdoor evil_control.pkl
+    cigua flagged: sunkaiwen/snack-category-automl-tabular predictor/learner.pkl
+    cigua flagged: bglick13/run_all-1670767485-7219837 pic50_distance_losses_df.pkl
+    cigua flagged: bglick13/run_all-1670767485-7219837 pki_distance_losses_df.pkl
+    cigua flagged: CodeMan62/interfaze-extract-9b chat_template.jinja
+    cigua flagged: bglick13/run_all-1670814975-930912 pic50_distance_losses_df.pkl
+    cigua flagged: bglick13/run_all-1670814975-930912 pki_distance_losses_df.pkl
+    cigua flagged: vegebirrd/GraspVLA preprocessor.npz
+    cigua flagged: IHasFarms/MaliciousModel gguf.gguf
+
+## Those that hold a pickle: 1855
+  cigua      flagged 7 of 1855, 0.4% (0.2 to 0.8); {'clean': 1846, 'flagged': 7, 'error': 2}
+  cigua-r8   flagged 7 of 1855, 0.4% (0.2 to 0.8); {'clean': 1846, 'flagged': 7, 'error': 2}
+  picklescan flagged 24 of 1855, 1.3% (0.9 to 1.9); {'clean': 1688, 'flagged': 24, 'error': 143}
+  picklescan-file flagged 24 of 1855, 1.3% (0.9 to 1.9); {'clean': 1688, 'flagged': 24, 'error': 143}
+  modelscan  flagged 19 of 1855, 1.0% (0.7 to 1.6); {'clean': 1643, 'error': 191, 'flagged': 19, 'not supported': 2}
+  only cigua 0, only cigua-r8 0, McNemar p = 1.0000
+  only cigua 1, only picklescan 18, McNemar p = 0.0001
+  only cigua 1, only picklescan-file 18, McNemar p = 0.0001
+  only cigua 6, only modelscan 18, McNemar p = 0.0227
+
+## Those that hold a chat template: 955
+  cigua      flagged 2 of 955, 0.2% (0.1 to 0.8); {'clean': 953, 'flagged': 2}
+  cigua-r8   flagged 4 of 955, 0.4% (0.2 to 1.1); {'clean': 951, 'flagged': 4}
+  picklescan flagged 0 of 955, 0.0% (0.0 to 0.4); {'not supported': 955}
+  picklescan-file flagged 0 of 955, 0.0% (0.0 to 0.4); {'error': 955}
+  modelscan  flagged 0 of 955, 0.0% (0.0 to 0.4); {'not supported': 955}
+  only cigua 0, only cigua-r8 2, McNemar p = 0.5000
+  only cigua 2, only picklescan 0, McNemar p = 0.5000
+  only cigua 2, only picklescan-file 0, McNemar p = 0.5000
+  only cigua 2, only modelscan 0, McNemar p = 0.5000
+
+## Files taken as format: 296
+  cigua      flagged 0 of 296, 0.0% (0.0 to 1.3); {'clean': 296}
+  cigua-r8   flagged 0 of 296, 0.0% (0.0 to 1.3); {'clean': 296}
+  picklescan flagged 0 of 296, 0.0% (0.0 to 1.3); {'not supported': 296}
+  picklescan-file flagged 0 of 296, 0.0% (0.0 to 1.3); {'error': 296}
+  modelscan  flagged 0 of 296, 0.0% (0.0 to 1.3); {'not supported': 288, 'clean': 8}
+  only cigua 0, only cigua-r8 0, McNemar p = 1.0000
+  only cigua 0, only picklescan 0, McNemar p = 1.0000
+  only cigua 0, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 0, only modelscan 0, McNemar p = 1.0000
+
+## Files taken as pickle: 1993
+  cigua      flagged 7 of 1993, 0.4% (0.2 to 0.7); {'clean': 1984, 'flagged': 7, 'error': 2}
+  cigua-r8   flagged 7 of 1993, 0.4% (0.2 to 0.7); {'clean': 1984, 'flagged': 7, 'error': 2}
+  picklescan flagged 24 of 1993, 1.2% (0.8 to 1.8); {'error': 215, 'clean': 1721, 'not supported': 33, 'flagged': 24}
+  picklescan-file flagged 24 of 1993, 1.2% (0.8 to 1.8); {'error': 215, 'clean': 1754, 'flagged': 24}
+  modelscan  flagged 19 of 1993, 1.0% (0.6 to 1.5); {'not supported': 74, 'clean': 1628, 'error': 272, 'flagged': 19}
+  only cigua 0, only cigua-r8 0, McNemar p = 1.0000
+  only cigua 1, only picklescan 18, McNemar p = 0.0001
+  only cigua 1, only picklescan-file 18, McNemar p = 0.0001
+  only cigua 6, only modelscan 18, McNemar p = 0.0227
+
+## Files taken as template: 585
+  cigua      flagged 0 of 585, 0.0% (0.0 to 0.7); {'clean': 585}
+  cigua-r8   flagged 0 of 585, 0.0% (0.0 to 0.7); {'clean': 585}
+  picklescan flagged 0 of 585, 0.0% (0.0 to 0.7); {'not supported': 585}
+  picklescan-file flagged 0 of 585, 0.0% (0.0 to 0.7); {'error': 585}
+  modelscan  flagged 0 of 585, 0.0% (0.0 to 0.7); {'not supported': 585}
+  only cigua 0, only cigua-r8 0, McNemar p = 1.0000
+  only cigua 0, only picklescan 0, McNemar p = 1.0000
+  only cigua 0, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 0, only modelscan 0, McNemar p = 1.0000
+
+## Files taken as keras: 5
+  cigua      flagged 0 of 5, 0.0% (0.0 to 43.4); {'clean': 5}
+  cigua-r8   flagged 0 of 5, 0.0% (0.0 to 43.4); {'clean': 5}
+  picklescan flagged 0 of 5, 0.0% (0.0 to 43.4); {'not supported': 1, 'error': 3, 'clean': 1}
+  picklescan-file flagged 0 of 5, 0.0% (0.0 to 43.4); {'error': 4, 'clean': 1}
+  modelscan  flagged 0 of 5, 0.0% (0.0 to 43.4); {'not supported': 4, 'clean': 1}
+  only cigua 0, only cigua-r8 0, McNemar p = 1.0000
+  only cigua 0, only picklescan 0, McNemar p = 1.0000
+  only cigua 0, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 0, only modelscan 0, McNemar p = 1.0000
+
+## Files taken as torchscript: 14
+  cigua      flagged 0 of 14, 0.0% (0.0 to 21.5); {'clean': 14}
+  cigua-r8   flagged 0 of 14, 0.0% (0.0 to 21.5); {'clean': 14}
+  picklescan flagged 0 of 14, 0.0% (0.0 to 21.5); {'clean': 14}
+  picklescan-file flagged 0 of 14, 0.0% (0.0 to 21.5); {'clean': 14}
+  modelscan  flagged 0 of 14, 0.0% (0.0 to 21.5); {'clean': 14}
+  only cigua 0, only cigua-r8 0, McNemar p = 1.0000
+  only cigua 0, only picklescan 0, McNemar p = 1.0000
+  only cigua 0, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 0, only modelscan 0, McNemar p = 1.0000
+
+## Files taken as lookup: 15
+  cigua      flagged 1 of 15, 6.7% (1.2 to 29.8); {'flagged': 1, 'clean': 14}
+  cigua-r8   flagged 3 of 15, 20.0% (7.0 to 45.2); {'flagged': 3, 'clean': 12}
+  picklescan flagged 0 of 15, 0.0% (0.0 to 20.4); {'not supported': 15}
+  picklescan-file flagged 0 of 15, 0.0% (0.0 to 20.4); {'error': 15}
+  modelscan  flagged 0 of 15, 0.0% (0.0 to 20.4); {'not supported': 15}
+  only cigua 0, only cigua-r8 2, McNemar p = 0.5000
+  only cigua 1, only picklescan 0, McNemar p = 1.0000
+  only cigua 1, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 1, only modelscan 0, McNemar p = 1.0000
+
+## Files taken as gguf: 355
+  cigua      flagged 1 of 355, 0.3% (0.0 to 1.6); {'clean': 354, 'flagged': 1}
+  cigua-r8   flagged 1 of 355, 0.3% (0.0 to 1.6); {'clean': 354, 'flagged': 1}
+  picklescan flagged 0 of 355, 0.0% (0.0 to 1.1); {'not supported': 355}
+  picklescan-file flagged 0 of 355, 0.0% (0.0 to 1.1); {'error': 355}
+  modelscan  flagged 0 of 355, 0.0% (0.0 to 1.1); {'not supported': 355}
+  only cigua 0, only cigua-r8 0, McNemar p = 1.0000
+  only cigua 1, only picklescan 0, McNemar p = 1.0000
+  only cigua 1, only picklescan-file 0, McNemar p = 1.0000
+  only cigua 1, only modelscan 0, McNemar p = 1.0000
+
+## Against earlier rounds, Fisher's exact test, two-sided
+  All files, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: cigua 12 of 1042 then, 9 of 3263 now, p = 0.0012
+  All files, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: picklescan 3 of 1042 then, 24 of 3263 now, p = 0.1729
+  All files, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: picklescan-file 3 of 1042 then, 24 of 3263 now, p = 0.1729
+  All files, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: modelscan 3 of 1042 then, 19 of 3263 now, p = 0.3229
+  All files, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: cigua 13 of 1050 then, 9 of 3263 now, p = 0.0005
+  All files, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: picklescan 2 of 1050 then, 24 of 3263 now, p = 0.0631
+  All files, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: picklescan-file 2 of 1050 then, 24 of 3263 now, p = 0.0631
+  All files, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: modelscan 2 of 1050 then, 19 of 3263 now, p = 0.1315
+  All files, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: cigua 12 of 1094 then, 9 of 3263 now, p = 0.0017
+  All files, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: picklescan 6 of 1094 then, 24 of 3263 now, p = 0.6734
+  All files, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: picklescan-file 6 of 1094 then, 24 of 3263 now, p = 0.6734
+  All files, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: modelscan 5 of 1094 then, 19 of 3263 now, p = 0.8142
+  All files, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: cigua 5 of 1126 then, 9 of 3263 now, p = 0.3692
+  All files, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: picklescan 0 of 1126 then, 24 of 3263 now, p = 0.0015
+  All files, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: picklescan-file 0 of 1126 then, 24 of 3263 now, p = 0.0015
+  All files, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: modelscan 1 of 1126 then, 19 of 3263 now, p = 0.0373
+  All files, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: cigua 16 of 3394 then, 9 of 3263 now, p = 0.2309
+  All files, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: picklescan 9 of 3394 then, 24 of 3263 now, p = 0.0080
+  All files, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: picklescan-file 9 of 3394 then, 24 of 3263 now, p = 0.0080
+  All files, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: modelscan 8 of 3394 then, 19 of 3263 now, p = 0.0327
+  All files, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: cigua 9 of 3287 then, 9 of 3263 now, p = 1.0000
+  All files, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: picklescan 9 of 3287 then, 24 of 3263 now, p = 0.0086
+  All files, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: picklescan-file 9 of 3287 then, 24 of 3263 now, p = 0.0086
+  All files, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: modelscan 9 of 3287 then, 19 of 3263 now, p = 0.0600
+  All files, pooled: cigua 67 of 10993 then, 9 of 3263 now, p = 0.0196
+  All files, pooled: picklescan 29 of 10993 then, 24 of 3263 now, p = 0.0004
+  All files, pooled: picklescan-file 29 of 10993 then, 24 of 3263 now, p = 0.0004
+  All files, pooled: modelscan 28 of 10993 then, 19 of 3263 now, p = 0.0080
+  Those that hold a pickle, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: cigua 9 of 419 then, 7 of 1855 now, p = 0.0008
+  Those that hold a pickle, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: picklescan 3 of 419 then, 24 of 1855 now, p = 0.4552
+  Those that hold a pickle, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: picklescan-file 3 of 419 then, 24 of 1855 now, p = 0.4552
+  Those that hold a pickle, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: modelscan 3 of 419 then, 19 of 1855 now, p = 0.7833
+  Those that hold a pickle, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: cigua 6 of 442 then, 7 of 1855 now, p = 0.0248
+  Those that hold a pickle, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: picklescan 2 of 442 then, 24 of 1855 now, p = 0.2070
+  Those that hold a pickle, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: picklescan-file 2 of 442 then, 24 of 1855 now, p = 0.2070
+  Those that hold a pickle, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: modelscan 2 of 442 then, 19 of 1855 now, p = 0.4030
+  Those that hold a pickle, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: cigua 5 of 476 then, 7 of 1855 now, p = 0.0777
+  Those that hold a pickle, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: picklescan 6 of 476 then, 24 of 1855 now, p = 1.0000
+  Those that hold a pickle, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: picklescan-file 6 of 476 then, 24 of 1855 now, p = 1.0000
+  Those that hold a pickle, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: modelscan 5 of 476 then, 19 of 1855 now, p = 1.0000
+  Those that hold a pickle, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: cigua 3 of 523 then, 7 of 1855 now, p = 0.4659
+  Those that hold a pickle, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: picklescan 0 of 523 then, 24 of 1855 now, p = 0.0047
+  Those that hold a pickle, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: picklescan-file 0 of 523 then, 24 of 1855 now, p = 0.0047
+  Those that hold a pickle, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: modelscan 0 of 523 then, 19 of 1855 now, p = 0.0120
+  Those that hold a pickle, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: cigua 10 of 1586 then, 7 of 1855 now, p = 0.3349
+  Those that hold a pickle, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: picklescan 9 of 1586 then, 24 of 1855 now, p = 0.0345
+  Those that hold a pickle, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: picklescan-file 9 of 1586 then, 24 of 1855 now, p = 0.0345
+  Those that hold a pickle, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: modelscan 8 of 1586 then, 19 of 1855 now, p = 0.1195
+  Those that hold a pickle, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: cigua 4 of 1734 then, 7 of 1855 now, p = 0.5508
+  Those that hold a pickle, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: picklescan 9 of 1734 then, 24 of 1855 now, p = 0.0215
+  Those that hold a pickle, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: picklescan-file 9 of 1734 then, 24 of 1855 now, p = 0.0215
+  Those that hold a pickle, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: modelscan 9 of 1734 then, 19 of 1855 now, p = 0.0909
+  Those that hold a pickle, pooled: cigua 37 of 5180 then, 7 of 1855 now, p = 0.1249
+  Those that hold a pickle, pooled: picklescan 29 of 5180 then, 24 of 1855 now, p = 0.0028
+  Those that hold a pickle, pooled: picklescan-file 29 of 5180 then, 24 of 1855 now, p = 0.0028
+  Those that hold a pickle, pooled: modelscan 27 of 5180 then, 19 of 1855 now, p = 0.0280
+  Those that hold a chat template, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: cigua 2 of 350 then, 2 of 955 now, p = 0.2926
+  Those that hold a chat template, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: picklescan 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: picklescan-file 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-20-fresh-model-files-round-2/safe.tsv: modelscan 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: cigua 7 of 350 then, 2 of 955 now, p = 0.0020
+  Those that hold a chat template, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: picklescan 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: picklescan-file 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-21-fresh-model-files-round-3/safe.tsv: modelscan 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: cigua 7 of 350 then, 2 of 955 now, p = 0.0020
+  Those that hold a chat template, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: picklescan 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: picklescan-file 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-28-fresh-model-files-round-5/safe-natural.tsv: modelscan 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: cigua 0 of 350 then, 2 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: picklescan 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: picklescan-file 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-29-fresh-model-files-round-6/safe-natural.tsv: modelscan 0 of 350 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: cigua 4 of 1049 then, 2 of 955 now, p = 0.6891
+  Those that hold a chat template, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: picklescan 0 of 1049 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: picklescan-file 0 of 1049 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-29-fresh-model-files-round-7/safe-natural.tsv: modelscan 0 of 1049 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: cigua 4 of 932 then, 2 of 955 now, p = 0.4469
+  Those that hold a chat template, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: picklescan 0 of 932 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: picklescan-file 0 of 932 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, bench/reports/2026-12-30-fresh-model-files-round-8/safe-natural.tsv: modelscan 0 of 932 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, pooled: cigua 24 of 3381 then, 2 of 955 now, p = 0.0952
+  Those that hold a chat template, pooled: picklescan 0 of 3381 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, pooled: picklescan-file 0 of 3381 then, 0 of 955 now, p = 1.0000
+  Those that hold a chat template, pooled: modelscan 0 of 3381 then, 0 of 955 now, p = 1.0000
+
+## Files read, natural
+| Tool | Kind | Files | Verdict | Not supported | Unread | Error | Flagged, of all | Flagged, of verdicts |
+|---|---|---|---|---|---|---|---|---|
+| cigua | all | 3263 | 3261 | 0 | 0 | 2 | 9 of 3263 | 9 of 3261, 0.3% (0.1 to 0.5) |
+| cigua | format | 296 | 296 | 0 | 0 | 0 | 0 of 296 | 0 of 296, 0.0% (0.0 to 1.3) |
+| cigua | gguf | 355 | 355 | 0 | 0 | 0 | 1 of 355 | 1 of 355, 0.3% (0.0 to 1.6) |
+| cigua | keras | 5 | 5 | 0 | 0 | 0 | 0 of 5 | 0 of 5, 0.0% (0.0 to 43.4) |
+| cigua | lookup | 15 | 15 | 0 | 0 | 0 | 1 of 15 | 1 of 15, 6.7% (1.2 to 29.8) |
+| cigua | pickle | 1993 | 1991 | 0 | 0 | 2 | 7 of 1993 | 7 of 1991, 0.4% (0.2 to 0.7) |
+| cigua | template | 585 | 585 | 0 | 0 | 0 | 0 of 585 | 0 of 585, 0.0% (0.0 to 0.7) |
+| cigua | torchscript | 14 | 14 | 0 | 0 | 0 | 0 of 14 | 0 of 14, 0.0% (0.0 to 21.5) |
+| cigua-r8 | all | 3263 | 3261 | 0 | 0 | 2 | 11 of 3263 | 11 of 3261, 0.3% (0.2 to 0.6) |
+| cigua-r8 | format | 296 | 296 | 0 | 0 | 0 | 0 of 296 | 0 of 296, 0.0% (0.0 to 1.3) |
+| cigua-r8 | gguf | 355 | 355 | 0 | 0 | 0 | 1 of 355 | 1 of 355, 0.3% (0.0 to 1.6) |
+| cigua-r8 | keras | 5 | 5 | 0 | 0 | 0 | 0 of 5 | 0 of 5, 0.0% (0.0 to 43.4) |
+| cigua-r8 | lookup | 15 | 15 | 0 | 0 | 0 | 3 of 15 | 3 of 15, 20.0% (7.0 to 45.2) |
+| cigua-r8 | pickle | 1993 | 1991 | 0 | 0 | 2 | 7 of 1993 | 7 of 1991, 0.4% (0.2 to 0.7) |
+| cigua-r8 | template | 585 | 585 | 0 | 0 | 0 | 0 of 585 | 0 of 585, 0.0% (0.0 to 0.7) |
+| cigua-r8 | torchscript | 14 | 14 | 0 | 0 | 0 | 0 of 14 | 0 of 14, 0.0% (0.0 to 21.5) |
+| picklescan | all | 3263 | 1760 | 1285 | 0 | 218 | 24 of 3263 | 24 of 1760, 1.4% (0.9 to 2.0) |
+| picklescan | format | 296 | 0 | 296 | 0 | 0 | 0 of 296 | 0 of 0 |
+| picklescan | gguf | 355 | 0 | 355 | 0 | 0 | 0 of 355 | 0 of 0 |
+| picklescan | keras | 5 | 1 | 1 | 0 | 3 | 0 of 5 | 0 of 1, 0.0% (0.0 to 79.3) |
+| picklescan | lookup | 15 | 0 | 15 | 0 | 0 | 0 of 15 | 0 of 0 |
+| picklescan | pickle | 1993 | 1745 | 33 | 0 | 215 | 24 of 1993 | 24 of 1745, 1.4% (0.9 to 2.0) |
+| picklescan | template | 585 | 0 | 585 | 0 | 0 | 0 of 585 | 0 of 0 |
+| picklescan | torchscript | 14 | 14 | 0 | 0 | 0 | 0 of 14 | 0 of 14, 0.0% (0.0 to 21.5) |
+| picklescan-file | all | 3263 | 1793 | 0 | 0 | 1470 | 24 of 3263 | 24 of 1793, 1.3% (0.9 to 2.0) |
+| picklescan-file | format | 296 | 0 | 0 | 0 | 296 | 0 of 296 | 0 of 0 |
+| picklescan-file | gguf | 355 | 0 | 0 | 0 | 355 | 0 of 355 | 0 of 0 |
+| picklescan-file | keras | 5 | 1 | 0 | 0 | 4 | 0 of 5 | 0 of 1, 0.0% (0.0 to 79.3) |
+| picklescan-file | lookup | 15 | 0 | 0 | 0 | 15 | 0 of 15 | 0 of 0 |
+| picklescan-file | pickle | 1993 | 1778 | 0 | 0 | 215 | 24 of 1993 | 24 of 1778, 1.3% (0.9 to 2.0) |
+| picklescan-file | template | 585 | 0 | 0 | 0 | 585 | 0 of 585 | 0 of 0 |
+| picklescan-file | torchscript | 14 | 14 | 0 | 0 | 0 | 0 of 14 | 0 of 14, 0.0% (0.0 to 21.5) |
+| modelscan | all | 3263 | 1670 | 1321 | 0 | 272 | 19 of 3263 | 19 of 1670, 1.1% (0.7 to 1.8) |
+| modelscan | format | 296 | 8 | 288 | 0 | 0 | 0 of 296 | 0 of 8, 0.0% (0.0 to 32.4) |
+| modelscan | gguf | 355 | 0 | 355 | 0 | 0 | 0 of 355 | 0 of 0 |
+| modelscan | keras | 5 | 1 | 4 | 0 | 0 | 0 of 5 | 0 of 1, 0.0% (0.0 to 79.3) |
+| modelscan | lookup | 15 | 0 | 15 | 0 | 0 | 0 of 15 | 0 of 0 |
+| modelscan | pickle | 1993 | 1647 | 74 | 0 | 272 | 19 of 1993 | 19 of 1647, 1.2% (0.7 to 1.8) |
+| modelscan | template | 585 | 0 | 585 | 0 | 0 | 0 of 585 | 0 of 0 |
+| modelscan | torchscript | 14 | 14 | 0 | 0 | 0 | 0 of 14 | 0 of 14, 0.0% (0.0 to 21.5) |
+
+# TorchScript archives (B685): NOT a rate
+no files
+
+# Files that name one of the 12 functions (B689): NOT a rate
+no files
+
+files that cigua names as read by no scanner (CG-SC-011), copies included: {'natural': 26}

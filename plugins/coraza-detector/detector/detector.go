@@ -190,9 +190,23 @@ func definesLimitRule(conf []byte) bool {
 type Server struct {
 	pluginv1.UnimplementedDetectorServer
 	waf coraza.WAF
+	// own holds the rules of one family each, for the second reading, which
+	// asks for no others: the whole set again for each reading takes seconds
+	// on a long value.
+	own map[string]coraza.WAF
 }
 
-// rulesFS is the current CRS line (crs/v4, v4.31.x) merged with Coraza's
+// families are the rules a second reading asks again, by the start of their id
+// and the file that holds them.
+var families = map[string]string{
+	"932": "REQUEST-932-APPLICATION-ATTACK-RCE.conf",
+	"933": "REQUEST-933-APPLICATION-ATTACK-PHP.conf",
+	"934": "REQUEST-934-APPLICATION-ATTACK-GENERIC.conf",
+	"941": "REQUEST-941-APPLICATION-ATTACK-XSS.conf",
+	"942": "REQUEST-942-APPLICATION-ATTACK-SQLI.conf",
+}
+
+// rulesFS is the current CRS line (crs/v4, v4.32.x) merged with Coraza's
 // coraza.conf-recommended (coraza/v3), modules of coraza-coreruleset since
 // 2026. It replaced the LTS line (lts/v4, v4.25.x) in plugin 0.4.0;
 // the two lines share rule ids, so only one can load.
@@ -211,31 +225,40 @@ func New(paranoia int) (*Server, error) {
 	if !definesLimitRule(conf) {
 		extra = limitRule
 	}
-	cfg := coraza.NewWAFConfig().
-		WithRootFS(rulesFS).
-		WithDirectives(fmt.Sprintf(`
+	build := func(files string) (coraza.WAF, error) {
+		return coraza.NewWAF(coraza.NewWAFConfig().
+			WithRootFS(rulesFS).
+			WithDirectives(fmt.Sprintf(`
 Include @coraza.conf-recommended
 SecArgumentsLimit %d
 %s
 Include @crs-setup.conf.example
 SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level=%d"
 SecAction "id:900110,phase:1,pass,t:none,nolog,setvar:tx.inbound_anomaly_score_threshold=5"
-Include @owasp_crs/*.conf
+%s
 SecRuleEngine DetectionOnly
 SecRequestBodyAccess On
 SecResponseBodyAccess Off
-`, ArgumentsLimit, extra, paranoia))
-	waf, err := coraza.NewWAF(cfg)
+`, ArgumentsLimit, extra, paranoia, files)))
+	}
+	waf, err := build("Include @owasp_crs/*.conf")
 	if err != nil {
 		return nil, err
 	}
-	return &Server{waf: waf}, nil
+	s := &Server{waf: waf, own: map[string]coraza.WAF{}}
+	for family, file := range families {
+		s.own[family], err = build("Include @owasp_crs/REQUEST-901-INITIALIZATION.conf\nInclude @owasp_crs/" + file)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
 }
 
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.12.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.13.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil
@@ -315,7 +338,12 @@ func reply(resp *pluginv1.DetectResponse, err error, readsCoverage bool) (*plugi
 // match runs args through CRS as body arguments of one transaction and returns
 // the rules that report an attack.
 func (s *Server) match(args [][2]string) ([]types.MatchedRule, error) {
-	tx := s.waf.NewTransaction()
+	return matchWith(s.waf, args)
+}
+
+// matchWith is match with the rules of waf.
+func matchWith(waf coraza.WAF, args [][2]string) ([]types.MatchedRule, error) {
+	tx := waf.NewTransaction()
 	defer func() {
 		tx.ProcessLogging()
 		_ = tx.Close()
@@ -374,16 +402,31 @@ func (s *Server) linesAlone(args [][2]string, matched []types.MatchedRule, dir p
 // more than ArgumentsLimit.
 func (s *Server) matchedIDs(args [][2]string) (map[string]bool, error) {
 	ids := map[string]bool{}
-	for part := range slices.Chunk(args, ArgumentsLimit) {
-		ms, err := s.match(part)
-		if err != nil {
+	return ids, addMatched(ids, s.waf, args)
+}
+
+// familyIDs is matchedIDs for the rules of the given families alone.
+func (s *Server) familyIDs(args [][2]string, of map[string]bool) (map[string]bool, error) {
+	ids := map[string]bool{}
+	for family := range of {
+		if err := addMatched(ids, s.own[family], args); err != nil {
 			return nil, err
+		}
+	}
+	return ids, nil
+}
+
+func addMatched(ids map[string]bool, waf coraza.WAF, args [][2]string) error {
+	for part := range slices.Chunk(args, ArgumentsLimit) {
+		ms, err := matchWith(waf, part)
+		if err != nil {
+			return err
 		}
 		for _, mr := range ms {
 			ids[fmt.Sprint(mr.Rule().ID())] = true
 		}
 	}
-	return ids, nil
+	return nil
 }
 
 // secondReading matches the rules of sqlFormRules and codeFormRules once more
@@ -399,18 +442,85 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 		}
 		return programs(args)
 	})
+	// The rules for SQL read, in a tool call, what can go on in a statement
+	// (statement.go). A program and a text keep their verdict.
+	live := map[string][]string{}
+	statements := func(v string) []string {
+		if !call || whole()[v] {
+			return []string{v}
+		}
+		pieces, read := live[v]
+		if !read {
+			pieces = statementText(v)
+			live[v] = pieces
+		}
+		return pieces
+	}
+	otherSQL, markupRules, unixRules := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	phpRules, scriptRules := map[string]bool{}, map[string]bool{}
+	for _, mr := range matched {
+		switch id := fmt.Sprint(mr.Rule().ID()); {
+		case !call:
+		case strings.HasPrefix(id, "942") && !sqlFormRules[id] && !sqlDataRules[id] && !documentRules[id]:
+			otherSQL[id] = true
+		case strings.HasPrefix(id, "941"):
+			markupRules[id] = true
+			scriptRules[id] = id == "941370" || id == "941390"
+		case strings.HasPrefix(id, "932") && !windowsRules[id]:
+			unixRules[id] = true
+		case strings.HasPrefix(id, "933"):
+			phpRules[id] = true
+		case strings.HasPrefix(id, "934"):
+			scriptRules[id] = true
+		}
+	}
+	// inCall and unless rewrite the values of a tool call that are no program.
+	inCall := func(rest func(string) string) func(string) []string {
+		return func(v string) []string {
+			if !call || whole()[v] {
+				return []string{v}
+			}
+			return []string{rest(v)}
+		}
+	}
+	unless := func(refused func(string) bool, rest func(string) string) func(string) []string {
+		return func(v string) []string {
+			if call && !whole()[v] && refused(v) {
+				return nil
+			}
+			return inCall(rest)(v)
+		}
+	}
 	for _, set := range []struct {
 		rules map[string]bool
 		rest  func(string) []string
 	}{
 		// Words around SQL are ordinary in a text and not in an argument.
-		{sqlFormRules, func(v string) []string { return sqlRest(v, !call, whole()[v]) }},
-		{sqlDataRules, func(v string) []string {
-			if !whole()[v] {
-				v = sqlDataRest(v)
+		{sqlFormRules, func(v string) []string {
+			var rest []string
+			for _, piece := range statements(v) {
+				rest = append(rest, sqlRest(piece, !call, whole()[v])...)
 			}
-			return []string{v}
+			return rest
 		}},
+		{sqlDataRules, func(v string) []string {
+			var rest []string
+			for _, piece := range statements(v) {
+				if !whole()[v] {
+					piece = sqlDataRest(piece)
+				}
+				rest = append(rest, piece)
+			}
+			return rest
+		}},
+		{documentRules, inCall(sqlDataRest)},
+		{otherSQL, statements},
+		{markupRules, inCall(markupRest)},
+		{unixRules, unless(shellRefuses, expressionRest)},
+		{phpRules, unless(codeRefuses, func(v string) string { return asideRest(expressionRest(v)) })},
+		{scriptRules, unless(codeRefuses, func(v string) string { return listingRest(expressionRest(v)) })},
+		{map[string]bool{"932120": call}, inCall(powershellRest)},
+		{map[string]bool{"932340": call}, inCall(func(v string) string { return parameter.ReplaceAllString(v, "_$1=") })},
 		{codeFormRules, func(v string) []string {
 			rest := codeRest(v)
 			if call && !whole()[v] {
@@ -418,25 +528,29 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 			}
 			return []string{rest}
 		}},
-		{shellFormRules, func(v string) []string {
-			if call && !whole()[v] {
-				v = shellRest(v)
-			}
-			return []string{v}
-		}},
+		{shellFormRules, inCall(func(v string) string { return shellRest(expressionRest(v)) })},
 	} {
-		if !slices.ContainsFunc(matched, func(mr types.MatchedRule) bool { return set.rules[fmt.Sprint(mr.Rule().ID())] }) {
+		of := map[string]bool{} // the families of the matched rules of this set
+		for _, mr := range matched {
+			if id := fmt.Sprint(mr.Rule().ID()); set.rules[id] {
+				of[id[:3]] = true
+			}
+		}
+		if len(of) == 0 {
 			continue
 		}
 		rest, changed := restOf(args, set.rest)
 		if !changed {
 			continue
 		}
-		still, err := s.matchedIDs(rest)
+		still, err := s.familyIDs(rest, of)
 		if err != nil {
 			return nil, err
 		}
-		for id := range set.rules {
+		for id, reads := range set.rules {
+			if !reads {
+				continue
+			}
 			if counts, read := out[id]; !read || counts {
 				out[id] = still[id]
 			}

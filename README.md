@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo.svg" alt="Cigua: a royal-palm frond with a palmchat on it" width="300">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-animated-dark.svg">
+  <img src="docs/assets/logo-animated.svg" alt="Cigua: a royal-palm frond with a palmchat on it" width="300">
 </picture>
 
 ### An open-source supply-chain scanner for AI agents
@@ -126,8 +126,8 @@ labels were not independently verified. Of 263 attacks planted in real
 skills, on a half nobody had read, the rules caught 10 and Cisco 65; with the
 opt-in judge Cigua caught 109. The held-out code-attack result is
 also behind (71% against 79%), but uses round-4 rules. In the latest model-file
-sample, Cigua flagged 9 of 3,287 files drawn as safe (0.3%), the same count as
-ModelScan and PickleScan; two of the nine files contained attacks.
+sample, Cigua flagged 9 of 3,263 files drawn as safe (0.3%), ModelScan 19 and
+PickleScan 24; two of Cigua's nine contained attacks.
 [Results](#results) and [known gaps](#known-gaps) have the rest.
 
 **At run time, which is a [preview](#beyond-the-scanner-previews):**
@@ -342,7 +342,7 @@ have not been rescored on that held-out split.
 |---|---|---|---|
 | **Model files** | | | |
 | How many dangerous model repositories does it catch? | 100% (28 of 28) | 100% (modelscan) | 🟡 Level |
-| How often does it flag a file drawn as a safe model file? | 0.3% (9 of 3,287; 2 contained attacks) | 0.3% (modelscan and picklescan, 9 each; each gave a verdict on about half the files) | 🟡 Level |
+| How often does it flag a file drawn as a safe model file? | 0.3% (9 of 3,263; 2 contained attacks) | 0.6% (modelscan, 19 of 3,263; it gave a verdict on about half the files) | 🟡 Level |
 | **MCP servers** | | | |
 | How many poisoned tool descriptions does it catch? | 65% (51 of 78) | 59% (Cisco mcp-scanner) | 🟡 Level |
 | How often does it flag a genuine server? | 0.3% (3 of 1,058) | 2.9% (Cisco mcp-scanner) | 🟢 Ahead |
@@ -362,7 +362,7 @@ have not been rescored on that held-out split.
   not an independent false-alarm rate or a direct comparison with Cisco.
 - **This table is the short version.** The
   [detailed results](docs/scanner-results.md#the-scoreboard-every-row) hold
-  thirteen comparisons in all: Cigua is ahead on 4, level on 4 and behind on
+  fourteen comparisons in all: Cigua is ahead on 4, level on 5 and behind on
   5. The ones left out here are older rounds and parts of the rows above,
   and most of them are losses. The two planted-attack rows above are newer
   than that count and are not in it.
@@ -415,7 +415,7 @@ The limits that matter most for the scanner today:
   the scanners report
   ([report](bench/reports/2026-12-30-wild-skills-set-2.md)).
 - **Some safe files still fail the gate.** In the latest model-file round, 9
-  of 3,287 files drawn as safe were flagged (0.27%; 95% interval 0.14–0.52%);
+  of 3,263 files drawn as safe were flagged (0.28%; 95% interval 0.15–0.52%);
   2 contained attacks, leaving 7 apparent false alarms (0.21%; 0.10–0.44%).
   The point estimate meets the 0.3% target, but the upper interval does not.
   In a 559-skill published-skill set later used during tuning, 25 fail the
@@ -469,6 +469,10 @@ against its own earlier version.
 - **Prompt injection detection is as good as the third-party models it
   runs.** Cigua trains and ships no model of its own, and you can
   [bring your own detector](docs/adr/0079-bring-your-own-detector.md).
+- **The guard's rules for commands and SQL miss attacks and flag ordinary
+  values.** On new data they block 30 of 56 published exploits sent as tool
+  calls, and 156 of 910 ordinary values with shell characters
+  ([report](bench/reports/2026-12-30-cmdi-round-5.md)).
 - **Not offered:** a model of Cigua's own, paid judges, or the breadth and
   support of a commercial platform.
 

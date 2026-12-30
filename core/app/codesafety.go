@@ -157,6 +157,7 @@ type codeHit struct {
 type codeScan struct {
 	toolCall   bool
 	toolResult bool // scores are capped at toolResultScore
+	refused    bool // no shell takes the string being read (domain.ShellRefuses)
 	noSpans    bool
 	hits       []codeHit
 	// What the shell reader of a tool call keeps across the strings of one
@@ -262,6 +263,7 @@ func (cs *codeScan) walk(v any, depth int) {
 	case string:
 		if depth < maxJSONDepth {
 			if doc, ok := jsonDocument(t); ok {
+				cs.refused = false
 				cs.walk(doc, depth+1)
 				return
 			}
@@ -280,7 +282,12 @@ func (cs *codeScan) walk(v any, depth int) {
 				r := newShEval(cs)
 				r.writeFile(field{s: ownMarks(p)}, stream{taint: tOutside})
 			}
+			// A line a shell refuses runs nothing where the tool puts it in,
+			// unless the tool runs the argument itself, in a shell of its choice.
+			s, ok := t[k].(string)
+			cs.refused = ok && cs.toolCall && !domain.CommandArgument(normKey(k)) && domain.ShellRefuses(s)
 			cs.walk(t[k], depth)
+			cs.refused = false
 		}
 	case []any:
 		parts := make([]string, 0, len(t))
@@ -409,9 +416,9 @@ func (cs *codeScan) shell(text string, off int) {
 
 // scan checks text line by line, with its continuations joined (a backslash
 // before a newline); off is added to every span, which point at the bytes of
-// text.
+// text. The shell reader leaves out a string no shell takes.
 func (cs *codeScan) scan(text string, off int) {
-	if cs.toolCall {
+	if cs.toolCall && !cs.refused {
 		cs.shell(text, off)
 	}
 	if r := continuations(text); r != nil {

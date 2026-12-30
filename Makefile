@@ -209,6 +209,7 @@ fuzz:
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzChatResults$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzToolDefinitions$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/attest/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./core/domain/ -run '^$$' -fuzz '^FuzzShellRefuses$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzNormalize$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzCanary$$' -fuzztime $(FUZZTIME)
@@ -250,6 +251,8 @@ fuzz:
 	$(GO) test ./plugins/cloud-guardrails/lang/ -run '^$$' -fuzz '^FuzzRead$$' -fuzztime $(FUZZTIME)
 	cd plugins/coraza-detector && $(GO) test ./detector/ -run '^$$' -fuzz '^FuzzInjection$$' -fuzztime $(FUZZTIME)
 	cd plugins/coraza-detector && $(GO) test ./detector/ -run '^$$' -fuzz '^FuzzStructure$$' -fuzztime $(FUZZTIME)
+	cd plugins/coraza-detector && $(GO) test ./detector/ -run '^$$' -fuzz '^FuzzStatement$$' -fuzztime $(FUZZTIME)
+	cd plugins/coraza-detector && $(GO) test ./detector/ -run '^$$' -fuzz '^FuzzMarkup$$' -fuzztime $(FUZZTIME)
 	cd plugins/coraza-detector && $(GO) test ./detector/ -run '^$$' -fuzz '^FuzzReadsAsProgram$$' -fuzztime $(FUZZTIME)
 
 # Every fuzz target must run in `make fuzz` (SEC-03): fails on one that does not.
