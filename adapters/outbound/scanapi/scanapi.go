@@ -45,11 +45,13 @@ type approvalJSON struct {
 	Created   time.Time      `json:"created"`
 	Decided   time.Time      `json:"decided"`
 	ExpiresAt time.Time      `json:"expires_at"`
+	// Held is nil from a guard that keeps no detail.
+	Held *domain.HoldDetail `json:"held"`
 }
 
 func (a approvalJSON) domain() domain.Approval {
 	return domain.Approval{ID: a.ID, Status: domain.ApprovalStatus(a.Status), Agent: a.Agent, Server: a.Server, Tool: a.Tool,
-		Arguments: a.Arguments, Reason: a.Reason, Approver: a.Approver, DecidedBy: a.DecidedBy, Created: a.Created, Decided: a.Decided, ExpiresAt: a.ExpiresAt}
+		Arguments: a.Arguments, Reason: a.Reason, Approver: a.Approver, DecidedBy: a.DecidedBy, Created: a.Created, Decided: a.Decided, ExpiresAt: a.ExpiresAt, Held: a.Held}
 }
 
 // Approvals lists approvals with the given status ("" for all).

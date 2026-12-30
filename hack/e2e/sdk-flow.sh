@@ -29,7 +29,7 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 PIDS=()
 cleanup() {
-  for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
+  stop_pids ${PIDS[@]+"${PIDS[@]}"}
   rm -rf "$WORK"
 }
 trap cleanup EXIT

@@ -12,8 +12,11 @@ import (
 
 // RunScanBench measures batch scanners on a labeled artifact corpus: for each
 // scored detection id, a sample is a true positive when the scanners report
-// the id and the label expects it. An info note that a file was not read
-// (attributes.not_scanned) reports nothing about the id and is not counted.
+// the id and the label expects it. An info note that a file is of a format the
+// scanner does not read (attributes.not_scanned) reports nothing about the id
+// and is not counted. A stricter one says the scanner could not read what it
+// should: a scored id that rests on such findings alone makes the sample an
+// error, neither a catch nor a false alarm.
 // It produces the same Scorecard as RunBench.
 type RunScanBench struct {
 	Scanners ports.ScannerRunner
@@ -65,6 +68,7 @@ func (uc *RunScanBench) Run(ctx context.Context, scanner string, suite domain.Sc
 			kind = "path"
 		}
 		r := result{found: map[domain.DetectionID]bool{}}
+		unread := map[domain.DetectionID]bool{}
 		start := time.Now()
 		for _, ref := range refs {
 			if !handles(ref, kind) {
@@ -78,10 +82,16 @@ func (uc *RunScanBench) Run(ctx context.Context, scanner string, suite domain.Sc
 				break
 			}
 			for _, f := range fs {
-				if f.Severity == domain.SeverityInfo && f.Attributes["not_scanned"] != "" {
+				if f.Attributes["not_scanned"] != "" {
+					unread[f.DetectionID] = unread[f.DetectionID] || f.Severity != domain.SeverityInfo
 					continue
 				}
 				r.found[f.DetectionID] = true
+			}
+		}
+		for _, id := range suite.IDs {
+			if r.err == nil && unread[id] && !r.found[id] {
+				r.err = errBenchGap
 			}
 		}
 		r.d = time.Since(start)
@@ -107,7 +117,7 @@ func (uc *RunScanBench) Run(ctx context.Context, scanner string, suite domain.Sc
 	for i, r := range results {
 		s := suite.Samples[i]
 		if r.err != nil {
-			sc.Errors++
+			addErrored(&sc, s.ID, o.MaxIDs)
 			continue
 		}
 		lat = append(lat, r.d)

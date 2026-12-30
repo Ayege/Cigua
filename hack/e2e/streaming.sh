@@ -24,7 +24,7 @@ ENVOY_BIN=${ENVOY_BIN:-}
 ENVOY_NAME=${ENVOY_NAME:-cigua-envoy-stream}
 PIDS=()
 cleanup() {
-  for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done
+  stop_pids ${PIDS[@]+"${PIDS[@]}"}
   [[ -n "$ENVOY_BIN" ]] || docker rm -f "$ENVOY_NAME" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }

@@ -2,7 +2,7 @@
 """Whole Python files of widely used packages, as rows for Cigua Bench
 (stdlib only). Which packages and which files is a rule, not a choice:
 
-    pypi_files.py pin RANKING.json > pypi-wheels.txt
+    pypi_files.py pin RANKING.json [AFTER LAST] > pypi-wheels.txt    ranks AFTER+1 to LAST, 1 to 150 without them
     pypi_files.py urls pypi-wheels.txt HALF          the wheels of one half
     pypi_files.py rows pypi-wheels.txt HALF FOLDER   JSONL for `cigua bench import`
 
@@ -21,6 +21,7 @@ A wheel is read as a zip: nothing is unpacked, imported or run.
 from __future__ import annotations
 
 import ast
+import concurrent.futures
 import hashlib
 import json
 import re
@@ -76,22 +77,27 @@ def newest(releases: dict) -> tuple[str, dict] | None:
     return best
 
 
-def pin(ranking: str) -> None:
-    ranked = json.loads(Path(ranking).read_text(encoding="utf-8"))["rows"][:RANKED]
-    for r in ranked:
-        package = r["project"]
-        if not re.fullmatch(r"[a-z0-9._-]+", package):
-            raise ValueError(f"not a package name: {package!r}")
-        with urllib.request.urlopen(f"https://pypi.org/pypi/{package}/json", timeout=60) as resp:  # noqa: S310
-            d = json.load(resp)
-        found = newest(d["releases"])
-        if found is None or found[1]["size"] > MAX_WHEEL:
-            continue
-        version, wheel = found
-        with urllib.request.urlopen(f"https://pypi.org/pypi/{package}/{version}/json", timeout=60) as resp:  # noqa: S310
-            allowed = licence(json.load(resp)["info"])
-        if allowed:
-            print("|".join((package, version, allowed, wheel["digests"]["sha256"], wheel["url"])))
+def pin(ranking: str, after: int = 0, last: int = RANKED) -> None:
+    ranked = json.loads(Path(ranking).read_text(encoding="utf-8"))["rows"][after:last]
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        for line in pool.map(pinned, [r["project"] for r in ranked]):
+            if line:
+                print(line, flush=True)
+
+
+def pinned(package: str) -> str:
+    """The line of a package, or "" when the rule leaves it out."""
+    if not re.fullmatch(r"[a-z0-9._-]+", package):
+        raise ValueError(f"not a package name: {package!r}")
+    with urllib.request.urlopen(f"https://pypi.org/pypi/{package}/json", timeout=60) as resp:  # noqa: S310
+        d = json.load(resp)
+    found = newest(d["releases"])
+    if found is None or found[1]["size"] > MAX_WHEEL:
+        return ""
+    version, wheel = found
+    with urllib.request.urlopen(f"https://pypi.org/pypi/{package}/{version}/json", timeout=60) as resp:  # noqa: S310
+        allowed = licence(json.load(resp)["info"])
+    return "|".join((package, version, allowed, wheel["digests"]["sha256"], wheel["url"])) if allowed else ""
 
 
 def pins(path: str, which: str) -> list[list[str]]:
@@ -138,6 +144,8 @@ def main(argv: list[str]) -> int:
     match argv:
         case ["pin", ranking]:
             pin(ranking)
+        case ["pin", ranking, after, last]:
+            pin(ranking, int(after), int(last))
         case ["urls", path, which] if which in HALVES:
             for r in pins(path, which):
                 print(r[3], r[4])

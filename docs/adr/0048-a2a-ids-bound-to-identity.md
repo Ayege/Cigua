@@ -142,8 +142,8 @@ that protocol (B60, [ADR-0015 amendment](0015-inspect-by-default.md#amendment-20
    key rotation a binding under the previous key still holds its id, and
    its owner's next use moves it to the current key. With `-a2a-bind=false`
    the bucket is not created. The store passes `flowstoretest.A2ABindings`
-   against an embedded NATS server; a two-replica test against a NATS
-   cluster stays with B301.
+   against an embedded NATS server; `hack/e2e/flow-nats.sh` runs two
+   replicas against a NATS cluster but does not use A2A ids.
 3. **Declared delegation (designed, not built).** A supervisor that hands a
    task to a worker with another SPIFFE id still needs `-a2a-bind=false`.
    The design: the AgentPolicy that covers the owner lists who may use its

@@ -3,6 +3,7 @@ package activity
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -213,6 +214,9 @@ func (r record) outcome() string {
 	if c == "" || action == allow && r.str("control") == domain.ControlDetector {
 		return phrase + "."
 	}
+	if r.str("control") == domain.ControlApproval && action == domain.ActionRequireApproval.String() {
+		c = "the AgentPolicy" // a rule of it that asks for a person
+	}
 	if r.str("control") == domain.ControlFlow {
 		if m := r.str("flow_mode"); m != "" {
 			c += " (flow mode " + m + ")"
@@ -239,7 +243,8 @@ func (r record) failClosed() []string {
 	return out
 }
 
-var argHit = regexp.MustCompile(`^argument (\S+) of (\S+) (.*)$`)
+// A name may hold spaces; the tool is named as server/tool.
+var argHit = regexp.MustCompile(`(?s)^argument (.+?) of (\S*/\S+) (.*)$`)
 
 // hitSentences rewrites the flow rule's hits as sentences.
 func (r record) hitSentences(hits []string) []string {
@@ -254,7 +259,7 @@ func (r record) hitSentences(hits []string) []string {
 			h = "call to " + strings.TrimPrefix(h, "flagged_session: ")
 		default:
 			if m := argHit.FindStringSubmatch(h); m != nil {
-				h = fmt.Sprintf("argument %q of %s %s", m[1], m[2], m[3])
+				h = fmt.Sprintf("argument %s of %s %s", boundedQuote(m[1]), m[2], m[3])
 			}
 		}
 		out = append(out, sentence(h))
@@ -316,12 +321,13 @@ func (r record) flowContext() []string {
 
 // sessionOrigins say where a session id came from (core/domain/sessionid.go).
 var sessionOrigins = map[string]string{
-	string(domain.SessionFromClaim):     "The session id came from a signed session claim.",
-	string(domain.SessionFromGateway):   "The session id came from the gateway (a session it verified).",
-	string(domain.SessionFromKey):       "The session id came from the Scan API key's task binding.",
-	string(domain.SessionFromClient):    "The session id was chosen by the client (sessionSource: client); it is not authenticated.",
-	string(domain.SessionClientIgnored): "The client named a session id the agent's policy does not accept, so the request has no session id.",
-	string(domain.SessionUnsigned):      "The policy expects a signed session claim and the request carried none, so the request has no session id.",
+	string(domain.SessionFromClaim):      "The session id came from a signed session claim.",
+	string(domain.SessionFromGateway):    "The session id came from the gateway (a session it verified).",
+	string(domain.SessionFromKey):        "The session id came from the Scan API key's task binding.",
+	string(domain.SessionFromConnection): "The session id stands for one downstream connection of the gateway; a new connection is a new session.",
+	string(domain.SessionFromClient):     "The session id was chosen by the client (sessionSource: client); it is not authenticated.",
+	string(domain.SessionClientIgnored):  "The client named a session id the agent's policy does not accept, so the request has no session id.",
+	string(domain.SessionUnsigned):       "The policy expects a signed session claim and the request carried none, so the request has no session id.",
 }
 
 // parentOrigins say whether a named parent session counted.
@@ -336,7 +342,8 @@ var parentOrigins = map[string]string{
 
 func (r record) sessionContext() []string {
 	var out []string
-	if r.flag("no_session") {
+	said := slices.ContainsFunc(r.list("reasons"), func(x string) bool { return strings.HasPrefix(x, "the call carries no session id") })
+	if r.flag("no_session") && !said {
 		out = append(out, "The call carried no session id, so its flow state is shared by every task of this agent.")
 	}
 	if s, ok := sessionOrigins[r.str("session_source")]; ok {
@@ -418,9 +425,24 @@ func (r record) detectionContext() []string {
 	return out
 }
 
+// printable spells out the control characters of s, bidirectional overrides
+// included: a reason may quote a name from the traffic.
+func printable(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		} else {
+			q := fmt.Sprintf("%+q", string(r))
+			b.WriteString(q[1 : len(q)-1])
+		}
+	}
+	return b.String()
+}
+
 // sentence starts s with a capital letter and ends it with a full stop.
 func sentence(s string) string {
-	s = strings.TrimSpace(s)
+	s = printable(strings.TrimSpace(s))
 	if s == "" {
 		return s
 	}

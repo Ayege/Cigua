@@ -119,6 +119,10 @@ func pyPaths(v pyVal) (known []string, hides bool) {
 var pyFacts = words("/etc/os-release /usr/lib/os-release /etc/lsb-release /etc/debian_version /etc/redhat-release /etc/alpine-release /etc/timezone " +
 	"/etc/localtime /etc/mime.types /proc/cpuinfo /proc/meminfo /proc/version /proc/filesystems /proc/self/cgroup /proc/1/cgroup /proc/self/status")
 
+// pySomewhere is the place in files of what is written under a name nobody here
+// knows.
+const pySomewhere = "?"
+
 // content is what reading the file gives.
 func (r *pyRun) content(v pyVal) pyVal {
 	out := pyUnknown(yOutside | yFile | v.t&yNet)
@@ -173,6 +177,9 @@ func (r *pyRun) look(v pyVal) pyVal {
 // name counts (mkdir, touch, an open).
 func (r *pyRun) writes(v, x pyVal) {
 	t := x.deep()
+	if v.unk && !x.empty() {
+		r.files[pySomewhere] = r.files[pySomewhere].join(pyVal{unk: true, t: t, texts: x.texts})
+	}
 	for _, p := range r.paths(v) {
 		at, q := pyPlaceOf(p)
 		if !x.empty() && at != atDevice {
@@ -519,6 +526,9 @@ func (r *pyRun) pathCall(ref string, a pyCall) (pyVal, bool) {
 			v := pyText(".")
 			v.refs = []string{pyPath}
 			return v, true
+		}
+		if a.more.empty() {
+			return r.joinPath(a.pos), true
 		}
 		return r.joinPath(append(slices.Clone(a.pos), a.more)), true
 	}

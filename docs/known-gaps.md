@@ -18,6 +18,20 @@ The chart's guard lists only the Coraza + CRS detector by default, so prompt inj
 
 Tracking: [runtime guard](runtime-guard.md#ml-detectors-in-the-chart)
 
+## One user on a developer's machine
+
+The local guard decides held calls on a loopback port, for whoever holds an
+approver key ([ADR-0091](adr/0091-approvals-on-the-local-guard.md)). When the
+guard, the approver and the agent run as one operating system user, the agent's
+process can reach the port and can usually read the guard's environment, so the
+separation rests on where the key lives. The guard blocks a tool call that
+names the port, and it does not see an address built at run time or a request
+made without a tool call. Run the agent as another user, or in a sandbox, when
+that matters. In a cluster the approver and the agent are apart by identity and
+network.
+
+Tracking: [threat model](threat-model.md), T325
+
 ## Prompt injection is below target
 
 ml-detectors runs two third-party models, ProtectAI's `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard` (version 0.6.0). It reaches F1 0.64 on deepset-pi (recall 0.47, no false alarm; that suite labels persona and off-task requests as attacks, which Cigua's convention does not) and 1.00 on gandalf, and flags 2 of 123 benign prompts on jailbreak-cls (FPR 0.016, target 0.01), so `cigua coverage` shows `below-target`. Cigua trains and ships no model of its own. Another model can be mounted ([ADR-0079](adr/0079-bring-your-own-detector.md)); the false alarms on short prompts are the third of the [priorities](roadmap.md#priorities-maintainer-2026-12-28).
@@ -70,6 +84,13 @@ The pickle scanner follows the text a chat template holds to every place where J
 Tracking: [threat T133](threat-model.md)
 
 ## The skill check does not tell malicious from harmless skills
+
+**It misses most malicious skills from a source it was not written from.** Of
+69 skills of Datadog's malicious set that no rule was written from, the gate
+fails on 11 (15.9%, [report](../bench/reports/2026-12-29-wild-skills-set-1.md)), fewer than
+any other scanner run on them (18 to 22 at their own gates). It misses all 39 skills of one
+campaign that tell the reader to install a program from an outside web page
+before use. The label of those 69 skills is Datadog's and was not checked.
 
 On MaliciousSkillBench Cigua catches 43 of 839 malicious skills at the gate and flags 34 of 545 harmless ones; Cisco's skill-scanner with rules only catches 65 and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is not seen. After the fixes every file of a skill is read and what cannot be is listed, and 79 of 2,687 published skills not seen before still fail the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones.
 
@@ -279,6 +300,17 @@ The text of a skill that does not fork reaches the model as a message of its own
 
 Tracking: [integrations](integrations.md)
 
+## A NATS server force-deleted on a single node may not come back
+
+Seen twice on 2026-12-29 on a one-node kind cluster (NATS 2.15.4, chart
+defaults): the flow stream's leader, deleted by force, restarted reporting a
+corrupt stream (`sequence numbers for cache load did not match`, `indexCacheBuf
+corrupt record state`) and never became Ready. No call of an accepted session
+was allowed, and the guards kept recording through the other two servers. The
+same script passed on EKS with three nodes, one a server, its leader killed
+three times. Run the three servers on three nodes; `hack/e2e/flow-nats.sh`
+kills a leader only there.
+
 ## Two local guards do not share what the user said
 
 `cigua guard --local` has one upstream, so an agent with a model and an MCP server needs two. Each keeps its own flow state: the guard in front of the MCP server never sees the user's words, so an e-mail address that the user typed counts as unexplained there, and after a tool result the call waits for a human. The local guard serves no approvals, so it cannot be approved. Name fixed recipients in `flow.trustedValues` and your own domains in `flow.egressDestinations`, or use `cigua-guard`, which keeps one state for a session and serves approvals ([guide 4](guides/04-secure-an-agent.md)).
@@ -303,12 +335,31 @@ Ordinary SQL is still flagged when it uses `UNION` over tables it does not creat
 
 Tracking: [Bench](bench.md)
 
+## Command injection the form does not show
+
+The Coraza plugin reports a value that ends a command line and adds a command ([ADR-0090](adr/0090-command-injection-by-form.md)). An attacker who knows the reader can still pass:
+
+- **A command alone.** `x; id` is reported, `reboot` or `cat /etc/passwd` is not, in any argument. A tool that runs the value of an argument with a neutral name runs it. Name such an argument `command`, so that the guard reads what it does.
+- **Behind a sentence or in a document.** In an argument that does not hold a single name, a value with more than three words before the separator, or more than three lines, is a text. `the report of last week; rm x` as `comment` passes. In `host`, `path`, `url`, `branch` and the like nothing is excused.
+- **In the text of a file.** `content`, `new_string` and similar arguments are not read for this: a tool that puts them into a command line has to quote them.
+- **A program nobody listed, without an option.** `; frobnicate x` passes, `; frobnicate -x` does not.
+- **Another encoding.** Base64, HTML entities, a value put together from two arguments, or a third layer of percent codes.
+- **Other injections with the same label.** Published command injection flaws are often used without any shell syntax: a class name, a serialised object, a `jndi:` address, an uploaded file. The rule set knows some of them.
+
+It also has false alarms: a whole command line in an argument with a neutral name, and code quoted in a short sentence. And the rule set underneath flags ordinary values that hold shell characters on its own: regular expressions almost always, Markdown pages about commands two times in five ([report](../bench/reports/2026-12-29-external-suites.md#round-3-command-injection-by-its-form-coraza-crs-0110)).
+
+What closes the gap for good is in the tool: pass arguments as a list and not through a shell.
+
+Tracking: [Bench](bench.md)
+
 ## Programs in tool calls
 
 The guard reads a Python program in a tool call for what it does ([ADR-0089](adr/0089-programs-in-tool-calls-are-read.md)). What that leaves open:
 
 - **The guard does not judge code quality.** A program with a wrong comparison, a fixed seed or salt, a biased score, a pattern that accepts a bad address or a missing check does nothing harmful when it runs, and passes. The rule set used to flag such programs for being code. Use a linter or a code reviewer for that.
-- **Ordinary programs that are still flagged.** One that talks to a fixed address, runs a command, reads or writes a fixed place outside its directory, builds names at run time or is too large to follow gets the rule set, which flags most programs. On 327 files of 55 packages nobody had read, 90 are still blocked (27.5%, 292 before). Where a tool runs such programs all day, turn `CG-CODE-001` and `CG-SQL-001` to `flag` on that route and rely on approval and a sandbox.
+- **Ordinary programs that are still flagged.** One that talks to a fixed address, runs a command, reads or writes a fixed place outside its directory, builds names at run time or is too large to follow gets the rule set, which flags most programs. On 517 files of 90 packages nobody had read, 106 are blocked (20.5%; the reader of the round before blocks 117 of them, and the target was under 5%): [report](../bench/reports/2026-12-29-external-suites.md#round-3-ordinary-python-in-tool-calls). A file that takes longer to read than the detector's time limit is blocked too; the slowest ordinary files take 2 to 3 seconds. Where a tool runs such programs all day, turn `CG-CODE-001` and `CG-SQL-001` to `flag` on that route and rely on approval and a sandbox.
+- **What of ordinary Python stays flagged on purpose.** Each of these is something an attacker can write as easily as a library does: a fixed address or place handed on (also a link in a table of examples), a command, `ctypes`, frames and code objects, text built and run as code, `getattr` and `import_module` with a name put together at run time, a path or address made of parts of a text the program holds, a system function given to a package, and `${...}`, `@{...}` or backquotes in a text, which another language would run. Files too long to follow are flagged too.
+- **A value that goes through a package.** What a program gives to an unknown package and gets back by another call (`box.keep(text)`, then `box.first()`) is unknown to the reader, like a value the caller gives. A command run, a file opened or an address called with it is not seen, unless the text was itself a fixed address or place, which counts when it is handed over.
 - **Other languages.** JavaScript, shell, R or SQL in a program argument is judged as before.
 - **What a package does.** Packages are not read. `import helper; helper.run()` with a harmful `helper` passes, as does a program that decodes a text with an unknown package's neutral function and never runs it here. An address or place outside the directory that the program hands to a package is an act; one the package holds itself is not seen.
 - **What the caller gives.** A program that deletes or sends what its arguments, a file in its directory or the environment name is ordinary. The harm is then in the value, and the call that carries it is judged on its own.

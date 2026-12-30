@@ -325,6 +325,7 @@ Usage: `cigua bench guard --plugins plugins.yaml [--suite FILE] [--config DIR]`
 
 | Flag | Default | Description |
 |---|---|---|
+| `-allow-errors` |  | exit 0 also when some calls were not measured (a detector or scanner failed, or left content unread) |
 | `-concurrency int` | `4` | parallel exchanges |
 | `-config DIR` | `"bench/datasets/guard/config"` | DIR of SecurityProfile/AgentPolicy YAML |
 | `-intel-dir DIR` |  | threat-intel cache DIR for CG-CODE-002 (optional) |
@@ -335,7 +336,7 @@ Usage: `cigua bench guard --plugins plugins.yaml [--suite FILE] [--config DIR]`
 | `-profile NAME` | `"default"` | profile NAME from --config |
 | `-suite FILE` | `"bench/datasets/guard/suite.yaml"` | guard suite YAML FILE |
 | `-timeout duration` | `1m0s` | per-exchange timeout |
-| `-v` |  | print the action of every sample |
+| `-v` |  | print the action of every sample, and why one was not measured |
 
 ## cigua bench import
 
@@ -380,6 +381,7 @@ Usage: <code>cigua bench run (--endpoint host:port &#124; --builtin --detector N
 
 | Flag | Default | Description |
 |---|---|---|
+| `-allow-errors` |  | exit 0 also when some calls were not measured (a detector or scanner failed, or left content unread) |
 | `-builtin` |  | benchmark an in-process built-in detector (cigua-exfil, cigua-packages, cigua-prompt-leak) |
 | `-concurrency int` | `4` | parallel calls |
 | `-detector NAME` |  | detector NAME (default: the plugin's own name) |
@@ -406,6 +408,7 @@ benchmark batch scanners on a labeled artifact corpus
 
 | Flag | Default | Description |
 |---|---|---|
+| `-allow-errors` |  | exit 0 also when some calls were not measured (a detector or scanner failed, or left content unread) |
 | `-concurrency int` | `4` | parallel scans |
 | `-out DIR` | `"bench/scorecards"` | DIR to store the scorecard in ("" = do not store) |
 | `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |
@@ -664,6 +667,7 @@ local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream
 | Flag | Default | Description |
 |---|---|---|
 | `-agent ID` | `"spiffe://local/developer"` | SPIFFE ID attributed to local traffic |
+| `-api-listen ADDR` |  | also serve approvals and decision search on this loopback ADDR, to the keys in CIGUA\_APPROVER\_KEYS and CIGUA\_QUERY\_KEYS |
 | `-config DIR` |  | DIR of SecurityProfile/AgentPolicy YAML |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR for the malicious-package detector (CG-CODE-002) |
 | `-listen ADDR` | `"127.0.0.1:8787"` | listen ADDR |
@@ -675,6 +679,7 @@ local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream
 | `-profile NAME` |  | profile NAME from --config |
 | `-retain-blocked-prompts FILE` |  | append blocked prompts to this red-team regression probe FILE (opt-in) |
 | `-session-keys DIR` |  | DIR of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044) |
+| `-store-dir DIR` |  | keep every decision in a local store in DIR (read it with `cigua decisions --store DIR`) |
 | `-upstream URL` | `"https://api.openai.com"` | upstream LLM or MCP base URL |
 
 ## cigua import kubescape

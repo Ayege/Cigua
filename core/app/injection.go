@@ -173,7 +173,13 @@ func (uc *InspectContent) restrict(ctx context.Context, c domain.Content, d inje
 	case d.gap != "":
 		v.Reasons = append(v.Reasons, "default action kept, the session is not restricted: "+d.gap)
 	case v.Action < domain.ActionRequireApproval:
-		if err := uc.Flow.flag(ctx, c); err != nil {
+		var found []domain.Detection
+		for _, x := range v.Detections {
+			if d.ids[x.ID] && fired[string(x.ID)] {
+				found = append(found, x)
+			}
+		}
+		if err := uc.Flow.flag(ctx, c, found); err != nil {
 			v.Action = domain.ActionBlock
 			v.Reasons = append(v.Reasons, "the session could not be marked as having read a prompt injection; blocked (fail closed): "+err.Error())
 			return

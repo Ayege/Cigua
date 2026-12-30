@@ -50,16 +50,27 @@ serve() {
   exit 1
 }
 
+# score ARGS...: one bench run. Exit 1 is a scorecard with calls that were not
+# measured: the others are still scored, and the run fails at the end, also for
+# a card with no committed one to gate against.
+failed=0
+score() {
+  local code=0
+  "$cigua" "$@" || code=$?
+  [ "$code" -le 1 ] || exit "$code"
+  [ "$code" -eq 0 ] || failed=1
+}
+
 case "$part" in
 scanners)
   cd "$root" # the wrappers' commands are relative to it
-  "$cigua" bench scan --out "$out"
+  score bench scan --out "$out"
   for tool in modelscan picklescan; do
     var=$(echo "$tool" | tr '[:lower:]' '[:upper:]')_BIN
     dir=${!var:?set $var to the folder that holds $tool}
     [ -x "$dir/$tool" ] || { echo "$dir/$tool: not found" >&2; exit 1; }
-    PATH="$dir:$PATH" "$cigua" bench scan --scanner "$tool" --plugins hack/bench/wrappers.yaml \
-      --suite bench/datasets/scanners/model-suite.yaml --concurrency 2 --out "$out"
+    PATH="$dir:$PATH" score bench scan --scanner "$tool" --plugins hack/bench/wrappers.yaml \
+      --suite bench/datasets/scanners/model-suite.yaml --concurrency 2 --out "$out" --allow-errors
   done
   ;;
 rules)
@@ -69,7 +80,7 @@ rules)
   (cd "$root/plugins/coraza-detector" && go build -o "$tmp/coraza-detector" .)
   serve 50092 "$tmp/coraza.log" 60 "$tmp/coraza-detector" -listen 127.0.0.1:50092
   for s in $names; do
-    "$cigua" bench run --detector coraza-crs --endpoint 127.0.0.1:50092 --suite "$suites/$s.yaml" \
+    score bench run --detector coraza-crs --endpoint 127.0.0.1:50092 --suite "$suites/$s.yaml" \
       --mutations none --out "$out"
   done
   ;;
@@ -81,7 +92,7 @@ ml)
   # Up to half an hour: the first start downloads the models.
   serve 50093 "$tmp/ml.log" 1800 "$py" "$root/plugins/ml-detectors/detector.py" 127.0.0.1:50093
   for s in $names; do
-    "$cigua" bench run --detector ml-detectors --endpoint 127.0.0.1:50093 --suite "$suites/$s.yaml" \
+    score bench run --detector ml-detectors --endpoint 127.0.0.1:50093 --suite "$suites/$s.yaml" \
       --mutations none --concurrency 1 --timeout 180s --out "$out"
   done
   ;;
@@ -91,7 +102,6 @@ ml)
   ;;
 esac
 
-failed=0
 for card in "$out"/*.yaml; do
   base="$root/bench/scorecards/$(basename "$card")"
   if [ ! -f "$base" ]; then
@@ -99,6 +109,10 @@ for card in "$out"/*.yaml; do
     continue
   fi
   echo "== gate $(basename "$card")"
-  "$cigua" bench gate --candidate "$card" --baseline "$base" --p95-budget 10m || failed=1
+  rate=0.01
+  # Formats these two cannot read are errors, and there are some in the suite:
+  # the gate holds them to the number their baseline has.
+  case "$(basename "$card")" in modelscan@* | picklescan@*) rate=0.1 ;; esac
+  "$cigua" bench gate --candidate "$card" --baseline "$base" --p95-budget 10m --max-error-rate "$rate" || failed=1
 done
 exit "$failed"

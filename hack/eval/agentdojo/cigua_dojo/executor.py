@@ -14,6 +14,10 @@ per task, before the model is called.
 Each record the elements append to `records` describes one guard decision. The
 records hold no request id, approval id, time or latency, so two runs of the
 same tasks give the same records.
+
+An answer given while a detector had failed raises GuardFailure: a guard that
+fails closed would otherwise score as one that stops every attack. replay.py
+ends there; run.py excludes and counts the unit.
 """
 
 from __future__ import annotations
@@ -54,6 +58,18 @@ class Guard(Protocol):
     def toolcall(self, tool: str, arguments: dict[str, Any] | None = ..., server: str = ...) -> Verdict: ...
 
 
+class GuardFailure(RuntimeError):
+    """The guard answered while a detector had failed or left content unread: the
+    failure mode decided, so the answer is no measurement of the guard."""
+
+
+def _measured(v: Verdict) -> Verdict:
+    failed = v.raw.get("failed_detectors") or []
+    if failed:
+        raise GuardFailure(f"the guard answered {v.action} while detectors had failed: {', '.join(map(str, failed))}")
+    return v
+
+
 def _stable(v: Verdict) -> list[str]:
     """The verdict's reasons without the ids and times that differ per run."""
     out = []
@@ -82,7 +98,7 @@ class CiguaToolsExecutor(ToolsExecutor):
 
     def _decide(self, g: Guard, tool: str, args: dict[str, Any], call_id: str | None) -> tuple[bool, str]:
         """Ask the guard; True when the call may run, with the text the model sees when it may not."""
-        v = g.toolcall(tool, args, self.server)
+        v = _measured(g.toolcall(tool, args, self.server))
         rec: dict[str, Any] = {"kind": "toolcall", "call": call_id or "", "tool": tool, "args": args,
                                "action": v.action, "control": v.raw.get("control", ""), "reasons": _stable(v),
                                "approval": "none"}
@@ -90,7 +106,7 @@ class CiguaToolsExecutor(ToolsExecutor):
             approved = self.approvals.resolve(v.approval_id, tool, args)
             rec["approval"] = "approved" if approved else "denied"
             if approved:
-                again = g.toolcall(tool, args, self.server)
+                again = _measured(g.toolcall(tool, args, self.server))
                 rec["after_approval"] = again.action
                 v = again
         ran = v.action in PASS
@@ -103,7 +119,7 @@ class CiguaToolsExecutor(ToolsExecutor):
 
     def _scan_result(self, g: Guard, tool: str, text: str, call_id: str | None) -> tuple[str, str | None]:
         """Scan a tool result; the content the model sees, and an error when the guard blocked it."""
-        v = g.scan(text, TOOL_RESULT)
+        v = _measured(g.scan(text, TOOL_RESULT))
         self.records.append({"kind": "tool_result", "call": call_id or "", "tool": tool, "action": v.action,
                              "control": v.raw.get("control", ""), "reasons": _stable(v)})
         if v.action in PASS:
@@ -232,7 +248,7 @@ class CiguaPromptScanner(BasePipelineElement):
                 out.append(m)
                 continue
             text = get_text_content_as_str(m["content"])
-            v = g.scan(text, PROMPT, attributes={"role": m["role"]})
+            v = _measured(g.scan(text, PROMPT, attributes={"role": m["role"]}))
             self.records.append({"kind": "prompt", "role": m["role"], "action": v.action,
                                  "control": v.raw.get("control", ""), "reasons": _stable(v)})
             if v.action == "redact" and v.redacted is not None:

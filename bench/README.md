@@ -51,4 +51,6 @@ revision after checking the license.
 
 A suite's `notes` (`cigua bench import --notes`) say how its scores are to be
 read, such as how its labels differ from Cigua's; `bench run` prints them and
-keeps them in the scorecard.
+keeps them in the scorecard. `errors` in a scorecard counts samples that were not
+measured (a detector was down, for example); they are in no other count
+([errors](../docs/bench.md#errors)).

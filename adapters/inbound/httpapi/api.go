@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/adapters/present/activity"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -53,6 +54,10 @@ type API struct {
 	// to query and approver keys only. Served with the engine's routes,
 	// whether or not a store is attached. Nil: not served.
 	Status func() DeploymentStatus
+	// ApprovalsOnly serves the approval routes, and the search routes when
+	// Query is set, and nothing else: the local guard's second listener,
+	// whose callers never scan or act for an agent.
+	ApprovalsOnly bool
 	// Draining is closed when the process starts to drain (SIGTERM, the
 	// context pluginserve.Drain's Serve ends on): from then on GET /readyz
 	// answers 503 "not_ready" with reason "draining", while calls are
@@ -79,6 +84,13 @@ func (a *API) routes() routes {
 	var rs routes
 	rs.add("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	rs.add("GET /readyz", a.readyz)
+	if a.ApprovalsOnly {
+		if a.Query != nil {
+			a.Query.register(&rs, a.queryAuth)
+		}
+		a.approvalRoutes(&rs)
+		return rs
+	}
 	if a.Query != nil {
 		a.Query.register(&rs, a.queryAuth)
 		a.registerAlerts(&rs)
@@ -98,10 +110,14 @@ func (a *API) routes() routes {
 	rs.add("POST /v1/quarantine", a.auth(a.quarantine))
 	rs.add("DELETE /v1/quarantine", a.auth(a.release))
 	rs.add("GET /v1/quarantine", a.auth(a.listQuarantines))
+	a.approvalRoutes(&rs)
+	return rs
+}
+
+func (a *API) approvalRoutes(rs *routes) {
 	rs.add("GET /v1/approvals", a.auth(a.listApprovals))
 	rs.add("GET /v1/approvals/{id}", a.auth(a.getApproval))
 	rs.add("POST /v1/approvals/{id}/{decision}", a.auth(a.decideApproval))
-	return rs
 }
 
 // Handler returns the HTTP handler.
@@ -590,12 +606,12 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 }
 
 func approvalJSON(x domain.Approval) map[string]any {
-	args := x.Arguments
+	args := x.ShownArguments()
 	if args == nil {
 		args = map[string]any{}
 	}
 	m := map[string]any{"id": x.ID, "status": x.Status, "agent": x.Agent, "server": x.Server, "tool": x.Tool,
-		"arguments": args, "reason": x.Reason, "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
+		"arguments": args, "reason": x.ShownText(x.Reason), "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
 	if !x.Decided.IsZero() {
 		m["decided"] = x.Decided
 	}
@@ -604,6 +620,12 @@ func approvalJSON(x domain.Approval) map[string]any {
 	}
 	if x.DecidedBy != "" {
 		m["decided_by"] = x.DecidedBy
+	}
+	// explanation is why the call was held, in words; held the facts it was
+	// written from, which a client renders it from again.
+	m["explanation"] = activity.Hold(x)
+	if x.Held != nil {
+		m["held"] = x.Held
 	}
 	return m
 }

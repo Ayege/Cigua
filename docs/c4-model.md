@@ -301,9 +301,9 @@ flowchart LR
 - Token budgets are kept per guard replica in memory. Flow state, plans and
   session features are too, unless `guard.flowStore.backend: jetstream`
   shares them through NATS JetStream key-value
-  ([ADR-0041](adr/0041-shared-flow-state.md)); with memory,
-  `guard.flowRouting` records how traffic meets more than one replica
-  (`session-affine` or `accept-split`,
+  ([ADR-0041](adr/0041-shared-flow-state.md)); with memory, the chart renders
+  more than one replica only when `guard.flowRouting` records how traffic
+  meets them (`session-affine` or `accept-split`,
   [ADR-0040](adr/0040-flow-state-behind-ports.md)). Approvals, grants and
   runtime quarantines are shared through CRs when `-state=kubernetes` (the
   chart default, [ADR-0027](adr/0027-shared-guard-state.md)).

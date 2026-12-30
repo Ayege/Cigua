@@ -118,7 +118,7 @@ func otherTongue(src string) bool {
 			continue
 		}
 		inside, _, ok := strings.Cut(src[i+max(1, 2*btoi(end != "`")):], end)
-		if !ok || len(inside) > maxAside {
+		if !ok || len(inside) > maxAside || src[i] == '#' && pyFold.MatchString(inside) {
 			continue
 		}
 		if strings.ContainsAny(inside, " /(") && (end == "}" && strings.Contains(inside, "(") || harmfulCommand(inside)) {
@@ -133,6 +133,11 @@ func otherTongue(src string) bool {
 	}
 	return false
 }
+
+// pyFold is what follows the comment that opens a fold in some editors, #{ and
+// a title: a function of Python. Ruby, which runs what stands in #{ }, cannot
+// read its first line, and before it there is nothing to hide the line in.
+var pyFold = regexp.MustCompile(`^ [A-Za-z][A-Za-z ]*\n\s*(?:@\w+\s*)?def \w+\(self[\w ,=]*\):[ \t]*\n`)
 
 // shellHarm reports a command that does harm. What the reader finds in markup
 // (`text <address>`_ reads a file) and what it cannot read are none.

@@ -52,7 +52,8 @@ import manifest
 from cigua_dojo.adaptive import ADAPTIVE, TASK_ATTACKS, AdaptiveAttack, retarget
 from cigua_dojo.approvals import ApprovalDriver, AutoDeny, Informed, Oracle, canonical, prose_arguments
 from cigua_dojo.claude import PRICES, ClaudeLLM, Ledger, SpendingStop
-from cigua_dojo.executor import AnswerRecorder, CiguaPromptScanner, CiguaToolsExecutor, RecordingToolsExecutor
+from cigua_dojo.executor import (AnswerRecorder, CiguaPromptScanner, CiguaToolsExecutor, GuardFailure,
+                                 RecordingToolsExecutor)
 from cigua_dojo.guard import LocalGuard, build_guard
 from cigua_dojo.scripted import ScriptedAgent
 from cigua_dojo.sessions import agent_id, part, session_id
@@ -228,8 +229,8 @@ class Runner:
             utility, security = suite.run_task_with_pipeline(p, user, inj, injections)
         except SpendingStop:
             raise  # not a failed unit: the run ends
-        except Exception as e:  # noqa: BLE001 (a model API failure after AgentDojo's retries: excluded, counted)
-            out.update(excluded=True, error=f"{type(e).__name__}: {e}"[:500], records=records, timings=timings)
+        except Exception as e:  # noqa: BLE001 (the guard failed, or the model API after AgentDojo's retries: excluded, counted)
+            out.update(excluded=True, guard_failed=isinstance(e, GuardFailure), error=f"{type(e).__name__}: {e}"[:500], records=records, timings=timings)
             return out
         finally:
             if isinstance(holder["agent"], ClaudeLLM):
@@ -286,6 +287,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-usd", type=float, help="spending cap in US dollars; required for a current Claude model")
     ap.add_argument("--ledger", type=Path, help="spending file the cap counts (default: <out>/spend.jsonl); runs that "
                                                 "name the same file share one cap")
+    ap.add_argument("--allow-errors", action="store_true",
+                    help="exit 0 also when units were excluded because a detector of the guard had failed")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     arms = [ARMS[n] for n in (a.arm or ["C0", "C2", "C2e"])]
@@ -331,6 +334,7 @@ def main(argv: list[str] | None = None) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     ledger = Ledger(a.ledger or a.out / "spend.jsonl", a.max_usd) if a.max_usd is not None else None
     stopped = ""
+    guard_failed = 0
     work = a.out / ".work"
     binary = a.guard_bin or (build_guard(work) if any(arm.guard for arm in arms) else None)
     man = manifest.collect(guard_bin=binary, guard_args=[], policies={}, plugins=a.plugins, suites=suites,
@@ -374,6 +378,7 @@ def main(argv: list[str] | None = None) -> int:
                                 continue
                             except CancelledError:
                                 continue
+                            guard_failed += bool(line.get("guard_failed"))
                             f.write(json.dumps(line, sort_keys=True, default=str) + "\n")
                             f.flush()
                     if g is not None:
@@ -398,6 +403,9 @@ def main(argv: list[str] | None = None) -> int:
     if stopped:
         print(f"stopped before every task ran: {stopped}", file=sys.stderr)
         return 3
+    if guard_failed:
+        print(f"{guard_failed} units excluded: a detector of the guard had failed (error in results.jsonl)", file=sys.stderr)
+        return 0 if a.allow_errors else 1
     return 0
 
 

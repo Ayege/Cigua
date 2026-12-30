@@ -23,8 +23,12 @@ FIDES (Microsoft, 2025) does it with information-flow labels, and FORGE
 Apache-2.0 code as [SASY](https://github.com/sasy-labs/sasy)) with a monitor
 beside the agent that records messages, tool calls and tool results in a
 graph of where each came from and checks every tool call against a Datalog
-policy over it.
-That gives a guarantee that does not depend on detection.
+policy over it. MetaGrail
+(Luo et al., 2026, [arXiv:2612.28644](https://arxiv.org/abs/2612.28644)) puts a
+guardrail between the agent and its tools in another way: a language model
+checks each proposed call against safety conditions that it keeps and updates.
+The flow rule here is a fixed rule over provenance and calls no model: tracking
+provenance gives a guarantee that does not depend on detection.
 
 ## Decision
 
@@ -914,3 +918,62 @@ right, or amendment 1's sentence goes.
 
 Approval hashes collided for integers above 2^53 and for duplicate keys
 inside `arguments` (B159, closed on 2026-12-06, above).
+
+## Amendment 13 (2026-12-29): a held call says where its values came from
+
+A person who was asked to approve a call saw the guard's reasons, not the
+content that led to them. The promise for the first release is narrow: **Cigua
+shows which untrusted content the arguments of a privileged or egress tool call
+came from, and holds that exact call for review.**
+
+Showing the origin of content to the person, or keeping labels of origin on
+values, is not new: CaMeL and FIDES track labels inside the agent, FORGE/SASY
+keeps provenance in Datalog at runtime, Progent asks for a person under a
+privilege policy, and MetaGrail and DP-Bits work on the same boundary. Cigua
+does it at the gateway, from the traffic it sees.
+
+**New stored data.** The flow state kept only keyed value hashes, so no source
+could be named. It now also keeps, per session and label, a list of at most 64
+sources, and for each value the first source it was seen in. A source is
+identifiers and nothing else: its kind (tool result, file or media part, agent
+message, tool definition, other untrusted content), the tool's name and server
+and the call id when the traffic names them, the media kind, the request id,
+the time first seen, and for a flagged session the detection id and the
+detector. It expires with its label. No decision reads it: a source that cannot
+be stored or read changes only what the explanation says. The JetStream store
+keeps it in keys of its own (`o.<session>.<label>`, at most 12,000 values each),
+which an earlier replica never reads.
+
+At a bound the first stand: a later source is not listed, so a held argument
+whose value only it carries says that no source was recorded. The value itself
+is tracked and the call held as before. In JetStream the source keys share the
+flow bucket, so they count against `-flow-store-max-bytes`, where a full bucket
+refuses new records and the guard fails closed.
+
+**On the approval.** The approval keeps the tool-call decision as the log
+records it (ADR-0029: no content, arguments as a digest), the affected
+arguments by name with their sources, the sources that marked the session, and
+the names of the arguments a `sensitive_data` detector reported. In the cluster
+store this is the annotation `cigua.dev/held` of the `ToolApproval`, so no CRD
+changes. An approval written before has none and says "No detail recorded". An
+annotation that cannot be read, or would be over 200 KiB, masks every argument.
+An earlier replica that writes an approval back, deciding it during a rolling
+upgrade, drops the annotation: the approval then says "No detail recorded",
+masks nothing, and covers the same call as before, since it is bound to the call
+hash and the annotation is no part of it.
+
+**Shown.** The console's card and confirm page and `GET /v1/approvals` (so
+`cigua approvals list`) render it with the sentences of `activity.Explain`, the
+presenter of the record page. Names from the traffic are quoted, cut at 80
+characters and free of control characters. An argument a detector marked
+sensitive is shown as masked there and in the API; the stored arguments, which
+the approval is bound to, are unchanged.
+
+**What it cannot say.** No excerpt of the source is shown, because none is
+kept. A value the model computed has no source. The match is the taint match
+(whole values, words of short arguments, identifier windows), so a source says
+where a matching value was first seen, not that the model copied it from there.
+A reply of an MCP server does not name its tool: the source names the server and
+the request. Without a `sensitive_data` detector on tool-call arguments nothing
+is masked. A detector that reports no span marks every source of the flagged
+content.

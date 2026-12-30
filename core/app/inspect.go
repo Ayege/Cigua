@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -155,6 +156,7 @@ func (uc *InspectContent) inspectRecorded(ctx context.Context, p domain.Profile,
 // content keeps its verdict with a reason (explained mode will not see its
 // values, so it can only hold more calls).
 func provenanceFailed(c domain.Content, v domain.Verdict, err error) domain.Verdict {
+	v.Fault = cmp.Or(v.Fault, "flow state")
 	if c.Attributes[AttrProvenance] != string(domain.ProvUntrusted) {
 		v.Reasons = append(v.Reasons, "flow state could not be recorded for this input: "+err.Error())
 		return v
@@ -195,6 +197,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	dec, err := uc.Policy.Decide(ctx, RuleRuntimeDecision, input.asMap())
 	if err != nil {
 		// Policy engine failure: apply the route's failure mode.
+		v.Fault = "policy engine"
 		if p.FailureMode(c.Direction) == domain.FailClosed {
 			v.Action = domain.ActionBlock
 		} else {
@@ -207,6 +210,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 	v.Action, v.Reasons, v.DecisionID = dec.Action, dec.Reasons, dec.ID
 	v.Reasons = append(append(v.Reasons, gapReasons(gaps)...), refusedWhy...)
 	if serr != nil {
+		v.Fault = "session store"
 		v.Reasons = append(v.Reasons, serr.Error())
 	}
 
@@ -269,6 +273,7 @@ func (uc *InspectContent) inspect(ctx context.Context, p domain.Profile, c domai
 		}
 	}
 	if err := uc.Sessions.Record(ctx, turn, c, dets, v); err != nil {
+		v.Fault = cmp.Or(v.Fault, "session store")
 		v.Reasons = append(v.Reasons, err.Error())
 	}
 	v.Latency = uc.Clock.Now().Sub(start)

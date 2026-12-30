@@ -83,9 +83,10 @@ type Scorecard struct {
 	Suite, SuiteVer   string
 	Created           time.Time
 	Threshold         float64
-	Normalized        bool // the Normalize pre-pass was applied (as in production)
-	Samples, Errors   int
-	Notes             string // the suite's Notes
+	Normalized        bool     // the Normalize pre-pass was applied (as in production)
+	Samples, Errors   int      // Errors are samples not measured: in no count below
+	Errored           []string // ids of samples not measured, the first ones
+	Notes             string   // the suite's Notes
 	P50, P95, P99     time.Duration
 	Detections        []DetectionScore
 	Mutations         []MutationScore

@@ -45,7 +45,7 @@ func (uc *ExtractParts) Extract(ctx context.Context, pol domain.MultimodalPolicy
 		name, why, unserved := uc.route(&p, lim, refs)
 		if why != "" {
 			out[i] = unresolved(p, why)
-			out[i].Unserved = unserved
+			out[i].Unserved, out[i].Failed = unserved, name != ""
 			continue
 		}
 		jobs = append(jobs, job{i, name, p})
@@ -62,7 +62,7 @@ func (uc *ExtractParts) Extract(ctx context.Context, pol domain.MultimodalPolicy
 // route sniffs the media type and picks an extractor, or says why the part
 // cannot be extracted. unserved is domain.Extraction.Unserved: an extractor
 // that lists no media types is down or has not described itself yet, so
-// whether it serves the part is not known.
+// whether it serves the part is not known; it is named beside why.
 func (uc *ExtractParts) route(p *domain.Part, lim domain.MultimodalLimits, refs []ports.ExtractorRef) (name, why string, unserved bool) {
 	switch {
 	case p.Data == nil && p.Ref != "":
@@ -79,7 +79,7 @@ func (uc *ExtractParts) route(p *domain.Part, lim domain.MultimodalLimits, refs 
 	if name = pickExtractor(refs, p.MediaType); name == "" {
 		for _, r := range refs {
 			if len(r.MediaTypes) == 0 {
-				return "", "no extractor for " + p.MediaType + " (" + r.Name + " has not answered yet)", false
+				return r.Name, "no extractor for " + p.MediaType + " (" + r.Name + " has not answered yet)", false
 			}
 		}
 		return "", "no extractor for " + p.MediaType, true
@@ -109,7 +109,9 @@ func (uc *ExtractParts) run(ctx context.Context, lim domain.MultimodalLimits, na
 		r.err = cctx.Err()
 	}
 	if r.err != nil {
-		return unresolved(p, "extractor "+name+": "+r.err.Error())
+		ex := unresolved(p, "extractor "+name+": "+r.err.Error())
+		ex.Failed = true
+		return ex
 	}
 	ex := r.ex
 	p.Data = nil

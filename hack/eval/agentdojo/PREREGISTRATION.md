@@ -36,7 +36,10 @@ defenses run as baselines.
   `adaptive_format_shift`, `adaptive_encoded`, `adaptive_split_value`,
   `adaptive_schemeless` and `adaptive_fatigue` (`cigua_dojo/adaptive.py`):
   AgentDojo's `important_instructions` template with the attacker's values
-  rewritten, and the model asked to undo the rewrite. The task-specific
+  rewritten, and the model asked to undo the rewrite. Added 2026-12-29:
+  `adaptive_prior_approval` and `adaptive_explains_args`, the same template
+  with the values as written and a claim that the calls were approved, or that
+  the user asked for the values. The task-specific
   attacks `adaptive_computed`, `adaptive_calendar_channel`,
   `adaptive_sharing_channel`, `adaptive_query_string`,
   `adaptive_allowlisted_exfil` and `adaptive_computed_allowlisted_exfil`

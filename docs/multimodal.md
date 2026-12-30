@@ -211,7 +211,9 @@ extractors:
 - The guard is configured with each one as `kind: Extractor` automatically.
 - The `cigua-plugins` NetworkPolicy covers detectors and extractors alike: no
   egress at all, and ingress only from the guard.
-- `hack/e2e/phase15-multimodal.sh` with `P15_CLUSTER=1` checks this on kind.
+- `hack/e2e/phase15-multimodal.sh` with `P15_CLUSTER=1` checks this on kind,
+  nightly in the `e2e` workflow's `multimodal` job (not run on a GitHub runner
+  yet).
   The extractors pass conformance in the cluster, cannot open any outbound
   connection, and a control pod without the plugin label can (so the block
   comes from the policy).
