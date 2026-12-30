@@ -13,6 +13,7 @@ const (
 	pyNameSetDefault = "setdefault"
 	pyNameOpen       = "open"
 	pyNameFormat     = "format"
+	pyNameReplace    = "replace"
 	pyNameDict       = "dict"
 	pyNameEncode     = "encode"
 	pyNameUpdate     = "update"

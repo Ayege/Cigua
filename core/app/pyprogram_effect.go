@@ -373,7 +373,7 @@ func (m *pyMaterial) tokens(toks []pyToken) {
 				(next.kind == pyNewline || next.kind == pyEnd) {
 				continue // a description
 			}
-			if m.compiles--; m.compiles > 0 && (t.s == "exec" || t.s == "eval") {
+			if m.compiles--; m.compiles > 0 && pyModes[t.s] {
 				continue // what compile() is to make of a text, which then is run
 			}
 			if t.parts == nil && !m.plainWord(t.s, toks[max(0, i-2):i]) {
@@ -398,20 +398,27 @@ func (m *pyMaterial) tokens(toks []pyToken) {
 			// os.remove, remove(...) and from os import remove, not x.remove(...)
 			// or def remove(...).
 			called := last != "." && last != "def" && next.s == "(" || last == "." && pyPowerFrom[before] || (last == "import" || last == ",") && pyPowerFrom[m.from]
-			m.power = m.power || called && pyPowerCalls[t.s] || (last == "import" || last == "from") && pyPowerPackages[t.s]
+			m.power = m.power || called && pyPowerCalls[t.s] || pyImports[last] && pyPowerPackages[t.s]
 			if t.s == "compile" && next.s == "(" {
 				m.compiles = 4
 			}
 			if last == "from" {
 				m.from = t.s
 			}
-			m.net = m.net || pyKindOf(t.s) == kNet || t.s == "urllib" || t.s == "http"
-			if pyLowNames[t.s] && !(last == "." && before == "os") || (m.names && (last == "class" || last == "def") || next.s == "=" && t.s != "system") && pyPowerWords[t.s] {
+			m.net = m.net || pyKindOf(t.s) == kNet || pyNetRoots[t.s]
+			if pyLowNames[t.s] && (last != "." || before != "os") || (m.names && pyDefines[last] || next.s == "=" && t.s != roleSystem) && pyPowerWords[t.s] {
 				m.found = t.s // by its __name__, or as a key
 			}
 		}
 	}
 }
+
+var (
+	pyModes    = words("exec eval") // of compile()
+	pyImports  = words("import from")
+	pyDefines  = words("class def")
+	pyNetRoots = words("urllib http")
+)
 
 // pyReadsNames is in a program that may read what its functions are called.
 var pyReadsNames = regexp.MustCompile(`\.__(?:name|qualname|dict)__|\b(?:dir|vars|globals|locals|getmembers|signature|getattr_static|currentframe|_getframe|stack)\b`)
@@ -425,7 +432,7 @@ func (m *pyMaterial) plainWord(s string, last []pyToken) bool {
 	}
 	name, mark := last[0], last[1].s
 	switch s {
-	case "system":
+	case roleSystem:
 		return (name.kind == pyString || name.kind == pyName) && name.s == "role" && (mark == ":" || mark == "=" || mark == "==")
 	case "exec":
 		return name.kind == pyString && mark == "," && pyContainers[name.s]

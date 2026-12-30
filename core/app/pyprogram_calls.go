@@ -687,7 +687,7 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 		r.shown(a.all())
 		return pyVal{}
 	}
-	if !pyStandard[root] && !(pyComparesText[last] || last == "replace" && len(a.pos) > 1) {
+	if !pyStandard[root] && !pyComparesText[last] && (last != pyNameReplace || len(a.pos) < 2) {
 		r.reaches(ref, a)
 		if pyRef(root).powerful() && !strings.Contains(ref, "()") && !pyPlainNames[last] && !strings.HasSuffix(last, "Error") {
 			r.lose("a system function not known")

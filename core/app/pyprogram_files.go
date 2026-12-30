@@ -345,7 +345,7 @@ func (r *pyRun) pathMethod(v pyVal, name string, a pyCall, sc *pyScope) (pyVal, 
 	case "mkdir", "touch", "chmod", "lchmod":
 		r.writes(p, pyVal{})
 		return pyVal{}, true
-	case "rename", "replace":
+	case "rename", pyNameReplace:
 		r.copies(p, a.arg(0, "target"), true)
 		return same(a.arg(0, "target"))
 	case "symlink_to", "hardlink_to", "link_to":

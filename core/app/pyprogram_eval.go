@@ -1577,7 +1577,7 @@ func (r *pyRun) textMethod(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		return out
 	case "hex":
 		return hidden()
-	case "replace":
+	case pyNameReplace:
 		to, ok := a.arg(1).one()
 		if !known || !ok || arg == "" {
 			return hidden()
