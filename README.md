@@ -292,8 +292,10 @@ open-source scanner on the same files.
 - **Three rounds of single fixes did not lower that rate on new skills.** Each
   time the rules of the round before flagged one skill more on the same set:
   24 against 23 of 540, 25 against 24 of 662, 26 against 25 of 559. An earlier
-  set gave 11 of 744, and SkillHub 33 of 1,438. Whether a finding that rests
-  on words alone should stay below the gate is an open design question.
+  set gave 11 of 744, and SkillHub 33 of 1,438. A finding that rests on
+  words alone keeps failing the gate (decided 2026-12-30): 6 of the 14 false
+  alarms rest on words alone, and below the gate attacks written only as
+  instructions would pass ([detection strategy](docs/detection-strategy.md)).
 - **Earlier rules:** not measured again with the rules of 2026-12-28.
 
 Every run, with the versions, settings, intervals and tests:
@@ -720,7 +722,7 @@ each one in full, with its numbers and where it is tracked.
 |---|---|
 | **The skill check misses many malicious skills** | On a fourth look at MalSkillBench's held-out half it catches 66.1% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 55.5% of wild ones (Cisco 62% to 63%) and 50% of those written only as instructions. Where the harm is in code it catches 71%, against 79% for agent-audit. These figures are of the rules of fix round 4. The half was looked at before and comes from the generator the rules were written against, so a benchmark from another source may give less. |
 | **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
-| **The skill check raises false alarms** | Of 559 published skills from 60 repositories no rule had seen, 25 fail the gate (4.5%) and 14 of them are false alarms (2.5%). Three rounds of single fixes did not lower that rate on new skills. Whether a finding that rests on words alone should stay below the gate is undecided. |
+| **The skill check raises false alarms** | Of 559 published skills from 60 repositories no rule had seen, 25 fail the gate (4.5%) and 14 of them are false alarms (2.5%). Three rounds of single fixes did not lower that rate on new skills. A finding that rests on words alone keeps failing the gate, so that attacks written only as instructions do not pass; 6 of the 14 false alarms are of that kind. |
 | **Model-file scanning raises false alarms** | 0.3% of new safe files fail the gate in the newest round (9 of 3,287, 0.14% to 0.52%; 7 of 3,285 without 2 files that hold an attack), as many as picklescan and modelscan flag. The aim of 3 in 1,000 is met by one file and not by the upper limit. Chat templates that look up a table by a computed key still fail closed (4 of the 9), as do saved `datasets` objects and one part of a split file. TorchScript archives (3 of 37 in round 6) and scikit-learn files that hold any function (`FunctionTransformer`) fail more often. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
 | **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
 | **Chat-template scan** | A template that takes attribute names from chat messages, one per subscript, is not reported. A genuine template can be flagged high. |
