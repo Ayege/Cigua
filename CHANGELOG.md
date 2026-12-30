@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (a character that changes no structure is data; coraza-crs 0.12.0, 2026-12-30)
+
+- **CRS rules that match a single character of a shell or a database now count in a tool call only where the character can change the command line or the statement** the value is put into (`plugins/coraza-detector/detector/structure.go`, [ADR-0094](docs/adr/0094-a-character-that-changes-no-structure-is-data.md)). The count of a regular expression (`{2,8}`), `${name}`, `$HOME`, `- Create a new project` and `'{{placeholder}}'` were attacks to it. `;{id,}`, `;${x:-id}`, `$(frobnicate x)` and `; drop table t` still are.
+- The reader of command injections also reads a value that is base64 as a whole, the character references of HTML (`&#59;`), an escaped separator, and a command alone in an argument that holds a host (`{"ip": "cmd /c ipconfig"}`).
+- `cigua-code-safety` no longer takes `\\[nr]` at the end of a regular expression for a program that the call hides.
+- **Scored once on new sets, two targets are missed** ([report](bench/reports/2026-12-30-cmdi-round-4.md)). Published exploits blocked as tool calls: 67 of 99, before and after (target above 70.9%). Ordinary values blocked: 258 of 819 from eight new sources (302 before; target 10%), 64 of 738 on the held-out half of the earlier set (221 before), 43 of 417 real tool calls (62 before). No command or SQL injection that was blocked before passes on any set. The guard's tool-call suite: 182 of 182 attacks, 21 of 284 ordinary commands (23 before).
+- Given up: a Python program in an argument whose name does not say so (`value`) is no longer blocked for a line that begins with `import` ([known gaps](docs/known-gaps.md#command-injection-the-form-does-not-show)).
+
+### Added (Bench sets for command injection, 2026-12-30)
+
+- `cmdi-poc`, `cmdi-poc-other`, `mcp-advisories`, `commix`, `arg-values-2` and `mcp-calls`, pinned by revision and checksum in `hack/bench/fetch-datasets.sh` ([bench.md](docs/bench.md#suites)). `pinned_files.py` reads afrog templates and advisories, `dataset_rows.py` the tool calls of agent sessions.
+
 ### Changed (the skill check's false-alarm rate is stated as measured, 2026-12-30)
 
 - The aim of at most 1 in 100 published skills is replaced, for now, by the measured rate: on 559 skills from 60 repositories no rule had seen, 25 fail the gate (4.5%), 14 of them false alarms (2.5%). Three rounds of single fixes did not lower it on new skills. Whether a finding from words alone stays below the gate is undecided; B667 is narrowed to that question and a new count after it ([roadmap](docs/roadmap.md)).

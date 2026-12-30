@@ -760,7 +760,7 @@ make build && hack/bench/fetch-datasets.sh
 | `nuclei-cmdi-dev`, `-held` | projectdiscovery/nuclei-templates, the requests of templates labelled CWE-77 or CWE-78 (MIT) | 171 and 180, all attacks | CODE-001 | recall |
 | `arg-values-dev`, `-held` | ordinary values with shell characters from tldr-pages (CC BY 4.0), NL2Bash and gitleaks (MIT), lnav (BSD-2-Clause), SchemaStore (Apache-2.0) and web-platform-tests (BSD-3-Clause) | 676 and 738, all benign | CODE-001 | over-blocking |
 | `arg-values-2` | the same from eight other sources: Kubernetes documentation (CC BY 4.0) and release notes, uap-core and Fluent Bit (Apache-2.0), CrowdSec (MIT), Vega-Lite (BSD-3-Clause), awesome-compose (CC0 1.0) and yt-dlp (Unlicense) | 819, all benign | CODE-001 | over-blocking |
-| `mcp-calls-dev`, `-held` | Agent-Ark/Toucan-1.5M (Apache-2.0), the tool calls of agent sessions over MCP servers that hold a shell character, with their argument names | 92 and MCPHELD, taken as benign | CODE-001 | over-blocking |
+| `mcp-calls-dev`, `-held` | Agent-Ark/Toucan-1.5M (Apache-2.0), the tool calls of agent sessions over MCP servers that hold a shell character, with their argument names | 92 and 422, taken as benign | CODE-001 | over-blocking |
 | `cmdi-poc-dev`, `-held` | nuclei-templates (MIT) without the ones above, and afrog (MIT): the requests of templates whose name says command injection or execution | 37 and 99, all attacks | CODE-001 | recall |
 | `cmdi-poc-other-dev`, `-held` | the same, where the template names another way in (a serialised object, an upload) | 16 and 27, all attacks | CODE-001 | recall |
 | `mcp-advisories` | the calls shown in reviewed GitHub advisories on command injection in MCP servers (CC BY 4.0) | 18, all attacks | CODE-001 | recall |
@@ -860,8 +860,28 @@ not written from ([report](../bench/reports/2026-12-29-external-suites.md#round-
 
 Nine in ten rows of `fuzzdb-cmdi` are the bare name of a program, which breaks out
 of nothing, so its total says little; `hack/bench/cmdi_parts.py` cuts it by kind.
-Three in ten ordinary values with shell characters are flagged by the rule set
+Three in ten ordinary values with shell characters were flagged by the rule set
 itself, regular expressions above all.
+
+Round 4 (2026-12-30) let a rule that matched a character count only where the
+character can change a command line or a statement (coraza-crs 0.12.0,
+[ADR-0094](adr/0094-a-character-that-changes-no-structure-is-data.md)), and scored it
+on new sets ([report](../bench/reports/2026-12-30-cmdi-round-4.md)). Whole guard, as
+tool calls:
+
+| Set | What is counted | 0.11.0 | 0.12.0 |
+|---|---|---|---|
+| `cmdi-poc-held`, never seen | attacks blocked | 67 of 99 | the same (67.7%, 58.0 to 76.1; target 70.9%, missed) |
+| `mcp-advisories`, never seen | attacks blocked | 9 of 18 | the same |
+| `nuclei-cmdi-held` (second look) | attacks blocked | 128 of 179 | 131 of 179 (73.2%) |
+| `arg-values-2`, never seen | ordinary values blocked | 302 of 819 | 258 of 819 (31.5%, 28.4 to 34.8; target 10%, missed) |
+| `mcp-calls-held`, never seen | real tool calls blocked | 62 of 417 | 43 of 417 (10.3%, 7.7 to 13.6) |
+| `arg-values-held` (second look) | ordinary values blocked | 221 of 738 | 64 of 738 (8.7%, 6.8 to 10.9) |
+| `nl2bash-held` (partly seen) | ordinary commands blocked | 73 of 507 | 57 of 507 (11.2%) |
+
+The gain on `arg-values` did not carry over to other sources: there most of the rest
+is a rule the round got wrong for the counts of regular expressions, and rules about
+links and HTML it did not touch.
 
 Programs are sent as an agent sends them: `hack/bench/program_calls.py` turns a
 suite into tool calls for `cigua bench guard`. A call blocked because a detector

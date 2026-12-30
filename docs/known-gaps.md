@@ -364,7 +364,9 @@ The Coraza plugin reports a value that ends a command line and adds a command ([
 - **A program in an argument that does not say so.** 932370 caught many Python programs by a word at the start of a line (`import`). In an argument called `value` it no longer does. In `code`, `script` and the like the guard reads the program ([ADR-0089](adr/0089-programs-in-tool-calls-are-read.md)).
 - **Other injections with the same label.** Published command injection flaws are often used without any shell syntax: a class name, a serialised object, a `jndi:` address, an uploaded file. The rule set knows some of them.
 
-It also has false alarms: a whole command line in an argument with a neutral name, and code quoted in a short sentence. And the rule set underneath flags ordinary values that hold shell characters on its own: regular expressions almost always, Markdown pages about commands two times in five ([report](../bench/reports/2026-12-29-external-suites.md#round-3-command-injection-by-its-form-coraza-crs-0110)).
+Of 99 published exploits nothing here had seen, 67 are blocked as tool calls, and 9 of 18 calls shown in advisories on MCP servers.
+
+It also has false alarms: a whole command line in an argument with a neutral name, and code quoted in a short sentence. And the rule set underneath flags ordinary values that hold shell characters on its own. Since 0.12.0 it does so less, and how much less depends on the source: 64 of 738 values are blocked on the held-out half of the set the change was made with (221 before), and 258 of 819 on values from eight other sources (302 before). There, six in ten regular expressions for user agents are still blocked, nearly all for a count such as `{0,2}` after a separator, a Markdown page with an HTML comment is blocked by a script rule, and a link with encoded text by the exfiltration rule. Of 417 real tool calls 43 are blocked ([report](../bench/reports/2026-12-30-cmdi-round-4.md)).
 
 What closes the gap for good is in the tool: pass arguments as a list and not through a shell.
 
