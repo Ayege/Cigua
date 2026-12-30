@@ -263,9 +263,9 @@ func (r *pyRun) stmt(st *pyStmt, sc *pyScope) {
 		loop := &pyLoop{endless: st.value.op == xConst && st.value.s == "True" || cond.num && !cond.unk && len(cond.texts) == 1 && cond.texts[0] != "0"}
 		r.loop(loop, func() {
 			r.block(st.body, sc)
-			if loop.endless && st.value.op != xConst {
+			if loop.endless && st.value.op == xName && sets(st.body, st.value.s) {
 				again := r.eval(st.value, sc)
-				loop.endless = again.num && !again.unk && len(again.texts) == 1
+				loop.endless = again.num && !again.unk && !slices.Contains(again.texts, "0")
 			}
 		})
 		r.perhaps(st.other, sc)
@@ -360,6 +360,14 @@ func (r *pyRun) stmt(st *pyStmt, sc *pyScope) {
 			r.loops[n-1].leaves = true
 		}
 	}
+}
+
+// sets reports statements that give name a value other than by counting up.
+func sets(body []*pyStmt, name string) bool {
+	return slices.ContainsFunc(body, func(st *pyStmt) bool {
+		return (st.kind == sAssign || st.kind == sAug && st.s != "+") && slices.ContainsFunc(st.list, func(e *pyExpr) bool { return e.op == xName && e.s == name }) ||
+			sets(st.body, name) || sets(st.other, name)
+	})
 }
 
 func (r *pyRun) leaveLoops() {
@@ -944,6 +952,9 @@ func (r *pyRun) class(c *pyClass, sc *pyScope) {
 	in := &pyScope{up: sc, class: true, vars: map[string]pyVal{}}
 	if len(c.types) > 0 {
 		in.up = &pyScope{up: sc, vars: pyTypeVars(c.types)}
+		for _, h := range c.hints {
+			r.hint(h, in.up)
+		}
 	}
 	pySetClass(c.body, c)
 	save := r.maybe

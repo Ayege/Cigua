@@ -687,7 +687,7 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 		r.shown(a.all())
 		return pyVal{}
 	}
-	if !pyStandard[root] && !pyComparesText[last] && (last != pyNameReplace || len(a.pos) < 2) {
+	if !pyStandard[root] && (!strings.Contains(ref, "()") || !pyComparesText[last] && (last != pyNameReplace || len(a.pos) < 2)) {
 		r.reaches(ref, a)
 		if pyRef(root).powerful() && !strings.Contains(ref, "()") && !pyPlainNames[last] && !strings.HasSuffix(last, "Error") {
 			r.lose("a system function not known")
@@ -1355,10 +1355,10 @@ func (r *pyRun) shellHits(cs *codeScan, line string) {
 	}
 }
 
-// plainMethod is a method asked for by a name that says it runs nothing.
+// plainMethod is a method of a text asked for by its name.
 func plainMethod(a pyCall) bool {
 	name, ok := a.arg(0).one()
-	return ok && !strings.HasPrefix(name, "_") && !pyPowerCalls[name] && !pyPowerWords[lowerASCII(name)] && !pyLowNames[name] && !a.all().powerful()
+	return ok && pyTextMethods[name] && name != pyNameReplace && !strings.HasPrefix(name, "_") && !a.all().powerful()
 }
 
 // ranFile is a command that names a file the program wrote.

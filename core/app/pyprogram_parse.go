@@ -96,6 +96,7 @@ type pyFunc struct {
 type pyClass struct {
 	name  string
 	types []string // its type parameters: class C[T]
+	hints []*pyExpr
 	bases []pyArg
 	body  []*pyStmt
 	decos []*pyExpr
@@ -554,7 +555,7 @@ func (p *pyParser) classDef(decos []*pyExpr) *pyClass {
 	c := &pyClass{decos: decos}
 	p.i++
 	c.name = p.name()
-	c.types, _ = p.typeParams()
+	c.types, c.hints = p.typeParams()
 	if p.op("(") {
 		c.bases = p.callArgs()
 	}
