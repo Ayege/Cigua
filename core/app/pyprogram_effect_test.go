@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // What a program does counts when the program does it. In a function nobody
@@ -154,5 +155,46 @@ func TestPythonIndented(t *testing.T) {
 	}
 	if p := readPython("  import shutil\n  shutil.rmtree('/usr')\n"); len(p.harms) == 0 {
 		t.Errorf("harm in an indented program: %+v", p)
+	}
+}
+
+// Looking at every text and number of a program takes time in line with its
+// length, whatever they are.
+func TestPyMaterialBounds(t *testing.T) {
+	for name, one := range map[string]string{
+		"commands":    "'ab -c > d', ",
+		"words":       "'metsy ztlal azkkdc', ",
+		"numbers":     "[40, 98, 115, 100], ",
+		"letters":     "'p', ",
+		"stuffed":     "'papapapapapapapa', ",
+		"dollar":      "\"$'a\", ",
+		"long number": "0x" + strings.Repeat("7", 64) + ", ",
+		"places":      "'/a/b ~/c /d/e', ",
+		"f-strings":   "f'{a:{b}}', ",
+	} {
+		read := func(n int) time.Duration {
+			src := "x = [" + strings.Repeat(one, n/len(one)) + "]\n"
+			best := time.Hour
+			for range 3 {
+				start := processorTime()
+				newPyMaterial(src)
+				best = min(best, processorTime()-start)
+			}
+			return best
+		}
+		short, long := read(WindowBytes/4), read(WindowBytes)
+		if long > 8*max(short, 10*time.Millisecond) || long > 2*time.Second {
+			t.Errorf("%s: %v, four times as long %v", name, short, long)
+		} else {
+			t.Logf("%s: %v, %v", name, short, long)
+		}
+	}
+	one := "x = '" + strings.Repeat("syste ", WindowBytes/6) + "'\n"
+	start := processorTime()
+	newPyMaterial(one)
+	newPyMaterial("x = '" + strings.Repeat("$'", WindowBytes/2) + "'\n")
+	newPyMaterial("x = [" + strings.Repeat("40, ", WindowBytes/4) + "]\n")
+	if took := processorTime() - start; took > time.Second {
+		t.Errorf("long texts: %v", took)
 	}
 }
