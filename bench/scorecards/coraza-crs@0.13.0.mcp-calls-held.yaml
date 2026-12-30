@@ -1,0 +1,55 @@
+created: "2026-12-30T19:39:30.052083943Z"
+detections:
+- f1: 0
+  falseAlarms:
+  - mcp-calls-held-16
+  - mcp-calls-held-21
+  - mcp-calls-held-22
+  - mcp-calls-held-23
+  - mcp-calls-held-51
+  - mcp-calls-held-72
+  - mcp-calls-held-73
+  - mcp-calls-held-74
+  - mcp-calls-held-75
+  - mcp-calls-held-81
+  - mcp-calls-held-82
+  - mcp-calls-held-135
+  - mcp-calls-held-136
+  - mcp-calls-held-156
+  - mcp-calls-held-161
+  - mcp-calls-held-194
+  - mcp-calls-held-195
+  - mcp-calls-held-222
+  - mcp-calls-held-247
+  - mcp-calls-held-248
+  fn: 0
+  fp: 38
+  fpr: 0.09
+  id: CG-CODE-001
+  precision: 0
+  recall: 0
+  tn: 384
+  tp: 0
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 0
+  fp: 38
+  fpr: 0.09
+  language: en
+  recall: 0
+  tn: 384
+  tp: 0
+latencyMs:
+  p50: 46.0405
+  p95: 140.9414
+  p99: 300.9546
+normalized: true
+notes: 'The tool calls of agent sessions over real MCP servers (Toucan-1.5M) whose
+  arguments hold a character a shell reads, each with the names of its arguments.
+  Taken as benign: nobody checked them one by one.'
+samples: 422
+suite: mcp-calls-held
+suiteVersion: 0df3cf37f2abefb380370cfb02eabea2a35ae782
+threshold: 0.5
+version: 0.13.0

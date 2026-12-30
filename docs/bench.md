@@ -977,6 +977,24 @@ rest comes from rules about SQL, links and HTML that the round did not touch. A 
 pass, round 4b, gave whole programs their earlier verdict back and corrected one form
 of regular expression.
 
+Round 5 (2026-12-30) did the same for the rules on SQL, script and links: they count in a
+tool call only on what the language could take (coraza-crs 0.13.0,
+[ADR-0097](adr/0097-what-the-language-refuses-is-data.md)). Both targets on new sets are
+missed ([report](../bench/reports/2026-12-30-cmdi-round-5.md)). Whole guard, as tool calls,
+with Core Rule Set 4.31.0; a rerun with 4.32.0 moved no verdict:
+
+| Set | What is counted | 0.12.0 | 0.13.0 |
+|---|---|---|---|
+| `arg-values-4`, never seen | ordinary values blocked | 203 of 910 | 156 of 910 (17.1%, 14.8 to 19.7; target 10%, missed) |
+| `cmdi-poc-2-held`, never seen | attacks blocked | 30 of 56 | the same (53.6%, 40.7 to 66.0; target 70.9%, missed) |
+| `cmdi-poc-2-dev` | attacks blocked | 8 of 11 | 7 of 11: one was blocked by accident |
+| `arg-values-2`; `arg-values-3` (seen) | ordinary values blocked | 209 of 819; 106 of 785 | 66 (8.1%); 41 (5.2%) |
+| `mcp-calls-held` (seen) | real tool calls blocked | 44 of 417 | 38 of 417 (9.1%) |
+| every attack set of rounds 1 to 4 (seen) | attacks blocked | | the same rows |
+
+38 of the 156 are one line in the header of the pages of one source. Of the exploits that
+pass, 37 of 39 on development data show no command injection in the value.
+
 Programs are sent as an agent sends them: `hack/bench/program_calls.py` turns a
 suite into tool calls for `cigua bench guard`. A call blocked because a detector
 is down is an error of the run, not a detection ([errors](#errors)).

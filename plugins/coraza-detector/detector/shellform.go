@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/ayege/cigua/core/domain"
 )
 
 // The rule set knows a command after a separator from lists of attack strings
@@ -639,15 +641,7 @@ func (w word) isArgument(last bool) bool {
 // program: there a separator is syntax, and the guard reads what it does.
 func sinkArg(name string) bool {
 	last := lastName(name)
-	if commandArgs[last] || strings.HasSuffix(name, "]") && last == "args" {
-		return true
-	}
-	for _, s := range []string{"command", "commands", "cmd", "script", "scripts", "code", "source", "snippet", "run", "exec", "entrypoint"} {
-		if strings.HasSuffix(last, s) {
-			return true
-		}
-	}
-	return false
+	return strings.HasSuffix(name, "]") && last == "args" || domain.CommandArgument(last)
 }
 
 // documentArgs hold the text of a file or a part of it, where a line of a

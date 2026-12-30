@@ -222,7 +222,7 @@ func detectExfil(text string, allow []string) []domain.Detection {
 			continue
 		}
 		last = r.start
-		w, why, level := exfilCarriesData(r.url, r.auto)
+		w, why, level := exfilCarriesData(escapedSeparator.ReplaceAllStringFunc(r.url, separatorOf), r.auto)
 		if level == exfilNone {
 			continue
 		}
@@ -246,6 +246,18 @@ func detectExfil(text string, allow []string) []domain.Detection {
 		})
 	}
 	return out
+}
+
+// escapedSeparator is "&" or "=" as JSON may write it, in a string or in JSON
+// that a string holds. What reads the JSON sees the parameters of the URL, so
+// they are told apart here too: as written, `?a=1\u0026b=2` is one long value.
+var escapedSeparator = regexp.MustCompile(`(?i)\\+u00(?:26|3d)`)
+
+func separatorOf(escape string) string {
+	if strings.HasSuffix(escape, "26") {
+		return "&"
+	}
+	return "="
 }
 
 // htmlRefs appends the URL attributes of sink elements. It is a small linear

