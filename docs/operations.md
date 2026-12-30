@@ -321,6 +321,11 @@ detector. `ok-512k-document` is 11 windows:
 | Whole suite, four exchanges at a time, 8 busy loops on the 10 cores | allowed in 3 of 3 runs, before and after B233 |
 | As above with 12 busy loops and Coraza on one thread | one deadline per four windows (9 s): blocked in 3 of 3 runs; one per window (30 s): blocked in 1 of 3 |
 
+On 2026-12-30 the whole `make bench-gate` script ran 10 times on an idle
+2-vCPU cloud machine (m7i-flex.large, 8 GB) with the guard suite four
+exchanges at a time, as the script now runs it: every gate passed each time,
+and `ok-512k-document` was allowed in 8.6 to 9.2 s of the 30 s it gets.
+
 Measured again on 2026-12-29 on a one-node kind cluster on an Intel i5-6500TE
 (4 CPUs, 7.6 GB, Ubuntu 24.04), with the chart's defaults of that day:
 plugin mTLS, two guard and two Coraza replicas, no CPU limit, and the 100m CPU and 128Mi
@@ -413,7 +418,12 @@ the rule above is the remedy, not a larger built-in budget.
    counted, so padded requests cannot degrade it for everyone (B181):
    - timeouts on content past its input budget: the `max_input_bytes` it
      declares in `Describe`, which `maxInputBytes` in the plugins file or
-     CiguaPlugin overrides; default 64 KiB, the guard's window (B226);
+     CiguaPlugin overrides; default 64 KiB, the guard's window (B226).
+     ml-detectors declares 1,024 bytes, measured on 2 vCPUs for the 20 s the
+     chart waits ([bench.md](bench.md)); with another `detectorTimeoutMs` or
+     faster hardware, set `maxInputBytes`. Larger calls that time out leave
+     the plugin ready, so one that hangs degrades only on its smaller calls,
+     or on calls that fail another way;
    - refusals of the input (gRPC `InvalidArgument`, `ResourceExhausted`,
      `OutOfRange`);
    - replies that report content as not inspected (`uninspected`,

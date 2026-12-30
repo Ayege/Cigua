@@ -304,6 +304,10 @@ CJK or base64), where the old sampling stopped at 12. `CIGUA_WINDOW_MODE=sample`
 restores the sampling (at most `CIGUA_MAX_WINDOWS` windows, pipeline
 truncation, topics on the first window, no input bound); text outside the
 sample is then reported clean, and the plugin logs a warning at start.
+It declares `max_input_bytes` 1,024 (ADR-0046): the largest content timed that
+it answered within half of the chart's 20 s wait on 2 vCPUs, 8 GB, x86_64, no
+GPU, however dense the text ([bench.md](../docs/bench.md)). `maxInputBytes`
+overrides it.
 A model that cannot be loaded stops the plugin before it serves (exit 1),
 and a bad coverage setting exits 2.
 A request with the attribute `mask_only=true` runs only Presidio and

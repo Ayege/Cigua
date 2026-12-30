@@ -391,6 +391,15 @@ def test_default_bound_covers_the_guard_window_and_its_normalized_copy():
     assert d.Coverage().max_chars >= 3 * 65536
 
 
+def test_declares_the_measured_input_budget():
+    # 1,024 bytes: the largest size timed at which the densest input was
+    # answered within half of the chart's 20 s wait on 2 vCPUs (docs/bench.md);
+    # at 1,536 it took 11 s. Without a declaration the guard assumes its
+    # 64 KiB window, and padded requests under it degrade the plugin.
+    det, _ = make()
+    assert det.descriptor().max_input_bytes == 1024
+
+
 class _Aborted(Exception):
     pass
 
