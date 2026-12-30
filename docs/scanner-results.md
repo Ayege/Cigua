@@ -351,6 +351,14 @@ arXiv 2612.31936) leaves out skills that need an account or a key, so its rate
 is a lower bound. The aim of 1 in 100 is missed on both, and the fewer false
 alarms on the benchmark did not carry over to them.
 
+Fix round 5 (false alarms only) was frozen at `9cd1a80f` and counted once on
+[60 new repositories](../bench/reports/2026-12-29-malskillbench-round-5.md):
+25 of 559 published skills fail the gate (4.5%, 3.0 to 6.5), and 26 with the
+rules of fix round 4 (p = 1.0). 14 of the 25 are false alarms, 6 are attack
+samples of Cisco's skill-scanner. The aim is missed again, and the round
+changed nothing on skills nobody had tuned on. The held-out half was not
+scored.
+
 The lists below are those of the second look.
 
 - **What moved:** harm in code. Privilege escalation, reverse shells and mining

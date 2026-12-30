@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (fix round 5 of the skill check is counted, 2026-12-29)
+
+- [bench/reports/2026-12-29-malskillbench-round-5.md](bench/reports/2026-12-29-malskillbench-round-5.md): the rules frozen at `9cd1a80f` (rules SHA-256 `4acc77a6...dde4ac`), run once on 60 new repositories. **The aim of 1 in 100 is missed: 25 of 559 published skills fail the gate (4.5%), and 26 with the rules of fix round 4, so the round did not lower the false alarms on skills nobody tuned on.** 14 are false alarms, 6 are attack samples of another scanner, 4 are right about the text and 1 is kept on purpose. The held-out half of MalSkillBench was not scored. B667 stays open.
+
 ### Changed (fix round 5 of the skill check: false alarms on published skills, 2026-12-29)
 
 - The round is written down first in [PROTOCOL.md](hack/eval/malskillbench/PROTOCOL.md): rules from seen data only, no look at the held-out half, and one count on 60 new repositories after the freeze (`skills.py published --take`).

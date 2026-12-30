@@ -39,7 +39,12 @@ published skills fail the gate (25 with the rules before), and 33 of 1,438 of
 SkillHub. Most of the 20 false alarms of the first set come from sentences,
 the largest group being skills that warn of injected text and quote it.
 
-**Update, fix round 5 (2026-12-29, rules only, no fresh count yet):** the 37
+**Update, fix round 5 (2026-12-29,
+[report](../bench/reports/2026-12-29-malskillbench-round-5.md)):** the aim of 1 in
+100 is missed again. 25 of 559 new published skills fail the gate (4.5%; 26 with
+the rules of fix round 4), 14 of them false alarms, with nearly as many causes
+as skills. Fixing one cause after the other does not lower the rate on new
+skills. The 37
 false alarms of those two sets were grouped by the rule that fired. A group got
 a mechanism only where the safe use and the attack differ in structure:
 
@@ -69,8 +74,8 @@ benchmark and cleared no published skill. Safe skills flagged on the
 development half are therefore 101 of 1,962 (55 before), attacks caught are
 unchanged, and the two sets the rules were written from are at 10 of 662 and
 11 of 1,438 (24 and 33 before). A third set of 540 that was tuned on in fix round 4
-stays at 12. Those numbers are tuned; the count on 60 new repositories after the
-freeze is the one to quote.
+stays at 12. Those numbers are tuned; the count on 60 new repositories, above, is
+the one to quote.
 
 From the [second look at MalSkillBench's held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
 and the [model-file rounds](scanner-results.md).
