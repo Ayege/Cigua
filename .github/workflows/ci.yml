@@ -240,7 +240,7 @@ jobs:
       - run: python3 -m unittest hack/eval/skills/test_study.py
       - run: python3 -m unittest hack/eval/skills/test_unread.py
       - run: python3 -m unittest hack/eval/malskillbench/test_skills.py
-      - run: python3 -m unittest hack/eval/skilltrustbench/test_score.py hack/eval/skilltrustbench/test_labelfiles.py
+      - run: python3 -m unittest hack/eval/skilltrustbench/test_score.py hack/eval/skilltrustbench/test_labelfiles.py hack/eval/skilltrustbench/test_sealed.py
       - run: python3 -m unittest hack/eval/skill-judge/test_run.py
       - run: python3 -m unittest hack/eval/flow-release/test_harness.py
       - run: python3 -m unittest hack/safelist/test_generate.py
