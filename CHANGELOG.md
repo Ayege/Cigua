@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (architecture pages checked against the code, 2026-12-30)
+
+- **[C4 model](docs/c4-model.md) and [architecture](docs/architecture.md) match the code again** (last checked 2026-12-07). Corrected: the adapter, presenter, port and use-case lists (48 ports, 11 of them had no row); the guard's request order, the credential minting order and the approval sequence in the dynamic views; the guard's egress NetworkPolicy, Service ports and the source of component SVIDs (cert-manager csi-driver-spiffe by default, SPIRE for agents); the console's page groups; the CLI command table. Added: NATS JetStream, the S3 audit log, the opt-in Anthropic skill judge and the signed skill indicator feed as external systems; `PolicyBundleReconciler`, `ResponsePlaybook`, A2A and reasoning binding, session identity, `GET /v1/status` and `/readyz`; interfaces I21 to I27. ADR-0042 to ADR-0046 are no longer listed as proposed, and B216 is shown closed. No code changed.
+
 ### Changed (README: the review level is in the note at the top, 2026-12-30)
 
 - The status note at the top of the README says that Cigua has one maintainer and no external security audit yet. It was said only under Known gaps and Status.
