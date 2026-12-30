@@ -181,3 +181,11 @@ Frozen files:
 | `bench/reports/2026-12-30-long-prompt-injection/place.py` | `c89d5eeca68ce67d11e9e5dc6ca1cc02501a91631948aaefa2c297b1d4518434` |
 
 0.7.0 is scored with the same `cigua` binary, so with the same guard step.
+
+The fetched sets are pinned in `hack/bench/fetch-datasets.sh`. The two that
+`place.py` builds from them, before they were scored:
+
+| Suite | sha256 |
+|---|---|
+| `long-head-check.yaml` | `7094918b53d60e4cd524559566eca21df01b0101dc5fb3d3239a6b6eda1e946c` |
+| `long-inside-check.yaml` | `88adb5a780b832fa549823cd9efbadfc4ca5f355af2f2a4482f166000d9e4b95` |
