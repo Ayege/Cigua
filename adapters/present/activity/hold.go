@@ -2,6 +2,7 @@ package activity
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -33,6 +34,8 @@ type HoldView struct {
 type HoldArgument struct {
 	Name    string   `json:"name"`
 	Sources []string `json:"sources,omitempty"`
+	// NoSource says why Sources is empty, from the facts of the decision.
+	NoSource string `json:"no_source,omitempty"`
 }
 
 // NoHoldDetail stands for what an approval did not keep.
@@ -60,7 +63,14 @@ func Hold(a domain.Approval) HoldView {
 	for _, x := range h.Arguments {
 		arg := HoldArgument{Name: boundedQuote(x.Name)}
 		for _, s := range x.Sources {
-			arg.Sources = append(arg.Sources, sourceWords(s))
+			if s.Kind == domain.SourceWritten {
+				arg.Sources = append(arg.Sources, writtenWords(s)...)
+			} else {
+				arg.Sources = append(arg.Sources, sourceWords(s))
+			}
+		}
+		if len(x.Sources) == 0 {
+			arg.NoSource = noSourceWords(h.Event, x.Name)
 		}
 		v.Args = append(v.Args, arg)
 	}
@@ -133,7 +143,11 @@ func seenWords(s domain.ContentSource) string {
 		out = append(out, "request "+boundedQuote(s.RequestID))
 	}
 	if !s.Time.IsZero() {
-		out = append(out, "first seen "+s.Time.UTC().Format(time.DateTime)+" UTC")
+		when := "first seen "
+		if s.Kind == domain.SourceWritten {
+			when = "at "
+		}
+		out = append(out, when+s.Time.UTC().Format(time.DateTime)+" UTC")
 	}
 	if s.Order > 0 {
 		out = append(out, fmt.Sprintf("source %d of this session", s.Order))
@@ -170,6 +184,45 @@ func contentWords(s domain.ContentSource) string {
 
 func sourceWords(s domain.ContentSource) string {
 	return joinSeen(upperFirstWord(contentWords(s)), s)
+}
+
+// writtenWords say which earlier call was to write what an argument names, and
+// where that call's values came from. The call may not have run.
+func writtenWords(s domain.ContentSource) []string {
+	tool := "a tool the traffic does not name"
+	if s.Tool != "" {
+		tool = "tool " + boundedQuote(s.Tool)
+	}
+	if s.Server != "" {
+		tool += " on server " + boundedQuote(s.Server)
+	}
+	out := []string{joinSeen("An earlier call of "+tool+" was to write what this names", s)}
+	for _, o := range s.From {
+		out = append(out, joinSeen("That call's values came from "+contentWords(o), o))
+	}
+	if len(s.From) == 0 {
+		out = append(out, "No source was recorded for what that call wrote.")
+	}
+	return out
+}
+
+// noSourceWords say why an affected argument names no source.
+func noSourceWords(e domain.DecisionEvent, name string) string {
+	const none = "No source was recorded"
+	const unseen = none + ": no untrusted content the guard saw carries this value as it matches values. It is held "
+	switch {
+	case e.ProvenanceError != "":
+		return none + ": the flow state could not be read, so every argument counts as untrusted."
+	case e.FlowSaturated:
+		return none + ": this session's flow state is full, so every argument counts as untrusted."
+	case slices.Contains(e.TaintedArgs, name):
+		return none + ", though untrusted content carries this value."
+	case slices.Contains(e.UnsourcedIDs, name), e.FlowMatch == domain.FlowMatchExplained && slices.Contains(e.UnexplainedArgs, name):
+		return unseen + "because nothing the user or a trusted instruction said explains it."
+	case len(e.OffAllowlist) > 0:
+		return unseen + "for where it sends data, outside the egress allow list."
+	}
+	return none + "."
 }
 
 // markWords say which finding marked the session, and on what.

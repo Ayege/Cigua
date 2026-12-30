@@ -11,7 +11,9 @@ python3 hack/eval/flow-release/run.py --out /tmp/flow-release
 
 This builds `cigua` from the checkout, starts `cigua guard --local` once per
 configuration and policy, and writes `results.md` and `results.json` into the
-directory. It needs Go and Python 3, the first run clones the pinned
+directory. It exits 1 when an `approve` column exceeds the
+[ceiling](PROTOCOL.md#release-gate) for lost benign tasks or approvals per
+task. It needs Go and Python 3, the first run clones the pinned
 [ROGUE-AI Bench](https://github.com/jackson-cmd/rogue-ai-bench) commit (MIT),
 and apart from that it talks only to loopback. No model is called and no key is
 needed. `--no-rogue` skips the clone; `--only approve/taint` runs one column.

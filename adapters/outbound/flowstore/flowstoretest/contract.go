@@ -118,6 +118,34 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 			t.Fatalf("a value past the source limit is not tracked: %+v", v)
 		}
 	})
+	// Two writes of one request are two sources: each location keeps where its
+	// own values came from.
+	t.Run("a written location keeps where its values came from", func(t *testing.T) {
+		s := mk(10, 10)
+		written := func(hash byte, from string) {
+			t.Helper()
+			src := domain.ContentSource{Kind: domain.SourceWritten, Tool: "download_file", RequestID: "r2", Time: t0,
+				From: []domain.ContentSource{{Kind: domain.SourceToolResult, Tool: "search", CallID: from, Time: t0}}}
+			r := domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{h(hash)},
+				Sources: []domain.SourcedValues{{Source: src, Values: []domain.ValueHash{h(hash)}}}}
+			if err := s.Record(ctx, a, r, t0, ttl); err != nil {
+				t.Fatalf("Record: %v", err)
+			}
+		}
+		written(1, "call_1")
+		written(2, "call_2")
+		written(1, "call_1") // the approved call, decided again
+		v := look(t, s, a, t0, h(1), h(2))
+		for hash, from := range map[byte]string{1: "call_1", 2: "call_2"} {
+			got := v.Sources[h(hash)]
+			if got.Kind != domain.SourceWritten || got.RequestID != "r2" || len(got.From) != 1 || got.From[0].CallID != from {
+				t.Fatalf("source of %d = %+v", hash, got)
+			}
+		}
+		if v.Sources[h(2)].Order != 2 {
+			t.Fatalf("order = %+v", v.Sources[h(2)])
+		}
+	})
 	t.Run("an unknown session is empty", func(t *testing.T) {
 		v := look(t, mk(10, 10), a, t0, h(1))
 		if v.Live != 0 || v.Saturated != 0 || len(v.Labels) != 0 {

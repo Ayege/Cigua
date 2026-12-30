@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1.7
-# Cigua Detector plugin: ml-detectors 0.5.0 (ADR-0006, ADR-0017), CPU only.
+# Cigua Detector plugin: ml-detectors 0.6.0 (ADR-0006, ADR-0017), CPU only.
 # Presidio (MIT) and Hugging Face classifiers for prompt injection, personal
 # data, secrets, toxicity, topics, grounding and URLs.
 #
 # The model weights are in the image, each file pinned by revision and
-# SHA-256: the ones the scorecards bench/scorecards/ml-detectors@0.5.0.* were
+# SHA-256: the ones the scorecards bench/scorecards/ml-detectors@0.6.0.* were
 # measured on. The plugin pods have no egress, so nothing is fetched at start.
 # The translation pass (CIGUA_TRANSLATE=1) and a model of your own
 # (CIGUA_MODEL_*, ADR-0079) need models that are not here: mount them.

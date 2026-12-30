@@ -221,8 +221,12 @@ export CIGUA_INTEL_DIR=/tmp/cigua-intel/cache
 ./bin/mockllm -listen 127.0.0.1:18661 &
 ./bin/cigua guard --local --listen 127.0.0.1:18660 \
   --upstream http://127.0.0.1:18661 \
-  --config /tmp/cigua-intel/config --profile packages
+  --config /tmp/cigua-intel/config --profile packages --allow-no-agent-policy
 ```
+
+The folder holds no `AgentPolicy`, so the guard inspects content and decides no
+tool call; `--allow-no-agent-policy` says that this is meant (without it the
+guard does not start). [Secure an AI agent](04-secure-an-agent.md) adds one.
 
 You should see:
 

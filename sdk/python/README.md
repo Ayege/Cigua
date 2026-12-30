@@ -63,7 +63,9 @@ Stop when nobody waits. gRPC does not stop a Python handler at the guard's
 deadline, so a `detect` that works in steps (windows, several models) calls
 `cigua_sdk.check_caller()` before each: it raises `CallerGone` once the guard
 gave up, and the SDK ends the call. Without it one long text keeps the plugin
-busy while the calls behind it time out.
+busy while the calls behind it time out. `cigua_sdk.time_left()` gives the
+seconds the guard still waits (None without a deadline), for a slow optional
+step: skip it, or stop it, when it does not fit.
 
 A call carries at most a 64 KiB window of content (up to four times that
 in the normalized copy) and at most 64 KiB of `req.grounding_context`: the
