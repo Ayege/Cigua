@@ -22,7 +22,7 @@ type Held struct {
 	Expired    bool
 	Hold       activity.HoldView // why the guard held it
 	Digest     string            // what the decision log records for the arguments
-	Privileged bool              // approving asks to confirm (privilegedCall)
+	Privileged bool              // approving asks to confirm (needsReview)
 }
 
 // Decision is a decided approval: who decided, and the reason they gave.
@@ -101,6 +101,13 @@ func toolClass(policies []*v1alpha1.AgentPolicy, a domain.Approval) string {
 		}
 	}
 	return ""
+}
+
+// needsReview reports whether approving a call of this class takes the confirm
+// step: a privileged tool, and a tool no class names, which the guard treats
+// as privileged (ADR-0016, fail closed).
+func needsReview(class string) bool {
+	return class == string(domain.ClassPrivileged) || class == ""
 }
 
 // classWords say what a tool class means for the person deciding.
@@ -203,7 +210,7 @@ func FilterApprovals(v ApprovalsView, q url.Values, classes map[string]string, m
 		}
 		v.Pending = append(v.Pending, a)
 		h := Held{Approval: a, Class: classes[a.ID], Hold: activity.Hold(a), Digest: argsDigest(a)}
-		h.Privileged = h.Class == string(domain.ClassPrivileged)
+		h.Privileged = needsReview(h.Class)
 		if d := a.ExpiresAt.Sub(now); d > 0 {
 			h.Left, h.Urgent = left(d), d < UrgentWithin
 		} else {

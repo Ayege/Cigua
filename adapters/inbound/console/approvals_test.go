@@ -88,9 +88,10 @@ func TestApprovalCardDecidesInOneScreen(t *testing.T) {
 	for _, want := range []string{
 		`<p class="sub">1 call waits for a person. The next expires in 1m.</p>`,
 		`1 call expires in under 5 minutes.</strong>`, `href="#ap-ap-1"`, `class="appr urgent"`,
-		`title="spiffe://x/a">a</a>`, `<span class="tag">Not classified</span>`,
-		// deny needs a reason; approve does not
-		`name="reason" maxlength="500" required`, `formnovalidate class="btn btn-primary">Approve once</button>`,
+		`title="spiffe://x/a">a</a>`, `<span class="status t-warn">Unclassified; treated as privileged by the guard</span>`,
+		// deny needs a reason; approve does not, and a tool no class names
+		// is reviewed first, as the guard treats it as privileged
+		`name="reason" maxlength="500" required`, `formnovalidate class="btn btn-primary">Review and approve</button>`,
 		`class="btn btn-danger">Deny</button>`,
 		`<summary>Technical details</summary>`, `aria-current="page">All waiting</a>`,
 	} {
