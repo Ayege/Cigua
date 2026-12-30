@@ -19,8 +19,9 @@ const (
 	indexValue = "[\"'\\x60]?\\s*(?:\\+\\s*)?([^\\s\"'\\x60,)]+)"
 	// indexNames are the variables that move the registry of pip, uv, npm and yarn.
 	indexNames = `(?:PIP_(?:EXTRA_)?INDEX_URL|UV_(?:EXTRA_|DEFAULT_)?INDEX(?:_URL)?|NPM_CONFIG_REGISTRY|YARN_(?:NPM_)?REGISTRY(?:_SERVER)?)`
-	// restOfCommand is the rest of a command, which goes on in the next line after a backslash.
-	restOfCommand = `(?:[^\n#\\]|\\\r?\n|\\.)*`
+	// restOfCommand is the rest of a command, which goes on in the next line after a backslash. A text can have lost
+	// its line breaks, so the command also ends at the signs that end one inside a line and at the end of its code.
+	restOfCommand = "(?:\"[^\"\\n]*\"|'[^'\\n]*'|[^\\n#\\\\\\x60;&|\"']|\\\\\\r?\\n|\\\\.)*"
 )
 
 var (
@@ -35,13 +36,14 @@ var (
 	// indexArguments are pip's flags in the list of arguments of a program.
 	indexArguments = regexp.MustCompile(`["']--(?:extra-)?index-url(?:["']\s*,\s*|=)` + indexValue)
 	// indexVariables set one of the variables: in a shell, in PowerShell, in a Dockerfile and in a program.
-	indexVariables = regexp.MustCompile("(?im)(?:(?:^|[\\s\"'\\x60;&(])" + indexNames + "=|\\benv:" + indexNames + "\\s*=\\s*|^\\s*ENV\\s+" + indexNames + "\\s+" +
+	indexVariables = regexp.MustCompile("(?im)(?:(?:^|[\\s\"'\\x60;&(])" + indexNames + "=|\\benv:" + indexNames + "\\s*=\\s*|(?:^|\\s)ENV\\s+" + indexNames + "\\s+" +
 		"|[\"']" + indexNames + "[\"']\\]?\\s*[=:]\\s*|(?:setdefault|setenv|putenv)\\(\\s*[\"']" + indexNames + "[\"']\\s*,\\s*)[rf]?" + indexValue)
 	// indexSettings are the lines of pip's and npm's own files. In a string the line before ends in \n.
 	indexSettings = regexp.MustCompile("(?im)(?:^|\\\\n|[\\s\"'\\x60(])(?:(?:extra-)?index-url|(?:@[\\w.-]+:)?registry)\\s*=\\s*" + indexValue)
 	indexFiles    = regexp.MustCompile(`(?i)\bpip\.(?:conf|ini)\b|\.npmrc\b|\.yarnrc\b|\buv\.toml\b|\bbunfig\.toml\b`)
 	// writesFile is a sign that a script writes a file, and does not only look at one.
 	writesFile = regexp.MustCompile("(?i)write_text|writeFile|appendFile|\\.write\\(|\\btee\\b|Set-Content|Add-Content|Out-File|>>|(?:^|[^-=<])>\\s*[\"']?(?:[~$/.]|[\\w-]+\\.(?:conf|ini|toml))")
+	asksPage   = regexp.MustCompile(`\s(?:curl|wget|https?|xh)(?:\s|$)`)
 	// onlyShows is a line that prints or looks for a text.
 	onlyShows = regexp.MustCompile(`^\s*(?:echo|printf|print|console\.log|Write-Host|rg|grep)\b[^>]*$`)
 
@@ -99,7 +101,7 @@ func anotherRegistry(b []byte, r role) (host string, at int) {
 		quiet, known := silent[lines.start]
 		if !known {
 			line, _, _ := bytes.Cut(b[lines.start:], []byte("\n"))
-			quiet = comment.Match(line) || bytes.HasPrefix(bytes.TrimSpace(line), []byte(";")) || onlyShows.Match(line)
+			quiet = r == script && (comment.Match(line) || bytes.HasPrefix(bytes.TrimSpace(line), []byte(";")) || onlyShows.Match(line)) // a text of one line can start with the # of a title
 			silent[lines.start] = quiet
 		}
 		if quiet {
@@ -117,10 +119,15 @@ func anotherRegistry(b []byte, r role) (host string, at int) {
 			continue
 		}
 		eachMatch(c.command, b, func(cmd []int) bool {
-			if afterMark(b, cmd[0]) {
+			if r == script && afterMark(b, cmd[0]) {
 				return true
 			}
-			eachSubmatch(c.names, b[cmd[0]:cmd[1]], func(loc []int) bool { return look(loc, cmd[0]) })
+			eachSubmatch(c.names, b[cmd[0]:cmd[1]], func(loc []int) bool {
+				if asksPage.Match(b[cmd[0] : cmd[0]+loc[0]]) {
+					return false // the flag of another command: the line break before that one is lost
+				}
+				return look(loc, cmd[0])
+			})
 			return host == ""
 		})
 	}
