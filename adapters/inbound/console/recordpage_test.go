@@ -161,7 +161,7 @@ func TestApprovalShowsWhereValuesCameFrom(t *testing.T) {
 		do(h, "POST", "/approvals/"+a.ID+"/approve", url.Values{"csrf": {s.csrf(user{Name: "local"})}}, hdr).Body.String(),
 	} {
 		for _, want := range []string{"A result of tool &#34;&lt;img src=x onerror=alert(1)&gt;&#34;; call id &#34;call_1&#34;, source 1 of this session.",
-			"Affected arguments", "No untrusted content with a recorded source carries this value.", "Information-flow control, flow mode approve, taint matching.",
+			"Affected arguments", "No source was recorded.", "Information-flow control, flow mode approve, taint matching.",
 			"Privileged tool", "sha256:kept", "[masked: a detector marked this value as sensitive]", "(cut)"} {
 			if !strings.Contains(b, want) {
 				t.Errorf("missing %q", want)

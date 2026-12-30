@@ -309,6 +309,15 @@ same script passed on EKS with three nodes, one a server, its leader killed
 three times. Run the three servers on three nodes; `hack/e2e/flow-nats.sh`
 kills a leader only there.
 
+## A held call can name no source
+
+The card says where a held value came from only when content the guard saw
+carries it as values are matched. A short number or a phrase the model took from
+a result is not matched, so in `explained` mode it is held with no source. A
+file is traced to what it was written from only when the write is one flow
+control sees (a `writesTo` argument, or a redirection or `tee` in a command
+line), with up to four sources of the writing call.
+
 ## Two local guards do not share what the user said
 
 `cigua guard --local` has one upstream, so an agent with a model and an MCP server needs two. Each keeps its own flow state: the guard in front of the MCP server never sees the user's words, so an e-mail address that the user typed counts as unexplained there, and after a tool result the call waits for a human. The local guard serves no approvals, so it cannot be approved. Name fixed recipients in `flow.trustedValues` and your own domains in `flow.egressDestinations`, or use `cigua-guard`, which keeps one state for a session and serves approvals ([guide 4](guides/04-secure-an-agent.md)).

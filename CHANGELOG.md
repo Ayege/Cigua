@@ -5,6 +5,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a held call that runs a written file now says where the file came from, 2026-12-30)
+
+- A file that a call wrote from untrusted content and a later call uses by name
+  was held correctly, but its approval named no source. It now names the call
+  that was to write the file and where that call's values came from. New stored
+  data: these identifiers beside each written location in the flow state.
+- An affected argument with no source says why (the allow list, no explanation,
+  a full or unread flow state, or a source that was not recorded), as
+  `no_source` in the `explanation` of `GET /v1/approvals`.
+- The flow-release suite takes `--same-decisions-as results.json` and fails if a
+  run is decided differently; its approver judges a written file by where its
+  writer took its values.
+
 ### Added (attacks that claim an approval or explain their arguments, 2026-12-29)
 
 - The AgentDojo harness has `adaptive_prior_approval` and

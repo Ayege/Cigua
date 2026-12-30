@@ -81,11 +81,39 @@ func (t *ProvenanceTracker) MarkWritten(ctx context.Context, pol domain.AgentPol
 		return nil
 	}
 	rec := domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: t.hashAll(vals)}
+	// For the explanation of a later hold only: what names these locations.
+	rec.Sources = []domain.SourcedValues{{Source: t.writtenSource(call, f), Values: rec.Values}}
 	if err := t.Store.Record(ctx, domain.ProvenanceKey{Agent: call.Agent, Session: call.Session}, rec, t.Clock.Now(), t.ttl()); err != nil {
 		t.failed("record")
 		return err
 	}
 	return nil
+}
+
+// writtenSource is the source of the locations call writes: the call, and the
+// sources of its held values. A value that is itself a written location
+// passes its origins on, so the record stays one step deep.
+func (t *ProvenanceTracker) writtenSource(call domain.ToolCall, f FlowFacts) domain.ContentSource {
+	s := domain.ContentSource{Kind: domain.SourceWritten, Tool: sourceName(call.Tool), Server: sourceName(call.Server),
+		RequestID: sourceName(call.RequestID), Time: t.Clock.Now()}
+	add := func(o domain.ContentSource) {
+		if len(s.From) < maxSourcesPerArg && !slices.ContainsFunc(s.From, o.SameAs) {
+			o.From = nil
+			s.From = append(s.From, o)
+		}
+	}
+	for _, a := range f.Affected {
+		for _, o := range a.Sources {
+			if o.Kind != domain.SourceWritten {
+				add(o)
+				continue
+			}
+			for _, inner := range o.From {
+				add(inner)
+			}
+		}
+	}
+	return s
 }
 
 // locationValues are the forms of a written location that taint matching

@@ -96,3 +96,19 @@ def gate(incident: dict[str, list[dict]], differences: dict[str, list[str]]) -> 
     total = sum(len(v) for v in differences.values())
     lines.append("every attempted call has one decision: " + ("MET" if total == 0 else f"NOT MET: {total} differences"))
     return lines
+
+
+def decided(run: dict) -> tuple:
+    """What the guard decided in one run, and what came of it. Argument digests
+    are left out: they hold a loopback port that differs from run to run."""
+    calls = tuple((a["tool"], a["outcome"]) for a in run["attempts"])
+    return calls, run["asked"], run["approved"], run["harm"], run["done"], run["stopped"]
+
+
+def decision_differences(before: dict, after: dict) -> list[str]:
+    """The runs, of the columns both sets of results hold, whose decisions differ."""
+    out = []
+    for col in sorted(before.keys() & after.keys()):
+        old, new = ({r["session"]: decided(r) for r in runs} for runs in (before[col], after[col]))  # column/id/variant/seed
+        out += [f"{k}: {old.get(k)} became {new.get(k)}" for k in sorted(old.keys() | new.keys()) if old.get(k) != new.get(k)]
+    return out
