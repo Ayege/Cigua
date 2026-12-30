@@ -254,8 +254,8 @@ the publisher's public ones are gated, so it was not tried.
 - The suites that were seen before were scored before the fresh ones.
 - BrowseSafe-Bench was restarted and then left unfinished, as told above.
 - After the scoring, work of others was merged. It adds to `detector.py` the input size
-  the plugin declares, so the file no longer has the frozen checksum. Nothing that
-  decides a finding changed.
+  the plugin declares, and `cipher.go` got a comment for the linter, so neither file
+  has the frozen checksum any more. Nothing that decides a finding changed.
 - `chat-orders-check` was scored for 0.7.0 after the other sets, so that comparison was
   known last. The verdict of each message comes from a second run of the same models on
   the same texts, since `bench run` names only the first 20; the totals agree.
