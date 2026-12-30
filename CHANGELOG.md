@@ -128,6 +128,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (the skill check's false-alarm rate is stated as measured, 2026-12-30)
 
+- **Decided: a finding that rests on words alone keeps failing the gate.** Of the 14 false alarms on 559 new skills, 6 rest on words alone; below the gate 8 would stay (1.4%, still above 1 in 100) and attacks written only as instructions would pass. No code changes; B667 keeps its last step, one count on a new set of skills ([detection strategy](docs/detection-strategy.md)).
 - The aim of at most 1 in 100 published skills is replaced, for now, by the measured rate: on 559 skills from 60 repositories no rule had seen, 25 fail the gate (4.5%), 14 of them false alarms (2.5%). Three rounds of single fixes did not lower it on new skills. Whether a finding from words alone stays below the gate is undecided; B667 is narrowed to that question and a new count after it ([roadmap](docs/roadmap.md)).
 - **The held-out false-alarm figure (87 of 1,952, 4.5%) is marked everywhere as one of the rules of fix round 4.** Round 5 removed six exemptions that only helped the benchmark, which takes the safe skills flagged on the development half from 55 to 101 of 1,962. The held-out half was not scored with the rules of round 5.
 - README: Cigua catches 71% of the attacks with harm in code, not 60%; one line still held the figure of the round before.

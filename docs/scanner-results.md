@@ -388,8 +388,10 @@ that repository.)
 - **Three rounds of single fixes did not lower the rate on new skills:** 23 of
   540 against 24 with the rules before, 24 of 662 against 25, 25 of 559 against
   26. On 2026-12-30 the maintainer replaced the aim of 1 in 100 by the measured
-  rate for now. Whether a finding from words alone stays below the gate is
-  undecided.
+  rate for now, and decided that a finding from words alone keeps failing
+  the gate: 6 of the 14 false alarms rest on words alone, so the change would
+  leave 1.4%, and attacks written only as instructions would pass
+  ([detection strategy](detection-strategy.md)).
 
 The lists below are those of the second look.
 

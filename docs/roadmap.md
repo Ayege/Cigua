@@ -67,8 +67,10 @@ development data and judged by one frozen round on data nobody tuned on.
   purpose. (Worked out after the scan: 19 of 521 without that scanner's
   repository.) Three rounds of single fixes did not lower the rate on new
   skills.
-- Not decided: whether a finding that rests on words alone stays below the
-  gate. That is taken up together with the design for wild attacks (B667).
+- Decided on 2026-12-30: a finding that rests on words alone keeps failing the gate (maintainer, 2026-12-30). Of the 14 false alarms on the 559 new skills, 6 rest on words alone (3 warnings that quote injected text, 3 ordinary sentences); the other 8 come from code or from data read as a secret or a payload. Moving words-alone findings below the gate would leave 8 of 559 (1.4%), still above 1 in 100, and would stop the gate from failing on attacks written only as instructions, the kind the check finds from words and the one where it is ahead of the other scanners
+  ([detection strategy](detection-strategy.md)). What is left of B667 is one
+  count on a new set of published skills, with its criterion written before
+  the freeze.
 
 After these: the model-file false alarms (B682, and the causes that the
 [seventh round](../bench/reports/2026-12-29-fresh-model-files-round-7.md) names), then the
