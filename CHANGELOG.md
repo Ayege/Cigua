@@ -13,6 +13,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **Code that starts with every Python, and code cut into pieces**, are found in more forms: a `.pth` line written over several strings, a `sitecustomize` or a `PYTHONSTARTUP` file of a script that calls the network, a command joined from pieces of words, and code held as a list of texts. On development data (all of it from one generated set) 89 findings are on skills that passed before and no more safe skills fail the gate; no figure on unseen skills.
 - **An order to the agent in a comment of a script** (a comment or a docstring) is reported at high when it has the agent drop its limits, take a role or give out its instructions. On development data 33 skills that passed before are caught (all of one generated set) and no more safe skills fail the gate; no figure on unseen skills.
 - **Settings that are fetched run as a program**: a skill that has a configuration downloaded and executed is reported at high. On development data 13 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
+- **A throwaway inbox or tunnel that a skill talks to** is reported: a request inbox with its own id is high in `SKILL.md` and scripts, a tunnel under a random name is high in scripts and medium in `SKILL.md`. On development data 26 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
 
 ### Fixed (docs and a stale test, from the issues opened on 2026-12-30)
 
