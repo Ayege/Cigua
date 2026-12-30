@@ -19,6 +19,11 @@ skill-scanner flags 3.8% and agent-audit 5.9%, but their rules were not made
 on sets like it, and Cigua's were
 ([the other two scanners](#the-other-two-scanners-on-the-same-skills)).
 
+**Since then, on this set:** the rules of `8a675233` were measured on the same
+test split on 2026-12-30, as a [second look](2026-12-30-malicious-skill-bench-second-look.md)
+that is not held out: 63 of 839 caught and 14 of 545 harmless flagged. The
+figures below are those of the first look, with the rules of its day.
+
 ## Result
 
 **On these skills Cigua's check does not tell malicious from harmless.** It

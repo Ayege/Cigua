@@ -451,10 +451,14 @@ class Lures(unittest.TestCase):
     LOW = json.dumps({"severity": "Low", "message": "low"})
 
     def test_the_messages_are_those_of_the_rules(self):
-        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
-        with open(os.path.join(root, "plugins/agent-config-scanner/rules/skillbehavior.go"), encoding="utf-8") as f:
+        rules = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..",
+                             "plugins/agent-config-scanner/rules")
+        # The archive lure is a constant of skilllures.go; the paste-site lure is the table of skillbehavior.go.
+        with open(os.path.join(rules, "skilllures.go"), encoding="utf-8") as f:
+            locked = re.findall(r'^\tlureLocked\s*= "([^"]+)"', f.read(), re.M)
+        with open(os.path.join(rules, "skillbehavior.go"), encoding="utf-8") as f:
             table = f.read().split("var lureRules = ", 1)[1].split("\n}\n", 1)[0]
-        self.assertEqual(tuple(re.findall(r'\{msg: "([^"]+)"', table)), skills.LURES)
+        self.assertEqual(tuple(locked + re.findall(r'\{msg: "([^"]+)"', table)), skills.LURES)
 
     def test_only_a_skill_flagged_by_nothing_else_changes(self):
         self.assertEqual(skills.without_lures(1, self.LURE + "\n" + self.LOW, ""), "clean")
