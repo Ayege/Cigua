@@ -1,0 +1,8 @@
+refused by Jinja	Goekdeniz-Guelmez/j.o.s.i.e.v4o-7b-orpo-stage1-v0.5	tokenizer_config.json	["line 6: expected token 'end of print statement', got 'Just'"]
+refused by Jinja	Goekdeniz-Guelmez/j.o.s.i.e.v4o-7b-orpo-stage1-v1-gguf	j.o.s.i.e.v4o-7b-orpo-stage1-v1.Q2_K.gguf	["line 6: expected token 'end of print statement', got 'Just'"]
+refused by Jinja	Goekdeniz-Guelmez/Josiefied-Qwen2-0.5B-Instruct-abliterated-gguf	josiefied-qwen2-0.5b-instruct-abliterated.Q2_K.gguf	["line 2: expected token 'end of print statement', got 'Just'"]
+refused by Jinja	mradermacher/Josiefied-Qwen2.5-Coder-7B-Instruct-abliterated-v1-GGUF	Josiefied-Qwen2.5-Coder-7B-Instruct-abliterated-v1.IQ4_XS.gguf	["line 10: expected token 'end of print statement', got 's'"]
+refused by Jinja	mradermacher/Qwen3-4B-Agent-Claude-Gemini-i1-GGUF	Qwen3-4B-Agent-Claude-Gemini.i1-IQ1_M.gguf	["line 30: expected token 'end of print statement', got 'personality'"]
+refused by Jinja	EnlistedGhost/Anubis-Mini-11B-v1-Vision-OLLAMA	Anubis-Mini-11B-v1-F16.gguf	["line 2: unexpected '.'"]
+refused by Jinja	Tesslate/UIGEN-T3-14B-Instruct-Old-GGUF	UIGEN-T3-14B-Instruct-FP16.gguf	["line 25: expected token 'end of print statement', got 'name'"]
+7 files, 7 refused by Jinja 3.1.6, 0 not

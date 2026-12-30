@@ -70,8 +70,9 @@ development data and judged by one frozen round on data nobody tuned on.
 - Not decided: whether a finding that rests on words alone stays below the
   gate. That is taken up together with the design for wild attacks (B667).
 
-After these: the model-file false alarms (B682, and the causes that the
-[seventh round](../bench/reports/2026-12-29-fresh-model-files-round-7.md) names), then the
+After these: the model-file false alarms (B682 and what else the
+[eighth round](../bench/reports/2026-12-30-fresh-model-files-round-8.md) names; its point estimate, 0.27%,
+meets the bar of 0.3% by one file, its upper limit of 0.52% does not), then the
 release itself (a tag needs working CI on GitHub), then the features of the
 four focus areas below. Better third-party detection models are scored with
 Bench as they appear and swapped in when one beats the current pair and its

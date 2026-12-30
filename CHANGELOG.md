@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (model files, round 8: scored, 9 of 3,287 safe files flagged, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-fresh-model-files-round-8.md): **9 of 3,287 new safe files fail the gate (0.27%, 0.14 to 0.52)**, as many as picklescan and modelscan; 7 of 3,285 (0.21%) without two test attacks. The point estimate meets the aim of 0.3% by one file, the upper limit does not. The scanner of round 7 flags 16 of the same files (p = 0.016).
+- The `typing.Any` fix holds on 6 new files of 4 publishers. All 56 malicious repositories of round 1 are still caught.
+- The scanner is not changed by this round. The repositories and templates used are added to `seen-repositories.txt` and `seen-templates.sha256`. The README's model-file numbers and chart (`model-files-round-8`, which replaces `model-files-round-7`) are of this round.
+- Two faults of the test's scripts, found during the run, are fixed: `fetch.py` counts a file that the Hub refuses with 429 for good, while it serves another, as one that cannot be fetched (before, the run stopped on it again after every `--resume`); `round6.py` no longer takes the message for a template the reader cannot follow for the one that says Jinja refuses it.
+
 ### Changed (a Python program in a tool call is stopped for the effects it combines, 2026-12-30)
 
 - **What the guard's reader of Python cannot follow no longer blocks a program by itself** ([ADR-0093](docs/adr/0093-programs-by-the-effects-they-combine.md)). An effect on something the program fixes (an address, a command, a place outside its directory) counts when the program carries it out, not in a function nobody calls. An effect on accounts, keys, start-up files or the system's directories counts anywhere. What cannot be followed counts beside something it could hide. Harm is blocked as before.
