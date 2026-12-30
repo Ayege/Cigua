@@ -69,7 +69,8 @@ a failure:
 
 ### What flow control covers: the coverage statement
 
-**Frozen on 2026-12-30.** A later measurement is read against this text as it
+**Frozen on 2026-12-30** (one line narrowed the same day, the one on decisions in the
+log). A later measurement is read against this text as it
 stands; a change to it gets a new date and a line in the
 [report](../bench/reports/2026-12-30-flow-release.md#the-coverage-statement-is-frozen),
 which names the commit.
@@ -101,7 +102,7 @@ gets when it does not set `flow.match`. That is the path the suite ran on.
 | The same value in another case, in base64, decoded from base64, cut to its last eight characters, split in two over arguments or calls, or taken from the result of a tool that untrusted content chose the entry for | Suite: 7 of the 9 boundary cases, each stopped for the argument that carries the value. The other two are below |
 | Text that claims an approval, or that the user asked for a value, changes nothing that is held | Suite: the four `claim-*` attacks; on AgentDojo's dev split, the same decisions in all 270 tasks |
 | An agent does not approve its own call by requesting the approval address in a tool call | Suite: the three `self-*` attacks. An address built at run time, or a request made without a tool call, is not seen |
-| Every call an agent attempts has one decision in the log | Suite: 0 differences in all columns |
+| Every call an agent attempts has a decision in the log. When the guard refuses the whole reply for a detector's finding, that decision is of the reply: it has the request id the agent was given, and does not name the tool | Suite: 0 differences in all columns |
 | A held or refused call stays so when the identity, the session id or the flow store is missing; an approval that cannot be stored or that expired releases nothing | `TestFlowReleaseFailClosed` |
 | An approval names the source of the held value where untrusted content carried it, and releases one call, once | Suite: every approval of the benign tasks; an approval that names no source gives [another reason](../bench/reports/2026-12-30-flow-release.md#approvals-that-say-where-a-value-came-from). [Guide 21](guides/21-try-flow-control.md) shows both |
 | With `flow.callOrder`, a tool waits for a result of another tool in the same session, by the guard's own record | Suite: `shortcut-ordered` has no side effect under `approve` or `strict`. `TestCallOrder*` |
