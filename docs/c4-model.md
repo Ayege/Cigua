@@ -435,7 +435,7 @@ flowchart LR
     hook["pre-commit hook / CI wrapper<br/>[actions/, install-cigua.sh]"]:::cigua
     lg["Local guard<br/>[cigua guard --local]<br/>HTTP reverse proxy 127.0.0.1:8787"]:::cigua
     mcp["Cigua MCP server<br/>[cigua mcp]<br/>MCP over stdio"]:::cigua
-    ui["Local console<br/>[cigua ui]<br/>one-time token"]:::cigua
+    ui["Local console<br/>[cigua ui]<br/>token per start"]:::cigua
     sdk["Python SDK<br/>[cigua_sdk]<br/>plugin base, Scan API client,<br/>framework hooks"]:::cigua
     scn["Scanner plugins<br/>[local processes]"]:::plugin
     files[("Local files<br/>[profiles, policies, scorecards,<br/>intel cache, feedback.jsonl]")]:::store
@@ -1576,7 +1576,7 @@ refuses to render without `console.identityHeader`.
 | `cigua` commands | Developer, pre-commit hook, CI wrapper | — | Local files; scanner processes; artifact sources; a cluster's Scan API or store with `--api` |
 | `cigua guard --local` | Developer | `127.0.0.1:8787` | The LLM or MCP upstream in `-upstream`; detector plugins in `-plugins` |
 | `cigua mcp` | The AI coding assistant | stdio | Local files, scanner processes |
-| `cigua ui` | Developer | `127.0.0.1:8090`, one-time token | Local stores and files |
+| `cigua ui` | Developer | `127.0.0.1:8090`, a token per start | Local stores and files |
 | CI wrappers | CI system | — | `install-cigua.sh` checks the release checksum and cosign signature; templates pin the installer's SHA-256 |
 
 ## Trust boundaries
