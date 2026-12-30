@@ -65,7 +65,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (README: a chart of the runtime guard's false alarms, 2026-12-30)
 
-- The README's previews section shows a third chart, `guard-false-alarms`: ordinary Python files and agent-written programs blocked as tool calls, and ordinary short messages and harmless look-alikes flagged as injections, before and now, each scored once on sets nobody had read. The text under it gives what the two changes gave up.
+- The README's previews section shows the chart `guard-false-alarms` (the two scanner charts, `wild-skills-set-1` and `model-files-round-8`, are in `docs/scanner-results.md`): ordinary Python files and agent-written programs blocked as tool calls, and ordinary short messages and harmless look-alikes flagged as injections, before and now, each scored once on sets nobody had read. The text under it gives what the two changes gave up.
 - `hack/benchcharts` accepts a quote written as "N of M (P%)", the form the prompt-injection report uses, and still fails when the share is not the count's.
 
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
