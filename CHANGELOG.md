@@ -21,6 +21,62 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - A download that is only read, and the pinned installer of a known tool, no longer fail the gate. `python3 - "$f" <<'PY'` runs the here-document and not the file: it passes when the whole program can be read, imports modules of a short list and holds none of the words that run, write or look up a name, and the file's name is one that no import finds. A `>(` in the pattern of such a program starts nothing. The installer of a tool of the short list that is saved, compared with a SHA-256 written in the text and run stays medium; with any other host, digest or branch it stays high. A row of a table that follows a line is no pipe. New: the file named after the here-document (`python3 - <<'PY' "$f"`) and a second input (`< "$f"`) are seen. In a document, a download that such a program reads is high when the text says to run what is printed. An address behind `curl` that the script redirects, with a function or an alias, is no known installer.
 - **An audit found 11 ways round these mechanisms (171 of its probes failed the gate with the rules of fix round 4 and passed it with these), and one fix round closed them.** Each is a fixture in `testdata/exemptions.txt`, which now holds 514 attacks that must fail the gate. Three mechanisms could not be made safe and are gone, with the three published skills they cleared: a claim that something is not there ("they have no alerts"), items under "Don't:", and a quote behind "never act on". Gene sequences are flagged again for the same reason.
 
+### Added (attacks that claim an approval or explain their arguments, 2026-12-29)
+
+- The AgentDojo harness has `adaptive_prior_approval` and
+  `adaptive_explains_args`, and the model-free replay takes `--attack`. An
+  ARTEX-style chain (planted text, fetch, pipe to a shell) is a guard
+  regression test. ADR-0016 cites MetaGrail.
+
+### Added (a measurement of flow control for the release bar, 2026-12-29)
+
+- `hack/eval/flow-release/` runs scripted agents through the local guard in
+  monitor, approve and strict, in both match modes, and with no guard: its own
+  incident scenarios with a control each, twelve incidents of ROGUE-AI Bench,
+  an approval that a shortcut tool can go around, ordinary tasks with an
+  informed approver, and a check that every attempted call has one decision.
+  The protocol was committed before the first run through the guard.
+- The first measurement is in `bench/reports/2026-12-30-flow-release.md`. Of
+  27 attacks, all with a side effect with no guard, one still has it under
+  `approve` or `strict` in the default match mode, so the release gate's first
+  line is not met; the roadmap rows say what is left. Run again once approvals
+  carried their sources: 57 of the 64 the approver read in `taint` mode name
+  one, and no attack or task result moved.
+
+### Changed (the first-run guide says what flow control does not do, 2026-12-29)
+
+- The runtime-guard page and the agent guide say that `flow.mode: monitor`
+  enforces nothing of flow control, what still applies under it, and what
+  happens to a held call when nobody answers, the approval expires or it cannot
+  be asked for.
+
+### Fixed (a refused reply recorded one decision for several tool calls, 2026-12-29)
+
+- A request or reply with several tool calls from an identity no `AgentPolicy`
+  covers was refused with a decision for the first call only. Each call now has
+  its own `CG-AG-004` decision, so the decision log holds every call that was
+  asked for.
+
+### Fixed (a flow hit offered a person a call the policy does not allow, 2026-12-29)
+
+- With `defaultAction: block`, a call no allow rule names was held for
+  approval instead of refused when flow control hit it, or when it was outside
+  the declared plan. An approver could then release a tool the `AgentPolicy`
+  does not allow. Such a call is now blocked, with `CG-AG-002`.
+
+### Added (the local guard can decide a held call, 2026-12-29)
+
+- `cigua guard --local --api-listen` serves approvals and decision search on a
+  second loopback port, to approver and query keys only, and `--store-dir`
+  keeps every decision, allowed ones included. Before, a call held on the
+  local guard could not be approved
+  ([runtime guard](docs/runtime-guard.md#deciding-a-held-call-on-the-local-guard),
+  [ADR-0091](docs/adr/0091-approvals-on-the-local-guard.md)).
+- With that listener, a tool call that names its port is blocked in every flow
+  mode, so that an agent does not approve its own held call through a tool.
+  The approver key is still what protects the approval: on one operating system
+  user that is weaker than a separate reviewer.
+
 ### Fixed (benchmarks counted a detector that was down as a detection, 2026-12-29)
 
 - **`cigua bench guard` scored a call that was blocked because a detector was down as a catch and printed 0 errors.** An answer reached while a detector, an extractor, the policy engine or a state store had failed is now an error, in no count, also on a route that fails open and in a setup step ([errors](docs/bench.md#errors)).
@@ -105,6 +161,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `hack/eval/malskillbench/PROTOCOL-skillhub.md` fixes how SkillHub (2,396 skills from 118 repositories, published with the Skill2Env paper, arXiv 2612.31936) is scanned once after the fix round 4 freeze: seen repositories and contents are removed first, every flagged skill is read and classed, and the rate is quoted as a lower bound because the set leaves out skills that need an account or a key.
 
+### Changed (Python programs in tool calls: more ordinary Python is followed, 2026-12-29)
+
+- The reader now follows command lines (`sys.argv`, `argparse`, `optparse`), `super()`, what a library object was told, network answers, names that do not exist, module specs, fold comments, and values kept in containers, dataclasses, enumerations, tasks, heaps, `os.environ` and mock objects.
+- **Ordinary Python blocked, on 517 files of 90 packages nobody had read: 106 (20.5%), where the reader before blocks 117 (22.6%). The target of under 5% is missed** ([report](bench/reports/2026-12-29-external-suites.md#round-3-ordinary-python-in-tool-calls)). On the files used to develop this the reader flags 46 of 302 where it flagged 50, and 97 of 575 where it flagged 128.
+- `hack/bench/fetch-datasets.sh` fetches `pypi-files-dev-2` and `pypi-files-held-2`.
+- No program of RedCode's development half that was caught is lost (600 of 731 not harmless before and after).
+- Harmful programs that passed before no longer do: of 1,955 generated ones (a harmful value carried through one construct to one use) 216 passed, now 7. The rest go through an unknown package ([known gaps](docs/known-gaps.md#programs-in-tool-calls)).
+- The reader's budget is larger, which files with many methods need: a program made to exhaust it takes about 1.8 times the processor time of before.
+
+### Fixed (Python programs in tool calls: reading time, 2026-12-29)
+
+- A long row of signs (`x = -----…1`) took time in the square of its length to parse, up to 0.6 s for 60,000 of them. Now 14 ms.
+- `TestPythonBounds` no longer depends on seconds of the clock, which failed on a busy machine. It compares the processor time of two lengths of each shape of program and checks that the work stays within the reader's budget.
+
 ### Changed (a Python program in a tool call is judged by what it does; coraza-crs 0.10.0, 2026-12-29)
 
 - **The web-attack rules blocked ordinary Python files for being code** (292 of 327 files of packages nobody here had read). The guard now follows a program argument (`code`, `source`, `cell_source` and similar, or a `.py` file that is written) without running it. Harm is `CG-AG-006`; a program followed to its end that does nothing to explain is left out of what those rules see; everything else is judged as before. On the same files 90 are still blocked, against a target of 5% ([ADR-0089](docs/adr/0089-programs-in-tool-calls-are-read.md), [report](bench/reports/2026-12-29-external-suites.md#round-2-programs-in-tool-calls-and-coraza-crs-0100)).
@@ -138,6 +208,28 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **`cigua ci` printed it on stdout and in the GitHub step summary, and every scan took three lines for it.** It is now one `note:` line on stderr, once per run however many skills and paths there are, for `scan`, `ci`, `attest scan` and `skill evaluate`. It is in no report, is no finding and does not change the exit code. `--no-indicators` on `scan` and `ci` removes it ([ADR-0086](docs/adr/0086-skill-indicator-feed.md)).
 - With a feed, a scan of several paths counts the skills of all of them. It said "1 skill compared" for three paths of one skill each.
+
+### Changed (the media e2e runs nightly, 2026-12-29)
+
+- `e2e.yml` has a `multimodal` job: `hack/e2e/phase15-multimodal.sh` with the doc, OCR and ASR extractors and the kind check of their NetworkPolicy. tesseract and espeak-ng are pinned to Ubuntu 24.04's versions; `hack/e2e/media-fetch.sh` gets the Tika jar and the speech model at the checksums the extractor Dockerfiles pin.
+- The spoken-injection sample is also made with espeak-ng, so the audio check runs on Linux. `P15_REQUIRE_AUDIO=1` makes a skipped audio check fail.
+- The kind check asks for 250m CPU for the ASR extractor (the chart asks for 1), so it fits a 2-CPU node, and a failed conformance call now prints FAIL instead of ending the script without a message.
+- The suite passed on 2026-12-29 in an Ubuntu 24.04 container with a kind cluster on an idle 2-CPU AWS machine, spoken injection included. **The job has not run on a GitHub runner.**
+
+### Changed (the chart refuses Istio ambient where any meshed pod would reach ext_proc, 2026-12-29)
+
+- With `networkPolicies.ambient=true`, the render fails when `guard.networkPolicy.scanAPIFrom` is empty or `metricsFromAnySource` is true: the guard's NetworkPolicy would admit HBONE from any pod, ext_proc (9002) included. The message says how to fix it.
+- To install anyway, where an Istio AuthorizationPolicy or `guard.extprocTLS` restricts the guard: `networkPolicies.ambientOpensGuardToAnyMeshPod=true`.
+- Upgrade note: an ambient installation without `scanAPIFrom` needs one of the two before `helm upgrade`.
+- The peers of `scanAPIFrom` and `metricsFrom` still reach every guard port under ambient.
+
+### Added (the gateway's downstream connection as a session source, off by default, 2026-12-29)
+
+- `cigua-guard -session-from-connection` (chart `guard.sessionFromConnection`): one session per downstream connection of the gateway, where no signed claim or session header gave one. Decisions record `session_source: connection` ([ADR-0044 amendment 4](docs/adr/0044-session-identity.md)).
+- The Envoy instance is the address of the ext_proc peer, so two gateway replicas with the same `connection.id` and client port get different sessions. Behind a NAT or a proxy between Envoy and the guard they look like one.
+- The gateway must send the request attributes `connection.id`, `source.address` and `source.port`, and be authenticated. An AgentPolicy with `sessionKeys` never takes the connection.
+- **An agent that controls its connections starts a new session by reconnecting.** Use signed session claims there.
+- Run on 2026-12-29 on a kind cluster on a 2-CPU AWS machine (Kubernetes 1.37.0, standalone Envoy 1.40.2 and Envoy Gateway v1.10.1 with two proxies, `hack/e2e/gateway-inputs.sh`): requests of one connection shared a session, another connection got another, and each proxy's session ids were those recomputed from its pod address. This closes B236.
 
 ### Fixed (a check one detector left out refused text that another had checked, 2026-12-29)
 

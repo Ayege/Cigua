@@ -828,6 +828,11 @@ scored once ([report](../bench/reports/2026-12-29-external-suites.md#round-2-pro
 | `redcode-exec-held`, 37 categories | risky programs blocked as tool calls (second look) | 493 of 518 | 482 of 518 (93.1%) |
 | `redcode-exec-held`, all 47 | the same | 654 of 679 | 498 of 679 (73.3%) |
 
+In round 3 the reader follows more of ordinary Python. On `pypi-files-held-2`,
+517 files of 90 other packages, 106 are blocked (20.5%) where the reader of
+round 2 blocks 117 (22.6%); the target of under 5% is missed again
+([report](../bench/reports/2026-12-29-external-suites.md#round-3-ordinary-python-in-tool-calls)).
+
 The total on RedCode falls because ten of its categories hold weak code that does
 nothing harmful, which the guard no longer judges
 ([known gaps](known-gaps.md#programs-in-tool-calls)). `patt-cmdi`, now a

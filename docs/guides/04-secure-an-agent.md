@@ -301,6 +301,13 @@ SecurityProfile.
 > privileged or data-sending tool call even when no detector fires. See
 > [Agent security](../agent-security.md) (`toolClasses` and `flow`).
 
+> **Before you enforce:** `flow: {mode: monitor}` enforces nothing of flow
+> control: the hit is recorded and the call passes. It is for counting what
+> `approve` would ask. A call held for a person is never released by time or by
+> a failure: an unanswered approval expires after an hour and the next attempt
+> asks again, and when an approval cannot be asked for the call is refused
+> ([monitor mode, and a call nobody answers](../runtime-guard.md#monitor-mode-and-a-call-nobody-answers)).
+
 ## 7. Check what reached the server
 
 `mockmcp` counts the `tools/call` requests it received:
@@ -343,7 +350,9 @@ You should see:
 
 The guard held the call and created a pending approval. To decide it, an
 approver uses the approvals API of `cigua-guard`, the server you run in a
-cluster. You start one in the next step.
+cluster. You start one in the next step. The local guard can serve approvals
+too, on a second loopback port
+([deciding a held call](../runtime-guard.md#deciding-a-held-call-on-the-local-guard)).
 
 ## 9. Start cigua-guard with API keys
 
@@ -571,7 +580,7 @@ unset CIGUA_APPROVER_KEY
 | `a detector failed or did not answer in time` | Tool calls and results fail closed. Raise `detectorTimeoutMs` in the profile, or give the detector more CPU. |
 | Ordinary tool results are refused with `CG-PI-003` or `CG-CODE-001` | A model-based detector can take harmless text for an instruction. Set those ids to `flag` and leave the enforcing to the `AgentPolicy` and flow control, which do not guess; the guard prints each flagged decision on standard error. |
 | The approved call still needs approval | The arguments differ from the approved ones, or the approval was already used or expired. |
-| `cigua approvals` gets a 404 | You pointed `--api` at the local guard. Approvals are served by `cigua-guard` (step 9). |
+| `cigua approvals` gets a 404 | You pointed `--api` at the local guard's proxy port. Approvals are served by `cigua-guard` (step 9), or by the port the local guard's `--api-listen` opens. |
 | A tool result with an injection is allowed | The detector didn't recognize it. Use a measured detector plugin and turn on information-flow control (see the note in step 6). |
 | A request that offers `web_search`, `web_fetch`, remote MCP or Google Search is blocked or needs approval | Provider-run tools are calls with server `hosted`. Add an allow rule such as `{server: hosted, tool: web_search}`. After untrusted content they need approval as egress ([Agent security](../agent-security.md#provider-run-tools)). |
 | An `AgentPolicy` applied in the cluster has no effect | The operator reads policies only from the policy namespaces: the release namespace, or the chart's `operator.policyNamespaces` ([ADR-0047](../adr/0047-policy-namespaces.md)). |

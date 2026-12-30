@@ -15,11 +15,16 @@ const (
 	pyNameFormat     = "format"
 	pyNameDict       = "dict"
 	pyNameEncode     = "encode"
+	pyNameUpdate     = "update"
+	pyNameJoin       = "join"
+	pyNameDefault    = "default"
 	pyNameBase32     = "base32"
 	pyNameSplitLines = "splitlines"
 	pyNameCopy       = "copy"
 	pyNameReverse    = "reverse"
 	pyNameRoot       = "root"
+	pyNameVars       = "__dict__"
+	pyNameSuper      = "super"
 )
 
 // pyTypeNames are the types whose methods are called with the object first:
@@ -51,7 +56,10 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 		r.setattr(a)
 		return pyVal{}
 	case "vars":
-		return first.join(pyRef("vars()"))
+		if first.has(pyParsed) {
+			return pyBoxOf(r.options)
+		}
+		return first.join(pyRef(pyVars))
 	case "globals", "locals":
 		return pyRef(pyNamespace)
 	case "__import__":
@@ -154,7 +162,7 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 	case pyNameDict:
 		return r.dict(a, sc)
 	case "next", "anext":
-		return first.elem().join(a.arg(1))
+		return r.iterated(first).join(a.arg(1))
 	case "reversed":
 		if items, ok := first.elems(); ok && r.spend(len(items)/8) {
 			items = slices.Clone(items)
@@ -176,10 +184,19 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 	case "zip", "enumerate":
 		return r.zipped(name, a)
 	case "type":
+		if len(a.pos) > 1 || !a.more.empty() {
+			r.reclassed = true
+		}
 		if len(a.pos) > 1 {
 			all := a.all()
 			if all.powerful() {
 				r.lose("a class made at run time")
+			}
+			for _, b := range a.arg(2).boxes {
+				for _, k := range pySorted(b.keys) {
+					r.field(k, b.keys[k])
+				}
+				r.field(pyAnyField, b.any)
 			}
 			out := r.anyOf(all.join(all.elem()))
 			out.refs, out.classes = nil, all.elem().classes
@@ -216,10 +233,15 @@ func (r *pyRun) builtin(name string, a pyCall, sc *pyScope) pyVal {
 // reader does not know may hold.
 func (r *pyRun) iterated(v pyVal) pyVal {
 	it := r.dunder(v, pyVal{}, "__iter__", "__aiter__", "__next__", "__anext__")
-	if it.empty() {
-		return v.elem()
+	if len(v.classes) > 0 {
+		for _, name := range r.fieldNames(v.classes) {
+			it = it.join(r.fields[name]) // of an enumeration
+		}
 	}
-	return v.elem().join(it).join(it.elem())
+	if it.empty() {
+		return r.each(v)
+	}
+	return r.each(v).join(it).join(it.elem())
 }
 
 // getattr is getattr(o, name, default).
@@ -228,6 +250,9 @@ func (r *pyRun) getattr(a pyCall, sc *pyScope) pyVal {
 	out := a.arg(2)
 	if len(a.pos) < 3 {
 		out = pyVal{}
+	}
+	if o.has(pyParsed) && (name.unk || len(name.texts) != 1) {
+		out = out.join(r.options.all())
 	}
 	if name.unk {
 		// Of a name that is one of several, the ones written out are read
@@ -273,13 +298,19 @@ func (r *pyRun) anyMember(o pyVal, prefix string) pyVal {
 		if strings.HasPrefix(name, prefix) && !strings.HasPrefix(name, "__") {
 			self := o
 			out.bound = append(out.bound, pyBound{&self, name})
+			for _, m := range r.methodsOf(o, name) {
+				if r.props[m.fn] {
+					out = out.join(r.callFunc(m, pyCall{}, &self))
+				}
+			}
 		}
 	}
+	out = out.join(r.dunder(o, pyUnknown(yOutside), "__getattr__", "__getattribute__"))
 	if len(out.bound) > 8 {
 		out.bound, out.many = nil, true
 	}
 	for _, name := range pySorted(r.fields) {
-		if strings.HasPrefix(name, prefix) {
+		if strings.HasPrefix(name, prefix) && (name == pyAnyField || !strings.ContainsAny(name, ".(")) { // others are no names of members
 			out = out.join(r.fields[name])
 		}
 	}
@@ -295,13 +326,17 @@ func (r *pyRun) setattr(a pyCall) {
 		if v.powerful() {
 			r.lose("a system function under a name not known")
 		}
+		r.reclassed = r.reclassed || len(v.classes) > 0 || len(v.boxes) > 0
 		r.field(pyAnyField, v)
+		r.puts(o, pyAnyField, v)
 	}
 	for _, s := range name.texts {
 		if strings.ContainsAny(s, unknownMarks) {
 			s = pyAnyField
 		}
+		r.reclassed = r.reclassed || s == "__bases__" || s == "__class__"
 		r.field(s, v)
+		r.puts(o, s, v)
 	}
 }
 
@@ -378,7 +413,7 @@ func (r *pyRun) dict(a pyCall, sc *pyScope) pyVal {
 				}
 			}
 		} else {
-			r.boxMethod(b, "update", pyCall{pos: []pyVal{v}}, sc)
+			r.boxMethod(b, pyNameUpdate, pyCall{pos: []pyVal{v}}, sc)
 			if len(v.boxes) == 0 || len(v.boxes[0].keys) == 0 {
 				b.any = b.any.join(v.elem().elem())
 			}

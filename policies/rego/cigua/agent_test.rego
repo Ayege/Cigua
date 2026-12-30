@@ -379,3 +379,41 @@ test_flow_sourced_argument_from_nowhere_is_held if {
 		d.action == "require_approval"
 	}
 }
+
+# A call the policy does not allow is refused by its default: neither a flow
+# hit nor a plan makes it one a person can approve.
+unlisted_pol := {"name": "p", "agents": [], "allow": [{"server": "*", "tool": "read_*", "args": {}}], "deny": [], "require_approval": [{"server": "payments", "tool": "refund", "args": {}}], "default_action": "block", "allowed_peers": []}
+
+tainted := {"mode": "approve", "class": "privileged", "untrusted": true, "tainted_name": true, "tainted_args": [], "off_allowlist": []}
+
+test_flow_hit_does_not_open_a_call_the_default_blocks if {
+	d := agent.decision with input as {"call": flow_call, "policy": unlisted_pol, "flow": tainted}
+	d.action == "block"
+	d.detection == "CG-AG-002"
+	d.control == "policy"
+}
+
+test_off_plan_does_not_open_a_call_the_default_blocks if {
+	d := agent.decision with input as {"call": flow_call, "policy": unlisted_pol, "plan": {"tools": ["mail/read_email"]}}
+	d.action == "block"
+}
+
+test_no_default_blocks_an_unlisted_flow_hit if {
+	p := object.union(unlisted_pol, {"default_action": ""})
+	d := agent.decision with input as {"call": flow_call, "policy": p, "flow": tainted}
+	d.action == "block"
+}
+
+# requireApproval names the call, so a person decides it, flow hit or not.
+test_required_approval_stands_without_an_allow_rule if {
+	c := {"agent": "a", "server": "payments", "tool": "refund", "arguments": {}, "protocol": "MCP"}
+	d := agent.decision with input as {"call": c, "policy": unlisted_pol, "flow": tainted}
+	d.action == "require_approval"
+}
+
+# A default that lets unlisted calls pass still has its flow hits held.
+test_flow_holds_an_unlisted_call_the_default_allows if {
+	p := object.union(unlisted_pol, {"default_action": "allow"})
+	d := agent.decision with input as {"call": flow_call, "policy": p, "flow": tainted}
+	d.action == "require_approval"
+}
