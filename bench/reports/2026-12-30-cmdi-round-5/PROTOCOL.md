@@ -170,5 +170,6 @@ On the seen sets the frozen code blocks 66 of 819 of `arg-values-2` (209 before)
   for this file, which is now read. That is a second run of the new sets, for this
   comparison only.
 - After the run one comment in `statement.go` was corrected (the name of a function), and a
-  fuzz target was added for the shell reader. With the change above, those are the two files
-  whose hash differs from the freeze.
+  fuzz target was added for the shell reader. The linter asked for one condition in
+  `shellsyntax.go` to be written the other way round, with the same meaning. With the
+  change above, those are the three files whose hash differs from the freeze.

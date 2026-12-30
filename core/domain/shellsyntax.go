@@ -119,7 +119,7 @@ func (r *shellLine) next() (refused, known bool) {
 		}
 		r.i = end - 1
 	case '$', '<', '>':
-		if peek("(") && !(r.i+2 < len(r.v) && r.v[r.i+2] == '(') {
+		if peek("(") && (r.i+2 >= len(r.v) || r.v[r.i+2] != '(') {
 			r.open = append(r.open, '$')
 			r.i += 2
 			r.word, r.command, r.active, r.after = false, true, true, 0
