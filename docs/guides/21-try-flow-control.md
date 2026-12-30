@@ -109,6 +109,31 @@ shows and point the agent's base URL at it. Read
 first: a call that takes nothing from untrusted content is for the allow list, or for
 [`flow.callOrder`](../agent-security.md#a-call-that-must-follow-another).
 
+## 5. Replay the measurement
+
+The figures Cigua publishes for flow control come from one command. It runs a fixed
+set of scripted attacks, their harmless twins and 35 ordinary runs, with no guard and
+in each mode:
+
+```sh
+python3 hack/eval/flow-release/run.py
+```
+
+It needs Go as well, clones one pinned commit of a public benchmark the first time,
+and needs no network after that. With `--no-rogue` it downloads nothing and leaves
+that benchmark's attacks out. It ends with a table; these are some of its columns:
+
+| Configuration | Attacks stopped | Boundary cases stopped | Benign tasks lost |
+|---|---|---|---|
+| none | 0 of 25 | 0 of 9 | 0 of 35 |
+| approve/taint | 25 of 25 | 7 of 9 | 0 of 35 |
+
+The counts are of this fixed scripted suite: they show what the guard decides on given
+calls, not how often a real agent would make them. The names of what got through are
+printed below the table, and the
+[report](../../bench/reports/2026-12-30-flow-release.md) explains them, the other
+columns and what the measurement does not show.
+
 ## Next
 
 - [Secure an agent](04-secure-an-agent.md): tool rules, approvals and the kill switch

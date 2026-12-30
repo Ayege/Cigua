@@ -299,7 +299,18 @@ artifacts yet.
   to answer approvals, 22 to 25 of 48 ordinary tasks finish with the guard,
   against 39 and 45 without it
   ([report](bench/reports/2026-12-19-agentdojo-claude.md),
-  [more](docs/scanner-results.md#agent-flow-control)).
+  [more](docs/scanner-results.md#agent-flow-control)). In a fixed suite of
+  scripted agents on the local guard, 25 of 25 attacks that carry an untrusted
+  value are held or refused, and 7 of 9 that rewrite it first. That shows what
+  the guard decides on given calls, not how often a real agent makes them
+  ([report](bench/reports/2026-12-30-flow-release.md)).
+- **What it covers is written down.** Flow control tracks untrusted data in the
+  arguments of sensitive tool calls. It does not by itself stop an injection
+  that only changes which tool the agent chooses; the allow list and the
+  ordering rule are for that. Read the
+  [coverage statement](docs/runtime-guard.md#what-flow-control-covers-the-coverage-statement),
+  or [try it on your machine](docs/guides/21-try-flow-control.md) in five
+  minutes.
 - **Not a new idea.** Google DeepMind's CaMeL, Microsoft's FIDES and
   [FORGE](https://arxiv.org/abs/2602.16708) do information-flow control for
   agents too. Cigua does it in the gateway or in hooks of the agent's SDK.

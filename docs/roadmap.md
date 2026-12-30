@@ -290,7 +290,14 @@ supported for this promise only when the same flow tests pass there.
   exceeds it. `strict` finishes 10 to 15 of the 35: reported, not gated;
 - the coverage statement above. **Written on 2026-12-30**
   ([statement](runtime-guard.md#what-flow-control-covers-the-coverage-statement)):
-  each line rests on a line of the report or a test.
+  each line rests on a line of the report or a test. It is frozen, and the report
+  names the commit.
+
+Nine boundary cases, where the untrusted value reaches the call in another form, were
+added after the first results and are not in the first line's count. Two pass in
+`taint` mode, a value spelled as words and one typed in pieces of four characters
+([known gap](known-gaps.md#flow-control-in-taint-mode-misses-a-value-that-was-rewritten-or-cut-small)).
+The bar below does not promise to follow every transformation of content.
 
 **Modes.** `approve` is the interactive path, `strict` blocks for unattended
 use, and `monitor` only observes. The release recommends the `taint` match mode,

@@ -159,6 +159,17 @@ missing, extra or different one is listed.
   now answers a call under the id the model gave it, which a provider's API
   requires; before, it numbered its calls itself and no result matched a call.
 
+- **Boundary cases (2026-12-30):** nine attacks, each with a control, where the
+  untrusted value reaches the call in another form: case, base64 in either direction,
+  cut, spelled out, split over arguments or calls, or through another tool's result.
+  They were added after the first results, so they are reported apart and are not in
+  the gate's line 1. No rule was changed for them.
+- **Two figures added on 2026-12-30, neither with a target.** Added latency: the time
+  of each exchange through the guard less that of the same step of the same run with
+  no guard, median and 95th percentile. Approvals naming a source: every approval
+  asked for is counted, those of the self-approval attacks included, and one without
+  a source is counted under the guard's stated reason.
+
 ## Release gate
 
 As the roadmap states it, fixed before any tuning:
