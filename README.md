@@ -31,6 +31,10 @@ and model files before they are installed or deployed.
 > **Status:** Cigua is **pre-1.0**, and v0.1 is not tagged yet, so today you
 > build it from source. v0.1 is the scanner and the CI gate. Everything else
 > in this repository is a [preview](#beyond-the-scanner-previews).
+>
+> **Review level:** one maintainer, and no external security audit yet.
+> The tests, their results and the [known gaps](#known-gaps) are published
+> so you can judge it yourself.
 
 ## Why Cigua
 

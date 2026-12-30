@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README: the review level is in the note at the top, 2026-12-30)
+
+- The status note at the top of the README says that Cigua has one maintainer and no external security audit yet. It was said only under Known gaps and Status.
+
 ### Changed (public surface: planning records are no longer linked from the README, 2026-12-30)
 
 - The README no longer links to the backlog, the expansion plan, the session records or the strategy page. The files stay in the repository: `make backlog-check` reads the backlog, and ADRs and reports cite the others.
