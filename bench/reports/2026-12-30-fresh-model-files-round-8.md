@@ -151,8 +151,8 @@ templates as text, at the lines the cause or Jinja's error points to.
   the one that says Jinja refuses the template, so 4 flagged templates were
   listed as refused and "not found again". The marker was corrected and the Jinja
   check run again on the same readings. No count changed.
-- The run was on a Linux x86_64 machine with 2 CPUs, the first round not on the
-  maintainer's Mac. Cigua's scanner ran under Python 3.13.1; picklescan 1.0.5
+- The run was on a Linux x86_64 machine with 2 CPUs; the rounds before ran on
+  macOS. Cigua's scanner ran under Python 3.13.1; picklescan 1.0.5
   and modelscan 0.8.8 under Python 3.12.13 with exactly the packages of the first
   round's `tools.txt`.
 - Nothing was changed in the scanner between the freeze and this report.
