@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (docs and a stale test, from the issues opened on 2026-12-30)
+
+- **The README says that Cigua is not a dependency scanner** (#57): it does not look up CVEs in packages, so a `package.json` with an old library scans clean, and osv-scanner, Trivy or Grype stay needed.
+- **The README lists the model file formats** (#59): what is checked in each, and the formats that are listed as not read (`CG-SC-011`).
+- **The README shows, for four findings of the example repository, the line that causes each and the fix** (#58).
+- **Guide 1 leads with `make build`**, the one install that works before v0.1.0 is tagged; the other four are in a collapsed section that says so (#53).
+- `hack/eval/malskillbench/test_skills.py` read the message of the password-archive lure from the table in `skillbehavior.go`, where the rule no longer is, and failed. It reads the constant of `skilllures.go`.
+
 ### Fixed (docs: the privacy statements name the opt-in LLM judge, 2026-12-30)
 
 - The FAQ, the README, the site's home page and guide 1 said without exception that a scan sends nothing. They now say that this is the default, and that `--judge claude` sends the text of skills to the Anthropic API.
