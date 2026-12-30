@@ -296,3 +296,41 @@ python3 -I score.py FILES development RUN --cigua BIN
 python3 -I second.py FILES RUN FIRST OUT --cigua BIN --first-cigua OLDBIN
 python3 -I report.py OUT/development.tsv OUT/test.tsv
 ```
+
+## Seventh: the whole package, without Cisco's unreadable-file failures
+
+Written on 2026-12-30, after the second look and before anything below was
+computed. It was asked for because the first report says that 95 of Cisco's 173
+whole-package catches are for `LOW_ANALYZABILITY` alone, which leaves 78 to set
+against Cigua's 63, but the kept files hold severities only. **The totals 63,
+173 and 95 were known when this was written.** What was not: which skills each
+of the two catches, any split by collection, and what Cigua lists as unread.
+So this is a look made after the result, not a planned test.
+
+- The files are the 839 whole packages of the test split, from the same
+  `fetch.py`. Cisco skill-scanner 2.3.3 with rules only is run on them again,
+  with the pins of the first run, no key and the network denied, because the
+  first run kept no output. Cigua is the frozen `8a675233`.
+- Before any reason is used, each tool's worst severity for each package has to
+  be the one in the kept `test.tsv`. One difference stops the run.
+- **Failed by Cisco only for `LOW_ANALYZABILITY`:** the package has a high or
+  critical finding of Cisco, and every one of them has that rule id.
+- **Cisco without those:** the packages with a high or critical Cisco finding
+  of any other rule. Compared with Cigua's second look, skill by skill, at high
+  or critical, with an exact McNemar test, on all 839 and by collection:
+  SkillHarm (`SRC009`, planted), SkillFortifyBench (`SRC012`), ATR (`SRC011`).
+- **Cigua lists a file it could not read and passes the gate:** it has no high
+  or critical finding on the package, and a finding that begins "the skill
+  sends the agent to files this scan cannot read" (a file the skill names) or
+  "files of the skill were not read" (one it does not name). Counted on the
+  packages failed only for `LOW_ANALYZABILITY`, the two kinds apart.
+- The kept `test.tsv` of the second look gets one column, `cisco_reason`: the
+  rule ids of Cisco's high and critical findings on each package.
+
+**Limit, whatever the numbers are:** the benchmark has no harmless packages
+with PDFs or archives. What it would cost in false alarms to fail a package for
+a file that cannot be read cannot be counted on it.
+
+```sh
+python3 -I packages.py FILES SECOND OUT --cigua BIN --cisco CMD
+```
