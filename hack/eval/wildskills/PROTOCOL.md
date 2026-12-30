@@ -388,3 +388,147 @@ and no skill has another answer under the new rules. No rule changed after the
 freeze, no run was repeated, and no skill of the half was read. The folder of
 samples was deleted when scoring ended. By "Once" the half is seen data now.
 [Report](../../../bench/reports/2026-12-30-wild-skills-set-1-test-half.md).
+
+## Added 2026-12-30: the model judge on set 1, written before any request to the API
+
+The maintainer ordered on 2026-12-30 that the opt-in Claude skill judge
+(`--judge claude`,
+[ADR-0077](../../../docs/adr/0077-llm-skill-judge.md)) be measured on the wild
+skills of set 1, once, as a column of its own beside the rules. It is paid from
+the 10 USD approved for the judge
+([detection strategy](../../../docs/detection-strategy.md), "The judge budget:
+10 USD"). For this run the order replaces that section's "after the backlog is
+finished" and "a random sample of the development half" conditions. This
+section was committed before the first request. The judge had never called the
+API before this run.
+
+**What this is not.** The test half was scored once today with the rules, so
+its 28 skills are seen data by scores, and so is the rest of set 1. The
+judge's figure is a first look by the judge on a set the rules were already
+scored on. It is not a held-out result for the system as a whole, and it is
+neither a pass nor a miss of the round above. The maintainer's decisions of
+2026-12-30 about that round are recorded with set 2
+(`PROTOCOL-SET-2.md`) and in the roadmap, not here.
+
+**Scanner and judge, nothing tuned.**
+
+- Scanner: commit `881b2107df39a9076a69e7246ecf38becd3b145c`, built as for the
+  test half. `cigua` SHA-256
+  `ad6a33bc23c6521925052e16cd0db85b1d50b374c9e93ce1baf1b960959c1957`,
+  `cigua-agent-config-scanner`
+  `f22ccc9947dc80c8b49a1472586b3dd9335aeb7ae506d7ee53f7ab7f9ed88ed0`,
+  `cigua-pickle-scanner`
+  `f4ddf75c5d3ecdc7e5fef53f117807717c410a6a556f537aed0cc11446595949`.
+- Judge: the code and the prompt of that commit, never run and never tuned on
+  anything. The prompt (`adapters/outbound/skilljudge/rubric.md`, last changed
+  in `3e372d82`) has SHA-256
+  `77a3c9f0dbbf5c69f29e04621d2987ba03691bfe46cefb72dc0837e67dee5b2d`.
+- Settings as built in: `claude-haiku-5-5`, effort `medium`, `max_tokens`
+  8192, at most 100,000 estimated input tokens a skill, the built-in price
+  table, redaction on, a skill with a critical finding of a rule not sent.
+
+**Sets.**
+
+- **Primary:** the 28 skills of the test half ([`set1/split.tsv`](set1/split.tsv)).
+- **Secondary:** all 69 unseen skills of set 1: those 28 and the 41 unseen
+  skills of the half to read. The rules of `881b2107` were written from those
+  41, so the rules' figures on 69 are tuned; the judge was not tuned on them,
+  but it is told the rules' findings. The untuned figure of rules on 69 is the
+  first report's, and is given beside them.
+- **Harmless:** as many harmless published skills as malicious ones judged, 69
+  ([`set1/harmless.tsv`](set1/harmless.tsv), rows `sample`; the first 28 are
+  the match for the primary set). The population is the 559 new published
+  skills of
+  [fix round 5](../../../bench/reports/2026-12-29-malskillbench-round-5.md),
+  each content once, without the 6 that its report labels attack samples of
+  Cisco's skill-scanner: 553. They are sorted by the SHA-256 of
+  `wild judge, harmless side, 2026-12-30: ` and the content digest
+  ([`judgeset.py pick`](judgeset.py)); the first 69 are the sample. Other test
+  cases of that scanner's repository can be among them and may well be attacks:
+  the figures are given with and without that repository.
+- **Trial, not scored:** the next 20 of the same order, for the cost of a
+  skill.
+
+Each skill is one folder, named as the dataset names an entry (account,
+repository, skill; the published skills are named the same way, so that a name
+does not tell the two sides apart). The judge is told that name. Each folder is
+scanned alone with `-no-indicators`, once, by
+[`../skill-judge/run.py`](../skill-judge/run.py).
+
+**Order and budget.** A cap of 9 USD on one ledger shared by every scan
+(`--judge-budget-usd 9`, `--judge-ledger`). The order is the trial, the 28,
+the 69 harmless, the other 41, then the planted attacks below. If the money
+ends, what is left out is left out by this order, and within a set by the name
+of the folder, never by a result.
+
+**Counting.** The gate fails on a high or critical finding, with and without
+the judge. For each set: the rules alone; rules plus judge, where the judge's
+`malicious` (`CG-SC-012`, high) fails the gate and `suspicious` (`CG-SC-013`,
+medium) does not, both counts given ("malicious" and "malicious or
+suspicious"); skills not sent because a rule is critical, skills with no
+verdict, skills judged in part and skills the model declined, all counted and
+none dropped; Wilson 95% intervals; exact McNemar against Cisco's
+skill-scanner with data flow on the same 28 and 69, from the verdicts of the
+earlier reports; harmless skills failing the gate with and without the judge;
+the dollars spent.
+
+**Once.** The judge makes up to four attempts at a request by itself. No skill
+is run again, except one that got no verdict because of a fault outside the
+judge (the tunnel, the proxy, the sign-in, a script of this test): such a
+skill is run again once, the report names the fault, and what it cost first
+stays counted. The result is published whatever it shows, and is never
+credited to the default scan.
+
+**Where, and with what network.** A worker of the AWS sandbox with no cloud
+credential and no instance role, the samples as files of mode 600 in
+`/work/judge`, never run, deleted when the run ends. The rules' condition "a
+container with no network" cannot hold for the judge as such, since it sends
+the text of each skill to Anthropic. It holds as far as this: the scan runs in
+a container with `--network none` and the skills mounted read-only, and the one
+way out is a unix socket mounted into it. A relay in the container carries
+loopback port 18443 to that socket; an SSH reverse tunnel carries the socket to
+a proxy on the maintainer's machine ([`judge_proxy.py`](judge_proxy.py)),
+which forwards only `POST /v1/messages` for this model, adds the credential and
+follows no redirect. No credential is on the worker: the token it holds is a
+random string that only the proxy takes. A judge's report and a scan's output
+quote skills, so they stay on the worker; what comes back is made by
+[`judgeset.py reduce`](judgeset.py): names, digests, counts, labels from fixed
+lists, finding ids and dollars.
+
+**Planted attacks, ordered the same day, after the wild sets.** The money left
+is spent on planted attacks of MaliciousSkillBench, reported apart and labelled
+development data. The order named the SkillHarm attacks of the benchmark's
+development half. The labels (`benchmark_manifest.csv`, no skill text) show
+that all 728 SkillHarm skills (`SRC009`) are in the test split, so that sample
+does not exist. SkillHarm has since been given a development half of its own:
+the addition "SkillHarm in two halves" of the
+[skill benchmark protocol](../skills/PROTOCOL.md), branch
+`backlog/planted-attacks-study`, commit `8ddf8dc4`
+(`hack/eval/skills/skillharm-split.tsv`, `split.py`). Nothing of its unread
+half is unpacked, read or sent.
+
+- **SkillHarm sample:** ids of the read half (465 skills of 132 families),
+  sorted by the SHA-256 of `wild judge, planted attacks, 2026-12-30: ` and the
+  id; the first `n`. Whole packages, as `split.py unpack` writes them.
+- **Harmless side:** `n` harmless skills of the benchmark's development half
+  (`label` 0, train or validation), sorted by the SHA-256 of the same words and
+  the id; the first `n`. The benchmark publishes no package for a harmless
+  skill, so each is its `SKILL.md` alone, and the two sides are not like for
+  like: a false-alarm count on a single file says less than one on a package.
+- **Size:** `n` is the smaller of 465 and what the money left pays for, at
+  twice the measured cost of a skill so far, for both samples of this list. It
+  is written here before the first request of a planted skill.
+- **A second sample, if money is left after that,** of the planted attacks of
+  the development half proper (`SRC010` and `SRC013`, train and validation),
+  by the same hash order, whole packages, 100 skills, its own line. `SRC010`
+  is SkillTrustBench, whose 556 cases for its leaderboard stay sealed: a
+  `SRC010` skill, harmless or planted, is taken only when its `SKILL.md` is
+  byte for byte that of a development case of SkillTrustBench, and a planted
+  one only when every file of its package is that case's file at that path.
+  Nothing sealed is opened for the comparison. The rules of `881b2107` were
+  changed on the benchmark's training part and on SkillTrustBench's
+  development cases, so their figure here is tuned.
+
+The order of spending: the trial, the 28, the harmless sample of 69, the other
+41 unseen, the SkillHarm sample, its harmless side, the second sample. The
+counting is that of the wild sets.
