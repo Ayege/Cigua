@@ -280,10 +280,14 @@ Rules:
    two tools, and counts by rule id which rules fire. Its output holds ids,
    labels, rule ids and severities, and no text.
 5. The result is published whatever it shows.
+6. The first look kept severities and no rule ids. To say which rules moved,
+   `2fb76ede` is built again and run on the same files only for its rule ids;
+   its severities are compared with the kept ones as a check that the files
+   are the same. The table of the first look stays the kept one.
 
 ```sh
 python3 -I score.py FILES test RUN --cigua BIN
 python3 -I score.py FILES development RUN --cigua BIN
-python3 -I second.py FILES RUN FIRST OUT --cigua BIN
+python3 -I second.py FILES RUN FIRST OUT --cigua BIN --first-cigua OLDBIN
 python3 -I report.py OUT/development.tsv OUT/test.tsv
 ```
