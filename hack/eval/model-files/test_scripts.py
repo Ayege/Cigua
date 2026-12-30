@@ -842,6 +842,13 @@ class Round6(unittest.TestCase):
                         print(json.dumps({"tool": t, "group": r["group"], "dir": r["dir"], "out": said[t]}), file=raw)
         return score
 
+    def test_a_template_the_reader_cannot_follow_is_not_one_that_jinja_refuses(self):
+        """Both of Cigua's messages say "not valid Jinja"; only the medium one says that Jinja refuses the template."""
+        refused = lambda said: any(m in said for m in round6.REFUSED)  # noqa: E731
+        self.assertFalse(refused("chat template file " + scanner.TEMPLATE_UNSURE))
+        self.assertTrue(refused("tokenizer chat template " + scanner.TEMPLATE_REFUSED))
+        self.assertTrue(refused("__metadata__ 'k' holds template code that is not valid Jinja"))
+
     def test_a_function_is_found_by_its_name_in_the_bytes(self):
         kd = "sklearn.neighbors._kd_tree.newObj"
         self.assertEqual(set(round6.FUNCTIONS), set(scanner.SAFE_FUNCTIONS) | set(scanner.NEWOBJ_FUNCTIONS))
