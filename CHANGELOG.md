@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (console: an unclassified tool is reviewed before approval, and three smaller fixes from a UI review, 2026-12-30)
+
+- **Approving a call of a tool no class names now takes two steps, as for a privileged tool.** The guard treats such a tool as privileged (ADR-0016), but its card said "Not classified" and offered **Approve once**, which made an unknown tool look safer than the guard's rule for it. The card now says "Unclassified; treated as privileged by the guard", the button is **Review and approve**, and the confirm page says no class names the tool. Tools classed `read`, `write` or `egress` are still approved in one step: classify every tool so approvers confirm only where it matters. When the console cannot read the policies, it asks to confirm.
+- The navigation's "Menu" toggle on small screens is a `<details>` element, no longer a checkbox: a screen reader announces a collapsed or expanded disclosure. Still no script.
+- The search box hints at what it finds: "Search: CG-PI-001, spiffe://…, GHSA-…, a policy", as the UX spec said.
+- The setup strip's button to a source's card reads **View setup**, not "Connect", and Settings says that a source is connected by a flag or Helm value and a restart, not in the browser.
+- `hack/console-check.sh` and guide 7 with its test follow the new approval step.
+
 ### Changed (license: Apache-2.0 again, with a NOTICE file for attribution, 2026-12-30)
 
 - **Cigua is open source under Apache-2.0, no longer AGPL-3.0-only** ([ADR-0095](docs/adr/0095-apache-license-with-attribution.md), which supersedes the license part of ADR-0082). Anyone may run it, change it, ship it in a product or host it, without publishing their source. No version was published under AGPL-3.0.

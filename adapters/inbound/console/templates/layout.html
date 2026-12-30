@@ -15,7 +15,7 @@
 <div class="shell">
 <aside class="side">
   <a class="brand" href="/"><img src="/static/logo-dark.svg" alt="Cigua home" width="112" height="28"></a>
-  <input type="checkbox" id="navt" class="navt"><label for="navt" class="navl">Menu</label>
+  <details class="navd"><summary class="navl">Menu</summary>
   <nav aria-label="Console" class="nav">
     {{range .Nav}}{{$g := .}}
     {{if .Collapsible}}<details class="nav-more"{{if .Open}} open{{end}}><summary class="nav-group">{{.Label}}</summary>{{range .Items}}{{template "navlink" (list . $.Active)}}{{end}}</details>
@@ -26,13 +26,14 @@
     <a href="/sources"{{if eq .Active "sources"}} class="on" aria-current="page"{{end}}><span class="ico-gear" aria-hidden="true"></span>Settings</a>
     <span class="ver">v{{.Version}}</span>
   </div>
+  </details>
 </aside>
 <div class="main-col">
 <header class="topbar">
   <form class="gsearch" method="get" action="/search" role="search" aria-label="Search the console">
-    <label class="sr" for="gq">Search findings, agents, policies, assets and advisories</label>
+    <label class="sr" for="gq">Search findings, detection ids, agents, advisories, policies</label>
     <span class="ico-search" aria-hidden="true"></span>
-    <input id="gq" type="search" name="q" placeholder="Search findings, agents, policies…" autocomplete="off" spellcheck="false" accesskey="k">
+    <input id="gq" type="search" name="q" placeholder="Search: CG-PI-001, spiffe://…, GHSA-…, a policy" autocomplete="off" spellcheck="false" accesskey="k">
   </form>
   <div class="who">
     {{if ne .User.Name "local"}}<span class="who-name"><span class="sr">Signed in as </span>{{.User.Name}}</span>{{end}}

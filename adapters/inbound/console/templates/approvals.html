@@ -17,7 +17,7 @@
       <h3 id="ap-{{.ID}}-h">{{.Tool}} <span class="muted">on {{.Server}}</span></h3>
       <div class="meta-line">
         <span>Agent <a href="/activity?agent={{.Agent}}" title="{{.Agent}}">{{agentName .Agent}}</a></span>
-        <span>{{if .Privileged}}<span class="status t-warn">Privileged tool</span>{{else}}<span class="tag">{{classLabel .Class}}</span>{{end}}</span>
+        <span>{{if not .Class}}<span class="status t-warn">Unclassified; treated as privileged by the guard</span>{{else if .Privileged}}<span class="status t-warn">Privileged tool</span>{{else}}<span class="tag">{{classLabel .Class}}</span>{{end}}</span>
         <span>Requested {{template "ago" .Created}}</span>
       </div>
       <div class="why"><h4 class="args-h" id="why-{{.ID}}">Why was this held?</h4>{{template "hold" .Hold}}</div>

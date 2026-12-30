@@ -557,7 +557,7 @@ it.
 
 <sub><b>Preview.</b> The runtime guard with the example profile of <a href="examples/guard/config">examples/guard/config</a> and the OWASP Coraza + CRS, Presidio and Hugging Face detectors, recorded with <a href="hack/demo">hack/demo</a>.</sub>
 
-<img src="docs/assets/guides/07-approvals-flow.png" alt="Cigua web console, Approvals page: a refund call held by information-flow control, with the two arguments that came from a tool result and the buttons Deny and Approve once" width="900">
+<img src="docs/assets/guides/07-approvals-flow.png" alt="Cigua web console, Approvals page: a refund call held by information-flow control, with the two arguments that came from a tool result and the buttons Deny and Review and approve" width="900">
 
 <sub><b>Preview.</b> The web console (<code>cigua ui</code>) on a tool call that flow control held: the card names the arguments that came from untrusted content, the tool result they came from, and what approving lets run. Recorded in <a href="docs/guides/07-console.md">guide 7</a>; more pictures in the <a href="docs/console.md">console page</a>.</sub>
 
