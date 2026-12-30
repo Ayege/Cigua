@@ -333,3 +333,46 @@ when the host is `127.0.0.1`, `localhost` or `::1`, and refuses any other. The
 address changes where a request goes and nothing of what is in it. The settings
 compare, the report's compare and the refusal of every other argument are as
 before.
+
+## Amendment 6 (2026-12-30): the judge of the sealed run was not tuned again on the new rules
+
+Added in the commit of [`FROZEN.md`](FROZEN.md). The sealed section of the
+[rules protocol](../malskillbench/PROTOCOL.md#the-sealed-run-skilltrustbenchs-556-cases-scored-once)
+refers to this note, and its order opens, lists and hashes the sealed archive
+only after that commit.
+
+**Departures from this protocol.**
+
+- **Not tuned again.** The rules have changed, and this protocol then asks for
+  the judge to be tuned again. It was not. The judge was in fact never tuned:
+  its prompt and settings are those of commit `a8368077`.
+- **`model` and `effort` are the built-in defaults,** `claude-haiku-5-5` and
+  `medium`. No comparison on the development cases picked them.
+- **No judge numbers on the development cases, and no run-to-run agreement.**
+  The development cases were not run in steps, all 4,964 were not judged, and
+  the 200 cases were not judged three times. The money approved for the judge
+  does not pay for it.
+
+**What the judge had already been sent.** The planted-attack run of 2026-12-30
+([report](../../../bench/reports/2026-12-30-wild-skills-judge.md)) sent it
+skills that are development cases of this benchmark, reached through
+MaliciousSkillBench: 92 whole packages and 451 `SKILL.md` files. Nothing of the
+judge or of the rules was changed from its answers. No sealed case was among
+them.
+
+**What was run on the development cases with the frozen files,** on 2026-12-30,
+in a container with no network:
+
+- `run --mode judge --dry-run --frozen FROZEN.md` against the fake server, on
+  10 development cases, the first by the SHA-256 of
+  `skill judge, dev check, 2026-12-30: ` and the case's name: 10 requests, the
+  settings compare passed.
+- `estimate` on all 4,964 development cases as staged: 5,034 skills, 118 that
+  would be judged in part, 1 too large, at most 129.41 USD if every request
+  cost its reservation and no skill were skipped.
+- The same 10 cases judged, `--frozen FROZEN.md`: the settings and the binaries
+  compared before the first request and after each case with no difference; 10
+  judged (1 with files left out, 5 with values redacted), 10 requests, 0.0117
+  USD.
+
+No figure from these was used to change anything.
