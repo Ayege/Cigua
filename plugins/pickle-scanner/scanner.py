@@ -45,7 +45,8 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   operators, filters and statements to the places that read an attribute by a
   computed name, and what cannot be followed there is reported (high),
   ONNX external data that points outside the model directory, a TensorFlow
-  graph (``.pb``, ``.pbtxt``) that holds a WriteFile or ReadFile operation
+  graph (``.pb``, ``.pbtxt``) that holds a WriteFile, ImmutableConst or
+  ReadFile operation
 * safetensors headers (any ``.safetensors`` file, or a file whose head reads
   as one): the length, JSON, dtypes, shapes and offsets the loader checks,
   every byte after the header in exactly one tensor, and ``__metadata__``
@@ -58,7 +59,7 @@ Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema
                       text passed to a class or a container as described
                       above; an import of a module shipped with the model;
                       bytes after a joblib array that could not be read;
-                      ONNX path traversal; TensorFlow WriteFile; invalid safetensors header; not
+                      ONNX path traversal; TensorFlow WriteFile or ImmutableConst; invalid safetensors header; not
                       scanned (attributes.not_scanned: too large, encrypted,
                       unreadable, nested too deep): an unscanned file fails the
                       gate, it is never read as clean
@@ -4439,6 +4440,11 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         if data.find(b"WriteFile") >= 0:
             add("high", "TensorFlow graph holds a WriteFile operation: running the model writes a file "
                         "the publisher chose", "WriteFile")
+        elif data.find(b"ImmutableConst") >= 0:
+            # Only the converter for memory-mapped mobile models writes this
+            # operation, and its output is a package, not a plain graph.
+            add("high", "TensorFlow graph holds an ImmutableConst operation: running the model maps a file "
+                        "the publisher chose into memory", "ImmutableConst")
         elif data.find(b"ReadFile") >= 0:
             add("medium", "TensorFlow graph holds a ReadFile operation: running the model reads a file "
                           "the publisher chose", "ReadFile")

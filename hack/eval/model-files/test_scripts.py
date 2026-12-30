@@ -31,6 +31,7 @@ import reanswer  # noqa: E402
 import round4  # noqa: E402
 import round5  # noqa: E402
 import round6  # noqa: E402
+import round7  # noqa: E402
 import scanner  # noqa: E402  (round4 puts its directory on the path)
 import score  # noqa: E402
 import tables  # noqa: E402
@@ -924,6 +925,28 @@ class Round6(unittest.TestCase):
                 round6.report(os.path.join(out, "round6.tsv"), [used], [])
             self.assertIn("HEADLINE. Safe files: 3", said.getvalue())
             self.assertIn("| cigua | all | 3 | 3 | 0 | 0 | 0 | 1 of 3 |", said.getvalue())
+
+    def test_round_7_goes_on_where_round_6_stopped(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            patches, asked, _, seen, used = self.world(d)
+            out, read = os.path.join(d, "out"), os.path.join(d, "read.tsv")
+            with open(read, "w", encoding="utf-8") as f:
+                f.write("source\tpath\tbytes\tanswer\tfunctions\nk/0\ta.joblib\t1\tnames none\t\n")
+            score = self.score({"n/3": ["cigua"]}, ())
+            with contextlib.ExitStack() as stack:
+                for p in patches:
+                    stack.enter_context(p)
+                stack.enter_context(mock.patch.multiple(round6, listed=round6.listed, **{k: getattr(round6, k) for k in round7.SETTINGS}))
+                stack.enter_context(mock.patch.multiple(round5, NATURAL=round5.NATURAL, NATURAL_ARGS=round5.NATURAL_ARGS))
+                stack.enter_context(mock.patch.multiple(round7, START=2, STOP=9))
+                stack.enter_context(mock.patch.object(round3, "scorer", lambda out, options: score))
+                stack.enter_context(mock.patch.object(sys, "argv", ["round7.py", "run", out, seen, read, used, "--", "--cigua", "x"]))
+                self.assertEqual(round7.main(), 0)
+            rows = tables.read(os.path.join(out, "round7.tsv"))
+            self.assertEqual([(r["group"], r["source"]) for r in rows],
+                             [("natural-template", "n/2"), ("natural-pickle", "n/3"), ("sklearn-functions", "k/1"), ("sklearn-functions", "k/2"),
+                              ("sklearn-functions", "z/1")], "rank 1 and 2, the archives and what round 6 read are left out")
+            self.assertNotIn("k/0", {r for r, _ in asked})
 
     def test_it_stops_before_the_disk_is_full_and_goes_on(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):

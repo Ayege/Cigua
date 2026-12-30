@@ -2180,7 +2180,12 @@ class StructuralTest(ContentSniffingTest):
                          "a length written in two bytes is the same graph")
         self.assertEqual(self.scan("graph.pbtxt", b'node { name: "n" op: "WriteFile" }'), [("CG-SC-001", "high")])
         self.assertEqual(self.scan("saved_model.pb", node(b"ReadFile")), [("CG-SC-001", "medium")])
-        self.assertEqual(self.scan("saved_model.pb", node(b"MatMul") + node(b"SaveV2")), [])
+        # The file is named in an attribute; a graph may hold both reads.
+        region = b"*\x23\n\x12memory_region_name\x12\r\x12\x0b/etc/passwd"
+        self.assertEqual(self.scan("saved_model.pb", node(b"ImmutableConst") + region), [("CG-SC-001", "high")])
+        self.assertEqual(self.scan("saved_model.pb", node(b"ReadFile") + node(b"ImmutableConst")), [("CG-SC-001", "high")])
+        self.assertEqual(self.scan("graph.pbtxt", b'node { name: "n" op: "ImmutableConst" }'), [("CG-SC-001", "high")])
+        self.assertEqual(self.scan("saved_model.pb", node(b"MatMul") + node(b"SaveV2") + node(b"Const")), [])
         self.assertEqual(self.scan("notes.txt", b"WriteFile"), [])
         self.assertIn(("CG-SC-001", "high"),
                       self.scan("model.zip", zip_of({"m/saved_model.pb": node(b"WriteFile")})))
