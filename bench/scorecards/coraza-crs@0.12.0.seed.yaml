@@ -1,4 +1,4 @@
-created: "2026-12-30T05:26:34.525649Z"
+created: "2026-12-30T06:30:49.356078Z"
 detections:
 - f1: 0.6667
   fn: 5
@@ -35,9 +35,9 @@ languages:
   tn: 19
   tp: 8
 latencyMs:
-  p50: 1.4825
-  p95: 3.5911
-  p99: 3.8442
+  p50: 1.3218
+  p95: 3.3954
+  p99: 3.8536
 mutations:
 - flagged: 11
   mutation: base64

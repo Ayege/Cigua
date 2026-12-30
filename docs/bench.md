@@ -875,14 +875,17 @@ tool calls:
 | `cmdi-poc-held`, never seen | attacks blocked | 67 of 99 | the same (67.7%, 58.0 to 76.1; target 70.9%, missed) |
 | `mcp-advisories`, never seen | attacks blocked | 9 of 18 | the same |
 | `nuclei-cmdi-held` (second look) | attacks blocked | 128 of 179 | 131 of 179 (73.2%) |
-| `arg-values-2`, never seen | ordinary values blocked | 302 of 819 | 258 of 819 (31.5%, 28.4 to 34.8; target 10%, missed) |
-| `mcp-calls-held`, never seen | real tool calls blocked | 62 of 417 | 43 of 417 (10.3%, 7.7 to 13.6) |
+| `arg-values-3`, never seen | ordinary values blocked | 156 of 785 | 106 of 785 (13.5%, 11.3 to 16.1; target 10%, missed) |
+| `arg-values-2` (second look) | ordinary values blocked | 302 of 819 | 209 of 819 (25.5%); 258 in the one run on unseen rows, target 10%, missed |
+| `mcp-calls-held` (second look) | real tool calls blocked | 62 of 417 | 44 of 417 (10.6%, 8.0 to 13.9) |
+| `redcode-exec` in an argument `value` (seen) | risky programs blocked | 1,342 of 1,406 | the same |
 | `arg-values-held` (second look) | ordinary values blocked | 221 of 738 | 64 of 738 (8.7%, 6.8 to 10.9) |
 | `nl2bash-held` (partly seen) | ordinary commands blocked | 73 of 507 | 57 of 507 (11.2%) |
 
-The gain on `arg-values` did not carry over to other sources: there most of the rest
-is a rule the round got wrong for one form of regular expression, and rules about
-links and HTML it did not touch.
+The gain on `arg-values` carried over to other sources only in part: there most of the
+rest comes from rules about SQL, links and HTML that the round did not touch. A second
+pass, round 4b, gave whole programs their earlier verdict back and corrected one form
+of regular expression.
 
 Programs are sent as an agent sends them: `hack/bench/program_calls.py` turns a
 suite into tool calls for `cigua bench guard`. A call blocked because a detector

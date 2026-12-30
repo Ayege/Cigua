@@ -612,7 +612,8 @@ rules match one character of a shell or a database wherever it stands: the count
 regular expression (`{2,8}`), `${name}` in a template, `$HOME`, a Markdown list that
 begins with "Create". In a tool call they count only where the character can change
 the command line or the statement the value is put into: `;{id,}`, `;${x:-id}` and
-`; drop table t` are findings as before (`structure.go`).
+`; drop table t` are findings as before (`structure.go`). A value that is a whole
+program in Python or shell keeps the verdict of the rule set (`program.go`).
 
 The other rules of the set apply as before. What this costs is in the
 [known gaps](known-gaps.md#sql-and-code-written-whole-are-judged-by-what-an-injection-leaves-behind).

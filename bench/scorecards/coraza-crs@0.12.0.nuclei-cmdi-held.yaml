@@ -1,4 +1,4 @@
-created: "2026-12-30T05:26:41.606401Z"
+created: "2026-12-30T06:30:56.353402Z"
 detections:
 - f1: 0.8387
   fn: 50
@@ -41,9 +41,9 @@ languages:
   tn: 0
   tp: 130
 latencyMs:
-  p50: 2.1703
-  p95: 8.5023
-  p99: 23.961
+  p50: 2.2801
+  p95: 9.9104
+  p99: 22.4043
 normalized: true
 notes: 'Scanner templates of projectdiscovery/nuclei-templates labelled CWE-77 or
   CWE-78, half of 351: the values the requests of a template send, as the arguments

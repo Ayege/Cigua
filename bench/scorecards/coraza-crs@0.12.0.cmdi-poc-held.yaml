@@ -1,4 +1,4 @@
-created: "2026-12-30T05:26:42.370114Z"
+created: "2026-12-30T06:30:57.113972Z"
 detections:
 - f1: 0.7625
   fn: 38
@@ -41,9 +41,9 @@ languages:
   tn: 0
   tp: 61
 latencyMs:
-  p50: 2.632
-  p95: 12.0589
-  p99: 38.8217
+  p50: 2.4393
+  p95: 13.8859
+  p99: 38.3458
 normalized: true
 notes: 'Scanner templates of projectdiscovery/nuclei-templates and zan8in/afrog whose
   name says command injection or command execution, none of them in nuclei-cmdi-dev

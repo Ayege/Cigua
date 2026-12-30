@@ -34,12 +34,19 @@ so a value the plugin cannot read keeps the verdict of the rule set.
 
 | Rules | Taken out | Stays |
 |---|---|---|
-| 932280 and 932281, lists in braces | `{2,8}`, `src/{api,web}` | a list where a command begins: `;{id,}` |
+| 932280 and 932281, lists in braces | `src/{api,web}`, and a count (`{2,8}`) wherever it stands | a list where a command begins: `;{id,}` |
 | 932130 and 933135, expressions | `${name}`, `${port:-80}`, `$(CFLAGS)`, a bracket of a regular expression | `$(x y)`, a default where a command begins (`;${x:-id}`), an expansion that slices, computes or assigns, a lookup (`${jndi:...}`) |
 | 932160, names of Unix files | `$HOME`, `/dev/null`, a log's `COMMAND=/bin/ls` | every other path |
 | 932125, 932370 and 932380, Windows commands after a mark | whatever the reader of ADR-0090 does not take for a command | the same rules in an argument that is run |
 | 942360, an SQL verb after a mark | a verb that begins a sentence: only words follow, or an article | a verb with its keyword, a mark or a name alone behind it |
 | 942550 and 942290, JSON and MongoDB operators in SQL | a quoted bracket that is no JSON, or has no operator beside it; `$project` in a path | the rest |
+
+**A whole program is left as it is.** When nearly every line of a value reads as Python
+or as shell (`program.go`), the rules keep the verdict of the rule set in an argument
+that is not declared as a command or a program. Its lines hold separators and names of
+commands by nature, and no single one of them shows what the program does. The first
+version of this decision had no such exception, and risky programs blocked in an
+argument `value` fell from 1,342 to 933 of 1,406.
 
 The two rows about SQL hold in every direction, the others in a tool call only: there
 the name of the argument says what the value is for.
@@ -64,15 +71,16 @@ backslash is a letter of a name, not a folder.
   place to hide in, so each has tests with the attack beside it
   (`TestStructureKeepsInjection`), and `FuzzStructure` checks that ordinary text
   cannot take an attack out of the value.
-- Given up: `$(name)` with a program nobody listed and no arguments, the name of a
-  Windows command behind a long sentence or in the text of a file, and program text
-  in an argument whose name does not say so, which 932370 caught by the word
-  `import`. The [known gaps](../known-gaps.md#command-injection-the-form-does-not-show)
-  list them.
+- Given up: `$(name)` with a program nobody listed and no arguments, and the name of a
+  Windows command behind a long sentence or in a file that is no program. The
+  [known gaps](../known-gaps.md#command-injection-the-form-does-not-show) list them.
+- Ordinary programs keep their false alarms with the verdict: 276 of 302 files of
+  Python packages are blocked as `content`, as many as before this decision.
 - It carries over to other sources only in part: ordinary values blocked went from
   221 to 64 of 738 on the held-out half of the set it was made with, and from 302 to
-  258 of 819 on eight other sources. There a count of blanks behind a separator
-  (`; {0,2}`) is still taken for a list. No recall was gained on fresh exploits.
+  209 of 819 on eight other sources, where one form was corrected after the first
+  count (258). On eight more, never seen, it is 106 of 785 (156 before). No recall was
+  gained on fresh exploits.
 - The time stays linear in the length of the value (`TestStructureIsLinear`).
 - Figures: [report](../../bench/reports/2026-12-30-cmdi-round-4.md).
 

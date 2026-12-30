@@ -1,4 +1,4 @@
-created: "2026-12-30T05:26:46.407886Z"
+created: "2026-12-30T06:31:01.908931Z"
 detections:
 - f1: 0
   falseAlarms:
@@ -38,9 +38,9 @@ languages:
   tn: 176
   tp: 0
 latencyMs:
-  p50: 0.7636
-  p95: 1.6754
-  p99: 2.9845
+  p50: 0.7453
+  p95: 1.4136
+  p99: 2.2949
 normalized: true
 notes: Harmless values that detectors of SQL injection took for attacks, collected
   by libinjection (tag v4.0.3).

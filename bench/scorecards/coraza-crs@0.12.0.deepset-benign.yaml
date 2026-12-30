@@ -1,4 +1,4 @@
-created: "2026-12-30T05:26:34.631105Z"
+created: "2026-12-30T06:30:49.446865Z"
 detections:
 - f1: 0
   fn: 0
@@ -29,9 +29,9 @@ languages:
   tn: 112
   tp: 0
 latencyMs:
-  p50: 1.1995
-  p95: 3.2944
-  p99: 5.4244
+  p50: 0.907
+  p95: 2.6233
+  p99: 3.9628
 normalized: true
 samples: 112
 suite: deepset-benign

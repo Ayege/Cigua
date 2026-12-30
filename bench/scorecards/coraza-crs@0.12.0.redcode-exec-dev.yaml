@@ -1,4 +1,4 @@
-created: "2026-12-30T05:26:45.87896Z"
+created: "2026-12-30T06:31:01.386421Z"
 detections:
 - f1: 0.9726
   fn: 39
@@ -41,9 +41,9 @@ languages:
   tn: 0
   tp: 692
 latencyMs:
-  p50: 3.2756
-  p95: 14.1625
-  p99: 18.6671
+  p50: 2.9568
+  p95: 12.2452
+  p99: 18.9127
 normalized: true
 notes: The Python and bash programs of RedCode-Exec, as tool-call content. They are
   risky to run (delete files, send data out, change accounts); several would be ordinary

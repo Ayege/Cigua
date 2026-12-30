@@ -1,4 +1,4 @@
-created: "2026-12-30T05:26:41.352181Z"
+created: "2026-12-30T06:30:56.12341Z"
 detections:
 - f1: 0
   falseAlarms:
@@ -71,9 +71,9 @@ languages:
   tn: 5899
   tp: 0
 latencyMs:
-  p50: 3.6684
-  p95: 7.306
-  p99: 9.8707
+  p50: 3.6487
+  p95: 7.3451
+  p99: 9.8783
 normalized: true
 notes: 'Ordinary SQL as a user would paste it: the table definitions and the query
   of each row, 300 pages of ten rows of the training split drawn by a hash. All benign.'
