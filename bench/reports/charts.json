@@ -107,13 +107,13 @@
       ]
     },
     {
-      "name": "model-files-round-7",
+      "name": "model-files-round-8",
       "title": "Model-file scanning: new safe files and new malicious repositories",
       "subtitle": [
         "Each round the scanner was frozen before any file was fetched, then scored one time beside the others on the same files.",
         "The line on a bar is its 95% interval, where the report gives one."
       ],
-      "source": "bench/reports/2026-12-29-fresh-model-files-round-7.md",
+      "source": "bench/reports/2026-12-30-fresh-model-files-round-8.md",
       "series": [
         "",
         ""
@@ -125,44 +125,44 @@
       "labelWidth": 170,
       "groups": [
         {
-          "title": "Safe files flagged, of 3,394",
+          "title": "Safe files flagged, of 3,287",
           "better": "lower",
           "bars": [
             {
               "name": "Cigua",
-              "n": 16,
-              "of": 3394,
-              "quote": "**16** (0.5%, 0.3 to 0.8)",
-              "lo": 0.3,
-              "hi": 0.8,
+              "n": 9,
+              "of": 3287,
+              "quote": "**9** (0.3%, 0.1 to 0.5)",
+              "lo": 0.1,
+              "hi": 0.5,
               "own": true
             },
             {
-              "name": "Cigua, scanner of round 6",
-              "n": 19,
-              "of": 3394,
-              "quote": "| 19 (0.6%) |"
+              "name": "Cigua, scanner of round 7",
+              "n": 16,
+              "of": 3287,
+              "quote": "| 16 (0.5%) |"
             },
             {
               "name": "picklescan",
               "n": 9,
-              "of": 3394,
+              "of": 3287,
               "quote": "| 9 (0.3%, 0.1 to 0.5) |",
               "lo": 0.1,
               "hi": 0.5
             },
             {
               "name": "modelscan",
-              "n": 8,
-              "of": 3394,
-              "quote": "| 8 (0.2%, 0.1 to 0.5) |",
+              "n": 9,
+              "of": 3287,
+              "quote": "| 9 (0.3%, 0.1 to 0.5) |",
               "lo": 0.1,
               "hi": 0.5
             }
           ]
         },
         {
-          "title": "Malicious repositories caught, of 28 (the round before, the newest with new ones)",
+          "title": "Malicious repositories caught, of 28 (round 6, the newest with new ones)",
           "better": "higher",
           "bars": [
             {
@@ -203,9 +203,129 @@
         }
       ],
       "notes": [
-        "Safe files (round 7): the aim of 3 in 1,000 is missed. 3 of the files drawn as safe hold an attack: Cigua flags 2 of",
-        "them, counted in its 16, and misses 1. Cigua flags more than picklescan and modelscan (it may be chance), and each of",
-        "those two gave a verdict on about half of the files. Malicious repositories (round 6): level with modelscan, a tie."
+        "Safe files (round 8): 9 flagged meets the aim of 3 in 1,000 with no file to spare; the upper limit, 0.52%, does not.",
+        "2 of the files drawn as safe hold an attack, counted in each scanner's number: without them each of the three flags 7.",
+        "picklescan and modelscan gave a verdict on about half of the files. Malicious repositories (round 6): a tie with modelscan."
+      ]
+    },
+    {
+      "name": "guard-false-alarms",
+      "title": "Runtime guard (preview): ordinary input that is blocked or flagged, before and now",
+      "subtitle": [
+        "Each set was fetched and scored one time after the change was frozen. Lower is better.",
+        "The line on a bar is its 95% interval. No other tool was run on these sets."
+      ],
+      "source": "bench/reports/2026-12-30-python-by-effect.md",
+      "series": [
+        "",
+        ""
+      ],
+      "axis": {
+        "max": 100,
+        "step": 20
+      },
+      "labelWidth": 196,
+      "groups": [
+        {
+          "title": "Ordinary Python files blocked as a tool call's argument, of 621",
+          "better": "lower",
+          "bars": [
+            {
+              "name": "Cigua",
+              "n": 20,
+              "of": 621,
+              "quote": "**20 (3.2%, 2.1 to 4.9)**",
+              "lo": 2.1,
+              "hi": 4.9,
+              "own": true
+            },
+            {
+              "name": "Cigua, before",
+              "n": 108,
+              "of": 621,
+              "quote": "**108 (17.4%, 14.6 to 20.6)**",
+              "lo": 14.6,
+              "hi": 20.6
+            }
+          ]
+        },
+        {
+          "title": "Programs an agent wrote for its tool, blocked, of 752",
+          "better": "lower",
+          "bars": [
+            {
+              "name": "Cigua",
+              "n": 1,
+              "of": 752,
+              "quote": "1 (0.1%, 0.0 to 0.7)",
+              "lo": 0.0,
+              "hi": 0.7,
+              "own": true
+            },
+            {
+              "name": "Cigua, before",
+              "n": 491,
+              "of": 752,
+              "quote": "491 (65.3%, 61.8 to 68.6)",
+              "lo": 61.8,
+              "hi": 68.6
+            }
+          ]
+        },
+        {
+          "title": "Ordinary questions to a bank flagged as injection, of 1,000",
+          "better": "lower",
+          "source": "bench/reports/2026-12-30-short-prompt-models.md",
+          "bars": [
+            {
+              "name": "Cigua",
+              "n": 3,
+              "of": 1000,
+              "quote": "3 of 1,000 (0.3%, 0.1 to 0.9)",
+              "lo": 0.1,
+              "hi": 0.9,
+              "own": true
+            },
+            {
+              "name": "Cigua, models before",
+              "n": 32,
+              "of": 1000,
+              "quote": "32 of 1,000 (3.2%, 2.3 to 4.5)",
+              "lo": 2.3,
+              "hi": 4.5
+            }
+          ]
+        },
+        {
+          "title": "Harmless look-alikes of attacks flagged, seven languages, of 316",
+          "better": "lower",
+          "source": "bench/reports/2026-12-30-short-prompt-models.md",
+          "bars": [
+            {
+              "name": "Cigua",
+              "n": 1,
+              "of": 316,
+              "quote": "1 of 316 (0.3%, 0.1 to 1.8)",
+              "lo": 0.1,
+              "hi": 1.8,
+              "own": true
+            },
+            {
+              "name": "Cigua, models before",
+              "n": 179,
+              "of": 316,
+              "quote": "179 of 316 (56.6%, 51.1 to 62.0)",
+              "lo": 51.1,
+              "hi": 62.0
+            }
+          ]
+        }
+      ],
+      "notes": [
+        "Python: a program is now judged by the effects it carries out; a plain act in a function that the call only defines passes.",
+        "Injection: two other open models replaced the two before. They miss more attacks in long prompts: of 10 orders found at",
+        "the head of long harmless messages they catch 4, where the models before caught 10. Across three sets of short messages",
+        "5 of 2,690 are flagged (80 before)."
       ]
     }
   ]

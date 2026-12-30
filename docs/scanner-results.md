@@ -25,9 +25,9 @@ the comparisons behind it, by area, with the caveats of each.
 |---|---|---|---|
 | Malicious model repositories caught, of 56 new ones ([report](../bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
 | The same, 28 further ones ([round 6](../bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 28 | modelscan 28 (picklescan 25) | Level |
-| Safe model files flagged, of 3,394 new ones, the newest round ([round 7](../bench/reports/2026-12-29-fresh-model-files-round-7.md)) | 16 (0.5%; 2 of them hold an attack, without them 14, 0.4%; a third attack in the set is missed) | modelscan 8 (0.2%), picklescan 9 (0.3%), each with a verdict on about half of the files | Behind |
-| The same in the round before, of 1,126 ([round 6](../bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 5 (0.4%) | picklescan 0, modelscan 1 (0.1%) | Behind |
-| The same in the three rounds before that, of 3,186 ([round 2](../bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](../bench/reports/2026-12-21-fresh-model-files-round-3.md), [round 5](../bench/reports/2026-12-28-fresh-model-files-round-5.md)) | 37 (1.2%) | modelscan 10 (0.3%), picklescan 11 (0.3%) | Behind |
+| Safe model files flagged, of 3,287 new ones, the newest round ([round 8](../bench/reports/2026-12-30-fresh-model-files-round-8.md)) | 9 (0.3%; 2 of them hold an attack, without them 7, 0.2%) | modelscan 9 and picklescan 9 (0.3%), each with a verdict on about half of the files | Level |
+| The same in the round before, of 3,394 ([round 7](../bench/reports/2026-12-29-fresh-model-files-round-7.md)) | 16 (0.5%) | modelscan 8 (0.2%), picklescan 9 (0.3%) | Behind |
+| The same in the four rounds before that, of 4,312 ([round 2](../bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](../bench/reports/2026-12-21-fresh-model-files-round-3.md), [round 5](../bench/reports/2026-12-28-fresh-model-files-round-5.md), [round 6](../bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 42 (1.0%) | modelscan 11 (0.3%), picklescan 11 (0.3%) | Behind |
 
 ### MCP servers: every comparison
 
@@ -52,8 +52,8 @@ the comparisons behind it, by area, with the caveats of each.
 | SkillHub skills flagged, of 1,438 new ones; a lower bound, as the set leaves out skills that need an account or a key (the same report of fix round 4) | 33 (2.3%) | not run | No comparison |
 | Published skills flagged, of 540 from 40 other repositories, rules of fix round 3 ([report](../bench/reports/2026-12-29-malskillbench-round-3.md)) | 23 (4.3%) | Cisco skill-scanner 77 (14.3%) | Ahead |
 | Published skills flagged, of 744 from 40 other repositories, rules of fix round 2 ([report](../bench/reports/2026-12-28-published-skills.md)) | 11 (1.5%) | Cisco skill-scanner 35 (4.7%) | Ahead |
-| Malicious skills caught, MaliciousSkillBench, of 839 ([report](../bench/reports/2026-12-20-malicious-skill-bench.md), earlier rules) | 43 (5%) | Cisco skill-scanner 173 (20.6%) | Behind |
-| Harmless skills flagged, MaliciousSkillBench, of 545, earlier rules | 34 | Cisco skill-scanner 22 | Behind |
+| Malicious skills caught, MaliciousSkillBench, of 839, whole package ([first report](../bench/reports/2026-12-20-malicious-skill-bench.md), [second look](../bench/reports/2026-12-30-malicious-skill-bench-second-look.md)) | 63 (7.5%; second look, rules of `8a675233`). 43 (5%; first look, earlier rules) | Cisco skill-scanner 173 (20.6%) | Behind at both looks |
+| Harmless skills flagged, MaliciousSkillBench, of 545 (the same two reports) | 14 (second look, rules of `8a675233`; not held out: a fix was made from these files). 34 (first look, earlier rules) | Cisco skill-scanner 22 | Behind at the first look. Fewer at the second, within chance (p = 0.06), and not counted as a lead |
 
 - **NVIDIA's SkillSpector** is not in the "best other scanner" column: it was
   [scored later](../bench/reports/2026-12-28-malskillbench-skillspector.md) on
@@ -93,8 +93,10 @@ the comparisons behind it, by area, with the caveats of each.
 - **Three rounds of single fixes did not lower that rate on new skills.** Each
   time the rules of the round before flagged one skill more on the same set:
   24 against 23 of 540, 25 against 24 of 662, 26 against 25 of 559. An earlier
-  set gave 11 of 744, and SkillHub 33 of 1,438. Whether a finding that rests
-  on words alone should stay below the gate is an open design question.
+  set gave 11 of 744, and SkillHub 33 of 1,438. A finding that rests on
+  words alone keeps failing the gate (decided 2026-12-30): 6 of the 14 false
+  alarms rest on words alone, and below the gate attacks written only as
+  instructions would pass ([detection strategy](detection-strategy.md)).
 - **Earlier rules:** not measured again with the rules of 2026-12-28.
 
 
@@ -109,16 +111,21 @@ and its report disagree.
 - **Skills:** on Datadog's malicious skills from the wild
   ([wild set 1](../bench/reports/2026-12-29-wild-skills-set-1.md)) Cigua catches
   11 of the 69 skills of unseen campaigns, the fewest of the scanners run.
+  Rules written since for such skills catch no more on the half of the set
+  kept for them
+  ([1 of 28, against 8 for Cisco](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
   On the newest published skills it fails 25 of 559, 14 of them false
   alarms, where the rules of the round before fail 26
   ([fix round 5](../bench/reports/2026-12-29-malskillbench-round-5.md)); the
   aim of at most 1 in 100 was missed and is replaced, for now, by this
   measured rate.
-- **Model files:** 16 of 3,394 new safe files flagged, against an aim of 3
-  in 1,000; 2 of the 16 hold an attack, and a third attack in the set is
-  missed ([round 7](../bench/reports/2026-12-29-fresh-model-files-round-7.md)).
-  All 28 new malicious repositories of the round before were caught, level
-  with modelscan
+- **Model files:** 9 of 3,287 new safe files flagged (0.3%, 0.1 to 0.5), as
+  many as picklescan and modelscan; 2 of the 9 hold an attack. The aim of 3
+  in 1,000 is met by the point estimate, by one file, and not by the upper
+  limit of 0.52%
+  ([round 8](../bench/reports/2026-12-30-fresh-model-files-round-8.md)).
+  All 28 new malicious repositories of round 6 were caught, level with
+  modelscan
   ([round 6](../bench/reports/2026-12-29-fresh-model-files-round-6.md)).
 
 Not drawn, because they are not first looks or are older:
@@ -138,8 +145,8 @@ before).
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/charts/model-files-round-7-dark.svg">
-  <img src="assets/charts/model-files-round-7.svg" alt="Bar chart. Safe model files flagged in round 7, of 3,394: Cigua 16 (0.5%, 95% interval 0.3 to 0.8), Cigua's scanner of round 6 19 (0.6%), picklescan 9 (0.3%), modelscan 8 (0.2%). Malicious repositories caught in round 6, of 28: Cigua 28, modelscan 28, ModelAudit 27, picklescan 25, fickling 6." width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/charts/model-files-round-8-dark.svg">
+  <img src="assets/charts/model-files-round-8.svg" alt="Bar chart. Safe model files flagged in round 8, of 3,287: Cigua 9 (0.3%, 95% interval 0.1 to 0.5), Cigua's scanner of round 7 16 (0.5%), picklescan 9 (0.3%), modelscan 9 (0.3%). Malicious repositories caught in round 6, of 28: Cigua 28, modelscan 28, ModelAudit 27, picklescan 25, fickling 6." width="800">
 </picture>
 
 ### Progress on the practice data
@@ -231,8 +238,10 @@ Cisco's range is its rules alone and its rules with data flow.
   744; none was an attack). On three newer sets, where the others were not
   run, 24 of 662, 33 of 1,438 and, with the rules of today, 25 of 559 (4.5%, 14
   of them false alarms) failed the gate. Not everywhere: on
-  MaliciousSkillBench, measured with earlier rules, Cigua flagged more
-  harmless skills than Cisco's scanner ([results](#agent-skills-every-comparison)).
+  MaliciousSkillBench Cigua flagged more harmless skills than Cisco's scanner
+  at the first look, with earlier rules (34 against 22). With the rules of
+  `8a675233` it flags 14, on files a fix was made from
+  ([results](#agent-skills-every-comparison)).
 - **Ahead on attacks written only as instructions:** half are caught, where
   the other two catch about one in ten or less. Cigua reads a skill's prose
   sentence by sentence for orders an ordinary skill does not give
@@ -456,13 +465,30 @@ once on 2026-12-29, three times as many, to test the aim of 0.3%
   0.8)**, picklescan 9, modelscan 8. Without three files that hold
   an attack it is 14 of 3,391 (0.41%, 0.25 to 0.69). That is lower than the 37 of 3,186 of rounds 2, 3 and 5
   (p = 0.002) and the same as round 6 (p = 1).
-- `typing.Any`, a name with no behaviour, causes 5 of the 14 false alarms.
+- `typing.Any`, a name with no behaviour, causes 5 of the 14 false alarms. It and the
+  causes of 6 more are fixed since, which these files cannot show for new ones.
 - **B689 holds** for the 6 functions that a file names: 28 files of 27 publishers, none
   flagged for that cause. The other 6 functions were named by no file.
 - **No attack is lost:** all 56 malicious repositories of the first round are caught, a
   check on files the scanner was improved on.
 - **One new attack is missed:** a TensorFlow graph among the files drawn as safe reads
   `/etc/passwd` with `ImmutableConst`. modelscan misses it too; Hugging Face flags it.
+
+An [eighth round](../bench/reports/2026-12-30-fresh-model-files-round-8.md) scored new files once on
+2026-12-30, drawn as in the seventh from the next ranks
+([ROUND-8.md](../hack/eval/model-files/ROUND-8.md)):
+
+- **The point estimate meets the aim, by one file; the upper limit does not.** Of 3,287
+  files Cigua flags **9 (0.27%, 0.14 to 0.52)**, picklescan 9, modelscan 9. Two of
+  the 9 are test attacks that all three flag; without them each flags 7 (0.21%).
+- **Lower than the scanner of round 7 on the same files**, which flags 16 (p = 0.016),
+  and lower than rounds 2, 3 and 5 (each p = 0.002 or less) and than the five earlier
+  rounds together (p = 0.003). Against rounds 6 and 7 it may be chance.
+- The other 7: four chat templates the reader cannot follow (B682), two saved
+  `datasets` objects and one part of a split file.
+- **The fix for `typing.Any` holds:** 6 files of 4 publishers name it, none is flagged.
+- **No attack is lost:** all 56 malicious repositories of the first round are caught.
+  No attack among the new files is known to be missed.
 
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
@@ -473,7 +499,8 @@ an attack. In the fifth it flags 7 of 855 (Cigua 9, the other two 5), 2 of them 
 fixtures. In the sixth it
 flags 24 of 939 (Cigua 4, modelscan 1, picklescan 0), none an attack. In the seventh it
 flags 31 of 2,875 (Cigua 14, picklescan 9, modelscan 8), 2 of them attacks, of which
-Cigua catches one.
+Cigua catches one. In the eighth it
+flags 18 of 2,849 (Cigua 6, picklescan 7, modelscan 7), none of them an attack.
 
 Second, files that Cigua was improved on, so this table says what it covers
 now and not how it does on new ones. On attacks made to get past a scanner
@@ -526,17 +553,23 @@ any other scanner run on them (18 to 22 at their own gates). It misses all 39 sk
 campaign that tell the reader to install a program from an outside web page
 before use. The label of those 69 skills is Datadog's and was not checked.
 Nine rules written since for such skills are frozen and
-[counted on seen data only](../bench/reports/2026-12-30-wild-attack-rules.md); they have no figure on
-unseen skills yet.
+[counted on seen data](../bench/reports/2026-12-30-wild-attack-rules.md). On the half of the set kept
+for them they catch 1 of 28, as the rules before them do, against 8 for Cisco's skill-scanner with
+data flow ([second look](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
 
 **The check of agent skills is not good enough to rely on.** On a
-[public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md) that
-nobody here tuned on, it catches 43 of 839 malicious skills (5%) and flags 34
-of 545 harmless ones (6%). Cisco's skill-scanner, rules only, catches 65 and
-flags 22. It finds crude attacks, such as a reverse shell or hidden text, and
-misses instructions that sound reasonable. Since then it reads every file of a
-skill, and on 2,687 published skills not seen before it fails 79 at the gate
-(2.9%); what it catches did not change. On the same
+[public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md), at
+the first look, with the rules of 2026-12-20 and nothing tuned on it, it
+caught 43 of 839 malicious skills (5%) and flagged 34 of 545 harmless ones
+(6%). At a [second look](../bench/reports/2026-12-30-malicious-skill-bench-second-look.md),
+with the rules of `8a675233`, it catches 63 (7.5%) and flags 14 (2.6%). The
+second is not a held-out result: the first fix round was made from the first
+report's false alarms and missed packages. Cisco's skill-scanner, rules only,
+catches 65 from `SKILL.md` alone and 173 with the whole package, and flags 22.
+Cigua finds crude attacks, such as a reverse shell or hidden text, and misses
+instructions that sound reasonable. Since the first look it reads every file of
+a skill, and on 2,687 published skills not seen before it failed 79 at the gate
+(2.9%, rules of `d1ae3f56`, which caught what the first look did). On the same
 skills Cisco's skill-scanner fails 101 and agent-audit 158, but Cigua's rules
 were tuned on skills like them and theirs were not.
 
@@ -644,8 +677,10 @@ that repository.)
 - **Three rounds of single fixes did not lower the rate on new skills:** 23 of
   540 against 24 with the rules before, 24 of 662 against 25, 25 of 559 against
   26. On 2026-12-30 the maintainer replaced the aim of 1 in 100 by the measured
-  rate for now. Whether a finding from words alone stays below the gate is
-  undecided.
+  rate for now, and decided that a finding from words alone keeps failing
+  the gate: 6 of the 14 false alarms rest on words alone, so the change would
+  leave 1.4%, and attacks written only as instructions would pass
+  ([detection strategy](detection-strategy.md)).
 
 The lists below are those of the second look.
 

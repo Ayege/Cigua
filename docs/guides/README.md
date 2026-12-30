@@ -36,6 +36,7 @@ not part of v0.1.
 ### How-tos for contributors and maintainers
 
 Tasks for people who change Cigua: a plugin, the catalog, a rule, a provider, a release.
+Guides 10, 14, 16, 17 and 20 extend a preview.
 
 | # | Guide | You will | Time |
 |---|---|---|---|
@@ -90,6 +91,10 @@ same order and checks the output the guide shows. Run them all with:
 make docs-test
 ```
 
+Ids, times, paths and hashes differ from run to run, and `...` or `…` marks
+something left out or shortened, so your output will not match a block
+character for character: the tests check the parts that stay the same.
+
 ## Update or add a guide
 
 The Markdown files in this folder are the only source. The same files show
@@ -118,7 +123,7 @@ To add a guide, also:
   Troubleshooting, What you learned and Next steps;
 - add a test script `hack/docs/guides/NN-name.sh` that starts with
   `source "$(dirname "$0")/lib.sh"` and ends with `pass`;
-- add the guide to the table above and to `nav` in
+- add the guide to its table above and to `nav` in
   [`mkdocs.yml`](../../mkdocs.yml).
 
 ## Publish
