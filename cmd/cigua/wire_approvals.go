@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/scanapi"
@@ -47,8 +48,7 @@ func runApprovals(op string) func(context.Context, *cli.Env, []string) int {
 // JSON answer indented: 0 on success, 1 on an error status, 2 when the call
 // fails. as names the approver on a keyless local API.
 func callAPI(ctx context.Context, env *cli.Env, api, method, path string, body []byte, as string, keyVars ...string) int {
-	c := &scanapi.Client{BaseURL: api, Token: firstKey(env, keyVars...)}
-	b, code, err := c.Raw(ctx, method, path, body, http.Header{"X-Cigua-Approver": {as}})
+	b, code, err := apiClient(env, api, 0, keyVars...).Raw(ctx, method, path, body, http.Header{"X-Cigua-Approver": {as}})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
 		return 2
@@ -63,6 +63,22 @@ func callAPI(ctx context.Context, env *cli.Env, api, method, path string, body [
 	}
 	return 0
 }
+
+// apiClient is the one client of the commands that call a guard or a worker:
+// the first set key of keyVars, https or loopback only unless
+// CIGUA_ALLOW_INSECURE_HTTP=1, no redirect followed and a capped answer.
+// timeout 0 keeps the client's default.
+func apiClient(env *cli.Env, api string, timeout time.Duration, keyVars ...string) *scanapi.Client {
+	c := &scanapi.Client{BaseURL: api, Token: firstKey(env, keyVars...), AllowInsecureHTTP: allowInsecureHTTP(env)}
+	if timeout > 0 {
+		c.HTTP = &http.Client{Timeout: timeout}
+	}
+	return c
+}
+
+// allowInsecureHTTP says whether the operator allowed http to a host that is
+// not loopback (a service mesh that encrypts).
+func allowInsecureHTTP(env *cli.Env) bool { return env.Getenv(scanapi.InsecureHTTPEnv) == "1" }
 
 // firstKey is the value of the first of keyVars that is set.
 func firstKey(env *cli.Env, keyVars ...string) string {

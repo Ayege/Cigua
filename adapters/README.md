@@ -72,7 +72,7 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   `app.Uncredited`, ADR-0079), consoledata (the console's read model: Kubernetes, scorecards,
   Prometheus, Scan API, findings store with alert rules and suppressions,
   compliance reports, audit log, threat-intel cache, skill trust),
-  scanapi (Scan API and store client), feedbackfile (reported misses and
+  scanapi (Scan API and store client: https or loopback only unless told otherwise, no redirects, capped answers), feedbackfile (reported misses and
   false positives awaiting review, JSON Lines, ADR-0035), sessionstore
   (per-session features for session assessment, in memory, with a
   contract suite in `sessionstoretest`; ADR-0036),

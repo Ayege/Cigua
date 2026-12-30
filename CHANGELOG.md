@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Security (CLI calls to an API: https only, no redirects, capped answers, 2026-12-30)
+
+- **Breaking: a `cigua` command no longer sends a key over `http` to a host that is not loopback.** `agent quarantine`, `agent release`, `agent grant` and `findings` and `decisions` with `--api` built their own HTTP requests: they accepted any URL, and followed redirects with `CIGUA_APPROVER_KEY` or `CIGUA_QUERY_KEY` attached. `approvals`, `suppressions`, `alerts` and `feedback` refused redirects but accepted `http` anywhere. All of them, and the console's `--scan-api` and `--store-api`, now use one client (`adapters/outbound/scanapi`) with the rule of the Go SDK: `https`, or `http` to loopback, and no redirect. `CIGUA_ALLOW_INSECURE_HTTP=1` allows `http` where a service mesh encrypts; `coverage --scan-api` honours it too. Threat T330.
+- `make test-changed` ran the Python SDK tests without their test dependencies (`uv run pytest`), which fails in a checkout whose environment was never synced; it now runs `uv run --extra dev pytest`, as CI does.
+- **The Helm chart sets `CIGUA_ALLOW_INSECURE_HTTP=1` on the console**, which reaches the guard and the store over `http` at their Services, so an install keeps working. Encrypt that traffic with a mesh.
+- **`cigua agent quarantine`, `release` and `grant` no longer crash on an `--api` value that is not a URL**, and no longer read an answer of any size into memory: an answer over 4 MiB, or one that cannot be read, fails the command. An export (`findings --api`) keeps its 256 MiB cap, and an answer over a cap is now an error where it was cut and used. Messages name the scheme and host of the URL only.
+- **The console's sign-in link was called one-time and is not**: the token signs in until `cigua ui` stops. The code is unchanged (local mode listens on loopback only); the page, the README, the console pages, the C4 model and the threat model now say what it is.
+
 ### Changed (license: Apache-2.0 again, with a NOTICE file for attribution, 2026-12-30)
 
 - **Cigua is open source under Apache-2.0, no longer AGPL-3.0-only** ([ADR-0095](docs/adr/0095-apache-license-with-attribution.md), which supersedes the license part of ADR-0082). Anyone may run it, change it, ship it in a product or host it, without publishing their source. No version was published under AGPL-3.0.

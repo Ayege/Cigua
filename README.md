@@ -572,7 +572,7 @@ previews from a source build (`make build`):
 hack/demo/start-stack.sh   # Coraza + CRS, Presidio + HF models, mock LLM/MCP, local guards
 hack/demo/guard-demo.sh    # prompt injection, PII redaction, command injection, topics
 hack/demo/agent-demo.sh    # MCP goal hijack, AgentPolicy, zero trust
-./bin/cigua ui --config examples/guard/config   # the console: prints a one-time link
+./bin/cigua ui --config examples/guard/config   # the console: prints its sign-in link
 ```
 
 On a new kind cluster (Docker, kind, Helm, kubectl, curl and Python 3), one

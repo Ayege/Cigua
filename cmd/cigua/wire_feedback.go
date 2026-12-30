@@ -16,7 +16,6 @@ import (
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/feedbackfile"
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
-	"github.com/ayege/cigua/adapters/outbound/scanapi"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/bench"
 	"github.com/ayege/cigua/core/app"
@@ -242,11 +241,7 @@ func listFeedback(ctx context.Context, env *cli.Env, api, file string, status do
 	if api == "" {
 		return feedbackUC(env, file).List(ctx, status)
 	}
-	k := env.Getenv("CIGUA_APPROVER_KEY")
-	if k == "" {
-		k = env.Getenv("CIGUA_QUERY_KEY")
-	}
-	c := &scanapi.Client{BaseURL: api, Token: k}
+	c := apiClient(env, api, 0, "CIGUA_APPROVER_KEY", "CIGUA_QUERY_KEY")
 	b, code, err := c.Raw(ctx, http.MethodGet, "/v1/feedback?status="+url.QueryEscape(string(status)), nil, http.Header{"X-Cigua-Approver": {os.Getenv("USER")}})
 	if err != nil {
 		return nil, err
