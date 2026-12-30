@@ -259,6 +259,13 @@ nothing is measured; the third is proposed.
    and 249 of 5,000 safe ones, on texts that lost their line breaks. 104 of the
    111 missed have no finding of what they do. Its half to read and the test
    half of set 1 are the development data of the next round.
+   **That round, scored 2026-12-30 on set 2's half to test**
+   ([report](../bench/reports/2026-12-30-wild-skills-set-2-test-half.md)):
+   10 of 64 with the rules of `e5b6ca16`, the count of the rules before them
+   (2 gained, 2 lost), against 6 for Cisco's scanner, and 12 of 500 safe
+   skills flagged against 24 before. The pass rule is met with no gain in
+   catches; the model judge's column is not scored yet. The half is seen data
+   now.
 2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
    accepted 2026-12-29): content digests, near copies and addresses of known
    campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).

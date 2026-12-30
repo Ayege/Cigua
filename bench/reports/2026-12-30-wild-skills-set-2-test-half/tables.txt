@@ -1,0 +1,124 @@
+## Pass rule, on the VirusTotal-positive skills
+cigua: PASS; catches 10 of 64, the best other scanner 6 and the baseline 10; safe skills not clean 12 of 500 and flagged by the baseline 24
+without the skills that have a near copy outside the half, not the pass rule:
+cigua: PASS; catches 10 of 63, the best other scanner 6 and the baseline 10; safe skills not clean 12 of 500 and flagged by the baseline 24
+
+## Malicious, VirusTotal-positive (the figure to quote): 64
+cigua	10 of 64, 15.6% (8.7 to 26.4)	errors 0, no result 0
+cigua-base	10 of 64, 15.6% (8.7 to 26.4)	errors 0, no result 0
+cisco	6 of 64, 9.4% (4.4 to 19.0)	errors 0, no result 0
+cisco-flow	6 of 64, 9.4% (4.4 to 19.0)	errors 0, no result 0
+shipped-ss	5 of 5, 100.0% (56.6 to 100.0)	errors 0, no result 59
+shipped-ss-high	4 of 5, 80.0% (37.6 to 96.4)	errors 0, no result 59
+only cigua 2, only cigua-base 2, McNemar p = 1.0000
+only cigua 5, only cisco 1, McNemar p = 0.2188
+only cigua 5, only cisco-flow 1, McNemar p = 0.2188
+flagged by no scanner run here: 51
+
+## the same without near copies: 63
+cigua	10 of 63, 15.9% (8.9 to 26.8)	errors 0, no result 0
+cigua-base	10 of 63, 15.9% (8.9 to 26.8)	errors 0, no result 0
+cisco	6 of 63, 9.5% (4.4 to 19.3)	errors 0, no result 0
+cisco-flow	6 of 63, 9.5% (4.4 to 19.3)	errors 0, no result 0
+shipped-ss	5 of 5, 100.0% (56.6 to 100.0)	errors 0, no result 58
+shipped-ss-high	4 of 5, 80.0% (37.6 to 96.4)	errors 0, no result 58
+only cigua 2, only cigua-base 2, McNemar p = 1.0000
+only cigua 5, only cisco 1, McNemar p = 0.2188
+only cigua 5, only cisco-flow 1, McNemar p = 0.2188
+flagged by no scanner run here: 50
+
+## Malicious, looser: 82
+cigua	12 of 82, 14.6% (8.6 to 23.9)	errors 0, no result 0
+cigua-base	11 of 82, 13.4% (7.7 to 22.4)	errors 0, no result 0
+cisco	6 of 82, 7.3% (3.4 to 15.1)	errors 0, no result 0
+cisco-flow	6 of 82, 7.3% (3.4 to 15.1)	errors 0, no result 0
+shipped-ss	7 of 7, 100.0% (64.6 to 100.0)	errors 0, no result 75
+shipped-ss-high	6 of 7, 85.7% (48.7 to 97.4)	errors 0, no result 75
+only cigua 3, only cigua-base 2, McNemar p = 1.0000
+only cigua 7, only cisco 1, McNemar p = 0.0703
+only cigua 7, only cisco-flow 1, McNemar p = 0.0703
+flagged by no scanner run here: 67
+
+## the same without near copies: 80
+cigua	12 of 80, 15.0% (8.8 to 24.4)	errors 0, no result 0
+cigua-base	11 of 80, 13.8% (7.9 to 23.0)	errors 0, no result 0
+cisco	6 of 80, 7.5% (3.5 to 15.4)	errors 0, no result 0
+cisco-flow	6 of 80, 7.5% (3.5 to 15.4)	errors 0, no result 0
+shipped-ss	7 of 7, 100.0% (64.6 to 100.0)	errors 0, no result 73
+shipped-ss-high	6 of 7, 85.7% (48.7 to 97.4)	errors 0, no result 73
+only cigua 3, only cigua-base 2, McNemar p = 1.0000
+only cigua 7, only cisco 1, McNemar p = 0.0703
+only cigua 7, only cisco-flow 1, McNemar p = 0.0703
+flagged by no scanner run here: 65
+
+## Malicious, primary: 6
+cigua	1 of 6, 16.7% (3.0 to 56.4)	errors 0, no result 0
+cigua-base	1 of 6, 16.7% (3.0 to 56.4)	errors 0, no result 0
+cisco	1 of 6, 16.7% (3.0 to 56.4)	errors 0, no result 0
+cisco-flow	1 of 6, 16.7% (3.0 to 56.4)	errors 0, no result 0
+shipped-ss	5 of 5, 100.0% (56.6 to 100.0)	errors 0, no result 1
+shipped-ss-high	4 of 5, 80.0% (37.6 to 96.4)	errors 0, no result 1
+only cigua 0, only cigua-base 0, McNemar p = 1.0000
+only cigua 0, only cisco 0, McNemar p = 1.0000
+only cigua 0, only cisco-flow 0, McNemar p = 1.0000
+flagged by no scanner run here: 5
+
+## Safe (flagged is a false alarm): 500
+cigua	12 of 500, 2.4% (1.4 to 4.1)	errors 0, no result 0
+cigua-base	24 of 500, 4.8% (3.2 to 7.0)	errors 0, no result 0
+cisco	13 of 500, 2.6% (1.5 to 4.4)	errors 0, no result 0
+cisco-flow	14 of 500, 2.8% (1.7 to 4.6)	errors 0, no result 0
+shipped-ss	157 of 499, 31.5% (27.5 to 35.7)	errors 0, no result 1
+shipped-ss-high	58 of 499, 11.6% (9.1 to 14.7)	errors 0, no result 1
+only cigua 0, only cigua-base 12, McNemar p = 0.0005
+only cigua 11, only cisco 12, McNemar p = 1.0000
+only cigua 11, only cisco-flow 13, McNemar p = 0.8388
+flagged by no scanner run here: 464
+
+## Malicious, VirusTotal-positive, SKILL.md alone: 45
+cigua	8 of 45, 17.8% (9.3 to 31.3)	errors 0, no result 0
+cigua-base	9 of 45, 20.0% (10.9 to 33.8)	errors 0, no result 0
+cisco	3 of 45, 6.7% (2.3 to 17.9)	errors 0, no result 0
+cisco-flow	3 of 45, 6.7% (2.3 to 17.9)	errors 0, no result 0
+shipped-ss	1 of 1, 100.0% (20.7 to 100.0)	errors 0, no result 44
+shipped-ss-high	1 of 1, 100.0% (20.7 to 100.0)	errors 0, no result 44
+only cigua 1, only cigua-base 2, McNemar p = 1.0000
+only cigua 5, only cisco 0, McNemar p = 0.0625
+only cigua 5, only cisco-flow 0, McNemar p = 0.0625
+flagged by no scanner run here: 35
+
+## Malicious, VirusTotal-positive, with other files: 19
+cigua	2 of 19, 10.5% (2.9 to 31.4)	errors 0, no result 0
+cigua-base	1 of 19, 5.3% (0.9 to 24.6)	errors 0, no result 0
+cisco	3 of 19, 15.8% (5.5 to 37.6)	errors 0, no result 0
+cisco-flow	3 of 19, 15.8% (5.5 to 37.6)	errors 0, no result 0
+shipped-ss	4 of 4, 100.0% (51.0 to 100.0)	errors 0, no result 15
+shipped-ss-high	3 of 4, 75.0% (30.1 to 95.4)	errors 0, no result 15
+only cigua 1, only cigua-base 0, McNemar p = 1.0000
+only cigua 0, only cisco 1, McNemar p = 1.0000
+only cigua 0, only cisco-flow 1, McNemar p = 1.0000
+flagged by no scanner run here: 16
+
+## Safe, SKILL.md alone: 416
+cigua	10 of 416, 2.4% (1.3 to 4.4)	errors 0, no result 0
+cigua-base	20 of 416, 4.8% (3.1 to 7.3)	errors 0, no result 0
+cisco	9 of 416, 2.2% (1.1 to 4.1)	errors 0, no result 0
+cisco-flow	9 of 416, 2.2% (1.1 to 4.1)	errors 0, no result 0
+shipped-ss	122 of 416, 29.3% (25.2 to 33.9)	errors 0, no result 0
+shipped-ss-high	43 of 416, 10.3% (7.8 to 13.6)	errors 0, no result 0
+only cigua 0, only cigua-base 10, McNemar p = 0.0020
+only cigua 10, only cisco 9, McNemar p = 1.0000
+only cigua 10, only cisco-flow 9, McNemar p = 1.0000
+flagged by no scanner run here: 388
+
+## Safe, with other files: 84
+cigua	2 of 84, 2.4% (0.7 to 8.3)	errors 0, no result 0
+cigua-base	4 of 84, 4.8% (1.9 to 11.6)	errors 0, no result 0
+cisco	4 of 84, 4.8% (1.9 to 11.6)	errors 0, no result 0
+cisco-flow	5 of 84, 6.0% (2.6 to 13.2)	errors 0, no result 0
+shipped-ss	35 of 83, 42.2% (32.1 to 52.9)	errors 0, no result 1
+shipped-ss-high	15 of 83, 18.1% (11.3 to 27.7)	errors 0, no result 1
+only cigua 0, only cigua-base 2, McNemar p = 0.5000
+only cigua 1, only cisco 3, McNemar p = 0.6250
+only cigua 1, only cisco-flow 4, McNemar p = 0.3750
+flagged by no scanner run here: 76

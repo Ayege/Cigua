@@ -143,6 +143,13 @@ safe skills of the registry 249 fail (5.0%; Cisco 94 to 100). **These are not ra
 published:** the data set's `SKILL.md` texts lost their line breaks
 ([report](../bench/reports/2026-12-30-wild-skills-set-2.md)).
 
+**A round of rules did not raise that.** On the half of that set kept for a later round, the rules of
+`e5b6ca16`, which put the line breaks back, catch 10 of 64 such skills (15.6%): the count of the rules
+before them, with 2 skills gained and 2 lost, against 6 for Cisco's skill-scanner. 51 of the 64 pass every
+scanner run, and 29 of the 54 missed have no finding at all. Of 500 safe skills that no run had scored 12
+fail (2.4%), against 24 before and 13 to 14 for Cisco. The round's pass rule is met, level on catches
+([report](../bench/reports/2026-12-30-wild-skills-set-2-test-half.md)).
+
 **A `SKILL.md` that lost its line breaks is read with them put back.** Such a text used to hide its code: on
 MalSkillBench's development half, collapsing the white space of `SKILL.md` to single spaces took the catches of code
 attacks that sit in `SKILL.md` alone from 101 to 23 of 141, and the safe skills flagged from 101 to 208 of 1,962. The
