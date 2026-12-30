@@ -1,12 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -33,34 +32,38 @@ func guardCall(ctx context.Context, env *cli.Env, apis []string, method, path st
 	if len(apis) == 0 {
 		apis = []string{"http://127.0.0.1:8080"}
 	}
-	key := env.Getenv("CIGUA_APPROVER_KEY")
 	var b []byte
 	if body != nil {
 		b, _ = json.Marshal(body)
 	}
+	header := http.Header{}
+	if u := env.Getenv("USER"); u != "" && env.Getenv("CIGUA_APPROVER_KEY") == "" {
+		header.Set("X-Cigua-Approver", u) // keyless local guard only
+	}
 	rc := 0
 	for _, api := range apis {
-		req, _ := http.NewRequestWithContext(ctx, method, strings.TrimRight(api, "/")+path, bytes.NewReader(b))
-		req.Header.Set("Content-Type", "application/json")
-		if key != "" {
-			req.Header.Set("Authorization", "Bearer "+key)
-		} else if u := env.Getenv("USER"); u != "" {
-			req.Header.Set("X-Cigua-Approver", u) // keyless local guard only
-		}
-		resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		out, code, err := apiClient(env, api, 5*time.Second, "CIGUA_APPROVER_KEY").Raw(ctx, method, path, b, header)
 		if err != nil {
-			fmt.Fprintf(env.Err, "%s: %v\n", api, err)
+			fmt.Fprintf(env.Err, "%s: %v\n", safeURL(api), err)
 			rc = 1
 			continue
 		}
-		out, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		fmt.Fprintf(env.Out, "%s: %d %s\n", api, resp.StatusCode, strings.TrimSpace(string(out)))
-		if resp.StatusCode >= 300 {
+		fmt.Fprintf(env.Out, "%s: %d %s\n", safeURL(api), code, strings.TrimSpace(string(out)))
+		if code >= 300 {
 			rc = 1
 		}
 	}
 	return rc
+}
+
+// safeURL is api for a message: its scheme and host, without the credentials,
+// path or query a URL may carry.
+func safeURL(api string) string {
+	u, err := url.Parse(api)
+	if err != nil || u.Host == "" {
+		return "(invalid URL)"
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func runAgentQuarantine(ctx context.Context, env *cli.Env, args []string) int {

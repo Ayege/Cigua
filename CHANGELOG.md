@@ -15,6 +15,28 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The scripted agent of the release suite answers a call under the id the model gave it, as the provider APIs require; before, it numbered the calls itself and no order rule could be met.
 - Narrowed: B679. The licences of the two other task sets are read (AgentDyn MIT; DecodingTrust-Agent Platform Apache-2.0 but for one GPL-3.0 environment, and it needs Docker and a model); neither has been run.
 
+### Changed (README: shorter, and it leads with what sets Cigua apart, 2026-12-30)
+
+- The README went from 798 to about 470 lines. A new section, "What sets Cigua apart", gives six strengths with their figures (one scan for skills, MCP, model files and secrets; instruction-only attacks; few false alarms; offline rules; a gate for repositories with findings; public scoring with losses) and, beside them, where Cigua is behind. The first picture is the scan, the released part, not the console preview.
+- **Nothing was deleted, it moved.** The per-area result tables, the two charts, the practice data, the flow-control figures and the comparison with two other skill scanners are in [scanner results in detail](docs/scanner-results.md#the-scoreboard-every-row). The short table of gaps opens [known gaps](docs/known-gaps.md#in-short). The README keeps the eight-row results table and five gaps. No figure changed.
+- Removed from the README, kept elsewhere: "What comes next" ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)), the Kubernetes quick-start timings ([test suites](docs/test-suites.md)) and the note on several guards ([operations](docs/operations.md#high-availability)).
+
+### Security (CLI calls to an API: https only, no redirects, capped answers, 2026-12-30)
+
+- **Breaking: a `cigua` command no longer sends a key over `http` to a host that is not loopback.** `agent quarantine`, `agent release`, `agent grant` and `findings` and `decisions` with `--api` built their own HTTP requests: they accepted any URL, and followed redirects with `CIGUA_APPROVER_KEY` or `CIGUA_QUERY_KEY` attached. `approvals`, `suppressions`, `alerts` and `feedback` refused redirects but accepted `http` anywhere. All of them, and the console's `--scan-api` and `--store-api`, now use one client (`adapters/outbound/scanapi`) with the rule of the Go SDK: `https`, or `http` to loopback, and no redirect. `CIGUA_ALLOW_INSECURE_HTTP=1` allows `http` where a service mesh encrypts; `coverage --scan-api` honours it too. Threat T330.
+- `make test-changed` ran the Python SDK tests without their test dependencies (`uv run pytest`), which fails in a checkout whose environment was never synced; it now runs `uv run --extra dev pytest`, as CI does.
+- **The Helm chart sets `CIGUA_ALLOW_INSECURE_HTTP=1` on the console**, which reaches the guard and the store over `http` at their Services, so an install keeps working. Encrypt that traffic with a mesh.
+- **`cigua agent quarantine`, `release` and `grant` no longer crash on an `--api` value that is not a URL**, and no longer read an answer of any size into memory: an answer over 4 MiB, or one that cannot be read, fails the command. An export (`findings --api`) keeps its 256 MiB cap, and an answer over a cap is now an error where it was cut and used. Messages name the scheme and host of the URL only.
+- **The console's sign-in link was called one-time and is not**: the token signs in until `cigua ui` stops. The code is unchanged (local mode listens on loopback only); the page, the README, the console pages, the C4 model and the threat model now say what it is.
+
+### Changed (console: an unclassified tool is reviewed before approval, and three smaller fixes from a UI review, 2026-12-30)
+
+- **Approving a call of a tool no class names now takes two steps, as for a privileged tool.** The guard treats such a tool as privileged (ADR-0016), but its card said "Not classified" and offered **Approve once**, which made an unknown tool look safer than the guard's rule for it. The card now says "Unclassified; treated as privileged by the guard", the button is **Review and approve**, and the confirm page says no class names the tool. Tools classed `read`, `write` or `egress` are still approved in one step: classify every tool so approvers confirm only where it matters. When the console cannot read the policies, it asks to confirm.
+- The navigation's "Menu" toggle on small screens is a `<details>` element, no longer a checkbox: a screen reader announces a collapsed or expanded disclosure. Still no script.
+- The search box hints at what it finds: "Search: CG-PI-001, spiffe://…, GHSA-…, a policy", as the UX spec said.
+- The setup strip's button to a source's card reads **View setup**, not "Connect", and Settings says that a source is connected by a flag or Helm value and a restart, not in the browser.
+- `hack/console-check.sh` and guide 7 with its test follow the new approval step.
+
 ### Changed (license: Apache-2.0 again, with a NOTICE file for attribution, 2026-12-30)
 
 - **Cigua is open source under Apache-2.0, no longer AGPL-3.0-only** ([ADR-0095](docs/adr/0095-apache-license-with-attribution.md), which supersedes the license part of ADR-0082). Anyone may run it, change it, ship it in a product or host it, without publishing their source. No version was published under AGPL-3.0.

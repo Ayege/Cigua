@@ -6,8 +6,8 @@
 //
 // Security (ADR-0012): no inline scripts or styles and no external assets
 // (strict CSP), html/template escaping, CSRF tokens on every POST, and either
-// a trusted gateway identity header (in cluster) or a one-time local token
-// (cigua ui). Read-only API tokens may read /api/v1/ JSON and nothing else.
+// a trusted gateway identity header (in cluster) or a local token made at
+// each start (cigua ui), which signs in until the process stops. Read-only API tokens may read /api/v1/ JSON and nothing else.
 package console
 
 import (
@@ -39,8 +39,10 @@ import (
 
 // Auth decides who the user is.
 type Auth struct {
-	// LocalToken enables local mode: the first request carries ?token=, which
-	// sets an HttpOnly cookie. The user is "local" and may decide approvals.
+	// LocalToken enables local mode: a request that carries ?token= gets an
+	// HttpOnly cookie. The token is not single-use: it signs in until the
+	// process stops, which is why local mode listens on loopback only. The
+	// user is "local" and may decide approvals.
 	LocalToken string
 	// IdentityHeader enables gateway mode: the gateway (Envoy Gateway OIDC)
 	// authenticates users and overwrites this header. Never enable it unless
@@ -96,7 +98,8 @@ var pageTitles = map[string]string{
 	"finding": "Finding", "decision": labelDecision, pageConfirm: "Approve this call?",
 }
 
-// pageConfirm is the confirm step before approving a privileged tool call.
+// pageConfirm is the confirm step before approving a call of a privileged or
+// unclassified tool.
 const pageConfirm = "confirm"
 
 // pageTemplate maps pages that share a template.
@@ -429,7 +432,7 @@ func (s *Server) unauthorized(w http.ResponseWriter) {
 	}
 	msg := "Sign in through your gateway to open the console."
 	if s.Auth.LocalToken != "" {
-		msg = "Open the URL that `cigua ui` printed when it started (it carries a one-time token). Restarting `cigua ui` prints a new one."
+		msg = "Open the URL that `cigua ui` printed when it started (it carries the sign-in token). Restarting `cigua ui` prints a new one."
 	}
 	s.fail(w, http.StatusUnauthorized, "Sign in required", msg)
 }
@@ -697,12 +700,12 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 		back = "/approvals?watch=1"
 	}
 	// A call to a tool its policy classes as privileged (money, identity,
-	// deletion, code execution) is approved in two steps: the first click
-	// shows the call alone, the second approves it.
+	// deletion, code execution), or names in no class, is approved in two
+	// steps: the first click shows the call alone, the second approves it.
 	if d == decisionApprove && r.PostFormValue("confirm") != "1" {
-		if a, ok := s.pendingPrivileged(r.Context(), id); ok {
+		if a, class, ok := s.pendingReview(r.Context(), id); ok {
 			s.render(w, pageConfirm, view{Title: pageTitles[pageConfirm], Active: pageConfirm, Version: s.Version, CSRF: s.csrf(u), User: u,
-				Snap: s.Data.Snapshot(r.Context(), 0), Body: ConfirmView{Approval: a, Hold: activity.Hold(a), Reason: reason, Watch: back != "/approvals"}})
+				Snap: s.Data.Snapshot(r.Context(), 0), Body: ConfirmView{Approval: a, Hold: activity.Hold(a), Reason: reason, Watch: back != "/approvals", Unclassified: class == ""}})
 			return
 		}
 	}
