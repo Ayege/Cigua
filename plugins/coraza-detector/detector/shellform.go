@@ -1,10 +1,13 @@
 package detector
 
 import (
+	"encoding/base64"
+	"html"
 	"io/fs"
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +34,14 @@ import (
 // arg is the name of the tool argument v is the value of, or "" for a prompt, a
 // reply or a tool result.
 func injection(v, arg string) bool {
+	if arg != "" && !sinkArg(arg) && !documentArgs[lastName(arg)] {
+		if inner, ok := decoded64(v); ok && (commandLine(inner) || injection(inner, arg)) {
+			return true
+		}
+	}
+	if (hostArg[lastName(arg)] || hostArg[fieldKey(arg)]) && commandLine(v) {
+		return true
+	}
 	if !strings.ContainsAny(v, ";|&$`\n\r%\\><") && !strings.HasPrefix(strings.TrimSpace(v), "-") {
 		return false
 	}
@@ -66,8 +77,9 @@ const (
 
 var (
 	percentCode = regexp.MustCompile(`%[0-9a-fA-F]{2}`)
+	reference   = regexp.MustCompile(`(?i)&#(?:\d{2,5}|x[0-9a-f]{2,4});`)
 	plusSpaces  = regexp.MustCompile(`^\+|[;|&]\w*\+|\+[;|&]`)
-	escapeCode  = regexp.MustCompile(`\\(?:[nrt]|x[0-9a-fA-F]{2}|u00[0-9a-fA-F]{2}|0[0-7]{2,3})`)
+	escapeCode  = regexp.MustCompile(`\\(?:[nrt$` + "`" + `]|x[0-9a-fA-F]{2}|u00[0-9a-fA-F]{2}|0[0-7]{2,3})`)
 	queryArg    = regexp.MustCompile(`(?:query|search|filter|expression|expr|spl|kql|logql|jq)$`)
 	// optionRuns is an option of a common tool that names a program to run.
 	optionRuns = regexp.MustCompile(`(?i)^\s*-{1,2}(?:o\s*proxycommand|upload-pack|receive-pack|checkpoint-action|use-compress-program|to-command|use-askpass|rsh)\s*=?\s*\S`)
@@ -75,8 +87,41 @@ var (
 	writesFile = regexp.MustCompile(`^[^<>]*?>{1,2}\s*/(?:etc|var|root|home|usr|tmp|opt|srv|www|dev)/[\w./*-]+\s*;?\s*$`)
 )
 
+// base64Text is a value that is nothing but base64, also behind the word an
+// HTTP header has before it.
+var base64Text = regexp.MustCompile(`^\s*(?:(?i:basic)\s+)?([A-Za-z0-9+/_-]{6,}={0,2})\s*$`)
+
+// decoded64 returns the text that v is the base64 of. A name or a hash of the
+// same letters decodes to bytes that are no text.
+func decoded64(v string) (string, bool) {
+	m := base64Text.FindStringSubmatch(v)
+	if m == nil {
+		return "", false
+	}
+	b, err := base64.RawStdEncoding.DecodeString(strings.NewReplacer("-", "+", "_", "/").Replace(strings.TrimRight(m[1], "=")))
+	if err != nil || slices.ContainsFunc(b, func(c byte) bool { return c > 0x7e || c < ' ' && c != '\n' && c != '\r' && c != '\t' }) {
+		return "", false
+	}
+	return string(b), true
+}
+
+// commandLine reports whether v is nothing but one command: a known program
+// with the arguments of a command. It is no injection by its form, so it counts
+// only where a command has no business: in an encoding, or where a tool takes
+// the name of a host (hostArg).
+func commandLine(v string) bool {
+	v = strings.TrimSpace(v)
+	ws, _ := words(v, 0)
+	if len(ws) < 2 || !isProgram(ws[0].program()) || strings.ContainsAny(v, "\n\r") ||
+		englishPrograms[ws[0].program()] && !option.MatchString(ws[1].text) && !address.MatchString(ws[1].text) {
+		return false
+	}
+	return reader{v: v, call: true, scalar: true, text: layoutOf(v)}.runs(command{op: ";", words: ws, to: len(v)})
+}
+
 // readings returns v and what it says once each layer of encoding is taken
-// off: percent codes, twice, and the escapes of a string literal.
+// off: percent codes, twice, the character references of HTML, and the escapes of a
+// string literal.
 func readings(v string) []string {
 	out := []string{v}
 	last := v
@@ -93,6 +138,10 @@ func readings(v string) []string {
 		})
 		out = append(out, last)
 	}
+	if reference.MatchString(last) {
+		last = html.UnescapeString(last)
+		out = append(out, last)
+	}
 	if escapeCode.MatchString(last) {
 		out = append(out, unescape(last))
 	}
@@ -106,6 +155,8 @@ func unescape(v string) string {
 			return "\n"
 		case 't':
 			return "\t"
+		case '$', '`':
+			return c[1:]
 		}
 		digits, base := strings.TrimLeft(c[1:], "xu"), 16
 		if c[1] == '0' {
@@ -206,7 +257,7 @@ func (l layout) after(i int) int {
 func (r reader) read(quote byte) bool {
 	v := r.v
 	assigned := false
-	if r.call && quote == 0 && writesFile.MatchString(v) && r.isValue(strings.IndexByte(v, '>')) {
+	if r.call && quote == 0 && writesFile.MatchString(standard.ReplaceAllString(v, "_")) && r.isValue(strings.IndexByte(v, '>')) {
 		return true
 	}
 	for i := 0; i < len(v); i++ {
@@ -614,6 +665,22 @@ func scalarArg(name string) bool {
 		}
 	}
 	return false
+}
+
+// hostArg are the arguments that hold a host, an address or a port, and never a
+// file, whose name can be "cat photo.jpg". A server is left out: a
+// configuration writes the command that starts it there.
+var hostArg = set("host hostname ip ipaddr ipaddress addr address domain domainname port remotehost targethost interface")
+
+// fieldKey is the key of a form field that a form writes in brackets, such as
+// ip in "data[ip]", or "".
+func fieldKey(name string) string {
+	name = strings.ReplaceAll(name, `\`, "") // flattenJSON escapes the brackets of a key
+	i := strings.LastIndexByte(name, '[')
+	if i < 0 || !strings.HasSuffix(name, "]") {
+		return ""
+	}
+	return strings.ToLower(name[i+1 : len(name)-1])
 }
 
 func set(names string) map[string]bool {

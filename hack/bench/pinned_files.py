@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bench rows from many small files of public repositories, each pinned by its
-commit and its sha256 (docs/bench.md). Five sets come this way:
+commit and its sha256 (docs/bench.md). Six sets come this way:
 
     pinned_files.py pin KIND=OWNER/REPO@COMMIT:FOLDER...   lines for a list
     pinned_files.py urls LIST HALF                          what a half needs

@@ -282,8 +282,13 @@ func TestToolCallSkipSetIsExact(t *testing.T) {
 	for _, c := range []struct{ args, want string }{
 		{`{"path":"report-$(id).txt"}`, "932130"},
 		{`{"path":"/etc/shadow"}`, "932160"},
-		{`{"content":"x;ls -la"}`, "932125"},
-		{`{"query":"x | findstr y"}`, "932370 932380"},
+		// The rules for a Windows command after a separator count where the
+		// reader of the form finds a command too, and in an argument that is
+		// code, which it does not read (separatorRules).
+		{`{"path":"x | findstr /s y C:\\Users"}`, "932370 932380"},
+		{`{"code":"x | findstr y"}`, "932370 932380"},
+		{`{"content":"x;ls -la"}`, ""},
+		{`{"query":"x | findstr y"}`, ""},
 		{`{"command":"cat /etc/group","path":"/etc/shadow"}`, "932160"},
 		{`{"command.":"cat /etc/group"}`, "932160"},
 		{`{"a.command":"cat /etc/group"}`, "932160"},

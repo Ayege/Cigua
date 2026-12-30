@@ -85,6 +85,7 @@ var (
 func programSQL(v string) string {
 	v = arithmetic.ReplaceAllString(v, "_$1")
 	v = sentence.ReplaceAllString(v, "_$1")
+	v = listVerbs(v)
 	return rewriteIfs(v, func(rest string) bool {
 		rest = strings.TrimLeft(rest, " \t\r\n")
 		if !strings.HasPrefix(rest, "(") {
