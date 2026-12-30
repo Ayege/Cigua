@@ -1,0 +1,9 @@
+reason	candidates
+no template	22986
+template seen before	22854
+too large	11353
+GGUF metadata: cut	3740
+counts as seen, which is not wanted here	274
+GGUF metadata: not a GGUF file	32
+curl exit 22	19
+empty	7
