@@ -191,6 +191,25 @@ flow_hits contains sprintf("flow state for %s/%s could not be read (fail closed)
 	input.flow.store_error
 }
 
+# Call order (ADR-0096): a call that an order rule names is held until the
+# guard has seen a result of the rule's earlier tool in this session. It holds
+# a call of any class, since the policy names the tool, and it needs no
+# untrusted content. input.flow.answered is the guard's own record, never the
+# text of a result; without state it is empty, so the call is held.
+flow_hits contains sprintf("call_order: %s/%s may be called only after a result of %s/%s in this session, and the guard has seen none", [call.server, call.tool, rule.after.server, rule.after.tool]) if {
+	some rule in object.get(policy, "call_order", [])
+	matches(rule)
+	not is_prerequisite(rule)
+	not rule.after in object.get(input.flow, "answered", [])
+}
+
+# The earlier tool does not wait for itself, so a rule for every tool ("*")
+# leaves a way to start.
+is_prerequisite(rule) if {
+	call.tool == rule.after.tool
+	rule.after.server in {"*", call.server}
+}
+
 flow := {"mode": flow_mode, "hits": sort([h | some h in flow_hits])}
 
 flow_block if {

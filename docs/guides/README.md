@@ -7,7 +7,7 @@ New to Cigua? Start with [Get started](01-getting-started.md). The guides
 after it stand alone, so you can jump to the one you need:
 
 - **You ship an LLM app:** guides 3, 5 and 13.
-- **You build agents or MCP tools:** guides 4, 9 and 13.
+- **You build agents or MCP tools:** guides 4, 9, 13 and 21.
 - **You own CI or the supply chain:** guides 2, 6, 9 and 11.
 - **You run a platform or security team:** guides 6, 7, 8 and 12.
 - **You want to contribute:** guide 10, then the other [how-tos](#how-tos-for-contributors-and-maintainers), guides 14 to 20.
@@ -32,6 +32,7 @@ not part of v0.1.
 | 11 | [Sign and verify a model](11-sign-and-verify-a-model.md) | Sign a model directory, verify it, and see a changed, added or removed file, an untrusted key and a forged signature fail as CG-SC-003 | 10 min | Preview |
 | 12 | [Search findings and decisions](12-search-findings-and-decisions.md) | Store a guard's findings and decisions, then search, explain, count and export them with `cigua findings` and `cigua decisions` | 15 min | Preview |
 | 13 | [Inspect images, documents and audio](13-inspect-images-documents-and-audio.md) | Attach PDFs and images to prompts and MCP replies, see hidden instructions and personal data in files blocked, and handle parts no extractor can read | 15 min | Preview |
+| 21 | [Try flow control](21-try-flow-control.md) | Watch the local guard pass a clean call, hold one that a web page chose, and release one after an approval | 5 min | Preview |
 
 ### How-tos for contributors and maintainers
 
@@ -66,7 +67,7 @@ Every guide runs locally. You need:
   (cd plugins/coraza-detector && go build -o ../../bin/coraza-detector .)
   ```
 
-  `make build` is enough for guides 1, 2, 6, 8, 11 and 15 to 20; it also builds `toy-detector` and `toy-extractor`, which guides 12 and 13 run. The others also use:
+  `make build` is enough for guides 1, 2, 6, 8, 11 and 15 to 21; it also builds `toy-detector` and `toy-extractor`, which guides 12 and 13 run. The others also use:
   - `cigua-guard`, the in-cluster guard, run locally (guides 3, 4, 7, 12 and 13);
   - `mockllm` and `mockmcp`, small stand-ins for an LLM API and an MCP
     server, so you need no API keys (guides 3, 4, 5, 9, 10 and 14);

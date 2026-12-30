@@ -515,6 +515,13 @@ type AgentPolicySpec struct {
 	// set; the v1 schema drops it.
 	// +kubebuilder:validation:MaxLength=253
 	Profile string `json:"profile,omitempty"`
+	// ApprovedDefinitions are the tool definitions a person reviewed, by
+	// digest (ADR-0083). A call to a listed tool waits for a person, in every
+	// flow mode, when the session was given another definition of it, or none
+	// the guard saw. A tool that is not listed is only reported. cigua policy
+	// tool-digests prints the entries for a tool list.
+	// +kubebuilder:validation:MaxItems=1024
+	ApprovedDefinitions []ApprovedDefinition `json:"approvedDefinitions,omitempty"`
 	// ToolClasses classify tools for information-flow control (ADR-0016).
 	// +kubebuilder:validation:MaxItems=512
 	ToolClasses []ToolClass `json:"toolClasses,omitempty"`

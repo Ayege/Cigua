@@ -312,7 +312,7 @@ func (uc *DecideToolCall) deny(ctx context.Context, v *domain.Verdict, id domain
 
 // flowConfigured reports a policy that uses information-flow control.
 func flowConfigured(ap domain.AgentPolicy) bool {
-	return len(ap.ToolClasses) > 0 || ap.FlowMode != "" || ap.FlowMatch != "" || len(ap.EgressDestinations) > 0
+	return len(ap.ToolClasses) > 0 || ap.FlowMode != "" || ap.FlowMatch != "" || len(ap.EgressDestinations) > 0 || len(ap.CallOrder) > 0 || len(ap.Definitions) > 0
 }
 
 func orStar(s string) string {

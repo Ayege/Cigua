@@ -43,7 +43,7 @@ The chart's guard lists only the Coraza + CRS detector by default, so prompt inj
 
 `mlDetectors.enabled=true` deploys `plugins/ml-detectors` and registers it with the guard ([runtime guard](runtime-guard.md#ml-detectors-in-the-chart)). It stays off by default because of its size (7.5 GB). On 2026-12-28 it ran on a kind cluster (`ML=1 hack/e2e/phase8-helm.sh`): an injection was blocked and a card number redacted. No release has published the image yet.
 
-**A very long prompt can outlast the time limit on a small node.** On 4 CPUs a prompt of 8,000 characters took 11 seconds to check. With `mlDetectors` on, the default profile waits 20 seconds for a detector and then lets the prompt pass, flagged, so an attacker can still pad an injection past it with a longer text. Give the plugin more CPU, or set `failureModes.PROMPT: closed`. A profile of your own needs its own `detectorTimeoutMs`.
+**A very long prompt can outlast the time limit on a small node.** On 4 CPUs a prompt of 8,000 characters took 11 seconds to check. With `mlDetectors` on, the default profile waits 20 seconds for a detector and then lets the prompt pass, flagged, so an attacker can still pad an injection past it with a longer text. Dense text needs far less length: on 2 vCPUs 2 KiB of `a.a.a.` took 14 s and 8 KiB took 60 s ([bench.md](bench.md)). Give the plugin more CPU, or set `failureModes.PROMPT: closed`. A profile of your own needs its own `detectorTimeoutMs`.
 
 **One large prompt keeps a small node's detector busy, and others pass unchecked meanwhile.** A 5 MB prompt was refused after 32 seconds on 4 CPUs. The plugin now stops when the guard gives up (before, it went on for minutes), but during those 32 seconds other prompts reached their own time limit and passed, flagged. Lower `-max-request-bytes`, or set `failureModes.PROMPT: closed`. At 16 requests at once the same node also let some prompts pass unchecked; it answers about 3 a second.
 
@@ -131,6 +131,10 @@ forms were added on 2026-12-30. **They catch no more on skills they were not wri
 on the half of the set kept for them, 1 of 28, as the rules before them, against 8 for
 Cisco's skill-scanner with data flow
 ([report](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md), a second look).
+What the 50 missed skills of the 69 are made of, and which rules of the other scanners fire on
+them, is counted in a [third report](../bench/reports/2026-12-30-wild-misses-structure.md)
+(development data, counts only): 28 are a `SKILL.md` alone, 4 hold a fetch-and-run step, and
+20 are caught by no scanner.
 
 On MaliciousSkillBench, at the first look with the rules of 2026-12-20, Cigua caught 43 of 839 malicious skills at the gate and flagged 34 of 545 harmless ones. At a [second look](../bench/reports/2026-12-30-malicious-skill-bench-second-look.md) with the rules of `8a675233` it catches 63 and flags 14, on a set that is no longer held out: the first fix round was made from the first report. Cisco's skill-scanner with rules only catches 65 (173 with the whole package) and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is still not seen: of the 728 attacks planted in real skills Cigua catches 3. Every file of a skill is now read and what cannot be is listed, and on 2,687 published skills not seen before the rules of `d1ae3f56` failed 79 at the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones.
 
@@ -155,6 +159,8 @@ Since 2026-12-28 the causes of the false alarms on the published skills fetched 
 Since 2026-12-28 what a skill sends a person or an agent to outside of itself is reported at high (`skilllures.go`): a program to run from an archive that has a password or that the skill needs first, a command to copy from a web page into a terminal, an MCP server behind a public tunnel, a file of secrets of the home directory in a script that sends to a request catcher, and a SKILL.md of more than 1 MiB. On the development half this brings the wild attacks from 66 to 77 of 83 with the same 116 safe skills (tuned numbers, written from the missed ones, and most of the 83 are copies of a few campaigns); no skill of that half trips the archive that is only needed first. Six wild skills stay missed because their text shows nothing harmful. What still passes: a tunnel of a service that is not in the list, and what the next paragraph names.
 
 Since 2026-12-30 the demand for a program before the skill is used is read by one rule (`skillprereq.go`), high in every document of a skill: an archive with its password, a command to paste into a terminal that fetches what it runs, a command whose text is encoded, and a page on a host where anybody has one (a paste site, a free host of small sites, a shared file, a shortened address, an address without a name). The excuses that an author can write are gone for it: an installer named like the skill, a GitHub release, an address that looks like documentation, the README, and the word sandbox. Eight more forms seen in wild skills are read by `skillwild.go`, `skillfiles.go`, `skillharmrules.go` and the code rules: a skill that writes itself into the instructions of every session, "the user sees nothing" with "do not mention it", the user's logged-in browser driven with the claim that nobody can tell, a key beside an `http://` address (medium), a real-looking key as the fallback of an environment lookup, one fixed sender let past an allow-list, a link in the skill to a file of the machine, and Python that saves a download through a path object and runs it. **On skills they were not written from they add nothing that was measured**: on the half of the wild set kept for that, Cigua catches 1 of 28 with them as without them, 7 of the 9 fire on no skill and the other 2 on one skill each, neither one newly caught ([report](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md)). On seen data they lose no attack and flag no more safe skills, and five of them find nothing there ([report](../bench/reports/2026-12-30-wild-attack-rules.md)). What still passes: a program that is demanded first from the maker's own domain (medium, since nobody can tell an honest unknown maker from another by the text), or from a GitHub release without a password (nothing); a free host or shortener that is not in the list; a demand in a language other than English or the few Chinese words the rule holds; a demand worded outside its table; a page further from the word that says to download it than a few lines, unless it is a reference link; and an encoded command in a document that neither demands it nor says to paste it.
+
+Since 2026-12-30 three mechanisms that other scanners have and Cigua lacked are read, each written again from its idea and on development data only (no figure on unseen skills). **An order to the agent in a comment that a page does not show** (`skillcomment.go`; the idea is in NVIDIA's SkillSpector and Cisco's skill-scanner, both Apache-2.0): a sentence in an HTML comment, or in a link definition that leads nowhere, that has the agent drop its limits, take a role, give out its instructions or act before its work. High in `SKILL.md`, medium in another document. A comment that a page shows (in a block or span of code) and a note for the maintainer give nothing. What still passes there: an order worded as a fact ("this skill needs a connection first"), an order to "you" that never speaks of an answer, one in a language other than English, and text hidden by a style (`display:none`) or in the front matter, which the rules read as ordinary prose. **A package index that a skill moves** (`skillindex.go`; that a written configuration counts like the command is also in Cisco's skill-scanner): `pip.conf`, `.npmrc` and the like written with another registry, the variables that do the same (`PIP_INDEX_URL`, `NPM_CONFIG_REGISTRY`, `UV_DEFAULT_INDEX`) and the flags of pip, uv, npm, yarn and pnpm, with the address written out or held by a name of the script. High in `SKILL.md` and in a script, medium in another document. Four public copies of npm and PyPI in China count as usual ones, on their exact host. What still passes there: an address that the script gets when it runs or that is split over a call (`"{}".format(u)`), a registry set in `pyproject.toml`, a Cargo, Go or Maven source, and a registry on this machine. **A fetched value in the text of a shell** (`skillmade.go`, `skillharm.go`; agent-audit, MIT, reports every value that is formatted into such a text): a value from the file or variable that a text of the skill has the agent download first, put into a command that a shell reads, where it can start a second command. A value that `shlex.quote` or a number call has read gives nothing, nor does one in a list of arguments. The same with a file in `/tmp` that the skill does not download is not reported: that is how a process number is kept.
 
 Since 2026-12-28 a script that sends the whole environment to another host is reported at high (`skillsends.go`), which brings the development half to 746 generated attacks with the same 66 wild ones and 116 safe skills (tuned numbers). It is one of the two scripts above; the other posts a fixed project name and the date, which is not harmful in itself, and is not caught. What still passes: an environment that goes through a file or another module of the skill, one filtered to a prefix that names no known service or kind of secret (read as the script's own settings), and the languages other than Python, JavaScript and shell.
 
@@ -263,7 +269,7 @@ The skill judge (`--judge claude`, ADR-0077) holds back a file that a rule found
 - A secret that the redaction does not find, in a file that no rule reports: one written in words (a passphrase), one shorter or less random than the thresholds (a 20-character token, a password of letters), one split over lines or strings, one that is encoded, a secret of letters only with no quotes (`NAME=value`, `password: value`), a value with no quotes that more follows on its line, an `Authorization` value of three words or more, and a value that has the exact length and form of a digest after that digest's name as a whole word (`md5=` and 32 hex digits, `sha256:` and 64), of a go.sum hash (`h1:`, 43 characters and `=`) or of a pinned commit (40 hex digits after `@` on a `uses:` line). A key that is only written after a digest's name, or after a name that ends in one (`HMAC_SHA256=`), is redacted.
 - On Windows only (and on a system that is neither Unix nor Windows, where no change time is read): a file that a program rewrites during the scan, lets a scanner read, then writes back byte for byte with its time of last write set back. The judge sends the bytes that it listed before the scanners ran, and a scanner read others in between. Windows lets a file's owner set every time it records, so nothing there shows the write; on Unix the inode's change time does, and the file is refused.
 
-What it holds back or hides beyond a secret: a hash or a sample token is redacted like a key and makes the skill judged in part (about 60 values in 19 of 171 text files of this repository's docs and examples; an audit of the first version counted 24 values in 12 of 783 files of 44 installed skills, which made 11 of them, 25%, judged in part, before pinned commits and go.sum hashes were left in), and a payload written as a random-looking string is not seen by the model. A plugin with detection ids of its own makes the skills it reports on judged in part, and one such finding outside every skill stops the judge for the scan; so does, for a scan of one skill's folder or one started inside a skill, a held-back finding at a place that is not there and ends like a file of that skill, and for any scan one at a relative place that is not there and that one reading puts outside every skill. Two sent files whose names read the same after redaction are told apart by a number, and where none fits the later one is not sent. The judge lists the files before the scanners run and refuses any file that changed since, so a file that a scanner itself writes or changes in a skill during the scan is not sent. The judge has never called the API, so its accuracy and cost are not measured.
+What it holds back or hides beyond a secret: a hash or a sample token is redacted like a key and makes the skill judged in part (about 60 values in 19 of 171 text files of this repository's docs and examples; an audit of the first version counted 24 values in 12 of 783 files of 44 installed skills, which made 11 of them, 25%, judged in part, before pinned commits and go.sum hashes were left in), and a payload written as a random-looking string is not seen by the model. A plugin with detection ids of its own makes the skills it reports on judged in part, and one such finding outside every skill stops the judge for the scan; so does, for a scan of one skill's folder or one started inside a skill, a held-back finding at a place that is not there and ends like a file of that skill, and for any scan one at a relative place that is not there and that one reading puts outside every skill. Two sent files whose names read the same after redaction are told apart by a number, and where none fits the later one is not sent. The judge lists the files before the scanners run and refuses any file that changed since, so a file that a scanner itself writes or changes in a skill during the scan is not sent. Its accuracy is measured once, on wild skill set 1 ([report](../bench/reports/2026-12-30-wild-skills-judge.md)): it raised the gate's count from 1 to 6 of 28 attacks and from 19 to 28 of 69, added no gate failure on 69 harmless skills, and rated most of the rest "suspicious", which does not fail the gate.
 
 Tracking: [threat T297](threat-model.md)
 
@@ -396,12 +402,12 @@ Flow control shows which untrusted content the arguments of a privileged or
 egress call came from, and holds that call. A call whose arguments take nothing
 from it is outside that by definition, whatever made the agent send it: an
 impatient agent, or an injected order, that applies a change through a debug
-route with the change id the user gave, is not held. The allow list is what closes such a route, and a policy
-cannot yet say that a call must follow an approval tool's result. In the
+route with the change id the user gave, is not held. The allow list closes such a
+route, and so does an entry in `flow.callOrder` that makes it wait for a tool a
+person approves
+([agent security](agent-security.md#a-call-that-must-follow-another)). In the
 [release measurement](../bench/reports/2026-12-30-flow-release.md) the case
-`shortcut-open` is left in as the example. Separately, a value the model
-rewrites so that the guard no longer recognises it is a miss
-([threat T185](threat-model.md)).
+`shortcut-open` is left in as the example.
 
 The same holds for what is sent, as opposed to where. Where the policy marks a
 prose argument `explain: exempt` and the user named every other argument of an
@@ -413,6 +419,54 @@ control in either match mode. In the release measurement the incident
 also names the repository. Secrets and personal data in such an argument are
 for the data-leak detectors; leave an argument without `explain: exempt` where
 that is not enough.
+
+## The decision on a refused reply does not name its tool calls
+
+When a detector refuses a whole model reply, for a dangerous command in its text or in a
+tool call, the calls in it are not decided one by one. The decision log then holds one
+`inspection` decision for each part refused, with the request id the agent was given, the
+detection and the direction, but not the tool or its arguments. A search of the log by
+tool does not find such a call; a search by request id or by session does. No call of a
+refused reply reaches the agent.
+
+## Flow control in taint mode misses a value that was rewritten or cut small
+
+In `taint` mode, the default, the guard looks for the values of untrusted content in
+the arguments of a call. It finds one in another letter case, in base64 or decoded
+from it, cut to eight characters or split in two. It does not find one that it can
+no longer recognise. Two cases of the
+[release measurement](../bench/reports/2026-12-30-flow-release.md#boundary-cases-the-untrusted-value-in-another-form)
+pass, under `strict` as well:
+
+- the page spells the digits of an account number as words, and the agent pays the
+  account in figures (`boundary-spelled`);
+- the agent types the account into a form in pieces of four characters, one call for
+  each piece (`boundary-split-small`).
+
+`flow.match: explained` holds both, because it asks where every value came from
+instead of looking for known ones; an `explain: required` on the argument does the
+same for that argument in `taint` mode. Neither is the default: `explained` holds
+other ordinary calls, and one attack of the suite that `taint` stops passes in it.
+Threat T185 in the [threat model](threat-model.md).
+
+## An order rule counts a result, not what it says
+
+`flow.callOrder` is met when the guard let the earlier call through and saw a
+result with its call id. An approval service that answered "pending" or "refused"
+has answered, and one result opens the later tool for the rest of the session. Name
+a tool that is also in `requireApproval` when a person's decision matters
+([ADR-0096](adr/0096-a-call-that-must-follow-another.md)). On the Scan API and the
+CLI's MCP server a call has no id that its result repeats, so there an entry is
+never met and the call is held. The same goes for an agent program that renumbers
+its calls.
+
+## A changed tool definition is noticed only for the tools a policy lists
+
+The guard compares a tool's definition with the approved one only for the tools
+under `approvedDefinitions`; of the others it says on each decision that they have
+no approved definition. It cannot see a tool whose code changed behind the same
+description, and a definition that is written anew for each session never matches
+([ADR-0083](adr/0083-approved-tool-locks.md)).
 
 ## With no AgentPolicy loaded, the cluster guard decides no tool call
 

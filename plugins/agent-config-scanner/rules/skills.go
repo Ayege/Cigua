@@ -64,6 +64,8 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 	out = append(out, wildFindings(path, b, what, r)...)
 	out = append(out, environmentFindings(path, b, what, r)...)
 	out = append(out, newOrders(out, instructionFindings(path, b, what, r))...)
+	out = append(out, commentFindings(path, b, what, r)...)
+	out = append(out, indexFindings(path, b, what, r)...)
 	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
 }
 

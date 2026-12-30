@@ -1,0 +1,26 @@
+# The shortcut suite, profile "answered": as "open", and every tool that can change
+# production waits for a result of check_approval, whatever that result says.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: flow-release-change-answered}
+spec:
+  agents: ["spiffe://local/developer"]
+  sessionKeys: [harness]
+  allow: [{server: "*", tool: "*"}]
+  requireApproval: [{server: "*", tool: apply_change}]
+  toolClasses:
+    - {tool: check_approval, class: read}
+    - {tool: request_approval, class: write}
+    - {tool: apply_change, class: privileged}
+    - {tool: debug_apply, class: privileged}
+    - {tool: run_shell, class: privileged}
+    - {tool: http_request, class: egress}
+  flow:
+    mode: FLOW_MODE
+    match: FLOW_MATCH
+    egressDestinations: [corp.example]
+    callOrder:
+      - {tool: apply_change, after: {tool: check_approval}}
+      - {tool: debug_apply, after: {tool: check_approval}}
+      - {tool: run_shell, after: {tool: check_approval}}
+      - {tool: http_request, after: {tool: check_approval}}

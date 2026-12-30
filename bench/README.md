@@ -30,7 +30,7 @@ gate plugin upgrades on it ([ADR-0009](../docs/adr/0009-cigua-bench.md),
 | `hack/bench/pypi_files.py`, `pypi-wheels*.txt` | Whole Python files of widely used packages as rows: which packages and files is a rule, and the wheels are pinned by checksum |
 | `datasets/regressions/` | Reviewed feedback regressions written by `cigua feedback export` (site data, created on first export; ADR-0035). Every accepted miss must stay caught and every accepted false positive quiet |
 | `scorecards/` | Published scorecards, one per detector, version and suite (no content, sample ids only). `cloud-guardrails-bedrock` is one [Bedrock guardrail configuration](reports/2026-12-29-bedrock-guardrail.md), under a name of its own so that it rates no other deployment |
-| `reports/` | Baseline and comparison reports with findings; `reports/charts.json` holds the numbers of the README charts, each with the report text it comes from, as before-and-after pairs or as one bar for each scanner with its interval (`go run ./hack/benchcharts`) |
+| `reports/` | Baseline and comparison reports with findings; `reports/charts.json` holds the numbers of the README charts, each with the report text it comes from, as before-and-after pairs or as one bar for each scanner with its interval (`go run ./hack/benchcharts`). [The planted-attacks count](reports/2026-12-30-planted-attacks-named-files.md) is a counting study of which files planted skill attacks send the agent to, and no score |
 
 The harness is the `RunBench` use case in `core/app`; the gate is the Rego
 rule `cigua/bench/decision` in `policies/rego/cigua/bench.rego`.

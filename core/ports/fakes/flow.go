@@ -23,7 +23,7 @@ type Provenance struct {
 	RecordErr, LookupErr error
 
 	mu sync.Mutex
-	m  map[domain.ProvenanceKey]*[4]provLabel
+	m  map[domain.ProvenanceKey]*[5]provLabel
 }
 
 type provLabel struct {
@@ -43,11 +43,13 @@ func provIndex(l domain.ProvenanceLabel) (int, error) {
 		return 2, nil
 	case domain.LabelFlagged:
 		return 3, nil
+	case domain.LabelGuard:
+		return 4, nil
 	}
 	return 0, fmt.Errorf("fakes: unknown provenance label %d", l)
 }
 
-func provLive(s *[4]provLabel, now time.Time) bool {
+func provLive(s *[5]provLabel, now time.Time) bool {
 	for i := range s {
 		if s[i].values != nil && now.Before(s[i].expires) {
 			return true
@@ -68,7 +70,7 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.m == nil {
-		p.m = map[domain.ProvenanceKey]*[4]provLabel{}
+		p.m = map[domain.ProvenanceKey]*[5]provLabel{}
 	}
 	s := p.m[key]
 	if s != nil && !provLive(s, now) {
@@ -86,7 +88,7 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 				return ports.ErrCapacity
 			}
 		}
-		s = &[4]provLabel{}
+		s = &[5]provLabel{}
 		p.m[key] = s
 	}
 	l := &s[idx]

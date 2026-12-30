@@ -20,10 +20,12 @@ func weakPolicy() *v1alpha1.AgentPolicy {
 	return &v1alpha1.AgentPolicy{ObjectMeta: metav1.ObjectMeta{Name: "payments", Namespace: "cigua-system"}, Spec: v1alpha1.AgentPolicySpec{
 		Agents:          []string{"spiffe://acme/pay"},
 		RequireApproval: []v1alpha1.ToolRule{{Server: "bank", Tool: "pay"}},
-		Flow:            &v1alpha1.FlowControl{Mode: "monitor", EgressDestinations: []string{"api.acme.example"}},
-		SessionSource:   "client",
-		ToolClasses:     []v1alpha1.ToolClass{{Server: "files", Tool: "write", Class: "write", WritesTo: []string{"path"}}},
-		Containment:     &v1alpha1.Containment{Selector: map[string]string{"app": "pay"}},
+		Flow: &v1alpha1.FlowControl{Mode: "monitor", EgressDestinations: []string{"api.acme.example"},
+			CallOrder: []v1alpha1.CallOrder{{Tool: "pay", After: v1alpha1.ToolRef{Server: "desk", Tool: "check_approval"}}}},
+		SessionSource:       "client",
+		ApprovedDefinitions: []v1alpha1.ApprovedDefinition{{ToolRef: v1alpha1.ToolRef{Tool: "pay"}, Digest: "sha256:" + strings.Repeat("a", 64)}},
+		ToolClasses:         []v1alpha1.ToolClass{{Server: "files", Tool: "write", Class: "write", WritesTo: []string{"path"}}},
+		Containment:         &v1alpha1.Containment{Selector: map[string]string{"app": "pay"}},
 	}}
 }
 
@@ -47,7 +49,7 @@ func TestBuildAgentDetailProtection(t *testing.T) {
 		t.Fatalf("risks:\n got %v\nwant %v", got, want)
 	}
 	pr := d.Protection()
-	if pr.FlowMode != "monitor" || pr.FlowMatch != "taint" || pr.SessionSource != "client" || pr.Containment != "detect only" || len(pr.ToolClasses) != 1 {
+	if pr.FlowMode != "monitor" || pr.FlowMatch != "taint" || pr.SessionSource != "client" || pr.Containment != "detect only" || len(pr.ToolClasses) != 1 || len(pr.CallOrder) != 1 || pr.Definitions != 1 {
 		t.Fatalf("protection: %+v", pr)
 	}
 	// Coverage: the ids on tool calls and results under the built-in default

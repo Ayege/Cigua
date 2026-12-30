@@ -16,20 +16,32 @@ updates:
         patterns:
           - k8s.io/*
           - sigs.k8s.io/*
+  # One pull request for all of an entry's action updates: each pull request
+  # starts every workflow, and the codeql-action steps (init, analyze,
+  # upload-sarif) are one release that must move together.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
   # The composite actions users run pin actions too; the entry at / reads
   # only .github/workflows, so each action directory has its own.
   - package-ecosystem: github-actions
     directory: /actions/scan
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /actions/redteam
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
   # npm lockfiles: the TypeScript Scan API client (TypeScript, its only and
   # dev dependency) and the Backstage console plugin.
   - package-ecosystem: npm
@@ -41,11 +53,17 @@ updates:
     schedule:
       interval: weekly
   # Coraza and the OWASP Core Rule Set (new SQLi / command-injection rules).
+  # One pull request: the engine and the two rule-set modules are released
+  # together, and `make bench-gate` scores them as one detector.
   - package-ecosystem: gomod
     directory: /plugins/coraza-detector
     schedule:
       interval: weekly
     labels: [detector-update]
+    groups:
+      coraza:
+        patterns:
+          - github.com/corazawaf/*
   # garak: new red-team probes.
   - package-ecosystem: pip
     directory: /plugins/garak-scanner

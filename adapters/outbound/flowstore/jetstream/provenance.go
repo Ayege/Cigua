@@ -20,11 +20,11 @@ const (
 )
 
 // labels is the number of provenance labels a session keeps; the first
-// agentLabels of them are also kept agent-wide. A replica of a version before
-// the fourth label reads neither its key nor a longer agent record, so the
-// agent record keeps its size.
+// agentLabels of them are also kept agent-wide. A replica of an earlier version
+// does not read the keys of the labels added since, nor a longer agent record,
+// so the agent record keeps its size.
 const (
-	labels      = 4
+	labels      = 5
 	agentLabels = 3
 )
 
@@ -75,6 +75,8 @@ func labelIndex(l domain.ProvenanceLabel) (int, error) {
 		return 2, nil
 	case domain.LabelFlagged:
 		return 3, nil
+	case domain.LabelGuard:
+		return 4, nil
 	}
 	return 0, fmt.Errorf("flow store: unknown provenance label %d", l)
 }
