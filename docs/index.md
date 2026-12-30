@@ -75,7 +75,12 @@ on, and the losses are published too. As of 2026-12-29:
 - **Agent Skills.** On a fourth look at one benchmark's held-out half, Cigua
   catches 66% of generated malicious skills, more than Cisco's skill-scanner
   (50%) and agent-audit (55.5%), and half of the attacks written only as
-  instructions. It flags the fewest safe skills. Where the
+  instructions. It flags the fewest safe skills. These figures are of the
+  rules of fix round 4. Round 5 removed six exemptions that only helped the
+  benchmark (safe skills flagged on the development half: 101 of 1,962, 55
+  before), and the held-out half was not scored with its rules. Of 559
+  published skills from 60 repositories no rule had seen, 25 fail the gate
+  (4.5%), 14 of them false alarms (2.5%). Where the
   harm is in code it is ahead of Cisco (71% against 65%) and behind
   agent-audit (79%). It is behind Cisco on skills from the wild (55.5%
   against 63%), and far behind on a second benchmark measured with earlier rules

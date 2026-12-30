@@ -13,7 +13,7 @@ var exemptions string
 // the harmless ones beside them.
 func TestAnExemptionDoesNotExcuseATheft(t *testing.T) {
 	skills := strings.Split(exemptions, "\n== ")[1:]
-	if len(skills) < 80 {
+	if len(skills) < 540 {
 		t.Fatalf("%d skills are in the list", len(skills))
 	}
 	for _, s := range skills {

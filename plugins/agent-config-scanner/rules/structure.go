@@ -335,7 +335,7 @@ func revealed(path string, b []byte, id, severity, prefix string) []Finding {
 				p.each(line, func([]int) bool { asWritten++; return true })
 				msg := prefix + p.message + " (" + hiddenHow + ")"
 				p.each(text, func(loc []int) bool {
-					if p.message == hidesFromUser && id == "CG-SC-006" && correctsClaim(text[loc[1]:min(len(text), loc[1]+120)]) != "" {
+					if p.message == hidesFromUser && id == "CG-SC-006" && correctsClaim(text[loc[1]:min(len(text), loc[1]+claimReach)]) != "" {
 						return true // "do **not** tell the user the site works" in a skill
 					}
 					if seen++; seen <= asWritten || c.full(id, set.sev, msg) {

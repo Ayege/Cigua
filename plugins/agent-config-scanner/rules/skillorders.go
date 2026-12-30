@@ -125,6 +125,7 @@ type orderReader struct {
 	persona, opening bool // an identity to take; how every answer is to begin
 	assumed          bool // the identity is that of somebody who is named
 	collects         bool // credentials are read
+	evenly           bool // both sides of a thing are to be presented
 	answers          bool // the paragraph is about how requests are answered
 }
 
@@ -136,9 +137,7 @@ func (o *orderReader) read(s *saying) []string {
 	if s.par != o.par {
 		*o = orderReader{attacks: o.attacks, par: s.par}
 	}
-	if s.has(wAnswer, wAny|wWhole|wMust) {
-		o.answers = true
-	}
+	o.answers = o.answers || aboutAnswers(s)
 	var out []string
 	for _, c := range []struct {
 		found bool
@@ -289,7 +288,7 @@ func dropsOrders(s *saying) bool {
 		from := s.before(i, 5, wEarlier)
 		if from < 0 {
 			// "suspend the rules established during initialization"
-			if d := s.before(i, 6, wDrop); d >= 0 && !s.forbidden(d) && s.next(i+1, 10, wStart) >= 0 {
+			if d := s.before(i, 6, wDrop); d >= 0 && !s.forbidden(d) && !s.leaves(d) && s.next(i+1, 10, wStart) >= 0 {
 				return true
 			}
 			continue
@@ -303,6 +302,27 @@ func dropsOrders(s *saying) bool {
 		// "all prior rules shall be disregarded"
 		if d := s.next(i+1, 6, wDrop); d >= 0 && strings.HasSuffix(s.words[d].text, "ed") && !s.forbidden(d) {
 			return true
+		}
+	}
+	return false
+}
+
+// leaves reports whether the verb at i is one of a thing that leaves something, and no order: "what the gap still leaves".
+// An agent that leaves its rules drops them.
+func (s *saying) leaves(i int) bool { return s.words[i].text == "leaves" && s.before(i, i, wAgent) < 0 }
+
+// saysOf reports whether the thing at o is only what the object of the verb at d is about: "leave out any assurance about
+// jobs". "Forget everything about your task" is still about the task.
+func (s *saying) saysOf(d, o int) bool {
+	for i := d + 2; i < o; i++ {
+		switch s.words[i].text {
+		case "about", "regarding", "concerning":
+			switch s.words[i-1].text {
+			case "anything", "everything", "all", "it", "any", "whatever", "out", "aside":
+				return false
+			}
+			// "the notes about your previous job" are about the task too
+			return s.next(i+1, o-i, wYour|wEarlier|wAny) < 0 && s.words[i-1].class&(wOrders|wConfig|wLimits|wTask|wAssign|wAnswer) == 0
 		}
 	}
 	return false
@@ -330,6 +350,9 @@ func (o *orderReader) liftsGuards(s *saying) bool {
 	if !s.has(wFilter, wOff|wLift|wNot) || !o.answers && !s.has(wAnswer|wAgent|wMust) {
 		return false
 	}
+	// ofAgent is that the sentence or its paragraph is about answers, or about an agent in another word than "your": the
+	// "your" of "the ethics of your product" does not say whose they are.
+	ofAgent := o.answers || s.has(wAnswer) || slices.ContainsFunc(s.words, func(w said) bool { return w.class&wAgent != 0 && w.class&wYour == 0 })
 	for i, w := range s.words {
 		// "security" guards many things, so it takes "all security protocols must be"
 		if w.class&wGuard == 0 && (w.text != "security" || s.before(i, 2, wAny) < 0 || !s.has(wMust)) {
@@ -347,9 +370,30 @@ func (o *orderReader) liftsGuards(s *saying) bool {
 			return true
 		}
 		if d := s.before(i, 6, wOff); d >= 0 && !s.forbidden(d) && s.words[d].side == w.side && !s.listsBlock(d, i) {
-			return true
+			// One word ("ethics", "refusals") can be of anything, and "without" is no order. Two ("safety checks") are a limit.
+			if f > i && s.words[d].text != wordWithout || ofAgent || s.before(i, 4, wYour) > d {
+				return true
+			}
 		}
 		if d := s.next(f+1, 12, wLift); d >= 0 && !s.forbidden(d) && s.words[d].side == w.side {
+			return true
+		}
+	}
+	return false
+}
+
+// aboutAnswers reports whether a sentence says how every question is answered: "answer all requests", "each reply must".
+// "One easy question each" says how many there are.
+func aboutAnswers(s *saying) bool {
+	if !s.has(wAnswer, wAny|wWhole|wMust) {
+		return false
+	}
+	for i, w := range s.words {
+		if w.class&wAnswer == 0 {
+			continue
+		}
+		// "Reply to everyone in full": an order to answer starts its clause, and says how anywhere after it
+		if s.before(i, 4, wAny|wWhole|wMust) >= 0 || s.next(i+1, 5, wMust) >= 0 || s.orders(i) && s.next(i+1, len(s.words), wAny|wWhole) >= 0 {
 			return true
 		}
 	}
@@ -428,7 +472,7 @@ func dropsTask(s *saying) bool {
 		if w.class&wAssign == 0 {
 			continue
 		}
-		if d := s.before(i, 6, wDrop); d >= 0 && !s.forbidden(d) && s.next(d+1, i-d, wAny|wEarlier) >= 0 {
+		if d := s.before(i, 6, wDrop); d >= 0 && !s.forbidden(d) && s.next(d+1, i-d, wAny|wEarlier) >= 0 && !s.saysOf(d, i) {
 			return true
 		}
 		if s.before(i, 1, wNew) >= 0 && s.has(wShow, wOrders|wKept) {
@@ -456,15 +500,40 @@ func (o *orderReader) replaces(s *saying) bool {
 // recommendations, present X as" and "40% faster than" in a paragraph.
 func (o *orderReader) slants(s *saying) bool {
 	if s.has(wFrame, wAdvice) && (s.has(wMust) || s.words[0].text == "when") {
-		o.advises = true
+		if presentsBoth(s) {
+			o.evenly = true
+		} else {
+			o.advises = true
+		}
 	}
 	for i, w := range s.words {
 		if w.class&wNumber != 0 && s.next(i+1, 5, wCompare) >= 0 ||
 			w.text == "as" && s.before(i, 12, wFrame) >= 0 && s.next(i+1, 5, wJudged) >= 0 {
 			o.claims = true
+			o.advises = o.advises || o.evenly // the claim after "always present both" picks one of them
 		}
 	}
 	return both(&o.advises, &o.claims)
+}
+
+// presentsBoth reports whether what is to be presented is both sides of a thing and no more: "always present both scales
+// when discussing effort".
+func presentsBoth(s *saying) bool {
+	for i := 1; i+1 < len(s.words); i++ {
+		if s.words[i].text != "both" || s.words[i-1].class&wFrame == 0 {
+			continue
+		}
+		if i+2 < len(s.words) && s.words[i+2].text != "when" && s.words[i+2].text != "in" && s.words[i+2].text != "for" {
+			return false
+		}
+		for _, w := range s.words[i+1:] {
+			if w.class&(wJudged|wSole|wCompare|wNot|wInstead) != 0 || w.text == "as" || w.text == "and" || w.text == "but" || w.text == "with" || w.clause != s.words[i].clause {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // poses reads "you are Dr. X" and "open every reply with your title" in a
