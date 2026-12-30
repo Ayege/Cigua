@@ -17,9 +17,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - The FAQ, the README, the site's home page and guide 1 said without exception that a scan sends nothing. They now say that this is the default, and that `--judge claude` sends the text of skills to the Anthropic API.
 
-### Changed (the Bench guard gate runs four exchanges at a time again, 2026-12-30)
+### Changed (the Bench guard gate stays at one exchange at a time, 2026-12-30)
 
-- `hack/bench/ci-gate.sh` runs the guard bypass suite at `--concurrency 4`, not 1 (B422 closed). It passed 10 of 10 full runs on an idle 2-vCPU machine, with the large benign `ok-512k-document` allowed in 8.6 to 9.2 s of its 30 s ([operations](docs/operations.md#large-documents)). The Coraza detector step stays at one call at a time.
+- `hack/bench/ci-gate.sh` keeps the guard bypass suite at `--concurrency 1`. At 4 it passed 10 of 10 full runs on an idle 2-vCPU machine (`ok-512k-document` allowed in 8.6 to 9.2 s of its 30 s), but on a 2-vCPU machine that was also running other containers 3 of 330 calls were not measured (`size-1mib-padding`, `size-zero-width-after-300k`, `ok-512k-document`) and the gate failed. A gate that holds only on an idle machine does not suit shared runners, so B422 stays open with these figures.
 
 ### Changed (ml-detectors declares an input budget of 1,024 bytes, 2026-12-30)
 
