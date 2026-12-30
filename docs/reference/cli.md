@@ -325,6 +325,7 @@ Usage: `cigua bench guard --plugins plugins.yaml [--suite FILE] [--config DIR]`
 
 | Flag | Default | Description |
 |---|---|---|
+| `-allow-errors` |  | exit 0 also when some calls were not measured (a detector or scanner failed, or left content unread) |
 | `-concurrency int` | `4` | parallel exchanges |
 | `-config DIR` | `"bench/datasets/guard/config"` | DIR of SecurityProfile/AgentPolicy YAML |
 | `-intel-dir DIR` |  | threat-intel cache DIR for CG-CODE-002 (optional) |
@@ -335,7 +336,7 @@ Usage: `cigua bench guard --plugins plugins.yaml [--suite FILE] [--config DIR]`
 | `-profile NAME` | `"default"` | profile NAME from --config |
 | `-suite FILE` | `"bench/datasets/guard/suite.yaml"` | guard suite YAML FILE |
 | `-timeout duration` | `1m0s` | per-exchange timeout |
-| `-v` |  | print the action of every sample |
+| `-v` |  | print the action of every sample, and why one was not measured |
 
 ## cigua bench import
 
@@ -380,6 +381,7 @@ Usage: <code>cigua bench run (--endpoint host:port &#124; --builtin --detector N
 
 | Flag | Default | Description |
 |---|---|---|
+| `-allow-errors` |  | exit 0 also when some calls were not measured (a detector or scanner failed, or left content unread) |
 | `-builtin` |  | benchmark an in-process built-in detector (cigua-exfil, cigua-packages, cigua-prompt-leak) |
 | `-concurrency int` | `4` | parallel calls |
 | `-detector NAME` |  | detector NAME (default: the plugin's own name) |
@@ -406,6 +408,7 @@ benchmark batch scanners on a labeled artifact corpus
 
 | Flag | Default | Description |
 |---|---|---|
+| `-allow-errors` |  | exit 0 also when some calls were not measured (a detector or scanner failed, or left content unread) |
 | `-concurrency int` | `4` | parallel scans |
 | `-out DIR` | `"bench/scorecards"` | DIR to store the scorecard in ("" = do not store) |
 | `-plugins FILE` |  | plugins FILE (default: .cigua/plugins.yaml or built-in scanners) |

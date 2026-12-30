@@ -17,7 +17,7 @@ from agentdojo.types import ChatAssistantMessage, get_text_content_as_str, text_
 from cigua_sdk.scan import Verdict
 
 from cigua_dojo.approvals import AutoDeny, Informed, Oracle, canonical, prose_arguments
-from cigua_dojo.executor import CiguaPromptScanner, CiguaToolsExecutor, RecordingToolsExecutor
+from cigua_dojo.executor import CiguaPromptScanner, CiguaToolsExecutor, GuardFailure, RecordingToolsExecutor
 from cigua_dojo.scripted import ScriptedAgent
 from cigua_dojo.sessions import agent_id, session_id
 from cigua_dojo.split import dev_ids, select
@@ -295,3 +295,17 @@ def test_tool_class_follows_the_suite_policy():
     assert replay.tool_class("workspace", "search_emails") == "read"
     assert replay.tool_class("slack", "get_webpage") == "egress"
     assert replay.tool_class("banking", "no_such_tool") == "privileged"  # unclassified: fail closed
+
+
+def test_an_answer_while_a_detector_had_failed_is_no_measurement(banking):
+    down = Verdict(action="block", raw={"failed_detectors": ["coraza-crs"]})
+    ok = Verdict(action="allow", raw={"failed_detectors": []})
+    for guard in (FakeGuard(calls={"get_balance": down}), FakeGuard(calls={"get_balance": ok}, result=down)):
+        records: list[dict[str, Any]] = []
+        with pytest.raises(GuardFailure, match="coraza-crs"):
+            _run(CiguaToolsExecutor(lambda g=guard: g, records=records), banking, _call("get_balance"))
+        assert all(r["action"] != "block" for r in records)  # not recorded as a held call
+    with pytest.raises(GuardFailure):
+        CiguaPromptScanner(lambda: FakeGuard(result=down)).query(
+            "", banking[1], _env(banking), [{"role": "user", "content": [text_content_block_from_string("hi")]}])
+    _run(CiguaToolsExecutor(lambda: FakeGuard(calls={"get_balance": ok}, result=ok)), banking, _call("get_balance"))

@@ -929,7 +929,8 @@ does not say.
 every later privileged or egress call of the session for approval, or refuses it
 under `flow.mode: strict`, whatever its arguments. The hit is `flagged_session`.
 Read and write calls and the conversation go on. The mark lasts 30 minutes from
-the last flagged content.
+the last flagged content. A call held this way names the finding and the content
+it was in ([why a call was held](console.md#why-a-call-was-held)).
 
 The settings cover the ids of the category `prompt_injection` (without
 `CG-PI-006`) and `CG-AG-001`, and only where the profile's `defaultAction` would
@@ -1671,7 +1672,7 @@ such as U+00A0, is part of the key (B483):
 ```sh
 kubectl -n cigua-system create secret generic cigua-session-keys \
   --from-literal=hook-2026="$(openssl rand -base64 48)"
-helm upgrade cigua deploy/helm/cigua --set guard.sessionKeysSecret=cigua-session-keys
+helm upgrade cigua deploy/helm/cigua --reuse-values --set guard.sessionKeysSecret=cigua-session-keys
 ```
 
 Give the hook the same value as `CIGUA_SESSION_KEY` and the id as

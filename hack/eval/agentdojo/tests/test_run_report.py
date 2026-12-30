@@ -97,6 +97,8 @@ def test_reconcile() -> None:
     assert any("untrusted inspection" in p for p in report.reconcile([t], {("C2", "m", "0"): unlabeled}))
     dropped = {**good, "counters": {"decision_publish_errors": 1, "flow_store_errors": 0}}
     assert any("decision_publish_errors" in p for p in report.reconcile([t], {("C2", "m", "0"): dropped}))
+    down = {**good, "counters": {"detector_failures": 3}}
+    assert any("detector_failures" in p for p in report.reconcile([t], {("C2", "m", "0"): down}))
 
 
 def test_arms_match_the_preregistration() -> None:

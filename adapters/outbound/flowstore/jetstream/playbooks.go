@@ -108,7 +108,7 @@ func (s *PlaybookRuns) Admit(ctx context.Context, playbook, agent string, now ti
 	k := s.keys.Current
 	key, id := playbookKey(k, playbook), playbookAgentID(k, playbook, agent)
 	snap := s.witness.before(key, t)
-	for range maxRetries {
+	for attempt := range maxRetries {
 		rec, rev, ok, live, err := readRecord[playbookRecord](ctx, s.b, s.witness, key, snap, t, playbookWhat)
 		if err != nil {
 			return 0, err
@@ -135,6 +135,9 @@ func (s *PlaybookRuns) Admit(ctx context.Context, playbook, agent string, now ti
 		if !conflict {
 			s.witness.wrote(key, rec.Writes, rec.ExpiresAt.UnixNano(), t)
 			return adm, nil
+		}
+		if err := backoff(ctx, attempt); err != nil {
+			return 0, err
 		}
 	}
 	return 0, fmt.Errorf("flow store: %s: %d concurrent writes in a row", playbookWhat, maxRetries)

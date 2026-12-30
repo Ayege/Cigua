@@ -230,7 +230,8 @@ class Script(unittest.TestCase):
 
 
 # A cigua that writes a scorecard for every bench run or scan and fails the
-# gate of the ones $STUB_FAIL names.
+# gate of the ones $STUB_FAIL names. The run $STUB_ERRORS names exits 1, as one
+# with calls that were not measured does.
 STUB_CIGUA = r"""#!/bin/sh
 printf '%s\n' "$*" >>"$STUB_LOG"
 out=""
@@ -248,6 +249,7 @@ if [ "$2" = gate ]; then
   exit 0
 fi
 [ -z "$out" ] || echo "card: x" >"$out/$name.yaml"
+case "$name" in "${STUB_ERRORS:-none}"*) exit 1 ;; esac
 """
 
 
@@ -281,6 +283,11 @@ class Nightly(unittest.TestCase):
         r = self.run_nightly("scanners", str(self.tmp / "out"), STUB_FAIL="all-scanners")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("picklescan@unversioned", r.stdout, "the cards after the failed one are still gated")
+
+    def test_calls_that_were_not_measured_fail_the_run_after_the_others_ran(self):
+        r = self.run_nightly("scanners", str(self.tmp / "out"), STUB_ERRORS="all-scanners")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("gate picklescan@unversioned", r.stdout, "the scanner after it is still scored and gated")
 
     def test_a_missing_tool_fails_the_run(self):
         (self.tmp / "bin" / "modelscan").unlink()

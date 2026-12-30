@@ -388,3 +388,18 @@ the detectors do not finish passes under the default failure mode.
 {{- end -}}
 {{- $ms -}}
 {{- end -}}
+
+{{/* Non-empty when more than one guard can run. */}}
+{{- define "cigua.guardReplicated" -}}
+{{- if or (gt (int .Values.guard.replicas) 1) .Values.guard.autoscaling.enabled -}}true{{- end -}}
+{{- end }}
+
+{{/* The guard's flow store (ADR-0041): guard.flowStore.backend when set; else
+jetstream when more than one guard can run and a NATS address is given; else
+memory. */}}
+{{- define "cigua.flowBackend" -}}
+{{- if .Values.guard.flowStore.backend -}}{{ .Values.guard.flowStore.backend }}
+{{- else if and .Values.guard.flowStore.url (include "cigua.guardReplicated" .) -}}jetstream
+{{- else -}}memory
+{{- end -}}
+{{- end }}

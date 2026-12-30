@@ -715,7 +715,9 @@ type A2ABindingLimits struct{ Max, PerAgent int }
 // when that binding is b's agent's, it takes b's ExpiresAt (renewed). A
 // binding for a new ref is refused with ErrCapacity when the store holds
 // lim.Max live bindings, or ErrLimit when b's agent holds lim.PerAgent; a
-// live binding is never evicted. Get returns the live binding for ref.
+// live binding is never evicted, and expired ones make room (a shared store
+// may keep counting a renewed one for a renewal slack, ttl/40, past its
+// expiry). Get returns the live binding for ref.
 type A2ABindingStore interface {
 	Bind(ctx context.Context, b domain.A2ABinding, now time.Time, lim A2ABindingLimits) (domain.A2ABinding, error)
 	Get(ctx context.Context, ref domain.A2ARef, now time.Time) (domain.A2ABinding, bool, error)

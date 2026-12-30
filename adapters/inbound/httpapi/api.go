@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/adapters/present/activity"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -605,12 +606,12 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 }
 
 func approvalJSON(x domain.Approval) map[string]any {
-	args := x.Arguments
+	args := x.ShownArguments()
 	if args == nil {
 		args = map[string]any{}
 	}
 	m := map[string]any{"id": x.ID, "status": x.Status, "agent": x.Agent, "server": x.Server, "tool": x.Tool,
-		"arguments": args, "reason": x.Reason, "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
+		"arguments": args, "reason": x.ShownText(x.Reason), "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
 	if !x.Decided.IsZero() {
 		m["decided"] = x.Decided
 	}
@@ -619,6 +620,12 @@ func approvalJSON(x domain.Approval) map[string]any {
 	}
 	if x.DecidedBy != "" {
 		m["decided_by"] = x.DecidedBy
+	}
+	// explanation is why the call was held, in words; held the facts it was
+	// written from, which a client renders it from again.
+	m["explanation"] = activity.Hold(x)
+	if x.Held != nil {
+		m["held"] = x.Held
 	}
 	return m
 }

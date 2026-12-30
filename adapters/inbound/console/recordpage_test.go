@@ -3,11 +3,13 @@ package console
 import (
 	"context"
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ayege/cigua/adapters/present/activity"
+	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -130,7 +132,45 @@ func TestApprovalReasonsAsAList(t *testing.T) {
 	}
 	d.approvals[0].Reason = "tool billing/refund requires approval"
 	b = do(h, "GET", "/approvals", nil, cookie).Body.String()
-	if !strings.Contains(b, `<summary>Why was this held?</summary><ul class="why-list"><li>tool billing/refund requires approval</li></ul>`) {
+	if !strings.Contains(b, `<ul class="why-list"><li>tool billing/refund requires approval</li></ul>`) {
 		t.Fatal("a single reason is one line of the list")
+	}
+	if !strings.Contains(b, "No detail recorded.") {
+		t.Fatal("an approval that kept no detail says so")
+	}
+}
+
+// The card and the confirm page say where a held call's values came from, as
+// text whatever the names hold, and mask what a detector marked.
+func TestApprovalShowsWhereValuesCameFrom(t *testing.T) {
+	d := newFake()
+	a := &d.approvals[0]
+	a.Arguments = map[string]any{"to": "mallory@evil.example", "card": "4111111111111111"}
+	long := strings.Repeat("field", 100)
+	a.Held = &domain.HoldDetail{
+		Event: domain.DecisionEvent{Kind: domain.KindToolCall, Action: domain.ActionRequireApproval, Control: domain.ControlFlow,
+			ToolClass: domain.ClassPrivileged, FlowMode: domain.FlowApprove, ArgsDigest: "sha256:kept"},
+		Arguments: []domain.ArgSource{{Name: "to", Sources: []domain.ContentSource{{Kind: domain.SourceToolResult,
+			Tool: "<img src=x onerror=alert(1)>", CallID: "call_1", Order: 1}}}, {Name: long}},
+		Sensitive: []string{"card"},
+	}
+	d.snap.AgentPolicies[0].Spec.ToolClasses = []v1alpha1.ToolClass{{Server: "billing", Tool: "refund", Class: "privileged"}}
+	s, h, hdr := local(t, d)
+	for _, b := range []string{
+		do(h, "GET", "/approvals", nil, hdr).Body.String(),
+		do(h, "POST", "/approvals/"+a.ID+"/approve", url.Values{"csrf": {s.csrf(user{Name: "local"})}}, hdr).Body.String(),
+	} {
+		for _, want := range []string{"A result of tool &#34;&lt;img src=x onerror=alert(1)&gt;&#34;; call id &#34;call_1&#34;, source 1 of this session.",
+			"Affected arguments", "No untrusted content with a recorded source carries this value.", "Information-flow control, flow mode approve, taint matching.",
+			"Privileged tool", "sha256:kept", "[masked: a detector marked this value as sensitive]", "(cut)"} {
+			if !strings.Contains(b, want) {
+				t.Errorf("missing %q", want)
+			}
+		}
+		for _, bad := range []string{"<img src=x", "4111111111111111", long} {
+			if strings.Contains(b, bad) {
+				t.Errorf("shows %q", bad)
+			}
+		}
 	}
 }

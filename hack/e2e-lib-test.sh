@@ -189,6 +189,41 @@ out=$(PATH="$TMP/bin:$PATH" KIND_CLUSTERS=mine /bin/bash hack/e2e/state-shared.s
 t "state-shared: an early failure still finishes its cleanup" '[[ $out == *"kept cluster mine"* ]]'
 bare=$(grep -lE 'for [a-z]+ in "\$\{(PIDS|PF)\[@\]\}"' hack/e2e/*.sh || true)
 t "no cleanup loops over an array that may be empty" '[ -z "$bare" ]'
+# A stopped job is gone when stop_pids returns, so the port it listened on is
+# free for the script that runs next.
+cat >"$TMP/slow.sh" <<'EOF'
+trap 'sleep 1; : >"$1"; exit 0' TERM
+: >"$1.up"
+for _ in $(seq 100); do sleep 0.1; done
+EOF
+out=$(lib 'bash "$STUB_DIR/slow.sh" "$WORK/gone" >/dev/null 2>&1 & p=$!
+  for _ in $(seq 50); do [ ! -f "$WORK/gone.up" ] || break; sleep 0.1; done
+  stop_pids "$p"; [ -f "$WORK/gone" ] && echo waited') || true
+t "stop_pids waits for the job to exit" '[[ $out == waited ]]'
+out=$(lib 'bash -c "trap \"\" TERM; : >\"$WORK/up\"; exec sleep 30" >/dev/null 2>&1 & p=$!
+  for _ in $(seq 50); do [ ! -f "$WORK/up" ] || break; sleep 0.1; done
+  STOP_TICKS=5; SECONDS=0; stop_pids "$p"; kill -0 "$p" 2>/dev/null || [ $SECONDS -ge 10 ] || echo killed') || true
+t "stop_pids kills a job that ignores it" '[[ $out == killed ]]'
+out=$(/bin/bash -c 'set -euo pipefail; . hack/lib/e2e.sh; PIDS=()
+  stop_pids ${PIDS[@]+"${PIDS[@]}"}; sleep 30 >/dev/null 2>&1 & PIDS+=($!); sleep 30 >/dev/null 2>&1 & PIDS+=($!)
+  stop_pids ${PIDS[@]+"${PIDS[@]}"}; for p in "${PIDS[@]}"; do if kill -0 "$p" 2>/dev/null; then exit 1; fi; done; echo ok') || true
+t "stop_pids takes no job or several, on bash 3.2 too" '[[ $out == ok ]]'
+# A job that is a function has its command as a child, which a signal to the
+# job alone leaves running. -x: procps would also match this shell's script.
+out=$(/bin/bash -c 'set -euo pipefail; . hack/lib/e2e.sh; f() { sleep 7.417; }
+  f >/dev/null 2>&1 & p=$!; sleep 0.3; stop_pids "$p"; if pgrep -xf "sleep 7\.417" >/dev/null; then echo left; else echo stopped; fi') || true
+t "stop_pids stops the command a job runs" '[[ $out == stopped ]]'
+unwaited=$(grep -nE '(^ *|[;&|{] *|do |then )kill +(-[A-Z]+ +)?"?\$' hack/e2e/*.sh | grep -v 'wait ' || true)
+t "no script kills a job without waiting for it" '[ -z "$unwaited" ]'
+mkdir "$TMP/fwd"
+printf '#!/bin/sh\necho $$ >>"$STUB_DIR/forwarded"\nexec sleep 30\n' >"$TMP/fwd/kubectl"
+chmod +x "$TMP/fwd/kubectl"
+out=$(PATH="$TMP/fwd:$PATH" /bin/bash -c 'set -euo pipefail; . hack/lib/e2e.sh; WORK=$STUB_DIR
+  src=$(sed -n "/^forward() {/,/^}/p" hack/e2e/flow-nats.sh); eval "$src"
+  forward ns pod/a 1:1 >/dev/null 2>&1 & p=$!
+  for _ in $(seq 50); do [ ! -s "$STUB_DIR/forwarded" ] || break; sleep 0.1; done
+  stop_pids "$p"; if kill -0 "$(head -1 "$STUB_DIR/forwarded")" 2>/dev/null; then echo left; else echo stopped; fi') || true
+t "flow-nats: a stopped forwarder takes its kubectl with it" '[[ $out == stopped ]]'
 CTX=elsewhere run hack/e2e/phase7-posture.sh
 t "phase7: a CTX of the caller's own is used as it is" '! grep -q "^kind" "$CALLS"'
 

@@ -39,6 +39,11 @@ type ToolCall struct {
 	// because no authenticated gateway set them ("name=value", ADR-0043),
 	// for the decision event. Policy never reads them.
 	UntrustedInputs []string
+	// Sensitive is the text of the arguments that the caller's inspection
+	// reported as sensitive data, and SensitiveAll that it could not say
+	// where: an approval of the call masks those arguments.
+	Sensitive    []string
+	SensitiveAll bool
 }
 
 // HostedServer is the Server of a Hosted call.
@@ -306,6 +311,9 @@ type Approval struct {
 	// shared by several guards rejects an Update whose Version is stale, so a
 	// single-use approval can never be used twice.
 	Version string
+	// Held is why the call was held. Nil for an approval written before it
+	// was kept.
+	Held *HoldDetail
 }
 
 // StatusAt is the approval's state at now: a pending or approved approval

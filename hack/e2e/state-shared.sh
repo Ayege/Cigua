@@ -20,7 +20,7 @@ CTX=kind-$CLUSTER
 NS=cigua-state-e2e
 PFS=()
 WORK=$(mktemp -d)
-cleanup() { for p in ${PFS[@]+"${PFS[@]}"}; do kill "$p" 2>/dev/null || true; done; kind_kept; rm -rf "$WORK"; }
+cleanup() { stop_pids ${PFS[@]+"${PFS[@]}"}; kind_kept; rm -rf "$WORK"; }
 trap cleanup EXIT
 k() { kubectl --context "$CTX" "$@"; }
 
@@ -45,7 +45,7 @@ k -n "$NS" create secret generic guard-approvers --from-literal=keys="oncall=app
 helm --kube-context "$CTX" upgrade --install cigua deploy/helm/cigua -n "$NS" --wait --timeout 5m \
   --set image.repository="${IMG_REPO}cigua" --set image.tag=dev --set image.pullPolicy=Never \
   --set worker.enabled=false --set coraza.enabled=false --set guard.detectors=null --set plugins.tls=false \
-  --set guard.replicas=2 --set guard.state=kubernetes \
+  --set guard.replicas=2 --set guard.state=kubernetes --set guard.flowRouting=accept-split \
   --set guard.apiKeysSecret=guard-keys --set guard.approverKeysSecret=guard-approvers >/dev/null
 cat <<'YAML' | k -n "$NS" apply -f - >/dev/null
 apiVersion: cigua.dev/v1beta1
