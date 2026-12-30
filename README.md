@@ -162,14 +162,12 @@ your machine.
 
 ### 1. Install
 
-Until v0.1.0 is tagged, build from source. You need `git`, `make` and Go 1.21
-or later (it fetches the Go 1.27 toolchain that `go.mod` pins):
+Until v0.1.0 is tagged, build from source with the commands in
+[Try it](#try-it). You need `git`, `make` and Go 1.21 or later (it fetches the
+Go 1.27 toolchain that `go.mod` pins).
 
-```sh
-git clone https://github.com/Ayege/Cigua && cd Cigua
-make build
-./bin/cigua help
-```
+The commands below say `cigua`; from a source build that is `./bin/cigua`,
+or put `bin` on your path.
 
 Scanning model files also needs Python 3.10 or later as `python3`, because
 the pickle scanner is a Python script. Stock macOS has 3.9.
@@ -238,12 +236,12 @@ Use the GitHub Action. It also uploads the findings to GitHub code scanning.
 permissions the job needs. The step that runs the Action is:
 
 ```yaml
-- uses: ayege/cigua/actions/scan@<commit of the release>
+- uses: ayege/cigua/actions/scan@<commit of the release>   # a placeholder, not a value to copy
 ```
 
-`<commit of the release>` is a placeholder, and no release is tagged yet. A
-release build of `cigua init` fills in its own release commit. A source build
-writes a placeholder as well;
+`<commit of the release>` is a placeholder: no release is tagged yet, so do
+not copy that line by hand. A release build of `cigua init` fills in its own
+release commit. A source build writes a placeholder as well;
 `cigua init --action-ref <40-character SHA>` pins the Action to the commit you
 name. If `cigua init` has already written its files, add `--force`, which
 replaces both the workflow and the profile.

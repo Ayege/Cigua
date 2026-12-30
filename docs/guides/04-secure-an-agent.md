@@ -621,10 +621,12 @@ unset CIGUA_APPROVER_KEY
 
 - An `AgentPolicy` allows, denies and constrains tool calls per agent
   identity; anything not allowed is blocked.
-- The guard inspects tool results as well as calls. A result that a detector
-  flags as an injection is blocked, or, in a named session, passes flagged and
-  the session's later privileged and egress calls are held (step 6). A detector
-  can miss.
+- The guard inspects tool results as well as calls. A hidden instruction
+  that a detector recognizes is blocked before the agent reads it; in a named
+  session the flagged page passes instead, and the agent's next privileged call
+  waits for a human (step 6). An instruction no detector recognizes passes
+  unflagged, so do not rely on detection alone: the `AgentPolicy` allow
+  list and information-flow control decide what the agent may then do.
 - Flow control shows which untrusted content the arguments of a privileged or
   egress call came from, and holds that exact call for review
   ([guide 7, step 13](07-console.md#13-hold-a-call-for-what-the-agent-read)

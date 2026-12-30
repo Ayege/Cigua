@@ -1,8 +1,7 @@
 # Cigua guides
 
-Step-by-step guides. Each one covers one task, from start to finish, on your
-own machine. The first group is for people who use Cigua to secure AI
-applications and agents; the second is for contributors and maintainers.
+Step-by-step guides for people who use Cigua to secure AI applications and
+agents, and how-tos for people who change it. Each guide covers one task, from start to finish, on your own machine.
 
 v0.1 is the scanner and the CI gate, which guides 1 and 2 cover. A guide about
 anything outside it says so at the top:
@@ -15,10 +14,11 @@ after it stand alone, so you can jump to the one you need:
 - **You build agents or MCP tools:** guides 4, 9 and 13.
 - **You own CI or the supply chain:** guides 2, 6, 9 and 11.
 - **You run a platform or security team:** guides 6, 7, 8 and 12.
-- **You want to contribute:** guide 10, then guides 14 to 20, listed under
-  [contributors and maintainers](#guides-for-contributors-and-maintainers).
+- **You want to contribute:** guide 10, then the other [how-tos](#how-tos-for-contributors-and-maintainers), guides 14 to 20.
 
-## Guides for users
+### Guides for users
+
+Tasks for people who run Cigua.
 
 | # | Guide | You will | Time |
 |---|---|---|---|
@@ -35,9 +35,9 @@ after it stand alone, so you can jump to the one you need:
 | 12 | [Search findings and decisions](12-search-findings-and-decisions.md) | Store a guard's findings and decisions, then search, explain, count and export them with `cigua findings` and `cigua decisions` | 15 min |
 | 13 | [Inspect images, documents and audio](13-inspect-images-documents-and-audio.md) | Attach PDFs and images to prompts and MCP replies, see hidden instructions and personal data in files blocked, and handle parts no extractor can read | 15 min |
 
-## Guides for contributors and maintainers
+### How-tos for contributors and maintainers
 
-These change Cigua's own files, add a plugin or run the project.
+Tasks for people who change Cigua: a plugin, the catalog, a rule, a provider, a release.
 
 | # | Guide | You will | Time |
 |---|---|---|---|

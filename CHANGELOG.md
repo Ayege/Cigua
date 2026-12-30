@@ -7,23 +7,29 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Changed (README and guides after an outside review)
 
-- **The flow-control claim says what it covers, everywhere it is made.** The
-  README, the FAQ, the strategy table, the C4 model, the test-suite list, the
-  runtime guard reference and [guide 4](docs/guides/04-secure-an-agent.md) now
-  say that flow control shows which untrusted content the arguments of a
-  privileged or egress call came from and holds that call, that a call taking
-  nothing from such content is for the allow list, and that traffic bypassing
-  the guard is not protected. Guide 4 no longer says hidden instructions are
-  stopped before the agent reads them.
+- **The flow-control claim says what it covers.** The README, the FAQ, the
+  strategy table, the C4 model, the test-suite list, the runtime guard
+  reference and [guide 4](docs/guides/04-secure-an-agent.md) now say that flow
+  control shows which untrusted content the arguments of a privileged or egress
+  call came from and holds that call, that a call taking nothing from such
+  content is for the allow list, and that traffic bypassing the guard is not
+  protected.
 - **Guides about previews say so at the top**, with one line: "Source preview:
   not part of the v0.1 release."
-- **A short "Try it" path near the top of the README**, with the command that
-  gets the source. The Action example says its commit is a placeholder.
-- **The guide index separates guides for users from guides for contributors and
-  maintainers**, gives guide 1 the 20 minutes the guide states (the home page
-  too), and says which parts of an example differ from run to run.
+- **A short "Try it" path near the top of the README**; "Install" points to it.
+  The Action example says what `cigua init` really writes: a source build
+  writes a placeholder, not a commit.
+- **The guide index** says which guides are previews and which parts of an
+  example differ from run to run; the home page gives guide 1 20 minutes.
 - **Guides 2, 4 and 7 name a short path** at the top and mark their other steps
   as optional or for an existing repository. No command changed.
+
+### Fixed (docs: first run, a broken link and wording from a release review, 2026-12-30)
+
+- README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder.
+- Guide 4 no longer says hidden instructions "are stopped before the agent reads them": a recognized one is blocked, in a named session a flagged page passes and the next privileged call waits for a person, and an unrecognized one passes, which is what the allow list and flow control are for.
+- The guide index lists guides for users and how-tos for contributors and maintainers in two tables, and gives guide 1 the 20 minutes its page gives.
+- The console page has its "In the cluster" heading again, which guide 7 links to; the documentation site builds with no warning.
 
 ### Changed (README: what sets Cigua apart says what is specific, 2026-12-30)
 
