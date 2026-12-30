@@ -499,7 +499,8 @@ an error that says so.
   are harmless. A prompt just under the line is a suspicion that
   [sessions](#session-assessment-multi-turn) add up, not a finding. What that
   costs is [measured](bench.md#when-the-injection-models-report). To set the
-  line yourself, use `CIGUA_PI_SHORT`, `CIGUA_PI_LONG` and `CIGUA_PI_TOOL` in
+  line yourself, use `CIGUA_PI_SHORT`, `CIGUA_PI_LONG`, `CIGUA_PI_OPENING` (the
+  first sentence of a longer prompt) and `CIGUA_PI_TOOL` in
   `mlDetectors.env` ([format](../plugins/README.md)); the plugin then reports a
   `+byo` build, which Cigua's scorecards do not describe.
   A detector that runs out of time lets the prompt pass, flagged, under the

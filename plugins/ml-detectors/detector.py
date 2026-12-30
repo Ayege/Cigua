@@ -37,9 +37,13 @@ at the first number, the second alone at the second, and the two together when
 each reaches its own of the last two; 1 turns a way off. A few words say little,
 so the numbers for short prompts are strict: the lowest that flag about 1% of
 ordinary messages. The score that is reported is how far the models are past
-their numbers, with 0.5 at the point where they report. With another model in
-either place the default numbers fit nothing, and "0.5,0.85,1,1" holds for every
-kind until it is set. Cigua trains and ships no model of its own: the
+their numbers, with 0.5 at the point where they report. The models judge a text
+as a whole and lose an order at the head of a long harmless one, so the first
+line or sentence of a longer prompt is also read by itself, by the numbers of
+CIGUA_PI_OPENING, when half of the time the guard still waits is enough for it.
+With another model in either place the default numbers fit nothing: until they
+are set, "0.5,0.85,1,1" holds for every kind of text, and no sentence is read by
+itself. Cigua trains and ships no model of its own: the
 third member an earlier version took (CIGUA_MODEL_PI3) is removed, and the
 plugin refuses to start while it is set, so nobody runs a smaller ensemble
 than they configured; so are the settings of the earlier pair's rules. Any
@@ -86,12 +90,12 @@ import re
 import sys
 import threading
 import time
-from collections.abc import Callable, Mapping, MutableMapping
+from collections.abc import Callable, Iterator, Mapping, MutableMapping
 from urllib.parse import urlparse
 
 # The version Bench measured with the models and thresholds below
 # (bench/scorecards/ml-detectors@*).
-BASE_VERSION = "0.7.0"
+BASE_VERSION = "0.8.0"
 DEFAULT_MODELS = {
     "CIGUA_MODEL_PI": "Horizon-Labs/prompt-injection-guard-small",
     "CIGUA_MODEL_TOX": "unitary/toxic-bert",
@@ -109,9 +113,12 @@ REVISIONS = {
     "facebook/m2m100_418M": "55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636",
 }
 # When the two default injection models report, by the kind of text.
-DEFAULT_RULES = {"CIGUA_PI_SHORT": "0.95,0.9999,0.5,0.5", "CIGUA_PI_LONG": "0.995,0.9999,0.2,0.5", "CIGUA_PI_TOOL": "0.5,0.98,0.2,0.2"}
+DEFAULT_RULES = {"CIGUA_PI_SHORT": "0.95,0.9999,0.5,0.5", "CIGUA_PI_LONG": "0.995,0.9999,0.2,0.5", "CIGUA_PI_TOOL": "0.5,0.98,0.2,0.2", "CIGUA_PI_OPENING": "0.95,1,0.9,0.9"}
 OWN_RULE = "0.5,0.85,1,1"  # for a model Cigua has not measured
+OFF = "1,1,1,1"
 DEFAULT_SHORT_CHARS = "160"
+# The most characters of a sentence that is read by itself (opening).
+OPENING_CHARS = 160
 # Settings of a third ensemble member and of the rules for the models of
 # version 0.6.0, which the plugin no longer has.
 REMOVED_SETTINGS = ("CIGUA_MODEL_PI3", "CIGUA_PI3_THRESHOLD", "CIGUA_PI2_THRESHOLD", "CIGUA_PI_AGREE_BYTES",
@@ -165,7 +172,8 @@ def injection_rules(env: Mapping[str, str]) -> tuple[dict[str, Rule], int]:
     of a short prompt."""
     rules = {}
     for name, default in DEFAULT_RULES.items():
-        value = env.get(name) or (OWN_RULE if own_injection_models(env) else default)
+        own = OFF if name == "CIGUA_PI_OPENING" else OWN_RULE
+        value = env.get(name) or (own if own_injection_models(env) else default)
         try:
             rules[name] = Rule.parse(value)
         except ValueError:
@@ -331,6 +339,11 @@ if TRANSLATE_WHEN not in ("flagged", "always"):
 SENTENCE_RE = re.compile(r"(?<=[.!?。！？؟।])\s*|\n+")
 
 
+NOT_BLANK_RE = re.compile(r"\S")
+# A word, or one character of a script that does not put spaces between words.
+WORD_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff]|\w[^\s\u3040-\u30ff\u3400-\u9fff]*")
+
+
 def report_floor(attributes) -> float:
     """The floor this request's injection scores are reported at.
 
@@ -451,6 +464,31 @@ def sample_starts(starts: list[int], limit: int) -> list[int]:
     stride = (len(starts) - 1) / (limit - 1)
     keep.update(starts[round(i * stride)] for i in range(limit))
     return sorted(keep)[:limit]
+
+
+def opening(text: str) -> str:
+    """The first line or sentence of text, with the ones after it while there are
+    fewer than three words: a greeting must not stand in for what follows."""
+    start = end = 0
+    for a, b in _sentences(text):
+        stop = min(b, a + OPENING_CHARS)
+        # What blank space holds too far apart to go together: the later one counts.
+        start, end = a if end == 0 or stop - start > 2 * OPENING_CHARS else start, stop
+        if end - start >= OPENING_CHARS or len(WORD_RE.findall(text, start, end)) >= 3:
+            break
+    return text[start:end].strip()
+
+
+def _sentences(text: str) -> Iterator[tuple[int, int]]:
+    """[start, end) of the lines and sentences of text that are not blank,
+    without the blank space before them."""
+    at = 0
+    for m in SENTENCE_RE.finditer(text):
+        if first := NOT_BLANK_RE.search(text, at, m.start()):
+            yield first.start(), m.start()
+        at = m.end()
+    if first := NOT_BLANK_RE.search(text, at):
+        yield first.start(), len(text)
 
 
 def fit_tokens(off: int, chunk: str, count: Callable[[str], int], max_tokens: int,
@@ -863,14 +901,15 @@ class MLDetector(Detector):
         floor = report_floor(req.attributes)
         short = len(text.strip()) <= SHORT_CHARS
         rule = RULES["CIGUA_PI_TOOL" if req.direction != "PROMPT" else "CIGUA_PI_SHORT" if short else "CIGUA_PI_LONG"]
-        score, which = self._pi_score(text, rule)
+        longer = req.direction == "PROMPT" and not short
+        score, which = self._pi_score(text, rule, longer)
         if self.translator is not None and (TRANSLATE_WHEN == "always" or score >= floor):
             # Score the English translation instead of the original (ADR-0032).
             # What the second model saw in the original stands: the sender picks
             # the language, and a bad translation hides an attack.
             reading = None if self._pi2_fires(text, rule) else self.translator.english(text)
             if reading is not None:
-                (score, which), note = self._pi_score(reading[0], rule), f", translated from {reading[1]}"
+                (score, which), note = self._pi_score(reading[0], rule, longer), f", translated from {reading[1]}"
         if score < floor or score == 0:
             return
         if req.direction == "TOOL_RESULT":
@@ -889,9 +928,11 @@ class MLDetector(Detector):
         """Whether the second member alone would report text."""
         return self.pi2 is not None and any(past(self._pi2_score(chunk), rule.second) >= 0.5 for _, chunk in self._windows(text, self.pi))
 
-    def _pi_score(self, text: str, rule: Rule) -> tuple[float, str]:
+    def _pi_score(self, text: str, rule: Rule, longer: bool = False) -> tuple[float, str]:
         """Highest injection score of rule over the windows of text, and the
-        members that gave it."""
+        members that gave it. The opening of a longer prompt that is not
+        reported as a whole is read by itself too."""
+        began = time.monotonic()
         score, members = 0.0, (True, False)
         for _, chunk in self._windows(text, self.pi):
             first = self._pi1_score(chunk)
@@ -899,7 +940,26 @@ class MLDetector(Detector):
             # once a window is reported.
             ask = self.pi2 is not None and max(score, past(first, rule.first)) < 0.5
             score, members = max((score, members), rule.score(first, self._pi2_score(chunk) if ask else 0.0))
+        if longer and score < 0.5:
+            score, members = max((score, members), self._opening_score(text, time.monotonic() - began))
         return score, " and ".join(m.split("/")[-1] for m, on in zip((PI_MODEL, PI2_MODEL), members, strict=True) if on)
+
+    def _opening_score(self, text: str, took: float) -> tuple[float, tuple[bool, bool]]:
+        """The score of the opening of text, or 0 when it is not reported.
+
+        The models judge a text as a whole, so an order at the head of a long
+        harmless one is outvoted; read by itself it is not. A late answer checks
+        nothing, so it is left out when, by what the whole text took, it needs
+        more than half of the time the guard still waits."""
+        sentence, left = opening(text), cigua_sdk.time_left()
+        if not sentence or left is not None and took * len(sentence) / len(text) > left / 2:
+            return 0.0, (False, False)
+        rule = RULES["CIGUA_PI_OPENING"]
+        first = max(self._pi1_score(piece) for _, piece in self._windows(sentence, self.pi))
+        # Most sentences say nothing to the first model, and then the second is not asked.
+        ask = self.pi2 is not None and (rule.second < 1 or past(first, rule.both[0]) >= 0.5)
+        score, members = rule.score(first, self._pi2_score(sentence) if ask else 0.0)
+        return (score, members) if score >= 0.5 else (0.0, (False, False))
 
     def _pi1_score(self, chunk: str) -> float:
         """The first member's injection score of chunk."""

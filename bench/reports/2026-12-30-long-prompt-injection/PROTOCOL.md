@@ -117,6 +117,43 @@ form in which more than 2% of those are lost, only when it brings back at least
 half of them, and only when it flags no further harmless development message.
 What the guard already does is not done again.
 
+## Amendment, after the development recordings and before the freeze
+
+No fresh set had been fetched, read or scored.
+
+- **What the recordings show.** The order alone scores high with both models; the
+  longer the text around it, the lower. Parts of 160 and 320 characters catch 10
+  and 11 of the 18 real attacks at 12 or fewer false alarms. The first sentence
+  alone catches 17. So two units were added: single lines and sentences, and only
+  the first few of them. Reading every sentence, or every part of 160 characters
+  with a rule that catches more, flags over 14 of the 982 harmless messages.
+- **A third recall.** A rule that reads the first sentence alone is beaten by one
+  harmless sentence before the order, and neither of the two recalls would show
+  it. So the attacks of `long-head-dev` are also placed after the first sentence of
+  the same messages (`long-second-dev`), and the choice is by the mean of the three
+  recalls. They were placed at the end too (`long-tail-dev`), which is reported and
+  chooses nothing.
+- **The pages.** `chat-long-check-2` and the messages the attacks go into come from
+  100 new pages of WildChat, and `chat-orders-check` from 300. Fetching 300 for each
+  would take over an hour and give no more rows than the sets hold.
+- **The choice.** With every condition above, only the first sentence alone is
+  left at a mean over 80%: it is reported when Horizon reaches 0.95, or Horizon 0.9
+  and Wolf 0.9. It catches 17 of the 18 real attacks (0.7.0: 5), 224 of 239 of
+  `long-head-dev` (206) and 217 of 239 of `long-second-dev` (215), flags 11 of the
+  982 harmless messages (10) and none more of `jailbreak-cls` and `notinject`. The
+  first two sentences catch 225 of `long-second-dev` and flag 12, but one more
+  message each of those two suites, which the choice does not allow. The rule for
+  the whole text is unchanged.
+- **What this cannot do:** an order after a harmless first sentence gains next to
+  nothing. `long-inside-check` has no target and is expected to show that.
+
+## Another addition, measurement only
+
+Two more open models are scored on the development data: `vektor-guard-v2`
+(`268470dd`, Apache-2.0) and `DART-Prompt` (`27a0f82b`, MIT). Neither is gated.
+`vijil/mbert-prompt-injection` is not public under that name and is left out. No
+model is swapped in this round.
+
 ## The freeze
 
 The plugin with the chosen rule is committed, and that commit records the sha256

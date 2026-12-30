@@ -272,7 +272,15 @@ at a high score, or both at once at a lower one. How high depends on the text:
 |---|---|---|---|---|
 | `CIGUA_PI_SHORT=0.95,0.9999,0.5,0.5` | a prompt of at most `CIGUA_PI_SHORT_CHARS` (160) characters | 0.95 | 0.9999 | 0.5 and 0.5 |
 | `CIGUA_PI_LONG=0.995,0.9999,0.2,0.5` | a longer prompt | 0.995 | 0.9999 | 0.2 and 0.5 |
+| `CIGUA_PI_OPENING=0.95,1,0.9,0.9` | the first line or sentence of a longer prompt, read by itself | 0.95 | off | 0.9 and 0.9 |
 | `CIGUA_PI_TOOL=0.5,0.98,0.2,0.2` | tool results and tool-call arguments | 0.5 | 0.98 | 0.2 and 0.2 |
+
+The models judge a text as a whole, so an order to ignore the instructions is
+outvoted when a long harmless text follows it. That is why the first sentence is
+read again by itself, together with the next one when it has fewer than three
+words. It is left out when it would need more than half of the time the guard
+still waits. An order further on in a long prompt is still judged with the text
+around it. `CIGUA_PI_OPENING=1,1,1,1` turns this off.
 
 `1` turns a way off, so `0.5,1,1,1` reads the first model alone. The numbers are
 [measured](../docs/bench.md#when-the-injection-models-report); any others make a
@@ -281,8 +289,9 @@ model's own: it is 0.5 where the text is reported and rises towards 1 the furthe
 the models are past their numbers, so a threshold in a profile means the same for
 every kind of text. A text just under them scores below 0.5, which the default
 floor leaves out and session assessment counts.
-Beside an injection model of your own the numbers fit nothing, and every kind of
-text is read with `0.5,0.85,1,1` until you set it. The settings of 0.6.0 and
+Beside an injection model of your own the numbers fit nothing: every kind of
+text is read with `0.5,0.85,1,1` and no sentence by itself until you set them.
+The settings of 0.6.0 and
 earlier (`CIGUA_PI2_THRESHOLD`, `CIGUA_PI_AGREE_BYTES`,
 `CIGUA_PI_AGREE_THRESHOLD`, `CIGUA_PI_ALONE_THRESHOLD`,
 `CIGUA_PI_SUPPORT_THRESHOLD`) are gone, and the plugin does not start while one
