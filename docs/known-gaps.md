@@ -83,7 +83,11 @@ Tracking: [ADR-0031](adr/0031-windowed-streaming-inspection.md)
 
 ## The chat-template scan accepts a conversation value as a whole subscript
 
-The pickle scanner follows the text a chat template holds to every place where Jinja reads an attribute by a computed name, with the special tokens its model file declares, and fails closed on text it cannot follow. A subscript or `str.format` by one whole value of the conversation (`x[messages[0].content]`) is still accepted, as published templates do, so a template that takes attribute names from chat messages, one per subscript, is not reported. It takes no account of order or scope, so a genuine template that keeps text and an index under one name can be reported high; none of the 37 published templates it was tried on is reported.
+The pickle scanner follows the text a chat template holds to every place where Jinja reads an attribute by a computed name, with the special tokens its model file declares, and fails closed on text it cannot follow. A subscript or `str.format` by one whole value of the conversation (`x[messages[0].content]`) is still accepted, as published templates do, so a template that takes attribute names from chat messages, one per subscript, is not reported. It takes no account of order, and of scope only for macros and loops, so a genuine template that keeps text and an index under one name can be reported high.
+
+A walk through a tool's own JSON schema (`node[seg]` for each part of a `$ref`) passes since 2026-12-30, when the reader can show that no text of the template is in the key it does not know ([ADR-0098](adr/0098-a-template-key-is-followed-by-value.md)). That the table belongs to the conversation is not enough. Of the 2,228 templates seen in rounds 1 to 8, three safe ones are still reported high for a key the reader cannot compute: an id the template wrote itself (`'call_' ~ n`), a table of word weights looked up by the user's text with letters taken out, and a schema walked through a value that also holds the template's system text.
+
+A pickle of a `datasets.arrow_dataset.Dataset` is reported although the published ones are data. Its loading is not: in `datasets` 1.2.1 and 1.5.0 `Dataset.__setstate__` opens every file the pickle names and calls every method the pickle names on it, with the pickle's arguments (`getattr(sub_dataset, name)(*args, **kwargs)`), `save_to_disk` and `map` among them. Later versions moved this to the tables inside (`MemoryMappedTable.__setstate__` in 4.4.1).
 
 Tracking: [threat T133](threat-model.md)
 

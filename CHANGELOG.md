@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (chat templates that walk a tool's own schema, 2026-12-30)
+
+- **A safe template that follows a `$ref` through a tool's JSON schema, orders arguments by it, or looks up a table by the role of the message before no longer fails the gate** (B682, [ADR-0098](docs/adr/0098-a-template-key-is-followed-by-value.md)). The rule is the old one: a lookup passes only when the reader shows that no text of the template that it does not compute can be the key. No table is trusted for being the conversation's. What changed is that the reader keeps apart what Jinja keeps apart: a loop's variable and the same name outside, a dict's keys and a namespace's attributes, a schema field and a method of the same name; and that it follows `dict(pairs)`, `dict.fromkeys`, a `replace` by a mark, lists of any depth and 256 strings (32 before).
+- 60 abuse templates of the same shape, 45 of them committed before the change, each shown to read `__class__` in the real Jinja, all stay high, and a random test compares the reader with Jinja. Of the 2,228 templates of rounds 1 to 8, 5 of 8 false alarms are gone and none is new.
+- A saved `datasets.arrow_dataset.Dataset` stays reported: loading one opens the files it names and, in versions 1.2.1 and 1.5.0, calls the methods it names on them ([known gaps](docs/known-gaps.md)).
+
 ### Added (model files, round 8: scored, 9 of 3,287 safe files flagged, 2026-12-30)
 
 - [Report](bench/reports/2026-12-30-fresh-model-files-round-8.md): **9 of 3,287 new safe files fail the gate (0.27%, 0.14 to 0.52)**, as many as picklescan and modelscan; 7 of 3,285 (0.21%) without two test attacks. The point estimate meets the aim of 0.3% by one file, the upper limit does not. The scanner of round 7 flags 16 of the same files (p = 0.016).
