@@ -235,7 +235,7 @@ SecResponseBodyAccess Off
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.12.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.13.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil
