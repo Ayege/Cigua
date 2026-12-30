@@ -7,7 +7,7 @@ license = "Apache-2.0"
 dependencies = [
   "cigua-sdk",
   "pillow==13.0.0",
-  "pypdfium2==5.15.2",
+  "pypdfium2==5.16.1",
 ]
 
 [dependency-groups]
