@@ -10,7 +10,7 @@
 One command and one CI gate that read agent skills, agent and MCP configuration,<br>
 and model files before they are installed or deployed.
 
-[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 [![Go](https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
 [![Status](https://img.shields.io/badge/status-pre--1.0-orange)](docs/roadmap.md)
 
@@ -181,28 +181,31 @@ Bitbucket and Tekton.
 Cigua is scored beside other open-source scanners on files it was not tuned
 on, and the losses are published too.
 
-**In short:**
+**At a glance.** The newest result for each question, beside the best other
+open-source scanner on the same files.
 
-- **Model files.** Cigua catches about as many malicious model repositories
-  as modelscan (52 of 56 new ones, against 55, then 28 of 28 each) and more
-  than picklescan (44 and 25). It raises more false alarms than either: 0.4%
-  of the newest safe files, against 0.1% and none.
-- **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
-  descriptions, with far fewer false alarms on genuine servers. Both miss
-  attacks that are worded freely.
-- **Agent Skills.** On a fourth look at one benchmark's held-out half, Cigua
-  catches 66% of generated malicious skills, more than Cisco's skill-scanner
-  (50%) and agent-audit (55.5%), and half of the attacks written only as
-  instructions, where the others catch a third or less. It flags the fewest
-  safe skills. These figures are of the rules of fix round 4; the newer rules
-  of round 5 were not scored on that half, and flag more safe skills on the
-  practice half ([details](#agent-skills)). Where the harm is in code it is now ahead of Cisco (71%
-  against 65%) and behind agent-audit (79%). It is behind Cisco on
-  skills from the wild (55.5% against 63%), and far behind on a second
-  benchmark measured with earlier rules (5%). NVIDIA's SkillSpector, with
-  rules only, catches fewer at its own gate (37%) and more when every high
-  finding counts (64%, flagging a quarter of safe skills). Do not rely on
-  the skill check alone yet.
+| Question | Cigua | Best other scanner | |
+|---|---|---|---|
+| **Model files** | | | |
+| How many dangerous model repositories does it catch? | 100% (28 of 28) | 100% (modelscan) | 🟡 Level |
+| How often does it flag a safe model file? | 0.5% (16 of 3,394) | 0.2% (modelscan) | 🔴 Behind |
+| **MCP servers** | | | |
+| How many poisoned tool descriptions does it catch? | 65% (51 of 78) | 59% (Cisco mcp-scanner) | 🟡 Level |
+| How often does it flag a genuine server? | 0.3% (3 of 1,058) | 2.9% (Cisco mcp-scanner) | 🟢 Ahead |
+| **Agent Skills** | | | |
+| How many malicious skills of a benchmark does it catch? | 66% (1,071 of 1,620) | 56% (agent-audit) | 🟢 Ahead |
+| How many of those that are only written instructions, with no code? | 50% (237 of 472) | 11% (Cisco skill-scanner) | 🟢 Ahead |
+| How many malicious skills found in the wild, from campaigns it had never seen? | 16% (11 of 69); newest rules, on 28 of them: 4% (1) | 32% (Cisco skill-scanner); on the 28: 29% (8) | 🔴 Behind |
+| How often does it flag a safe skill? | 4.5% (87 of 1,952) | 9.0% (Cisco skill-scanner) | 🟢 Ahead |
+
+- **Catching more is better; flagging safe files less is better.**
+- **This table is the short version.** The tables below hold thirteen
+  comparisons in all: Cigua is ahead on 4, level on 3 and behind on 6. The
+  ones left out here are older rounds and parts of the rows above, and most
+  of them are losses.
+- **The skill check is not enough alone yet.** It misses most new attacks
+  from the wild, and its benchmark rows are a repeated look at one benchmark
+  with rules one round old ([details](#agent-skills)).
 
 **How the tests were run:**
 
@@ -212,7 +215,7 @@ on, and the losses are published too.
   read by hand. The two skill benchmarks come with their own labels.
 - The "best other scanner" column gives that scanner's best setting on each
   row.
-- Numbers are as of 2026-12-29. A fix still in progress counts only once it
+- Numbers are as of 2026-12-30. A fix still in progress counts only once it
   is scored.
 
 ### Model files
@@ -241,8 +244,7 @@ on, and the losses are published too.
 | Of those, attacks written only as instructions, of 472 | 237 (50%) | Cisco skill-scanner 50 (11%) | Ahead |
 | Of those, attacks with harm in code, of 975 | 689 (71%) | agent-audit 773 (79%); Cisco skill-scanner 630 (65%) | Behind agent-audit, ahead of Cisco |
 | Malicious skills from the wild caught, of 110 held out, fourth look | 61 (55.5%) | Cisco skill-scanner 69 (62.7%) | Behind, within chance |
-| Skills of Datadog's malicious set that no rule was written from, of 69; the label is Datadog's alone ([report](bench/reports/2026-12-29-wild-skills-set-1.md)) | 11 (15.9%) | Cisco skill-scanner with data flow 22 (31.9%); SkillSpector, its own gate, 21 (30.4%) | Behind; the minimum for the next round (63%, set on MalSkillBench's wild half) is the maintainer's to confirm for this set |
-| The half of that set kept for the rules written for such skills, of 28; a second look ([report](bench/reports/2026-12-30-wild-skills-set-1-test-half.md)) | 1 (3.6%), as before those rules | Cisco skill-scanner with data flow 8 (28.6%); SkillSpector, its own gate, 7 (25.0%) | Behind; the aim of the round, Cisco's count, is missed |
+| Skills of Datadog's malicious set that no rule was written from, of 69; the label is Datadog's alone ([report](bench/reports/2026-12-29-wild-skills-set-1.md)). Rules written for such skills since were scored on 28 of them kept for that, a second look ([report](bench/reports/2026-12-30-wild-skills-set-1-test-half.md)) | 11 (15.9%); with the newer rules 1 of the 28 (3.6%), as without them | Cisco skill-scanner with data flow 22 (31.9%), and 8 of the 28 (28.6%); SkillSpector, its own gate, 21 (30.4%) | Behind; the aim of the newer rules, Cisco's count on the 28, is missed. The minimum of 63% (set on MalSkillBench's wild half) is the maintainer's to confirm for this set |
 | Safe skills flagged, of 1,952 held out, fourth look, **rules of fix round 4, not of the rules of today** | 87 (4.5%) | Cisco skill-scanner 176 (9.0%) | Ahead with those rules; not scored since |
 | Published skills flagged, of 559 from 60 repositories no rule had seen, rules of today ([report](bench/reports/2026-12-29-malskillbench-round-5.md)): 14 false alarms (2.5%), 6 attack samples from another scanner's test folder, 4 right about the text, 1 kept on purpose | 25 (4.5%) | not run | No comparison |
 | Published skills flagged, of 662 from 40 other repositories, no attack among them, rules of fix round 4 ([report](bench/reports/2026-12-29-malskillbench-round-4.md)) | 24 (3.6%) | not run | No comparison |
@@ -357,9 +359,9 @@ not been opened.
 
 | What was measured (practice data) | Before | Now |
 |---|---|---|
-| Generated malicious skills caught, MalSkillBench development half, of 1,594 | 437 (27.4%) | 730 (45.8%) |
-| Malicious skills from the wild caught, the same half, of 83 | 29 (34.9%) | 66 (79.5%) |
-| Safe skills flagged, the same half, of 1,962 | 125 (6.4%) | 116 (5.9%) |
+| Generated malicious skills caught, MalSkillBench development half, of 1,594 | 437 (27.4%) | 1,049 (65.8%) |
+| Malicious skills from the wild caught, the same half, of 83 | 29 (34.9%) | 77 (92.8%) |
+| Safe skills flagged, the same half, of 1,962 | 125 (6.4%) | 101 (5.1%) |
 | SkillTrustBench development cases, of 4,964: macro F1 | 0.647 | 0.758 |
 | The same cases: labelled right | 70.2% | 79.3% |
 | The same cases: malicious skills caught | 67.7% | 78.8% |
@@ -368,10 +370,12 @@ not been opened.
 
 - **Before:** the B669 freeze (`a340ddc9`) for the skill rows, and main as
   of `efb9a5f2` for the tool-call rows.
-- **Now:** main at `b4d67f01`, measured on 2026-12-23, with the Coraza plugin
-  0.12.0 of 2026-12-30 for the ordinary commands (44 were blocked at `b4d67f01`
-  itself, 23 with plugin 0.7.0). The
-  skill rows are the same with the scanner frozen on 2026-12-28.
+- **Now, MalSkillBench rows:** the rules of 2026-12-30
+  ([report](bench/reports/2026-12-30-wild-attack-rules.md)).
+- **Now, the other rows:** main at `b4d67f01`, measured on 2026-12-23, with
+  the Coraza plugin 0.12.0 of 2026-12-30 for the ordinary commands (44 were
+  blocked at `b4d67f01` itself, 23 with plugin 0.7.0). The SkillTrustBench
+  rows were not measured again with newer rules.
 - **The 21 ordinary commands still blocked:** 15 by the command rules, by
   design, and 6 by Coraza's SQL injection, request forgery and script rules,
   which stay for tools that are not a shell.
@@ -779,24 +783,19 @@ project's own supply chain.
 
 ## License
 
-Cigua is open source under the [GNU Affero General Public License,
-version 3](LICENSE) (AGPL-3.0-only). Copyright 2026 Ayesha Yege.
+Cigua is open source under the [Apache License, version 2.0](LICENSE).
+Copyright 2026 Ayesha Yege.
 
-- **Running it yourself is free.** Use it inside your company, in your CI and
-  in front of your own applications, changed or unchanged.
-- **Distributing it or offering it as a service has a condition.** If you
-  ship Cigua inside a product, or let others use a changed version over a
-  network, you must publish the complete source of that work under AGPL-3.0.
-- **A commercial license removes the condition.** To put Cigua in a product
-  or service without publishing your source, buy a commercial license from
-  the copyright holder: contact Ayesha Yege on
-  [LinkedIn](https://www.linkedin.com/in/ayesha-yege/) (also in [MAINTAINERS.md](MAINTAINERS.md#commercial-licenses)).
-- **SDKs and new plugins:** [`sdk/`](sdk/) stays [Apache-2.0](sdk/LICENSE),
-  and so does the plugin that `cigua plugin new` generates, so client code
-  and plugins that link an SDK carry no such condition.
+- **Use it for anything.** Run it, change it, ship it inside a product or
+  offer it as a service, free of charge and without publishing your source.
+- **Give credit.** If you distribute Cigua or something built from it, keep
+  the copyright notices and include the [`NOTICE`](NOTICE) file, which names
+  Cigua and its author, with what you ship. Mark the files you changed.
+- **SDKs and plugins** carry the same license, [`sdk/`](sdk/) and the plugin
+  that `cigua plugin new` generates included.
 
-The reasons are in [ADR-0082](docs/adr/0082-license-agpl-and-commercial-plan.md).
-The name Cigua and its logo are not licensed by either license.
+The reasons are in [ADR-0095](docs/adr/0095-apache-license-with-attribution.md).
+The license does not cover the name Cigua or its logo.
 
 *Cigua* is named after the *cigua palmera* (palmchat), the national bird of
 the Dominican Republic. Palmchats live in communities that build one shared

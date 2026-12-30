@@ -71,15 +71,17 @@ Cigua is owned by its copyright holder and is not offered to a foundation
 CNCF Sandbox application and the two-organization maintainer goal). What
 stays open to others:
 - the OCSF upstream proposal (ADR-0020);
-- the plugin contract and the SDKs, which are Apache-2.0.
+- the plugin contract, the SDKs and the code itself, all Apache-2.0
+  ([ADR-0095](adr/0095-apache-license-with-attribution.md)).
 
 ## Commercial plan
 
-Cigua is open source under AGPL-3.0: anyone may run it for themselves, and
-whoever ships it in a product or offers a changed version as a service must
-publish that work's source. Only the copyright holder can license it without
-that condition. Revenue is planned from five offerings, in the order they will be
-tried. None exists yet.
+Cigua is open source under Apache-2.0
+([ADR-0095](adr/0095-apache-license-with-attribution.md)): anyone may run it,
+ship it in a product or host it, and must keep the `NOTICE` file that credits
+the project and its author. The license earns nothing by itself, so revenue is
+planned from four offerings around the code, in the order they will be tried.
+None exists yet.
 
 | Offering | What the customer pays for | Where it lives |
 |---|---|---|
@@ -87,7 +89,6 @@ tried. None exists yet.
 | Team and compliance features | Single sign-on, roles, long retention and evidence reports for auditors | Private repository |
 | Detection feed | New rules for malicious skills, model files and MCP servers on the day they are written; this repository gets them after a delay | Private feed |
 | Pilots and support | Help with a first deployment, and answers within an agreed time | Contract |
-| Commercial license | The right to embed Cigua in a product or service without publishing its source, which AGPL-3.0 requires | Contract |
 
 Rules that keep the free version worth using:
 - nothing that is in this repository today moves to a paid offering;
