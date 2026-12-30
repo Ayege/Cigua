@@ -659,12 +659,22 @@ class Round4(unittest.TestCase):
 class Request(unittest.TestCase):
     """curl answers 56 over HTTP/2 for a file over the limit, for an HTTP error and for 429 alike."""
 
-    def ask(self, *answers: tuple[int, str]):
+    def ask(self, *answers: tuple[int, str], url: str = "https://x/y"):
         given = [subprocess.CompletedProcess([], code, b"body", b"\n" + said.encode()) for code, said in answers]
         with mock.patch.object(fetch.subprocess, "run", side_effect=given) as run, mock.patch.object(fetch.time, "sleep") as sleep, \
                 mock.patch.object(fetch, "PACE", mock.Mock()):
-            got = fetch.request("https://x/y", "--max-filesize", "10")
+            got = fetch.request(url, "--max-filesize", "10")
         return got, run.call_count, [c.args[0] for c in sleep.call_args_list]
+
+    def test_a_file_refused_while_another_is_answered_is_one_that_cannot_be_fetched(self):
+        """The Hub answers 429 for one file's address for good (its redirect's query), with requests left."""
+        busy, control, refused = (56, "429 0"), (0, ""), "https://huggingface.co/a/b/resolve/c/d.json"
+        with mock.patch.object(fetch, "REFUSAL", 2):
+            self.assertEqual(self.ask(busy, busy, control, url=refused), ((fetch.HTTP_ERROR, b""), 3, [60]))
+            with mock.patch.object(fetch, "BUSY", 2), self.assertRaises(SystemExit):  # the control file is refused too
+                self.ask(busy, busy, (56, ""), busy, (56, ""), url=refused)
+            with mock.patch.object(fetch, "BUSY", 2), self.assertRaises(SystemExit):  # a listing is never given up
+                self.ask(busy, busy, busy, url="https://huggingface.co/api/models?limit=1000")
 
     def test_the_reason_is_read_from_the_status_and_the_length(self):
         self.assertEqual(self.ask((0, "200 4")), ((0, b"body"), 1, []))
