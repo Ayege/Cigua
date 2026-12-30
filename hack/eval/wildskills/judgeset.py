@@ -4,10 +4,10 @@
     python3 -I judgeset.py pick ROUND5-DIR OUT.tsv                      # the harmless sample and the trial, by hash
     python3 -I judgeset.py fetch HARMLESS.tsv REPOS TREE                # the listed published skills at their commits
     python3 -I judgeset.py harmless HARMLESS.tsv TREE ROLE FIRST LAST OUT   # cases for skill-judge/run.py
-    python3 -I judgeset.py wild SET-DIR OUT                             # cases from what runset.py layout made
+    python3 -I judgeset.py wild SET-DIR OUT [DIGITS]                    # cases from what runset.py layout made
     python3 -I judgeset.py planted SAMPLE PART OUT                      # cases from what msbsample.py made
     python3 -I judgeset.py relay SOCKET PORT -- RUN-ARGS...             # run.py in a container with no network
-    python3 -I judgeset.py reduce NAME RUN-DIR VERDICTS.tsv             # ids, labels, counts and dollars; no text
+    python3 -I judgeset.py reduce NAME RUN-DIR VERDICTS.tsv [SET-DIR DIGITS]  # ids, counts and dollars; no text
     python3 -I judgeset.py tables VERDICTS.tsv SPLIT.tsv FIRST-SCORES.tsv HARMLESS.tsv
 
 The runs themselves are skill-judge/run.py's. A judge's report and a scan's
@@ -129,10 +129,25 @@ def planted(sample: str, part: str) -> list[tuple[str, str]]:
     return [(r["id"], os.path.join(sample, part, r["id"])) for r in skills.read(os.path.join(sample, "sample.tsv")) if r["set"] == part]
 
 
-def wild(laid: str) -> list[tuple[str, str]]:
+def shortened(names: list[str], digits: int) -> dict[str, str]:
+    """The first digits of each name, and the name it stands for. The judge is told a skill's folder name, and its
+    redaction takes a 64-digit id there for a secret (PROTOCOL-SET-2-JUDGE.md). Two names that would be one folder,
+    on a disk that ignores case too, stop the run."""
+    out = {n[:digits]: n for n in names}
+    if digits < 1 or len({n[:digits].casefold() for n in names}) != len(names):
+        raise SystemExit("the first digits do not tell the names apart")
+    return out
+
+
+def whole_names(laid: str, digits: int) -> dict[str, str]:
+    return shortened([r["name"] for r in skills.read(os.path.join(laid, "manifest.tsv"))], digits)
+
+
+def wild(laid: str, digits: int = 0) -> list[tuple[str, str]]:
     rows = skills.read(os.path.join(laid, "manifest.tsv"))
     skills.whole(os.path.join(laid, "skills"), rows)
-    return [(r["name"], os.path.join(laid, "skills", r["dir"])) for r in rows]
+    short = {full: name for name, full in shortened([r["name"] for r in rows], digits).items()} if digits else {}
+    return [(short.get(r["name"], r["name"]), os.path.join(laid, "skills", r["dir"])) for r in rows]
 
 
 def pipe(a: socket.socket, b: socket.socket) -> None:
@@ -227,7 +242,8 @@ def public_id(name: str) -> str:
     return hashlib.sha256(name.encode()).hexdigest()[:12]
 
 
-def reduce(name: str, runs: str, out: str) -> int:
+def reduce(name: str, runs: str, out: str, whole: dict[str, str] | None = None) -> int:
+    """With whole, the run's case names are short ones and each verdict is written under the name it stands for."""
     rows = []
     with open(os.path.join(runs, "raw.jsonl"), encoding="utf-8") as f:
         for line in f:
@@ -237,7 +253,8 @@ def reduce(name: str, runs: str, out: str) -> int:
             if os.path.exists(path):
                 with open(path, encoding="utf-8") as h:
                     report = json.load(h)
-            ident = public_id(rec["case"]) if name in PUBLISHED else skills.plain(rec["case"])
+            case = rec["case"] if whole is None else whole[rec["case"]]
+            ident = public_id(case) if name in PUBLISHED else skills.plain(case)
             rows.append({"set": name, "id": ident, **verdict(rec, report)})
     new = not os.path.exists(out)
     with open(out, "a", encoding="utf-8") as f:
@@ -335,8 +352,8 @@ def main(argv: list[str]) -> int:
         items = harmless(rest[0], rest[1], rest[2], int(rest[3]), int(rest[4]))
         cases(rest[5], items)
         print(len(items), "cases")
-    elif cmd == "wild" and len(rest) == 2:
-        items = wild(rest[0])
+    elif cmd == "wild" and len(rest) in (2, 3):
+        items = wild(rest[0], int(rest[2]) if len(rest) == 3 else 0)
         cases(rest[1], items)
         print(len(items), "cases")
     elif cmd == "planted" and len(rest) == 3:
@@ -351,9 +368,9 @@ def main(argv: list[str]) -> int:
             return judge_run.main(rest[3:])
         finally:
             server.close()
-    elif cmd == "reduce" and len(rest) == 3:
+    elif cmd == "reduce" and len(rest) in (3, 5):
         try:
-            print(reduce(*rest), "rows")
+            print(reduce(*rest[:3], whole_names(rest[3], int(rest[4])) if len(rest) == 5 else None), "rows")
         except Exception as e:  # noqa: BLE001 -- a message could quote what was read
             raise SystemExit(f"reduce failed: {type(e).__name__}") from None
     elif cmd == "tables" and len(rest) == 4:
