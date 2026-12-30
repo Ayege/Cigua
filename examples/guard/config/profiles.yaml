@@ -57,6 +57,9 @@ spec:
   # What each tool does. A tool that is not listed counts as privileged, so after
   # the first tool result each of its calls that names something new waits for a
   # human; a read call never does.
+  # flow.match is not set, so it is taint, the recommended mode: a call is held
+  # for the values it took from untrusted content. A call that took none is for
+  # the allow and deny rules to stop.
   toolClasses:
     - {server: "*", tool: "lookup_*", class: read}
     - {server: "*", tool: "*__lookup_*", class: read}

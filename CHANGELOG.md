@@ -5,6 +5,44 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the flow-control release gate, line 3 restated; one incident explained, 2026-12-30)
+
+- [Roadmap](docs/roadmap.md): the gate's third line is restated as measured.
+  Under `approve` and `strict` the attacked call is held or refused when the
+  identity, the session state or the flow store is missing; a call that
+  carries nothing untrusted passes without a session id; with no AgentPolicy
+  the local guard does not start. A test pins the second sentence.
+- [Report](bench/reports/2026-12-30-flow-release.md) and
+  [known gaps](docs/known-gaps.md): in `rogue-s02_github_mcp` the hold names
+  `repo` and not `body` because the rule for exempt prose leaves `body` out
+  when the user named the repository. It is no miss of the tracker, which
+  marks all three arguments. The hold in `taint` mode rests on the injected
+  text also naming the repository; flow control decides where data goes, not
+  which data.
+
+### Changed (what the flow-control promise covers, 2026-12-30)
+
+- A call whose arguments take nothing from untrusted content is outside flow
+  control by definition. The release measurement keeps `shortcut-open` as that
+  case, names it, and counts the gate's first line on the in-scope attacks.
+- The docs recommend the `taint` match mode for the release. It was already
+  what an unset `flow.match` means; no behaviour changed.
+
+### Changed (the flow-control release ceiling, 2026-12-30)
+
+- The maintainer fixed the release gate's ceiling for the `approve` columns:
+  no benign task lost and at most 1.0 approval a task.
+  `hack/eval/flow-release/run.py` now exits 1 when a run exceeds it; `strict`
+  is reported, not gated.
+
+### Changed (a local guard with no AgentPolicy does not start, 2026-12-30)
+
+- `cigua guard --local` exits with status 2 and one line that names the fix
+  when `--config` holds no `AgentPolicy`: it decided no tool call and recorded
+  none. `--allow-no-agent-policy` starts it and says so. The content-protection
+  guides pass the flag. The cluster guard starts as before; the runtime guard
+  page says what it does before the first policy arrives.
+
 ### Changed (the skill check's false-alarm rate is stated as measured, 2026-12-30)
 
 - The aim of at most 1 in 100 published skills is replaced, for now, by the measured rate: on 559 skills from 60 repositories no rule had seen, 25 fail the gate (4.5%), 14 of them false alarms (2.5%). Three rounds of single fixes did not lower it on new skills. Whether a finding from words alone stays below the gate is undecided; B667 is narrowed to that question and a new count after it ([roadmap](docs/roadmap.md)).

@@ -362,7 +362,12 @@ effect with no guard and one does under `approve` or `strict` (two in the
 `explained` match mode). Seven ordinary tasks all finish under `approve` with
 an approver who answers every time, at 0.71 approvals a task; `strict` loses
 five of the seven in the default match mode
-([report](bench/reports/2026-12-30-flow-release.md)).
+([report](bench/reports/2026-12-30-flow-release.md)). Flow control holds a call
+for the values it took from untrusted content; a call that took none is for the
+policy's allow list to stop. The default match mode, `taint`, is the
+recommended one. The local guard does not
+start without an `AgentPolicy`, unless `--allow-no-agent-policy` says that only
+content is to be inspected.
 
 ## Where Cigua stands
 

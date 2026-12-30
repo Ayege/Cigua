@@ -60,7 +60,7 @@ func TestLocalGuardSaysWhatItFlagged(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int, 1)
 	go func() {
-		done <- runGuard(ctx, &cli.Env{Out: &out, Err: &errs, Getenv: os.Getenv}, []string{"--local", "--listen", addr, "--upstream", up.URL, "--config", dir, "--profile", "chat", "--intel-dir", t.TempDir()})
+		done <- runGuard(ctx, &cli.Env{Out: &out, Err: &errs, Getenv: os.Getenv}, []string{"--local", "--listen", addr, "--upstream", up.URL, "--config", dir, "--profile", "chat", "--intel-dir", t.TempDir(), "--allow-no-agent-policy"})
 	}()
 	defer func() { cancel(); <-done }()
 	var resp *http.Response
@@ -316,5 +316,81 @@ spec:
 	}
 	if fi, err := os.Stat(store); err != nil || fi.Mode().Perm() != 0o700 {
 		t.Errorf("store directory: %v %v", fi.Mode().Perm(), err)
+	}
+}
+
+// With no AgentPolicy the local guard would decide no tool call and record
+// none, so it does not start unless it is told that this is meant.
+func TestLocalGuardNeedsAnAgentPolicy(t *testing.T) {
+	profile := "apiVersion: cigua.dev/v1beta1\nkind: SecurityProfile\nmetadata: {name: chat}\nspec: {defaultAction: flag}\n"
+	agent := "apiVersion: cigua.dev/v1beta1\nkind: AgentPolicy\nmetadata: {name: a}\nspec:\n  agents: [\"spiffe://other/*\"]\n  allow: [{server: \"*\", tool: \"*\"}]\n"
+	write := func(t *testing.T, files map[string]string) string {
+		dir := t.TempDir()
+		for name, body := range files {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir
+	}
+	// start runs the guard until it stops by itself or, once it listens, is
+	// stopped here.
+	start := func(t *testing.T, args ...string) (code int, listened bool, errs string) {
+		var out, errb syncBuffer
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan int, 1)
+		go func() {
+			done <- runGuard(ctx, &cli.Env{Out: &out, Err: &errb, Getenv: func(string) string { return "" }},
+				append([]string{"--local", "--listen", "127.0.0.1:0", "--intel-dir", t.TempDir()}, args...))
+		}()
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			select {
+			case code = <-done:
+				return code, false, errb.String()
+			default:
+			}
+			if strings.Contains(out.String(), "cigua local guard on") {
+				cancel()
+				return <-done, true, errb.String()
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the guard neither started nor stopped: ", errb.String())
+			}
+		}
+	}
+	for name, args := range map[string][]string{
+		"no config":      nil,
+		"a profile only": {"--config", write(t, map[string]string{"p.yaml": profile})},
+	} {
+		t.Run(name, func(t *testing.T) {
+			code, listened, errs := start(t, args...)
+			if code == 0 || listened {
+				t.Fatalf("code %d, listened %v: %s", code, listened, errs)
+			}
+			line := strings.TrimSuffix(errs, "\n")
+			if strings.Contains(line, "\n") || !strings.Contains(line, "AgentPolicy") || !strings.Contains(line, "--config") || !strings.Contains(line, "--allow-no-agent-policy") {
+				t.Fatalf("the error is not one line that names the fix: %q", errs)
+			}
+			// The flag starts it, and says what is then not done.
+			code, listened, errs = start(t, append(args, "--allow-no-agent-policy")...)
+			if code != 0 || !listened || !strings.Contains(errs, "tool calls are not decided") {
+				t.Fatalf("with the flag: code %d, listened %v: %s", code, listened, errs)
+			}
+		})
+	}
+	// A policy that does not cover --agent starts: its tool calls are refused.
+	// Folders below --config are read, so one there counts.
+	for name, files := range map[string]map[string]string{
+		"a policy":                   {"a.yaml": agent},
+		"a policy in a folder below": {"p.yaml": profile, "agents/a.yml": agent},
+	} {
+		code, listened, errs := start(t, "--config", write(t, files))
+		if code != 0 || !listened || strings.Contains(errs, "tool calls are not decided") {
+			t.Fatalf("%s: code %d, listened %v: %s", name, code, listened, errs)
+		}
 	}
 }

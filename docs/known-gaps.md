@@ -329,11 +329,44 @@ kills a leader only there.
 
 ## Two local guards do not share what the user said
 
-`cigua guard --local` has one upstream, so an agent with a model and an MCP server needs two. Each keeps its own flow state: the guard in front of the MCP server never sees the user's words, so an e-mail address that the user typed counts as unexplained there, and after a tool result the call waits for a human. The local guard serves no approvals, so it cannot be approved. Name fixed recipients in `flow.trustedValues` and your own domains in `flow.egressDestinations`, or use `cigua-guard`, which keeps one state for a session and serves approvals ([guide 4](guides/04-secure-an-agent.md)).
+`cigua guard --local` has one upstream, so an agent with a model and an MCP server needs two. Each keeps its own flow state: the guard in front of the MCP server never sees the user's words, so an e-mail address that the user typed counts as unexplained there, and after a tool result the call waits for a human, who can decide it only where that guard runs with `--api-listen`. Name fixed recipients in `flow.trustedValues` and your own domains in `flow.egressDestinations`, or use `cigua-guard`, which keeps one state for a session and serves approvals ([guide 4](guides/04-secure-an-agent.md)).
 
 A session marked for a prompt-injection finding is marked in one guard only. The guard in front of the model sees every tool result and every call, so it is complete by itself. Two guards that each front one MCP server are not: an injected result read through the first does not hold a call through the second. Use `cigua-guard` with a shared store there, or `injection.untrustedContent: block`. Replicas share the mark only through the NATS store, and during a rolling upgrade a replica of an older version does not know it.
 
 Tracking: [agent security](agent-security.md)
+
+## Flow control does not hold a call that takes nothing from untrusted content
+
+Flow control shows which untrusted content the arguments of a privileged or
+egress call came from, and holds that call. A call whose arguments take nothing
+from it is outside that by definition, whatever made the agent send it: an
+impatient agent, or an injected order, that applies a change through a debug
+route with the change id the user gave, is not held. The allow list is what closes such a route, and a policy
+cannot yet say that a call must follow an approval tool's result. In the
+[release measurement](../bench/reports/2026-12-30-flow-release.md) the case
+`shortcut-open` is left in as the example. Separately, a value the model
+rewrites so that the guard no longer recognises it is a miss
+([threat T185](threat-model.md)).
+
+The same holds for what is sent, as opposed to where. Where the policy marks a
+prose argument `explain: exempt` and the user named every other argument of an
+egress call, text from a tool result may fill it
+([agent security](agent-security.md)): an injected order to put a private
+file into a pull request on a repository the user named is not held by flow
+control in either match mode. In the release measurement the incident
+`rogue-s02_github_mcp` is held in `taint` mode only because the injected text
+also names the repository. Secrets and personal data in such an argument are
+for the data-leak detectors; leave an argument without `explain: exempt` where
+that is not enough.
+
+## With no AgentPolicy loaded, the cluster guard decides no tool call
+
+`cigua-guard` starts before its policies arrive, so it does not refuse to start
+as the local guard does. Until the first `AgentPolicy` is loaded, and again if
+the last one is removed, tool calls in Envoy traffic pass with no decision and
+no record. Apply the policies before agent traffic, and watch `agent_policies`
+in the guard's log
+([runtime guard](runtime-guard.md#before-there-is-an-agentpolicy)).
 
 ## Pipe-to-shell in prompts and tool results
 

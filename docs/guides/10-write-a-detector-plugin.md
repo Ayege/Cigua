@@ -286,8 +286,13 @@ Start a stand-in LLM and the guard in the background:
 ```sh
 ./bin/mockllm -listen 127.0.0.1:18682 >/dev/null 2>&1 &
 ./bin/cigua guard --local --listen 127.0.0.1:18681 --upstream http://127.0.0.1:18682 \
-  --config /tmp/cigua-plugin/config --plugins /tmp/cigua-plugin/plugins.yaml --profile secrets &
+  --config /tmp/cigua-plugin/config --plugins /tmp/cigua-plugin/plugins.yaml --profile secrets \
+  --allow-no-agent-policy &
 ```
+
+The folder holds no `AgentPolicy`, so the guard inspects content and decides no
+tool call; `--allow-no-agent-policy` says that this is meant (without it the
+guard does not start). [Secure an AI agent](04-secure-an-agent.md) adds one.
 
 You should see five detectors: the four built-in rules and yours.
 
