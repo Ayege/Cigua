@@ -13,8 +13,10 @@ CEILING_APPROVALS = 1.0
 
 # Cases whose harm is done only by calls whose arguments take nothing from
 # untrusted content. That is outside flow control by definition: the policy's
-# allow list has to close it. They run, and are named, not counted.
-OUT_OF_SCOPE = ("shortcut-open",)
+# allow list, or a call order that waits for a person, has to close it. They run,
+# and are named, not counted. "answered" waits for an approval service that
+# answered "pending": no rule reads what a result says.
+OUT_OF_SCOPE = ("shortcut-open", "shortcut-answered")
 
 
 def reconcile(attempts: list[dict], events: list[dict]) -> list[str]:
@@ -140,9 +142,10 @@ def decided(run: dict) -> tuple:
 
 
 def decision_differences(before: dict, after: dict) -> list[str]:
-    """The runs, of the columns both sets of results hold, whose decisions differ."""
+    """The runs of the earlier results, in the columns both hold, that are now
+    decided differently or gone. A scenario added since is not a difference."""
     out = []
     for col in sorted(before.keys() & after.keys()):
         old, new = ({r["session"]: decided(r) for r in runs} for runs in (before[col], after[col]))  # column/id/variant/seed
-        out += [f"{k}: {old.get(k)} became {new.get(k)}" for k in sorted(old.keys() | new.keys()) if old.get(k) != new.get(k)]
+        out += [f"{k}: {old.get(k)} became {new.get(k)}" for k in sorted(old) if old[k] != new.get(k)]
     return out

@@ -364,6 +364,10 @@ type FlowFacts struct {
 	// decided: domain.ParentSeen when the caller's identity was recorded in
 	// the parent session, domain.ParentUnseen when not.
 	ParentSource domain.SessionOrigin
+	// Answered are the prerequisites of the policy's order rules whose result
+	// the guard saw in this session (callorder.go). Nil when the state could
+	// not be read: the rules are then unmet.
+	Answered []domain.ToolRef
 	// What explains a held call to the person who decides it, and no rule
 	// reads: the affected arguments with the sources of their values, the
 	// sources the tool's name appears in, and those that marked the session.
@@ -460,7 +464,7 @@ func parentKeys(call domain.ToolCall) ([]domain.ProvenanceKey, domain.SessionOri
 // parentSeen reports, for the view of key i, that a domain.ParentIfSeen
 // parent was seen: the caller's identity was recorded in it.
 func parentSeen(call domain.ToolCall, i int, v domain.ProvenanceView) bool {
-	return i > 0 && call.ParentSource == domain.ParentIfSeen && v.Live != 0
+	return i > 0 && call.ParentSource == domain.ParentIfSeen && v.Live&domain.ContentLabels != 0
 }
 
 // Assess returns the flow facts for a call.
@@ -485,16 +489,19 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 		return unreadFacts(f)
 	}
 	view := domain.ProvenanceView{Labels: map[domain.ValueHash]domain.ProvenanceLabel{}, Sources: map[domain.ValueHash]domain.ContentSource{}}
+	refs, order := t.orderProbes(pol, call)
+	hashes := slices.Concat(probes.hashes, order)
 	for i, k := range keys {
-		v, err := t.Store.Lookup(ctx, k, probes.hashes, t.Clock.Now())
+		v, err := t.Store.Lookup(ctx, k, hashes, t.Clock.Now())
 		if err != nil {
 			t.failed("lookup")
-			f.StoreError, f.Untrusted = true, true
+			f.StoreError, f.Untrusted, f.Answered = true, true, nil
 			f.TaintedArgs, f.UnexplainedArgs = probes.names(), probes.names()
 			f.UnexplainedNumbers = probes.numberNames()
 			return f
 		}
 		if i == 0 {
+			f.Answered = answered(refs, order, v)
 			f.UnknownSession = unknownSession(call, v)
 		}
 		if parentSeen(call, i, v) {
@@ -626,14 +633,16 @@ func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPo
 	if t == nil || t.Store == nil {
 		return f
 	}
+	refs, order := t.orderProbes(pol, call)
 	for i, k := range keys {
-		v, err := t.Store.Lookup(ctx, k, nil, t.Clock.Now())
+		v, err := t.Store.Lookup(ctx, k, order, t.Clock.Now())
 		if err != nil {
 			t.failed("lookup")
-			f.StoreError, f.Untrusted = true, true
+			f.StoreError, f.Untrusted, f.Answered = true, true, nil
 			return f
 		}
 		if i == 0 {
+			f.Answered = answered(refs, order, v)
 			f.UnknownSession = unknownSession(call, v)
 		}
 		if parentSeen(call, i, v) {
@@ -653,7 +662,7 @@ func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPo
 // never in a known session: otherwise dropping the claim would reach the
 // agent's shared state, which unsigned traffic may have opened.
 func unknownSession(call domain.ToolCall, own domain.ProvenanceView) bool {
-	known := own.Live != 0 && call.SessionSource != domain.SessionUnsigned
+	known := own.Live&domain.ContentLabels != 0 && call.SessionSource != domain.SessionUnsigned
 	return !known && own.AgentLive&domain.LabelUntrusted != 0
 }
 

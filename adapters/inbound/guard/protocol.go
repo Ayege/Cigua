@@ -137,6 +137,7 @@ type segment struct {
 // toolCall is a tool invocation found in traffic.
 type toolCall struct {
 	server, tool string
+	id           string // the provider's id of the call, when it gives one
 	args         map[string]any
 	hosted       bool // a provider-run tool the request offers
 }
@@ -161,13 +162,17 @@ type parsed struct {
 	doc          any
 	segments     []segment
 	calls        []toolCall
-	model        string
-	stream       bool
-	rpcID        any  // JSON-RPC id for error replies
-	batch        bool // JSON-RPC batch: the error reply is an array
-	rpcIDs       []any
-	usageIn      int
-	usageOut     int
+	// allowed are the calls the policy let through, and answered reports
+	// the result, not an error, of one JSON-RPC reply (recordOrder).
+	allowed  []domain.ToolCall
+	answered bool
+	model    string
+	stream   bool
+	rpcID    any  // JSON-RPC id for error replies
+	batch    bool // JSON-RPC batch: the error reply is an array
+	rpcIDs   []any
+	usageIn  int
+	usageOut int
 	// usageCacheRead and usageCacheWrite are the tokens of usageIn read
 	// from and written to the provider's prompt cache.
 	usageCacheRead, usageCacheWrite int
@@ -1369,6 +1374,9 @@ func (p *parsed) findCalls(v any) {
 				p.calls = append(p.calls, toolCall{tool: name, args: map[string]any{}})
 				handled[k] = true
 			}
+			if k != keyFunctionCall { // the legacy field has no id, and what holds it is a message
+				p.calls[len(p.calls)-1].id = callID(t, fn)
+			}
 		}
 		if tool := namelessCallTypes[strOf(t["type"])]; tool != "" {
 			// Built-in tools carry no name; their action or operation
@@ -1385,6 +1393,7 @@ func (p *parsed) findCalls(v any) {
 			} else {
 				p.calls = append(p.calls, toolCall{tool: tool, args: map[string]any{}})
 			}
+			p.calls[len(p.calls)-1].id = callID(t, t)
 		}
 		if ty, _ := str(t["type"]); callTypes[ty] {
 			if name, ok := str(t["name"]); ok && name != "" {
@@ -1403,6 +1412,7 @@ func (p *parsed) findCalls(v any) {
 				if !done {
 					p.calls = append(p.calls, toolCall{server: server, tool: name, args: map[string]any{}})
 				}
+				p.calls[len(p.calls)-1].id = callID(t, t)
 			}
 		}
 		keys := make([]string, 0, len(t))
@@ -1824,6 +1834,7 @@ func (p *parsed) responseDoc(doc any) {
 		// Results, errors and server-to-client requests (sampling,
 		// elicitation) are all content the agent will read.
 		p.answer = !isBatch && root["method"] == nil && root["error"] == nil && root["result"] != nil
+		p.answered = p.answered || p.answer && obj(root["result"])["isError"] != true
 		p.walk(doc, dir, "", walkOpts{strict: true})
 		p.answer = false
 		return
@@ -2213,8 +2224,8 @@ func isNDJSONType(contentType string) bool {
 
 // streamCall is a tool call reassembled from stream fragments.
 type streamCall struct {
-	server, name string
-	args         strings.Builder
+	server, name, id string
+	args             strings.Builder
 }
 
 // stream reassembles a streamed response: text deltas are concatenated per
@@ -2331,7 +2342,7 @@ func (s *stream) finish() (*parsed, error) {
 		} else {
 			seen[k] = true
 		}
-		p.calls = append(p.calls, toolCall{server: c.server, tool: c.name, args: p.parseArgs(a)})
+		p.calls = append(p.calls, toolCall{server: c.server, tool: c.name, id: c.id, args: p.parseArgs(a)})
 		if a != "" {
 			p.segments = append(p.segments, segment{dir: domain.DirectionToolCall, text: a})
 		}
@@ -2410,6 +2421,7 @@ func (s *stream) event(ev any) {
 			}
 			sc := s.call("chat/" + ci + "/" + strconv.Itoa(intOf(tm["index"])))
 			s.fragment(sc, fn, "name", argsKey)
+			sc.id = cmp.Or(sc.id, callID(tm, fn))
 			p.skipTree(tc)
 		}
 		if fc := obj(delta[keyFunctionCall]); fc != nil {
@@ -2423,6 +2435,7 @@ func (s *stream) event(ev any) {
 		sc := s.call("block/" + idx)
 		sc.name, _ = str(cb["name"])
 		sc.server, _ = str(cb["server_name"])
+		sc.id = callID(cb, cb)
 		if in := obj(cb["input"]); len(in) > 0 {
 			if b, err := json.Marshal(in); err == nil {
 				sc.args.Write(b)
@@ -2446,6 +2459,7 @@ func (s *stream) event(ev any) {
 		if tu := obj(obj(cbs["start"])[keyToolUse]); tu != nil {
 			sc := s.call("bedrock/" + strconv.Itoa(intOf(cbs["contentBlockIndex"])))
 			sc.name, _ = str(tu["name"])
+			sc.id = callID(tu, tu)
 			p.skipTree(cbs["start"])
 		}
 	}
@@ -2478,6 +2492,7 @@ func (s *stream) event(ev any) {
 		if sv, ok := str(item["server_label"]); ok && sv != "" {
 			sc.server = sv
 		}
+		sc.id = cmp.Or(sc.id, callID(item, item))
 		for _, ak := range []string{"arguments", "input"} {
 			if a, ok := str(item[ak]); ok && a != "" {
 				sc.args.Reset()

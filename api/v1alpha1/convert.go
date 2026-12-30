@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -312,6 +313,11 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 			return out, fmt.Errorf("flow.match: %q is not taint or explained", f.Match)
 		}
 		out.FlowMatch, out.TrustedValues = f.Match, f.TrustedValues
+		order, err := callOrder(f.CallOrder)
+		if err != nil {
+			return out, err
+		}
+		out.CallOrder = order
 	}
 	for _, rs := range [][]domain.ToolRule{out.Allow, out.Deny, out.RequireApproval} {
 		for _, r := range rs {
@@ -440,4 +446,30 @@ func ToolRulesFromDomain(rs []domain.ToolRule) []ToolRule {
 		o = append(o, ar)
 	}
 	return o
+}
+
+// globMeta are the characters the policy engine's globs give a meaning, but
+// for "*".
+const globMeta = `?[]{}\`
+
+// callOrder converts the order rules (ADR-0096). An entry that would order
+// nothing is refused here: at runtime it would hold no call and say nothing.
+func callOrder(in []CallOrder) ([]domain.OrderRule, error) {
+	var out []domain.OrderRule
+	for i, c := range in {
+		at := fmt.Sprintf("flow.callOrder[%d]", i)
+		server := cmp.Or(c.After.Server, "*")
+		switch {
+		case c.Tool == "" || c.After.Tool == "":
+			return nil, fmt.Errorf("%s: tool and after.tool are required", at)
+		case strings.ContainsAny(c.Server+c.Tool, globMeta):
+			return nil, fmt.Errorf("%s: server and tool may use only * as a wildcard", at)
+		case strings.ContainsAny(c.After.Tool, globMeta+"*") || server != "*" && strings.ContainsAny(server, globMeta+"*"):
+			return nil, fmt.Errorf("%s.after: names one tool, without wildcards", at)
+		case c.Tool == c.After.Tool:
+			return nil, fmt.Errorf("%s: tool %q cannot wait for itself", at, c.Tool)
+		}
+		out = append(out, domain.OrderRule{Server: c.Server, Tool: c.Tool, After: domain.ToolRef{Server: server, Tool: c.After.Tool}})
+	}
+	return out, nil
 }

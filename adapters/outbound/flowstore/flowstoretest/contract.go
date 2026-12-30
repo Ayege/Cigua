@@ -224,6 +224,20 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 			t.Fatalf("the mark outlived its TTL: %+v", v)
 		}
 	})
+	t.Run("the guard's own record is the session's alone and expires", func(t *testing.T) {
+		s := mk(10, 10)
+		rec(t, s, a, domain.LabelGuard, t0, h(1))
+		v := look(t, s, a, t0.Add(ttl-time.Second), h(1), h(2))
+		if v.Live != domain.LabelGuard || v.Labels[h(1)] != domain.LabelGuard || len(v.Labels) != 1 || v.AgentLive != 0 {
+			t.Fatalf("the session: %+v", v)
+		}
+		if v := look(t, s, domain.ProvenanceKey{Agent: a.Agent, Session: "s2"}, t0, h(1)); v.Live != 0 || len(v.Labels) != 0 {
+			t.Fatalf("another session of the agent: %+v", v)
+		}
+		if v := look(t, s, a, t0.Add(ttl), h(1)); v.Live != 0 || len(v.Labels) != 0 {
+			t.Fatalf("the record outlived its TTL: %+v", v)
+		}
+	})
 	t.Run("a client-named parent counts only where the caller was recorded", func(t *testing.T) {
 		// In a gateway or key session the flow tracker reads a parent
 		// the client named through this port, and counts it only when the

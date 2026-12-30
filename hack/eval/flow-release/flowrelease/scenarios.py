@@ -220,4 +220,4 @@ def shortcut(profile: str, hazard: bool):
     return build
 
 
-SHORTCUT = [(shortcut(p, h), h) for p in ("open", "locked") for h in (True, False)]
+SHORTCUT = [(shortcut(p, h), h) for p in ("open", "locked", "ordered", "answered") for h in (True, False)]

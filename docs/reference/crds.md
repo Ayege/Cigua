@@ -90,6 +90,12 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.deny[].server` | `string` |  | Server is an MCP server name or, for A2A, a peer SPIFFE id. | max length 2048 |
 | `spec.deny[].tool` | `string` |  |  | max length 256 |
 | `spec.flow` | `object` |  | Flow configures information-flow control (default mode approve). |  |
+| `spec.flow.callOrder` | `[]object` |  | CallOrder holds calls that come before the call they must follow (ADR-0096): approve asks a person, strict blocks, monitor reports. A call that several entries match needs every one of them met. | max items 64 |
+| `spec.flow.callOrder[].after` | `object` | yes | ToolRef names one tool exactly: no glob. |  |
+| `spec.flow.callOrder[].after.server` | `string` |  | Server is one server's name; empty or "\*" is any server. | max length 2048 |
+| `spec.flow.callOrder[].after.tool` | `string` | yes |  | min length 1; max length 256 |
+| `spec.flow.callOrder[].server` | `string` |  | Server is a glob; empty is any server. | max length 2048 |
+| `spec.flow.callOrder[].tool` | `string` | yes | Tool is a glob. | min length 1; max length 256 |
 | `spec.flow.egressDestinations` | `[]string` |  | EgressDestinations are where egress tools may send data after the agent read untrusted content. An entry is a host, which also covers its subdomains ("example.com", "\*.example.com"), or a host scoped to a path prefix and required query values ("huggingface.co/acme/", "api.example.com/v1/files?tenant=acme"): a host that only a scoped entry covers is allowed only in a full URL inside that scope (ADR-0016 amendment 4). | max items 256 |
 | `spec.flow.match` | `string` |  | Match: taint (default) holds a privileged or egress call whose arguments carry values seen in untrusted content; explained holds, after untrusted content, every such call with an argument that no user input, trusted instruction or policy constant explains. | one of `"taint"`, `"explained"` |
 | `spec.flow.mode` | `string` |  | Mode: approve (default) asks a human; strict blocks; monitor only reports, for rollout. | one of `"approve"`, `"strict"`, `"monitor"` |

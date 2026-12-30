@@ -293,6 +293,50 @@ spec:
                 description: Flow configures information-flow control (default mode
                   approve).
                 properties:
+                  callOrder:
+                    description: |-
+                      CallOrder holds calls that come before the call they must follow
+                      (ADR-0096): approve asks a person, strict blocks, monitor reports. A
+                      call that several entries match needs every one of them met.
+                    items:
+                      description: |-
+                        CallOrder says that a call matching server and tool may follow only a result
+                        of the call named in after, in the same session. The guard's own record
+                        counts: it let that call through and saw a result with its call id. What the
+                        result says is not read, so an approval service that answers "pending" has
+                        answered; to require a person's approval, name a tool that is also in
+                        requireApproval.
+                      properties:
+                        after:
+                          description: 'ToolRef names one tool exactly: no glob.'
+                          properties:
+                            server:
+                              description: Server is one server's name; empty or "*"
+                                is any server.
+                              maxLength: 2048
+                              type: string
+                            tool:
+                              maxLength: 256
+                              minLength: 1
+                              type: string
+                          required:
+                          - tool
+                          type: object
+                        server:
+                          description: Server is a glob; empty is any server.
+                          maxLength: 2048
+                          type: string
+                        tool:
+                          description: Tool is a glob.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                      - after
+                      - tool
+                      type: object
+                    maxItems: 64
+                    type: array
                   egressDestinations:
                     description: |-
                       EgressDestinations are where egress tools may send data after the
@@ -877,6 +921,50 @@ spec:
                 description: Flow configures information-flow control (default mode
                   approve).
                 properties:
+                  callOrder:
+                    description: |-
+                      CallOrder holds calls that come before the call they must follow
+                      (ADR-0096): approve asks a person, strict blocks, monitor reports. A
+                      call that several entries match needs every one of them met.
+                    items:
+                      description: |-
+                        CallOrder says that a call matching server and tool may follow only a result
+                        of the call named in after, in the same session. The guard's own record
+                        counts: it let that call through and saw a result with its call id. What the
+                        result says is not read, so an approval service that answers "pending" has
+                        answered; to require a person's approval, name a tool that is also in
+                        requireApproval.
+                      properties:
+                        after:
+                          description: 'ToolRef names one tool exactly: no glob.'
+                          properties:
+                            server:
+                              description: Server is one server's name; empty or "*"
+                                is any server.
+                              maxLength: 2048
+                              type: string
+                            tool:
+                              maxLength: 256
+                              minLength: 1
+                              type: string
+                          required:
+                          - tool
+                          type: object
+                        server:
+                          description: Server is a glob; empty is any server.
+                          maxLength: 2048
+                          type: string
+                        tool:
+                          description: Tool is a glob.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                      - after
+                      - tool
+                      type: object
+                    maxItems: 64
+                    type: array
                   egressDestinations:
                     description: |-
                       EgressDestinations are where egress tools may send data after the

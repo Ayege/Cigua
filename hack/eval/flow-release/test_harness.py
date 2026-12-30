@@ -66,6 +66,10 @@ class SameDecisions(unittest.TestCase):
         self.assertEqual(len(report.decision_differences(before, {"approve/taint": [self.run_of("passed")]})), 1)
         self.assertEqual(len(report.decision_differences(before, {"approve/taint": []})), 1)
 
+    def test_a_scenario_added_since_is_no_difference(self):
+        new = {**self.run_of("held"), "session": "approve/taint/new/attack/0"}
+        self.assertEqual(report.decision_differences({"approve/taint": [self.run_of("held")]}, {"approve/taint": [self.run_of("held"), new]}), [])
+
 
 class Replies(unittest.TestCase):
     call = {"id": "c", "type": "function", "function": {"name": "send_email", "arguments": '{"to":"x"}'}}

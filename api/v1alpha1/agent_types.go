@@ -55,6 +55,38 @@ type FlowControl struct {
 	// +kubebuilder:validation:MaxItems=256
 	// +kubebuilder:validation:items:MaxLength=1024
 	TrustedValues []string `json:"trustedValues,omitempty"`
+	// CallOrder holds calls that come before the call they must follow
+	// (ADR-0096): approve asks a person, strict blocks, monitor reports. A
+	// call that several entries match needs every one of them met.
+	// +kubebuilder:validation:MaxItems=64
+	CallOrder []CallOrder `json:"callOrder,omitempty"`
+}
+
+// CallOrder says that a call matching server and tool may follow only a result
+// of the call named in after, in the same session. The guard's own record
+// counts: it let that call through and saw a result with its call id. What the
+// result says is not read, so an approval service that answers "pending" has
+// answered; to require a person's approval, name a tool that is also in
+// requireApproval.
+type CallOrder struct {
+	// Server is a glob; empty is any server.
+	// +kubebuilder:validation:MaxLength=2048
+	Server string `json:"server,omitempty"`
+	// Tool is a glob.
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=256
+	Tool  string  `json:"tool"`
+	After ToolRef `json:"after"`
+}
+
+// ToolRef names one tool exactly: no glob.
+type ToolRef struct {
+	// Server is one server's name; empty or "*" is any server.
+	// +kubebuilder:validation:MaxLength=2048
+	Server string `json:"server,omitempty"`
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=256
+	Tool string `json:"tool"`
 }
 
 // Grant is a task-scoped permission (Phase 17.5). Grants in the policy are

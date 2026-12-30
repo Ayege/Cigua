@@ -33,6 +33,26 @@ type ToolClass struct {
 	ProgramArguments []string
 }
 
+// ToolRef names one tool exactly. Server "*" is any server.
+type ToolRef struct{ Server, Tool string }
+
+// Names reports whether r names the tool.
+func (r ToolRef) Names(server, tool string) bool {
+	return r.Tool == tool && (r.Server == "*" || r.Server == server)
+}
+
+// OrderRule says that a call matching Server and Tool (globs) may follow only
+// a result of a call of After in the same session (ADR-0096).
+type OrderRule struct {
+	Server, Tool string
+	After        ToolRef
+}
+
+// CallResult is a tool result as the message structure gives it: the id of the
+// call it answers and the tool, when named. Its text is not here, because no
+// decision reads it.
+type CallResult struct{ CallID, Tool string }
+
 // Flow modes.
 const (
 	FlowApprove = "approve" // default: a human decides
@@ -129,7 +149,14 @@ const (
 	// prompt injection (ADR-0088). It carries no values, is always recorded
 	// after LabelUntrusted, and is not agent-wide (ProvenanceView.AgentLive).
 	LabelFlagged
+	// LabelGuard holds what the guard itself did and saw happen in the session
+	// (a call it let through, that call's result), never a value of content. It
+	// does not make a session known, and is not agent-wide.
+	LabelGuard
 )
+
+// ContentLabels are the labels content is recorded under.
+const ContentLabels = LabelUntrusted | LabelExplains | LabelDefinition | LabelFlagged
 
 // ProvenanceRecord is the values seen in one piece of content, under one
 // label.
@@ -158,7 +185,7 @@ type ProvenanceView struct {
 	// Flagged are the sources whose findings marked the session.
 	Flagged []ContentSource
 	// AgentLive has the labels live in any session of the key's agent, this
-	// one included, but for LabelFlagged: a session the store has never seen (Live 0) still learns
+	// one included, but for LabelFlagged and LabelGuard: a session the store has never seen (Live 0) still learns
 	// that its agent read untrusted content elsewhere (ADR-0044).
 	AgentLive ProvenanceLabel
 }

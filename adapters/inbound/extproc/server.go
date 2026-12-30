@@ -137,7 +137,7 @@ func (s *Server) inspectRequest(ctx context.Context, x *exchange, body []byte) g
 	x.meta.System = out.System
 	x.meta.Query = out.Query
 	x.meta.Conversation = out.Conversation
-	x.meta.Listing = out.Listing
+	x.meta.Listing, x.meta.Called = out.Listing, out.Called
 	x.meta.Model = out.Model // reasoning items of the reply bind to it
 	if x.groundingOn {
 		x.meta.Grounding = out.Prompt
