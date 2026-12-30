@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (wild skill set 2: the round on the half to test, scored, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-set-2-test-half.md](bench/reports/2026-12-30-wild-skills-set-2-test-half.md): the skill check of `e5b6ca16` scored one time on the half of set 2 kept for it, by the round written down before. **It catches 10 of the 64 VirusTotal-positive skills (15.6%), the count of the rules of `881b2107` (2 skills gained, 2 lost), against 6 for Cisco's skill-scanner; it flags 12 of 500 safe skills (2.4%) against 24 before and 13 to 14 for Cisco.** The pass rule is met, each condition, level on catches. The texts of this set have no line breaks, so it is no rate for skills as published and ranks no scanner. No rule changed.
+- The model judge's column of that round is not scored yet. [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) has the counts of safe skills and the frozen head, each committed before the scan, and the record of the scoring. The half is seen data now.
+
 ### Added (wild skill set 2: the round on the half to test, written before it is scored, 2026-12-30)
 
 - [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) fixes the next round: the 64 VirusTotal-positive and 82 malicious skills of the half to test, 500 safe skills that no earlier run scored, the columns, the pass rule (no fewer catches than the best other scanner and than the rules of `881b2107`, no more safe skills flagged) and what texts without line breaks can show. **Nothing is scored yet**, and the frozen head is still to be filled in.

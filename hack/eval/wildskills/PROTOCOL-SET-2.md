@@ -2,9 +2,10 @@
 
 **Scored on 2026-12-30** ([record](#scored-2026-12-30)). Read two later sections
 with the text: the correction, and that the data set's texts have no line breaks.
-The next round, on the half to test, is fixed in
-[the last section](#the-round-on-the-half-to-test-written-2026-12-30) and is
-**not scored yet**.
+The round on the half to test is fixed in
+[its section](#the-round-on-the-half-to-test-written-2026-12-30) and was
+**scored on 2026-12-30** ([record](#the-round-scored-2026-12-30)), all columns
+but the model judge's.
 
 **Written on 2026-12-30, before any file of the data set was downloaded.** The
 maintainer chose the source that day. Read before this was written: the data
@@ -276,7 +277,7 @@ freeze.
 
 | | |
 |---|---|
-| Frozen head | to be filled in at the freeze |
+| Frozen head | `e5b6ca16ae788a91b51f8e05e6ea069c70284e33` |
 
 The script reads that line. It scans nothing while the line names no commit, or
 when the program it is given was built from another commit or from a changed
@@ -314,10 +315,10 @@ The half to test only, as split above by the owner's hash.
 
 | Count | |
 |---|---|
-| Safe rows of the half's owners | to be filled in before the scan |
-| Safe contents, none of them malicious | to be filled in before the scan |
-| Safe and unseen | to be filled in before the scan |
-| Safe, unseen and not in the first look | to be filled in before the scan |
+| Safe rows of the half's owners | 17,078 |
+| Safe contents, none of them malicious | 16,695 |
+| Safe and unseen | 14,828 |
+| Safe, unseen and not in the first look | 12,195 |
 
 From this commit on, safe rows of owners of the half to test are not read and
 not used to develop a rule either.
@@ -462,3 +463,24 @@ python3 -I $W/set2round.py tables OUT/scores.tsv --judge VERDICTS.tsv
 
 `round` takes `--judge VERDICTS.tsv` too, when the judge ran first.
 `FIRST-SCORES.tsv` is the `scores.tsv` of the first look.
+
+## The round, scored 2026-12-30
+
+Scored one time, with the programs built from the frozen head and from
+`881b2107`. The baseline programs repeated every answer of the first look on
+the 82 malicious skills. Of the 64 VirusTotal-positive skills the frozen head
+catches 10 (15.6%), the baseline 10 and Cisco's skill-scanner 6 in both modes;
+of the 82, 12, 11 and 6. Of the 500 safe skills the head flags 12 (2.4%), the
+baseline 24 and Cisco 13 and 14. **Column 2 passes**, each condition: 10
+against 6, 10 against 10, and 12 against 24. The head catches 2 skills that the
+baseline missed and misses 2 that it caught. No rule changed and no run was
+repeated. No skill was read.
+[Report](../../../bench/reports/2026-12-30-wild-skills-set-2-test-half.md).
+
+**Column 3, the model judge, is not scored yet.** The staged skills stay on the
+worker for it, and are deleted when it has run; that is a departure from
+"deleted when the scoring ends", and the report names it with the others. The
+counts were committed before the line that names the head, the other way round
+than "Order and once" lists them; both are earlier than the scan.
+
+**The half to test is seen data from now on.**
