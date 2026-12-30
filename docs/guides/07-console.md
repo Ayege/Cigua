@@ -8,6 +8,8 @@ tool call the agent made, check detector coverage, routes, the supply chain
 of a sample repository, agent policies, compliance evidence and the audit
 log, and you learn what to do about each page.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 20 minutes
 >
 > **You need:** A clone of the repository, the binaries from [Before you start](README.md#before-you-start), a web browser and three terminals. No Docker or cluster
@@ -190,10 +192,14 @@ full SPIFFE id is under **Technical details**), the tool's class, and the
 flow control did, it also names the arguments and the content their values came
 from ([why a call was held](../console.md#why-a-call-was-held)).
 
-![Approvals page: a held refund on billing from bot-1 with 59 minutes left, amount 42 and order A-1001, a reason field and Approve once and Deny buttons](../assets/guides/07-approvals.png)
+![Approvals page: a held refund on billing from bot-1 with 59 minutes left, amount 42 and order A-1001, a reason field and Review and approve and Deny buttons](../assets/guides/07-approvals.png)
 
 Check the arguments: they are what will run. Type a reason, for example
-`customer confirmed by phone`, and select **Approve once**. A denial needs a
+`customer confirmed by phone`, and select **Review and approve**. No
+`toolClasses` entry names `refund`, so the guard treats it as privileged: the
+card says "Unclassified; treated as privileged by the guard", and the console
+first shows the call alone on a page. Nothing is approved yet; select
+**Approve this call once**. A denial needs a
 reason; an approval does not (Enter in the reason field denies, so select
 the button). The call moves to **Recent decisions** with `local via oncall`
 under **Decided by**, and your reason. The guard records the console's
@@ -288,8 +294,9 @@ covers and its rule counts: `4 allow · 2 need approval · 2 deny`, with
 `default action: block` for any tool not listed. Its risks line reads
 `Low 2 settings weaken it`. Open the card: the `refund` tool (listed twice,
 with and without an extension's name before it) needs approval but has no
-`toolClasses` entry, so the console approved it in step 7 without a confirm
-page. The page also shows the rules, a Protection card
+`toolClasses` entry, so the guard treats it as privileged and the console
+asked you to confirm in step 7. A tool classed `read`, `write` or `egress` is
+approved in one step (**Approve once**). The page also shows the rules, a Protection card
 (flow control `approve`, session source, containment, tool classes), the
 coverage of the agents' tool calls, the agents' quarantines and grants (and
 the hold of a guard that has not read its quarantine store yet, which blocks
@@ -361,7 +368,8 @@ card of step 7, which names none.
 ![Approvals page filtered to bot-2: a refund held by information-flow control; the arguments account and order each come from a result of tool read_ticket, with its request id and time](../assets/guides/07-approvals-flow.png)
 
 The calls above carry no session id, so the bot's flow state is shared by all
-its tasks, and the card says so. Where a policy classes the tool `privileged`,
+its tasks, and the card says so. Where a policy classes the tool `privileged`
+(or names it in no class),
 the console also asks you to confirm before it approves, and shows the same
 explanation:
 

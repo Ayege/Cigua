@@ -102,7 +102,9 @@ Design these once. Every page in section 6 is built from them.
 | Content | The page |
 
 Narrow screens (900 px or less): the sidebar moves above the page and its
-links fold behind a "Menu" toggle (a checkbox and label, so no script); KPI
+links fold behind a "Menu" toggle (a `<details>` with a "Menu" summary: a
+disclosure to assistive technology, and no script; on wider screens the
+summary is hidden and the links always show); KPI
 rows wrap to two columns; tables scroll sideways inside their own focusable
 region.
 
@@ -225,12 +227,12 @@ console for the CLI.
 
 ### W1. Sign in and first run
 
-1. **Local:** the user runs `cigua ui`; the terminal prints a one-time URL.
+1. **Local:** the user runs `cigua ui`; the terminal prints a sign-in URL, valid until `cigua ui` stops.
    Opening it swaps the token for a session cookie and redirects to Overview.
    **Cluster:** the gateway signs the user in with OIDC and forwards identity
    headers.
 2. Overview shows the slim "Finish setup" strip: a meter of connected
-   sources and the next one to connect, with **Connect**.
+   sources and the next one to connect, with **View setup**.
 3. Settings shows that source's command. The user restarts the console with
    the new flag and reloads.
 4. Settings confirms "connected" and lists the pages the source turns on.
@@ -253,7 +255,9 @@ Exit: "Nothing needs a person right now".
 2. Approvals → the call with least time left is first: time left, tool and
    server, agent, tool class, "Why was this held?", exact arguments.
 3. Optional: open the agent's timeline in a new tab to see what led here.
-4. Type a reason (needed to deny), then "Approve once" or "Deny".
+4. Type a reason (needed to deny), then "Approve once" or "Deny". For a
+   privileged or unclassified tool the button is "Review and approve", which
+   shows the call alone before "Approve this call once".
 5. The page reloads with the flash and the call appears in Recent decisions.
 
 Exit: no cards waiting. Failure exits: expired, already decided, not an
@@ -363,7 +367,7 @@ States:
 | No findings store | Findings says so in its header and links to Settings |
 
 Setup strip: a meter of connected sources, "Next: connect NAME." (with "to see
-WHAT" where the line has room, and always in the title), **Connect** (to that source on Settings), "All integrations" and
+WHAT" where the line has room, and always in the title), **View setup** (to that source on Settings; not "Connect", since the source is connected by a flag or Helm value and a restart, not in the browser), "All integrations" and
 **Hide**. Hide posts to `/setup/hide` (CSRF-checked) and sets
 `cigua_setup_hidden` for a year; Settings still lists every source.
 
@@ -383,9 +387,9 @@ red-team risk with no gated campaign is left out rather than shown as 0.
 | **Entry** | Overview, alert link, nav |
 | **Exit** | Agent timeline, decision log |
 | **Layout** | Sub line "N calls wait for a person. The next expires in 8m." Banner when a call expires within 5 minutes, linking to it. Filter bar: views (All waiting, Expiring within 1 hour, Privileged tools, Decided by me) and filters (agent, tool, tool class; for decisions, status and decided by). "Waiting for a decision": a queue of cards, least time left first. "Recent decisions" table: Status, Tool, Agent, Decided by, Reason, When |
-| **Approval card** | Left: time left, large ("8m", "left to decide"), or "Expired". Right: tool "on SERVER", then agent by name (link to timeline; full SPIFFE id in the title and under Technical details), the tool's class ("Reads data", "Changes data", "Sends data out", "Not classified", or the amber "Privileged tool") and "Requested 2m ago". "Why was this held?" with the guard's reasons, shown without a click. "Exact arguments" as preformatted JSON, focusable and scrollable. Decision form. "Technical details": approval id, agent id, session, arguments digest, exact expiry |
+| **Approval card** | Left: time left, large ("8m", "left to decide"), or "Expired". Right: tool "on SERVER", then agent by name (link to timeline; full SPIFFE id in the title and under Technical details), the tool's class ("Reads data", "Changes data", "Sends data out", the amber "Privileged tool", or, for a tool no class names, the amber "Unclassified; treated as privileged by the guard") and "Requested 2m ago". "Why was this held?" with the guard's reasons, shown without a click. "Exact arguments" as preformatted JSON, focusable and scrollable. Decision form. "Technical details": approval id, agent id, session, arguments digest, exact expiry |
 | **Why held** | The guard's reasons. When it joined several (`; `), each is a line of a list. With none: "The guard recorded no reason for this call." An approval also keeps the flow facts and sources of its decision, shown as the console page describes ([why a call was held](console.md#why-a-call-was-held)) |
-| **Primary CTA** | "Approve once" ("Review and approve" for a privileged tool) |
+| **Primary CTA** | "Approve once" ("Review and approve" for a privileged tool and for one no class names, which the guard treats as privileged: both go through the confirm page) |
 | **Secondary CTA** | "Deny" (equal size, visually distinct, never adjacent without a gap) |
 
 Microcopy:
@@ -425,7 +429,7 @@ Edge cases:
 | Non-approver posts anyway | 403 page "Not an approver" |
 | Very large arguments | The `pre` scrolls inside a max height of 22rem; the digest is always visible above it |
 | Deny with no reason | Refused by the console with the flash above. Approving needs no reason |
-| Approve is high-stakes | When the AgentPolicy classes the tool `privileged`, the card shows "Privileged tool" and the button reads "Review and approve"; the first click opens the confirm page (below). Tools without a class take one step |
+| Approve is high-stakes | When the AgentPolicy classes the tool `privileged`, the card shows "Privileged tool" and the button reads "Review and approve"; the first click opens the confirm page (below). A tool no class names is privileged to the guard, so it takes the same two steps and its card says "Unclassified; treated as privileged by the guard"; classes `read`, `write` and `egress` take one step |
 | Very long reason typed before the confirm step | The reason travels to the confirm page and can be edited there |
 | Stale list | Opt-in watch mode (`?watch=1`): a `<meta http-equiv="refresh" content="30">` is sent only while nothing is waiting, so a reload never wipes a typed reason. A decision keeps the mode |
 
@@ -434,9 +438,9 @@ Edge cases:
 | | |
 |---|---|
 | **Goal** | Make the approver read a privileged call once more before it runs |
-| **Entry** | "Review and approve" on a card marked privileged. No URL of its own; reloading returns to Approvals |
-| **Layout** | Breadcrumb "Approvals › Approve this call?". One card: server and tool with a "privileged" pill, expiry, agent, why held (a list when there are several reasons, as on the card), approval id, args digest, exact arguments, the reason field with what was typed |
-| **Lead** | "This tool is classed **privileged** by its agent policy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back." |
+| **Entry** | "Review and approve" on a card marked privileged or unclassified. No URL of its own; reloading returns to Approvals |
+| **Layout** | Breadcrumb "Approvals › Approve this call?". One card: server and tool with a "privileged" pill ("unclassified" for a tool no class names), expiry, agent, why held (a list when there are several reasons, as on the card), approval id, args digest, exact arguments, the reason field with what was typed |
+| **Lead** | "This tool is classed **privileged** by its agent policy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back." For a tool no class names, the first sentence is "No class in the agent's policy names this tool, so the guard treats it as **privileged** (as it does money, identity, deletion or code execution)." |
 | **Primary CTA** | "Approve this call once" |
 | **Secondary CTA** | "Back, approve nothing" (a link to Approvals) |
 | **Keyboard** | Enter in the reason field does nothing: the form's first button is a disabled, hidden one |
@@ -892,7 +896,7 @@ Edge case: only the newest 1,000 entries are read; the card title says
 |---|---|
 | **Goal** | See what is connected and how to connect the rest |
 | **Layout** | "N of M sources connected." Grid of source cards: name, status badge (connected, not connected, unavailable), what it shows, where it reads (credentials removed) or the connect command, warnings, "used by" page links. Below, section "**Deployment trust**" ("The settings of the running guard that decide whether identity, policy and flow state can be trusted, as the guard reports them."): a risk box "**Settings that weaken this deployment**" (the route page's pattern: severity word, what happens, "Fix `CHART VALUE`: …", then "Change them in the chart values (or the guard's flags), then run `helm upgrade`."; an alert when a risk is medium or worse), and a card with one line per setting: ext_proc mTLS, Gateway id, Gateway headers, Identity header, Signed policy bundle (one per bundle, with signer, digest and signing time), Last refused reload, Plugin mTLS, Plugin identities, Guard replicas, State store, Flow store |
-| **Lead** | "Which data sources is the console connected to, and how do you connect the rest? Every page reads one or more of them. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown." |
+| **Lead** | "Which data sources is the console connected to, and how do you connect the rest? Every page reads one or more of them. Each is optional: a page whose source is missing says so and shows how to connect it. Connecting a source is not done in the browser: set the flag or Helm value shown on its card, then restart the console. Keys and credentials are never shown." |
 
 Three card states: connected (✓), not connected (neutral, shows the
 command), unavailable (✕, shows the error).
@@ -928,7 +932,7 @@ version. No sidebar.
 
 | Code | Title | Message |
 |---|---|---|
-| 401 | Sign in required | Local: "Open the URL that `cigua ui` printed when it started (it carries a one-time token). Restarting `cigua ui` prints a new one." Cluster: "Sign in through your gateway to open the console." |
+| 401 | Sign in required | Local: "Open the URL that `cigua ui` printed when it started (it carries the sign-in token). Restarting `cigua ui` prints a new one." Cluster: "Sign in through your gateway to open the console." |
 | 403 | Not an approver | "You are not in an approver group, so you can view approvals but not decide them." |
 | 403 | Request refused | "The form expired or came from another site (CSRF check). Reload the page and try again." |
 | 403 | Not allowed | "API tokens can read /api/v1/ only." |
@@ -1027,7 +1031,7 @@ when a same-site referrer exists.
 | # | Proposal | Where | Status |
 |---|---|---|---|
 | 1 | Require a reason to deny | Approvals | Built |
-| 2 | No-script confirm step for destructive approvals | Approvals | Built for tools the AgentPolicy classes `privileged`; an approval tool with no class is reported as `CG-POS-028` (B40 closed) |
+| 2 | No-script confirm step for destructive approvals | Approvals | Built for tools the AgentPolicy classes `privileged` and, since 2026-12-30, for tools no class names; an approval tool with no class is reported as `CG-POS-028` (B40 closed) |
 | 3 | Clear expiry and already-decided messages | Approvals | Built |
 | 4 | Timed reload | Approvals | Built as opt-in watch mode, paused while a call is waiting |
 | 5 | Prefilled commands | Timeline, Alerts, Record | Built, with shell quoting (T174) |

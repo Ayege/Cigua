@@ -149,8 +149,15 @@ shot approvals approvals 1000
 html="$(curl -fsS -b "$WORK/jar" "$UI/approvals")"
 csrf="$(grep -o 'name="csrf" value="[^"]*"' <<<"$html" | head -1 | sed 's/.*value="//;s/"$//')"
 id="$(grep -o '/approvals/[^/"]*/approve' <<<"$html" | head -1 | cut -d/ -f3)"
-code="$(curl -s -b "$WORK/jar" -o /dev/null -w '%{http_code}' -H "Origin: $UI" \
+# No class names refund, so the guard treats it as privileged: the first click
+# shows the call alone and approves nothing, the second approves.
+OUT="$(curl -fsS -b "$WORK/jar" -H "Origin: $UI" \
   --data-urlencode "csrf=$csrf" --data-urlencode "reason=customer confirmed by phone" \
+  "$UI/approvals/$id/approve" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' ' ')"
+contains "the guard treats it as privileged"
+contains "Nothing has been approved yet."
+code="$(curl -s -b "$WORK/jar" -o /dev/null -w '%{http_code}' -H "Origin: $UI" \
+  --data-urlencode "csrf=$csrf" --data-urlencode "confirm=1" --data-urlencode "reason=customer confirmed by phone" \
   "$UI/approvals/$id/approve")"
 [ "$code" = 303 ] || fail "approve answered $code, want 303"
 OUT="$(page /approvals)"

@@ -203,7 +203,7 @@ var (
 var pages = map[string][]string{
 	"/": {fmt.Sprintf("of %d", pageTotal), "10% blocked", "Verdicts per hour", "Needs attention", "1 tool call waits for a human decision", "CG-POS-010",
 		"Riskiest assets", "vllm", "Malicious package", "Most frequent detections", "detection%3ACG-TOX-001", fmt.Sprintf("%d not measured", pageUnmeasured), "Finish setup", `class="btn btn-sm btn-primary"`},
-	"/approvals":                         {"Approve once</button>", "sha256:", "Recent decisions", `>alice <span class="muted">via console</span></span>`, `title="ok">ok</span>`, "Exact arguments", "All waiting", "Why was this held?"},
+	"/approvals":                         {"Review and approve</button>", "sha256:", "Recent decisions", `>alice <span class="muted">via console</span></span>`, `title="ok">ok</span>`, "Exact arguments", "All waiting", "Why was this held?"},
 	"/alerts":                            {"1 rule is firing. 1 mute hides findings from alerts.", `aria-current="page">Firing <span class="tab-n">1</span>`, "slack", "Can fire again", "1 or more in 10m"},
 	"/alerts?tab=rules":                  {"quiet-rule", ">Quiet</span>", ">Firing</span>", "Last fired", "No channel"},
 	"/alerts?tab=muted":                  {"agent:spiffe://x/test", "amy", ">Soon</span>", "1 expired mute", "open=mute%3Asup-1"},
@@ -332,7 +332,7 @@ func TestDecideNeedsCSRFOriginAndApprover(t *testing.T) {
 	if w := do(h, "GET", "/approvals", nil, nil); w.Code != http.StatusUnauthorized {
 		t.Fatalf("no identity header: %d", w.Code)
 	}
-	if b := do(h, "GET", "/approvals", nil, bob).Body.String(); strings.Contains(b, "Approve once") {
+	if b := do(h, "GET", "/approvals", nil, bob).Body.String(); strings.Contains(b, "formaction=") {
 		t.Fatal("non-approvers must not see decision buttons")
 	}
 	tokA := s.csrf(user{Name: "alice"})
