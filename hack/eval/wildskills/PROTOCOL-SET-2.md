@@ -24,7 +24,8 @@ with secrets redacted by the authors.
 | `data/test.jsonl` | `89ab5a8383e2d0795cf3ea1fb715523e7f87463f3bf00f4354f421833a658209` |
 | `data/eval_holdout.jsonl` | `0c3d2f7d47ba03a235e0c6871acf60e9cad93ef082d78bacef19d065c2de8dad` |
 
-**The files are not what the paper counts.** The paper and the card give 67,453
+**Wrong, see the correction at the end: the files are what the paper counts.**
+The paragraph is kept as it was committed. The paper and the card give 67,453
 rows, of which 206 malicious, 25,504 suspicious and 41,743 clean. The files, by
 the host's histograms, hold 66,192 rows: 293 malicious, 228 suspicious, 65,626
 clean and 45 unknown. They have had the same hashes in every commit since the
@@ -184,3 +185,29 @@ the scripts, and the report says so.
 - The folder, with the raw scanner output and the sets it was compared with, is
   deleted when scoring ends and before the machine powers off.
 - No author is contacted and nothing is uploaded or submitted.
+
+## Correction, 2026-12-30: after the label fields were counted, before any skill was scanned or read
+
+The files were downloaded and their digests are the pinned ones. A count of the
+label fields in the files themselves gives 67,453 rows: 206 malicious, 25,504
+suspicious and 41,743 clean, **exactly the paper's counts**. The paragraph
+under "Source" that says otherwise is wrong. It took the counts of the host's
+statistics service, which names this commit and does not describe its files.
+What follows from that:
+
+1. **The definitions were fixed on wrong counts.** They stay as they are and
+   are reported under their names. In the files, before copies and seen skills
+   are taken out, primary has **18** rows, stricter **none** and looser 206.
+2. **One definition is added**, "VirusTotal-positive": `clawscan_verdict` is
+   malicious and `virustotal_status` is suspicious or malicious, which is what
+   the paper calls a positive scanner. It has 150 rows. It was added after the
+   label counts above were seen, and before any skill was scanned or read, and
+   the report says so wherever it gives the figure.
+3. **No row has the verdict unknown**, and 25,504 rows have no target. A sample
+   of 1,000 of them is scored: the first unseen ones, each content once, by the
+   SHA-256 of `wild set 2, no target: ` and the `id`.
+4. **Safe** is unchanged and has 33,340 rows. The reason given for its two added
+   conditions is wrong; what they do is not: they make the set easier.
+5. **SkillSpector as shipped** is quoted over the rows that have a result, and
+   the number without one is given, in place of counting those as not flagged:
+   192 of the 206 malicious rows have none.
