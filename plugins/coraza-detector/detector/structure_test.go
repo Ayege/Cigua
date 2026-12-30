@@ -47,7 +47,7 @@ func TestStructureKeepsInjection(t *testing.T) {
 		// An assignment that is run, and paths that are not assigned.
 		"x;a=/bin/sh;$a", "/bin/sh", "a=1 /bin/sh -i",
 		// PHP with an argument.
-		"system('id')", "unlink('/srv/x')", "file ('/etc/passwd')",
+		"system('id')", "unlink('/srv/x')", "file ('/etc/passwd')", "Path('/srv/x').unlink()", "$x->unlink()",
 	} {
 		if ids := flagged(t, dirCall, arg("value", v)); !slices.Contains(ids, "CG-CODE-001") {
 			t.Errorf("%q: %v, want CG-CODE-001", v, ids)

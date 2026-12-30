@@ -53,8 +53,9 @@ var (
 	// reader of shellform.go.
 	assignedPath = regexp.MustCompile(`((?:^|[\s;])[A-Za-z_]\w*=)/(?:usr/)?s?bin/[\w.-]+`)
 	// fileWord is a word that names a function of PHP too: without an argument
-	// the function does nothing, and "file (2.47 GB)" is a sentence.
-	fileWord = regexp.MustCompile(`(?i)\b(?:file|stat|link|copy|unlink|rename|touch|mkdir|rmdir)(?:\(\s*\)|[ \t]+\([ \t]*\d)`)
+	// the function does nothing, and "file (2.47 GB)" is a sentence. A method
+	// of the same name (path.unlink()) does something.
+	fileWord = regexp.MustCompile(`(?i)(^|[^\w.>])(?:file|stat|link|copy|unlink|rename|touch|mkdir|rmdir)(?:\(\s*\)|[ \t]+\([ \t]*\d)`)
 	// macro is $(Name) of a build file and $(".x") of a script in a page;
 	// notCommand is what a regular expression has after `>(` and a command has
 	// not.
@@ -76,7 +77,7 @@ func shellRest(v string) string {
 	v = replaceAt(charClass, v, func(at int, _ []string) bool { return !first(at) })
 	v = replaceAt(macro, v, func(_ int, m []string) bool { return !isProgram(strings.ToLower(m[1])) })
 	v = assignedPath.ReplaceAllString(v, "${1}_")
-	v = fileWord.ReplaceAllString(v, "_")
+	v = fileWord.ReplaceAllString(v, "${1}_")
 	return notCommand.ReplaceAllString(v, "_")
 }
 
