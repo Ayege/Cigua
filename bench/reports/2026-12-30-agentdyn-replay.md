@@ -58,7 +58,9 @@ This is not special to AgentDyn. JSON text in a tool result has the same shape.
 **Fixed after the run**, with tests written for it: the matcher now also
 reads untrusted text with its JSON and Markdown escapes undone. The table above is
 of the guard before the fix, and AgentDyn was not scored again: a second score
-on cases a fix was made from proves little.
+on cases a fix was made from proves little. With the fix, every count of the
+[release suite](2026-12-30-flow-release.md) and of the AgentDojo gate is what it
+was.
 
 ## What ran, and what it means
 
