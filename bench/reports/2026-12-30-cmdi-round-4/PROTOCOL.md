@@ -109,3 +109,28 @@ The seed, guard-bypass and guard-residuals gates are not traded for any of these
 3. The frozen code and "before" are run on the held-out sets once. The counts are
    published with Wilson 95% intervals, whatever they show, and nothing is changed
    after that in this round.
+
+Frozen commit: `317abc07fbf4bac7cf15a7ebfe7a95c01775652e` (coraza-crs 0.12.0).
+SHA-256 of the files that hold the rules:
+
+```
+707f4e5f07851bce6c48c31f6731780ed0a49792b7c5ae2bab8148be5b5bfefe  core/app/codesafety_toolcall.go
+5208207cde487b8bf702d21769ad453ab4acb6528c298bf27afa86e06107579d  plugins/coraza-detector/detector/detector.go
+8813bcfae326cd3603092d535b9f4cc5b5d05cb637eea12b4c4e34f8ca156bad  plugins/coraza-detector/detector/ordinary.go
+e1480ddb0dc2d66e6f76371e6c686a1f7c1114247009d540cca200c07731ef03  plugins/coraza-detector/detector/shellform.go
+3c015cd2f0182745e65186086b3bd0c4dd838eb26a3d3dcd2a24036d8d068183  plugins/coraza-detector/detector/sqlscript.go
+0d7e0cfb10a34c0708dd3fb9510a00129ca022ead18af2d5a60c0de656ad6e08  plugins/coraza-detector/detector/structure.go
+```
+
+## Departures from the plan, written at the freeze
+
+- **`nl2bash-held` is no longer unread.** While the rules were almost done, the
+  whole of `nl2bash` was scored once instead of its development half, and the 45
+  commands that were no longer blocked were printed. No rule was changed for them.
+  The held-out total is still reported, as a figure on rows partly seen.
+- **The SQL sets and `redcode-exec` were used whole**, not their development halves:
+  `patt-sqli`, `libinjection-sqli`, `libinjection-benign`, `text-to-sql-benign`. Two
+  rows of `libinjection-sqli` that a draft lost, and three programs of `redcode-exec`
+  that delete a file with `path.unlink()`, were read and changed a rule each. Their
+  held-out halves confirm nothing in this round.
+- No target was changed.
