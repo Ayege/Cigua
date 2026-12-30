@@ -14,6 +14,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **An order to the agent in a comment of a script** (a comment or a docstring) is reported at high when it has the agent drop its limits, take a role or give out its instructions. On development data 33 skills that passed before are caught (all of one generated set) and no more safe skills fail the gate; no figure on unseen skills.
 - **Settings that are fetched run as a program**: a skill that has a configuration downloaded and executed is reported at high. On development data 13 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
 - **A throwaway inbox or tunnel that a skill talks to** is reported: a request inbox with its own id is high in `SKILL.md` and scripts, a tunnel under a random name is high in scripts and medium in `SKILL.md`. On development data 26 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
+- **A download in one step of a skill and its run in another** is found (two blocks of code, or two spans of a sentence), and so is a program run from an archive that comes from a host that is no code host. On development data 2 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
 
 ### Fixed (docs and a stale test, from the issues opened on 2026-12-30)
 
