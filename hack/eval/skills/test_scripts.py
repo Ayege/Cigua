@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -25,7 +26,7 @@ def load(name: str):
     return module
 
 
-fetch, score, report, published = load("fetch"), load("score"), load("report"), load("published")
+fetch, score, report, published, split = load("fetch"), load("score"), load("report"), load("published"), load("split")
 
 
 def tar(*members: tuple[str, bytes]) -> bytes:
@@ -48,6 +49,11 @@ class Fetch(unittest.TestCase):
             with self.subTest(name), self.assertRaises(ValueError):
                 fetch.members(tar((name, b"x")))
 
+    def test_a_bad_name_stops_the_run_in_a_package_that_is_not_wanted(self):
+        with self.assertRaises(ValueError):
+            fetch.members(tar(("packages/1_A/../x", b"x")), lambda package: False)
+        self.assertEqual(fetch.members(tar(("packages/1_A/x", b"x")), lambda package: False), {})
+
     def test_seen_ignores_case_and_white_space(self):
         self.assertEqual(fetch.plain(b"Run  The\r\nscript"), fetch.plain(b"run the script\n"))
         self.assertNotEqual(fetch.plain(b"run the script"), fetch.plain(b"run a script"))
@@ -69,6 +75,42 @@ class Fetch(unittest.TestCase):
                                            "structural_family_id": ""}, {"SKILL.md": b"x"}, False)
             self.assertEqual([r[2] for r in store.rows][98:], ["000", "000", "001"])
             self.assertTrue(os.path.exists(os.path.join(d, "text", "test", "001", "100", "SKILL.md")))
+
+
+class Split(unittest.TestCase):
+    def test_a_family_is_never_split_and_families_alternate_from_read(self):
+        rows = [{"id": str(i), "source": "SRC009", "family": f"F{i // 3}"} for i in range(12)]
+        rows += [dict(r) for r in rows]  # the kept file has a row for each view
+        got = split.split(rows + [{"id": "x", "source": "SRC011", "family": "F9"}])
+        self.assertEqual([r[0] for r in got], sorted(str(i) for i in range(12)))
+        by_family = {}
+        for _, family, half in got:
+            by_family.setdefault(family, set()).add(half)
+        self.assertTrue(all(len(h) == 1 for h in by_family.values()), by_family)
+        order = sorted(by_family, key=lambda f: hashlib.sha256((split.SEED + f).encode()).hexdigest())
+        self.assertEqual([by_family[f].pop() for f in order], ["read", "unread", "read", "unread"])
+
+    def test_only_the_read_half_is_unpacked(self):
+        data = tar(("packages/1_A/SKILL.md", b"a"), ("packages/1_A/s/x.py", b"b"), ("packages/2_B/SKILL.md", b"c"),
+                   ("packages/3_C/only.txt", b"d"))
+        with tempfile.TemporaryDirectory() as d:
+            table = os.path.join(d, "split.tsv")
+            with open(table, "w", encoding="utf-8") as f:
+                f.write("id\tfamily\thalf\nA\tF1\tread\nB\tF2\tunread\nC\tF3\tread\n")
+            out = os.path.join(d, "out")
+            self.assertEqual(split.unpack(data, table, out), 2)
+            found = sorted(os.path.relpath(os.path.join(r, n), out) for r, _, names in os.walk(out) for n in names)
+            self.assertEqual(found, ["A/SKILL.md", "A/s/x.py", "C/SKILL.md"])
+            with self.assertRaises(FileExistsError):
+                split.unpack(data, table, out)
+
+    def test_an_id_of_the_half_without_a_package_stops_the_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            table = os.path.join(d, "split.tsv")
+            with open(table, "w", encoding="utf-8") as f:
+                f.write("id\tfamily\thalf\nZ\tF1\tread\n")
+            with self.assertRaises(ValueError):
+                split.unpack(tar(("packages/1_A/SKILL.md", b"a")), table, os.path.join(d, "out"))
 
 
 class Score(unittest.TestCase):
