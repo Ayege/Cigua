@@ -7,6 +7,8 @@ and its MCP server. You then see the guard allow safe calls, block a
 destructive tool and a path traversal, catch a goal hijack inside a tool
 result, hold a refund for a human, and stop the agent with the kill switch.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 20 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start), `curl` and `jq`. It helps to have

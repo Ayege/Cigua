@@ -5,6 +5,8 @@ You attack a chat endpoint with Cigua's built-in attack library, read the
 save a baseline and make a regression fail the build. This tells you, before
 release, whether a change made your app easier to attack.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start), `curl` and one terminal
