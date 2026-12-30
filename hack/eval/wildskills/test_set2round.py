@@ -144,9 +144,9 @@ class RoundTest(unittest.TestCase):
 
     def test_a_round(self) -> None:
         text = self.score()
-        self.assertIn("cigua: PASS; catches 1 of 2 and the best other scanner 1; safe skills not clean 0 of 3 and flagged by the baseline 3; "
-                      "beside the rule, the baseline catches 1", text)
-        self.assertIn("cigua: MISS; catches 0 of 1 and the best other scanner 1", text, "the figures without the near copy are not apart")
+        self.assertIn("cigua: PASS; catches 1 of 2, the best other scanner 1 and the baseline 1; "
+                      "safe skills not clean 0 of 3 and flagged by the baseline 3", text)
+        self.assertIn("cigua: MISS; catches 0 of 1, the best other scanner 1 and the baseline 0", text, "the figures without the near copy are not apart")
         self.assertIn("## Malicious, looser: 3\ncigua\t2 of 3", text)
         self.assertNotIn("## The judge", text)
         for name in ("scores.tsv", "tables.txt", "rules.txt", "programs.tsv"):
@@ -211,7 +211,7 @@ class RoundTest(unittest.TestCase):
         self.assertIn("looser: 3 skills, judged 1, not sent (a rule is critical) 1, no run 0, no verdict 1, declined 1, judged in part 0", text)
         self.assertIn("judge-suspicious\t3 of 3", text)
         text = tables({i: a for i, a in got.items() if i != safe[0]})
-        self.assertIn("judge: PASS; catches 2 of 2 and the best other scanner 1; safe skills not clean 1 of 3", text, "a safe skill without a run is dropped")
+        self.assertIn("judge: PASS; catches 2 of 2, the best other scanner 1 and the baseline 1; safe skills not clean 1 of 3", text, "a safe skill without a run is dropped")
         self.assertIn("safe: 3 skills, judged 2, not sent (a rule is critical) 0, no run 1, no verdict 0", text)
         for answers, name in ((got | {"stranger": got["m1"]}, "set2"), (got | {"m1": ("yes", "yes", "judged:1")}, "set2"), (got, "trial")):
             with self.assertRaises(SystemExit):
@@ -227,6 +227,17 @@ class PassTest(unittest.TestCase):
         self.assertTrue(set2round.passes(self.rows("flagged", "clean"), "cigua").startswith("cigua: PASS"))
         for safe in ("flagged", "error", "unread"):
             self.assertTrue(set2round.passes(self.rows("flagged", safe), "cigua").startswith("cigua: MISS"), safe)
+
+    def test_fewer_catches_than_the_baseline_do_not_pass(self) -> None:
+        skill = {"set": "malicious", "vt_positive": "yes", "files": "1", "near_read": "", "cisco": "clean", "cisco-flow": "clean", "cigua-base": "flagged"}
+        safe = self.rows("clean", "clean")[1]
+        for caught, want in ((1, "MISS"), (2, "PASS"), (3, "PASS")):
+            rows = [skill | {"cigua-base": "flagged" if n < 2 else "clean", "cigua": "flagged" if n < caught else "clean"} for n in range(3)]
+            rows[0]["cisco"] = "flagged"  # one catch is as many as the best other scanner has
+            self.assertTrue(set2round.passes([*rows, safe], "cigua").startswith(f"cigua: {want}; catches {caught} of 3, the best other scanner 1 and the baseline 2"))
+        other = [skill | {"cigua": "flagged"}, skill | {"vt_positive": "", "cigua": "clean"}]
+        other[0]["cigua-base"] = "clean"
+        self.assertTrue(set2round.passes([*other, safe], "cigua").startswith("cigua: PASS"), "a skill outside the quoted line decides")
 
     def test_nothing_scored_does_not_pass(self) -> None:
         self.assertTrue(set2round.passes([], "cigua").startswith("cigua: MISS"))

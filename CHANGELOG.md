@@ -7,7 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (wild skill set 2: the round on the half to test, written before it is scored, 2026-12-30)
 
-- [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) fixes the next round: the 64 VirusTotal-positive and 82 malicious skills of the half to test, 500 safe skills that no earlier run scored, the columns, the pass rule and what texts without line breaks can show. **Nothing is scored yet**, and the frozen head is still to be filled in.
+- [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) fixes the next round: the 64 VirusTotal-positive and 82 malicious skills of the half to test, 500 safe skills that no earlier run scored, the columns, the pass rule (no fewer catches than the best other scanner and than the rules of `881b2107`, no more safe skills flagged) and what texts without line breaks can show. **Nothing is scored yet**, and the frozen head is still to be filled in.
 - `hack/eval/wildskills/set2round.py`, with tests: the round is one command that takes the head and the model judge's answers. It scans nothing unless the protocol names the head's commit, and stops before the head when the baseline does not repeat the first look's answers.
 
 ### Fixed (a skill without line breaks passed the scanner, 2026-12-30)

@@ -199,15 +199,15 @@ def coverage(title: str, rows: list[Row]) -> str:
 
 
 def passes(rows: list[Row], column: str) -> str:
-    """The pass rule. A safe skill with no answer counts against a column, so failing to scan cannot pass."""
+    """The pass rule: no fewer catches than the best other scanner and than the baseline, and no more safe skills
+    flagged. A safe skill with no answer counts against a column, so failing to scan cannot pass."""
     bad, safe = [r for r in rows if r["vt_positive"]], [r for r in rows if r["set"] == "safe"]
     caught, base = (sum(r[c] == "flagged" for r in bad) for c in (column, "cigua-base"))
     best = max(sum(r[t] == "flagged" for r in bad) for t in PEERS)
     loud, before = sum(r[column] != "clean" for r in safe), sum(r["cigua-base"] == "flagged" for r in safe)
-    passed = bool(bad and safe) and caught >= best and loud <= before
-    return (f"{column}: {'PASS' if passed else 'MISS'}; catches {caught} of {len(bad)} and the best other scanner {best}; "
-            f"safe skills not clean {loud} of {len(safe)} and flagged by the baseline {before}; "
-            f"beside the rule, the baseline catches {base}, so it catches {'fewer than' if caught < base else 'at least as many as'} the baseline")
+    passed = bool(bad and safe) and caught >= max(best, base) and loud <= before
+    return (f"{column}: {'PASS' if passed else 'MISS'}; catches {caught} of {len(bad)}, the best other scanner {best} and the baseline {base}; "
+            f"safe skills not clean {loud} of {len(safe)} and flagged by the baseline {before}")
 
 
 def report(rows: list[Row]) -> list[str]:

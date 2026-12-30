@@ -362,25 +362,29 @@ not used to develop a rule either.
 
 ### Pass rule
 
-Decided by the maintainer on 2026-12-30 ("Decided" above, point 3), in numbers.
-Column 2 and column 3 are each judged by it alone. A column **passes** when both
-hold:
+The maintainer's decision of 2026-12-30 ("Decided" above, point 3) in numbers,
+with one condition added to it. Column 2 and column 3 are each judged by the
+rule alone. A column **passes** when all three hold:
 
 - it catches at least as many of the 64 VirusTotal-positive skills as the best
   other scanner on the same 64. That is the better of Cisco's two modes.
   SkillSpector has a result for 5 of the 64, so it is not a scanner on the same
   skills and is not in the rule;
+- it catches no fewer of the same 64 than Cigua `881b2107` did in the first
+  look, which is 10;
 - it flags no more of the 500 safe skills than Cigua `881b2107` does.
 
-Caught, or flagged, is a high or critical finding, as before. For the second
-condition a safe skill on which the column has an error or no answer counts as
+Caught, or flagged, is a high or critical finding, as before. For the condition
+on safe skills, one on which the column has an error or no answer counts as
 flagged, so a scanner that fails to read cannot pass.
 
-**The first condition is weak, and that is known before the scoring.** The best
-other scanner catches 6 of the 64 and the baseline already 10. A head that
-catches fewer than the baseline could therefore pass. The report gives the
-comparison with the baseline in the same line as the pass or miss, and a pass
-with fewer catches than the baseline is called that.
+**The second condition was added on 2026-12-30**, the day this section was
+written, in a commit of its own, before the frozen head was named and before
+any scan of the round. The reason: the best other scanner catches 6 of the 64
+and the baseline already 10, so by the first condition alone a head that is
+worse than today's rules could have passed. The addition can only make the
+round harder to pass. With today's figures it decides the catches: a column
+needs 10.
 
 ### What is reported
 
@@ -399,7 +403,8 @@ with fewer catches than the baseline is called that.
 
 500 safe skills are few. At the baseline's rate of 5.0% it flags about 25 of
 them, and six flags lost with none gained are needed before McNemar's test goes
-below 0.05. The second condition is therefore a limit and not a measured gain.
+below 0.05. The condition on safe skills is therefore a limit and not a
+measured gain.
 
 ### What this round can and cannot show
 
