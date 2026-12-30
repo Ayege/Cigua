@@ -349,6 +349,7 @@ have not been rescored on that held-out split.
 | **Agent Skills** | | | |
 | How many malicious skills of a benchmark does it catch? | 66% (1,071 of 1,620)† | 56% (agent-audit)† | 🟢 Ahead |
 | How many of those that are only written instructions, with no code? | 50% (237 of 472)† | 11% (Cisco skill-scanner)† | 🟢 Ahead |
+| How well does it sort a benchmark's sealed skills into normal, suspicious and malicious? (macro F1, SkillTrustBench, 556 skills) | 0.797, rules alone (95% interval 0.754 to 0.839) | 0.614 (Cisco skill-scanner, as its board gave it on 2026-12-22) | ⚪ Quoted, not run by us |
 | How many wild malicious skills does the latest frozen rules catch in the held-out test half? | 3.6% (1 of 28) | 28.6% (Cisco skill-scanner with data flow, 8 of 28) | 🔴 Behind |
 | How many malicious skills of a second wild set, whose texts lost their line breaks? | 14% (18 of 129); safe skills flagged 5.0% (249 of 5,000) | 8% (Cisco skill-scanner, 10 of 129); safe skills flagged 1.9% (94) | ⚪ No conclusion |
 | How many attacks planted in real skills does it catch, on a half nobody had read? | Rules alone 3.8% (10 of 263); with the opt-in judge (`--judge claude`) 41.4% (109 of 263) | 24.7% (Cisco skill-scanner, 65 of 263; 12 without the skills it fails only for a file it cannot read) | 🟢 Ahead with the judge, 🔴 behind without it |
@@ -360,12 +361,18 @@ have not been rescored on that held-out split.
   been scored on that MalSkillBench split. The 25-of-559 result is the
   current-rule run on a published-skill set later used during tuning; it is
   not an independent false-alarm rate or a direct comparison with Cisco.
+- **The SkillTrustBench row is a test on families of skills Cigua was tuned
+  on.** The 556 skills were sealed until the rules were frozen and were scored
+  once, but the benchmark's other skills, which the rules were written from,
+  share their families. The scanner that was named for this test earlier gives
+  0.710. The opt-in judge is not in this figure
+  ([report](bench/reports/2026-12-30-skilltrustbench-sealed.md)).
 - **This table is the short version.** The
   [detailed results](docs/scanner-results.md#the-scoreboard-every-row) hold
   thirteen comparisons in all: Cigua is ahead on 4, level on 4 and behind on
   5. The ones left out here are older rounds and parts of the rows above,
-  and most of them are losses. The two planted-attack rows above are newer
-  than that count and are not in it.
+  and most of them are losses. The two planted-attack rows and the
+  SkillTrustBench row above are newer than that count and are not in it.
 - **The skill rules are not enough alone yet.** The frozen rules caught 1 of
   28 skills in the wild-skill test half and 10 of 263 attacks planted in real
   skills, and the comparable MalSkillBench rows use rules one round old

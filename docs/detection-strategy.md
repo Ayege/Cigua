@@ -224,7 +224,7 @@ The choices, cheapest first:
 | A new set of published skills, picked by rule before the round (`skills.py published`) | A false-alarm rate on unseen safe skills | Nothing; repeatable for every round |
 | Wild malicious skills collected after a fixed date from public registries and takedown lists | A catch rate on unseen wild attacks | A written collection rule and a hand check of each label |
 | The 510 wild skills MalSkillBench's paper counts and did not release | The same, with the authors' labels | A request to the authors; not confirmed that they share them |
-| SkillTrustBench's 556 sealed cases | One number on a public leaderboard | The maintainer's yes; it can be scored only once, so it is kept for the round expected to be the last before release |
+| SkillTrustBench's 556 sealed cases | One number on a public leaderboard | Used: [scored once](../bench/reports/2026-12-30-skilltrustbench-sealed.md) on 2026-12-30. They are seen data now |
 
 Until one of the malicious sources exists, a round can show fewer false alarms
 on unseen data but only a second-look catch rate. Collecting a wild set is
@@ -393,7 +393,7 @@ other files and can run beside any of them.
 |---|---|---|
 | Start each round | That round | Not started |
 | The collection rule for a wild set | A real catch rate in rounds 1 and 3 | Second-look scores, reported as such |
-| Open SkillTrustBench's sealed 556 (one scoring approved on 2026-12-30, after the rules are frozen; [protocol](../hack/eval/malskillbench/PROTOCOL.md)) | The leaderboard number | Stays sealed |
+| Open SkillTrustBench's sealed 556 | The leaderboard number | Approved and done once on 2026-12-30 ([report](../bench/reports/2026-12-30-skilltrustbench-sealed.md)); nothing was submitted |
 | Any paid run beyond the 10 USD approved for the Claude skill judge | More judge runs, other paid models, rented machines | Not run |
 | Submit a result to an outside board | Publication there | Not submitted |
 
