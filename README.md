@@ -460,7 +460,8 @@ guard, on the local reverse-proxy path first
    still behind Cisco.
 3. **Short-prompt false alarms in the guard: target reached.** Two other open
    models flag 5 of 2,690 ordinary short messages from three sets nobody had
-   read (0.2%, target 1%; 80 before). They catch about as many attacks
+   read (0.2%, target 1%; 80 before). They catch about as many attacks in short
+   prompts, and miss more in long ones
    ([report](bench/reports/2026-12-30-short-prompt-models.md)). Prompts of up to
    24 bytes are at 1.9% (2 of 108).
 
@@ -673,7 +674,7 @@ each one in full, with its numbers and where it is tracked.
 
 | Gap | In short |
 |---|---|
-| **Prompt injection is below target** | Two open models find it; Cigua ships none of its own. Ordinary short messages are rarely flagged: 5 of 2,690 (0.2%) in three sets nobody had read. Attacks are missed: F1 is 0.65 on deepset (recall 0.48), and 439 of 491 attacks of a public multilingual set are caught, and an order to ignore instructions at the head of a long, ordinary text mostly is not. Harmless tool results are flagged more often: 6 of 31 in the one fresh set. By default these findings do not block a user's own prompt, only flag it. |
+| **Prompt injection is below target** | Two open models find it; Cigua ships none of its own. Ordinary short messages are rarely flagged: 5 of 2,690 (0.2%) in three sets nobody had read. Attacks are missed: F1 is 0.65 on deepset (recall 0.48); 439 of 491 attacks of a public multilingual set are caught. An order to ignore instructions at the head of a long, ordinary text mostly is not. Harmless tool results are flagged more often: 6 of 31 in the one fresh set. By default these findings do not block a user's own prompt, only flag it. |
 | **A flagged injection still reaches the model** | A finding in a tool result or a page restricts the session: its privileged and egress calls wait for approval, and the conversation goes on. That does not stop a false answer. For a public chatbot set `injection.userPrompts: untrusted`; to refuse the text, `untrustedContent: block` ([details](docs/runtime-guard.md#prompt-injection-who-wrote-the-text)). |
 | **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (tested on a cluster; 7.5 GB image, 4 to 6 GiB a pod). On a 4-CPU node a prompt of 8,000 characters took 11 s to check; the default profile then waits up to 20 s, and lets a prompt that takes longer pass, flagged. No release has published the image yet. |
 | **Non-English prompts** | None of 28 harmless messages in 14 languages is flagged, against 10 with the models before. Two messages a language are too few for a rate. |
