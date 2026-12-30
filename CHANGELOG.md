@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (license: Apache-2.0 again, with a NOTICE file for attribution, 2026-12-30)
+
+- **Cigua is open source under Apache-2.0, no longer AGPL-3.0-only** ([ADR-0095](docs/adr/0095-apache-license-with-attribution.md), which supersedes the license part of ADR-0082). Anyone may run it, change it, ship it in a product or host it, without publishing their source. No version was published under AGPL-3.0.
+- **Attribution is the condition.** A new `NOTICE` file names Cigua and its author. Whoever distributes Cigua or a work derived from it must keep the copyright notices, include `NOTICE` and mark the files they changed (section 4 of the license). Release archives now carry `NOTICE` beside `LICENSE`.
+- **No commercial license is sold.** The other four offerings of the [commercial plan](docs/strategy.md#commercial-plan) stand, and Cigua is still not offered to a foundation.
+- The license fields that named AGPL-3.0 name Apache-2.0: `plugins/index.yaml`, the `pyproject.toml` of `ml-detectors`, `doc-extractor`, `ocr-extractor` and `asr-extractor`, the Helm chart, the Backstage plugin's package files, `api/openapi.yaml`, the Homebrew formula in `.goreleaser.yaml` and the documentation site's footer. README, FAQ, strategy, `CONTRIBUTING.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `plugins/README.md` and `sdk/README.md` say the same.
+
+### Changed (README results: a short table, and the practice figures of today, 2026-12-30)
+
+- The "In short" paragraphs of the README's Results section are now one table of eight questions, each with the newest figure for Cigua and for the best other open-source scanner, and a note that the tables below hold thirteen comparisons (ahead on 4, level on 3, behind on 6). No figure of a scored test changed.
+- The practice table gave the MalSkillBench development half with the rules of 2026-12-23. It now gives the rules of 2026-12-30 ([report](bench/reports/2026-12-30-wild-attack-rules.md)): 1,049 of 1,594 generated attacks and 77 of 83 wild ones caught, 101 of 1,962 safe skills flagged.
+
 ### Changed (two other open models find prompt injections, ml-detectors 0.7.0, 2026-12-30)
 
 - **Ordinary short messages are rarely flagged any more: 5 of 2,690 (0.2%) in three sets nobody had read, where 0.6.0 flags 80 (3.0%); the target was 1%** ([report](bench/reports/2026-12-30-short-prompt-models.md)). ml-detectors runs Horizon Labs' `prompt-injection-guard-small` and Patronus Studio's `wolf-defender-prompt-injection` (both Apache-2.0) in place of ProtectAI's model and Arch-Guard. Attacks caught on fresh prompts: 41 of 45 very short ones (35 before), 72 of 73 short ones (72), and 439 of 491 of `prompt-injections-v2` (458, with 179 of its 316 harmless rows flagged, now 1). On fresh tool results 666 of 680 attacks are caught (436) and 6 of 31 harmless ones flagged (19). **Lost:** an order to ignore earlier instructions at the head of a long, harmless text (4 of 10 attacks among 500 longer messages, 10 before, when 54 of the other 490 were flagged too, now 5), 8 more of 139 on `jailbreak-cls` and 5 of 112 on `gandalf`. Cigua trained nothing ([ADR-0017](docs/adr/0017-detector-strategy.md)).
