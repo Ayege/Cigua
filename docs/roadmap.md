@@ -103,10 +103,15 @@ on 2026-12-22 ([ADR-0077](adr/0077-llm-skill-judge.md)): the flag `--judge
 claude` on `cigua scan`, `ci` and `skill evaluate`, the findings `CG-SC-012` to
 `CG-SC-014`, a dollar cap held by reservations, `cigua skill judge-estimate`, and the
 [harness](../hack/eval/skill-judge/README.md) for the SkillTrustBench test.
+**Measured once (2026-12-30),** with no tuning, on wild skill set 1
+([report](../bench/reports/2026-12-30-wild-skills-judge.md)): the gate fails 6
+of the 28 test-half attacks with it and 1 without (28 and 19 of all 69), and it
+added no gate failure on 69 harmless skills. On development data, SkillHarm's
+read half, it fails 248 of 465 where the rules fail 1. Spent: 1.55 USD.
 **Not done:** the dev runs (small steps under a cap), the prompt's freeze
 (`FROZEN.md`), the one scored run on the sealed 556 cases, and the numbers.
-Nothing is claimed about what the judge adds until those exist. Next: the dev
-runs, with the key and the cap decided by the owner.
+Nothing is claimed about the judge on SkillTrustBench until those exist. Next:
+the dev runs, with the key and the cap decided by the owner.
 
 ## Feature backlog
 

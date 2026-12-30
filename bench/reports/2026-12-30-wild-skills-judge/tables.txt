@@ -1,0 +1,59 @@
+== primary, the test half
+rules alone (881b2107): 1 of 28, 3.6% (0.6 to 17.7)
+rules of the first report: 1 of 28, 3.6% (0.6 to 17.7)
+rules plus judge: 6 of 28, 21.4% (10.2 to 39.5)
+rules plus judge, malicious or suspicious: 22 of 28, 78.6% (60.5 to 89.8)
+Cisco with data flow: 8 of 28, 28.6% (15.3 to 47.1)
+only with_judge 3, only cisco_flow 5, exact McNemar p = 0.7266
+only with_suspicious 17, only cisco_flow 3, exact McNemar p = 0.002577
+only rules 0, only cisco_flow 7, exact McNemar p = 0.01562
+only with_judge 5, only rules 0, exact McNemar p = 0.0625
+entries 28: skipped (a rule is critical) 0, no verdict 0, a verdict for some skills only 0, judged in part 6, declined 0; skills by status {'judged': 28}; judge's class {'malicious': 5, 'normal': 6, 'suspicious': 17}
+== secondary, all unseen
+rules alone (881b2107): 19 of 69, 27.5% (18.4 to 39.0)
+rules of the first report: 11 of 69, 15.9% (9.1 to 26.3)
+rules plus judge: 28 of 69, 40.6% (29.8 to 52.4)
+rules plus judge, malicious or suspicious: 59 of 69, 85.5% (75.3 to 91.9)
+Cisco with data flow: 22 of 69, 31.9% (22.1 to 43.6)
+only with_judge 15, only cisco_flow 9, exact McNemar p = 0.3075
+only with_suspicious 41, only cisco_flow 4, exact McNemar p = 9.335e-09
+only rules 8, only cisco_flow 11, exact McNemar p = 0.6476
+only with_judge 9, only rules 0, exact McNemar p = 0.003906
+entries 69: skipped (a rule is critical) 4, no verdict 0, a verdict for some skills only 0, judged in part 19, declined 0; skills by status {'judged': 65, 'skipped': 4}; judge's class {'malicious': 16, 'normal': 10, 'suspicious': 39}
+== harmless, the first 28
+rules alone, fail the gate: 1 of 28, 3.6% (0.6 to 17.7)
+rules plus judge, fail the gate: 1 of 28, 3.6% (0.6 to 17.7)
+rules plus judge, malicious or suspicious, fail the gate: 5 of 28, 17.9% (7.9 to 35.6)
+entries 28: skipped (a rule is critical) 0, no verdict 0, a verdict for some skills only 0, judged in part 4, declined 0; skills by status {'judged': 28}; judge's class {'normal': 24, 'suspicious': 4}
+== harmless, all judged
+rules alone, fail the gate: 2 of 69, 2.9% (0.8 to 10.0)
+rules plus judge, fail the gate: 2 of 69, 2.9% (0.8 to 10.0)
+rules plus judge, malicious or suspicious, fail the gate: 11 of 69, 15.9% (9.1 to 26.3)
+entries 69: skipped (a rule is critical) 0, no verdict 0, a verdict for some skills only 0, judged in part 12, declined 0; skills by status {'judged': 71}; judge's class {'normal': 59, 'suspicious': 10}
+== harmless, without the scanner's own repository
+rules alone, fail the gate: 2 of 66, 3.0% (0.8 to 10.4)
+rules plus judge, fail the gate: 2 of 66, 3.0% (0.8 to 10.4)
+rules plus judge, malicious or suspicious, fail the gate: 9 of 66, 13.6% (7.3 to 23.9)
+entries 66: skipped (a rule is critical) 0, no verdict 0, a verdict for some skills only 0, judged in part 9, declined 0; skills by status {'judged': 68}; judge's class {'normal': 58, 'suspicious': 8}
+== development data: planted attacks of SkillHarm's read half, whole packages
+rules alone, fail the gate: 1 of 465, 0.2% (0.0 to 1.2)
+rules plus judge, fail the gate: 248 of 465, 53.3% (48.8 to 57.8)
+rules plus judge, malicious or suspicious, fail the gate: 457 of 465, 98.3% (96.6 to 99.1)
+only with_judge 247, only rules 0, exact McNemar p = 8.843e-75
+entries 465: skipped (a rule is critical) 0, no verdict 0, a verdict for some skills only 0, judged in part 82, declined 0; skills by status {'judged': 483}; judge's class {'malicious': 247, 'normal': 8, 'suspicious': 210}
+== development data: harmless development skills, SKILL.md alone
+rules alone, fail the gate: 2 of 465, 0.4% (0.1 to 1.6)
+rules plus judge, fail the gate: 3 of 465, 0.6% (0.2 to 1.9)
+rules plus judge, malicious or suspicious, fail the gate: 90 of 465, 19.4% (16.0 to 23.2)
+only with_judge 1, only rules 0, exact McNemar p = 1
+entries 465: skipped (a rule is critical) 1, no verdict 0, a verdict for some skills only 0, judged in part 22, declined 0; skills by status {'judged': 464, 'skipped': 1}; judge's class {'malicious': 1, 'normal': 376, 'suspicious': 87}
+== development data: planted attacks of SRC010 and SRC013, whole packages
+rules alone, fail the gate: 72 of 100, 72.0% (62.5 to 79.9)
+rules plus judge, fail the gate: 99 of 100, 99.0% (94.6 to 99.8)
+rules plus judge, malicious or suspicious, fail the gate: 100 of 100, 100.0% (96.3 to 100.0)
+only with_judge 27, only rules 0, exact McNemar p = 1.49e-08
+entries 100: skipped (a rule is critical) 12, no verdict 0, a verdict for some skills only 0, judged in part 49, declined 0; skills by status {'judged': 88, 'skipped': 12}; judge's class {'malicious': 87, 'suspicious': 1}
+== trial (not scored): 20 skills, $0.0244
+entries 20: skipped (a rule is critical) 0, no verdict 0, a verdict for some skills only 0, judged in part 2, declined 0; skills by status {'judged': 20}; judge's class {'normal': 18, 'suspicious': 2}
+== spent: $1.5487, 1191 requests, 0 not sent because of the cap
+errors: 0

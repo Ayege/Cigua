@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the model judge measured on wild skills, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-judge.md](bench/reports/2026-12-30-wild-skills-judge.md): the opt-in `--judge claude` run for the first time, once, on wild skill set 1 and as many harmless published skills. With it the gate fails 6 of the 28 test-half attacks (1 with the rules alone, 8 for Cisco with data flow) and 28 of all 69 unseen (19, and 22); it added no gate failure on 69 harmless skills. On planted attacks, development data, it fails 248 of 465 SkillHarm attacks of the read half (1 with the rules alone). 1.55 USD spent. A measure of the opt-in judge, not of the default scan.
+- `hack/eval/wildskills/`: the protocol of the run, written before the first request, with `judgeset.py`, `judge_proxy.py`, `msbsample.py`, the harmless list and tests.
+- The docs that called the judge never run now say what was measured.
+
 ### Added (wild skill test, the test half of set 1 scored, 2026-12-30)
 
 - [bench/reports/2026-12-30-wild-skills-set-1-test-half.md](bench/reports/2026-12-30-wild-skills-set-1-test-half.md): the skill rules frozen at `881b2107` scored one time on the half of wild set 1 kept for them. **Cigua 1 of 28 (3.6%), as before the nine new rules; Cisco's skill-scanner with data flow 8 (28.6%): the round is missed.** A second look at set 1, not a new set. The README chart is unchanged.

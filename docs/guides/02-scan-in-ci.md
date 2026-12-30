@@ -167,8 +167,12 @@ scan, at admission and in the guard.
 ### An opt-in LLM judge for skills
 
 The skill check has an opt-in second pass, an LLM judge
-([ADR-0077](../adr/0077-llm-skill-judge.md)). It has never called the API, so
-nothing about its accuracy or cost is measured yet.
+([ADR-0077](../adr/0077-llm-skill-judge.md)). It has been
+[measured once](../../bench/reports/2026-12-30-wild-skills-judge.md), on a
+small set of malicious skills from the wild: with it the gate failed 6 of 28
+instead of 1, and no more of 69 harmless skills; it cost about 0.002 USD a
+skill there. Most of what it flags it rates "suspicious", which does not fail
+the gate.
 `cigua scan --judge claude --judge-budget-usd 1 PATH` (also `ci` and
 `skill evaluate`) sends each skill's text files and the rules' findings to a
 Claude model (`claude-haiku-5-5` by default) and adds `CG-SC-012` (rated

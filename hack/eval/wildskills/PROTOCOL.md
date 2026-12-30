@@ -546,3 +546,11 @@ there as the wild sets were, each folder named by its benchmark id. It passed
 over 56 harmless rows whose text does not have the benchmark's hash, and 2
 skills of the second sample (no package, or not a development case's files).
 Of the 465 harmless skills 451 are `SRC010` and 14 `SRC006`.
+
+### Run on 2026-12-30
+
+All sets were judged in the written order and none was cut: 1,188 entries,
+1,191 requests, 1.5487 USD, no overrun, no request stopped by the cap, no skill
+without a verdict and none run again
+([report](../../../bench/reports/2026-12-30-wild-skills-judge.md)). The copies
+of the samples on the worker and on the maintainer's machine were then deleted.
