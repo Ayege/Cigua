@@ -13,7 +13,7 @@
 The runs themselves are skill-judge/run.py's. A judge's report and a scan's
 output quote the skill that was read, so they stay on the machine that holds
 the samples; reduce writes only words of a fixed list, finding ids, numbers
-and the names of the cases.
+and the names of the cases (a published skill by a hash of its name).
 """
 
 from __future__ import annotations
@@ -48,8 +48,9 @@ COLUMNS = ("set", "id", "rules", "with_judge", "with_suspicious", "rules_high_id
 HARMLESS = ("n", "role", "repo", "commit", "path", "content")
 
 
-def pick(report: str) -> list[dict[str, str]]:
-    """The harmless sample and then the trial, of the new published skills of fix round 5, each content once."""
+def population(report: str) -> dict[str, dict[str, str]]:
+    """The new published skills of fix round 5 by content, each once, without that scanner's flagged test cases, with
+    the repository, commit and path of each."""
     rows = skills.read(os.path.join(report, "scores.tsv"))
     commits = {r["repo"]: r["commit"] for r in skills.read(os.path.join(report, "repositories.tsv"))}
     with open(os.path.join(report, "cigua-flags.json"), encoding="utf-8") as f:
@@ -59,14 +60,20 @@ def pick(report: str) -> list[dict[str, str]]:
     for r in rows:
         if r["content"] not in seen and r["content"] not in attacks:
             first.setdefault(r["content"], r)
-    order = sorted(first, key=lambda c: hashlib.sha256((SEED + c).encode()).hexdigest())
-    out = []
-    for n, c in enumerate(order[:SAMPLE + TRIAL], 1):
-        owner, name, path = first[c]["name"].split("/", 2)
+    out = {}
+    for c, r in first.items():
+        owner, name, path = r["name"].split("/", 2)
         repo = f"{owner}/{name}"
-        out.append({"n": str(n), "role": "sample" if n <= SAMPLE else "trial", "repo": repo, "commit": commits[repo],
-                    "path": path.strip("/"), "content": c})
+        out[c] = {"repo": repo, "commit": commits[repo], "path": path.strip("/"), "content": c}
     return out
+
+
+def pick(report: str) -> list[dict[str, str]]:
+    """The harmless sample and then the trial, of the published skills of the population."""
+    found = population(report)
+    order = sorted(found, key=lambda c: hashlib.sha256((SEED + c).encode()).hexdigest())
+    return [{"n": str(n), "role": "sample" if n <= SAMPLE else "trial", **found[c]}
+            for n, c in enumerate(order[:SAMPLE + TRIAL], 1)]
 
 
 def case_name(repo: str, path: str) -> str:
@@ -210,6 +217,16 @@ def verdict(rec: dict, report: dict | None) -> dict[str, object]:
             "dollars": f"{float((report or {}).get('dollars', 0)):.6f}"}
 
 
+# The sets of published skills. No person checked a verdict on them, so the verdicts give each by public_id.
+PUBLISHED = ("harmless", "trial")
+
+
+def public_id(name: str) -> str:
+    """Stands in the verdicts for the name of a published skill, so that an unchecked verdict does not stand beside a
+    public repository. A short hash and no secret: whoever has the sampled list can compute it."""
+    return hashlib.sha256(name.encode()).hexdigest()[:12]
+
+
 def reduce(name: str, runs: str, out: str) -> int:
     rows = []
     with open(os.path.join(runs, "raw.jsonl"), encoding="utf-8") as f:
@@ -220,7 +237,8 @@ def reduce(name: str, runs: str, out: str) -> int:
             if os.path.exists(path):
                 with open(path, encoding="utf-8") as h:
                     report = json.load(h)
-            rows.append({"set": name, "id": skills.plain(rec["case"]), **verdict(rec, report)})
+            ident = public_id(rec["case"]) if name in PUBLISHED else skills.plain(rec["case"])
+            rows.append({"set": name, "id": ident, **verdict(rec, report)})
     new = not os.path.exists(out)
     with open(out, "a", encoding="utf-8") as f:
         if new:
@@ -277,7 +295,7 @@ def tables(verdicts: str, split: str, first: str, listing: str) -> list[str]:
             out.append(paired(part, column, "cisco_flow"))
         out.append(paired(part, "with_judge", "rules"))
         out.append(judged(part))
-    number = {case_name(r["repo"], r["path"]): (int(r["n"]), r["repo"]) for r in skills.read(listing)}
+    number = {public_id(case_name(r["repo"], r["path"])): (int(r["n"]), r["repo"]) for r in skills.read(listing)}
     safe = [r for r in rows if r["set"] == "harmless"]
     for title, part in (("harmless, the first 28", [r for r in safe if number[r["id"]][0] <= 28]), ("harmless, all judged", safe),
                         ("harmless, without the scanner's own repository", [r for r in safe if number[r["id"]][1] != CISCO])):

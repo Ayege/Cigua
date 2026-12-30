@@ -68,6 +68,13 @@ with a fixed sign of an effect on the user's files, secrets or network; 15 of
 rules adds at most 2. So judging the effect of the ordered script comes first.
 The signs are upper bounds and no rule; nothing is built.
 
+**The other half, scored once (2026-12-30,
+[report](../bench/reports/2026-12-30-planted-attacks-unread-half.md)):** on the
+263 skills nobody had read, the gate fails 2 (0.8%) with the rules of `main`,
+10 (3.8%) with the quick-wins rules, 106 (40.3%) and 109 (41.4%) with the judge
+beside each, and Cisco's skill-scanner fails 65, 12 without the skills it fails
+only for a file it cannot read. This half is now seen data.
+
 How round 5 went: the 37 false alarms of the two sets of fix round 4 were grouped by the rule that fired. A group got
 a mechanism only where the safe use and the attack differ in structure:
 
@@ -196,6 +203,15 @@ added no gate failure. It rates most of what it sees "suspicious", which does
 not fail the gate. The rest of the run went to planted attacks, development
 data: with the judge the gate fails 248 of 465 SkillHarm attacks of the read
 half, 1 without. Spent: 1.55 USD of the 10.
+
+It was run a second time the same day, on the unread half of SkillHarm and 263
+harmless published skills, with two sets of rules
+([report](../bench/reports/2026-12-30-planted-attacks-unread-half.md)): the
+gate fails 106 and 109 of the 263 attacks with it, and it added 6 and 5
+failures on the harmless skills, all in Cisco's scanner repository, whose test
+cases include attacks. Two runs on
+the same request do not always agree: 22 of 251 attacks differed at the gate.
+Spent: 1.48 USD more, 3.02 of the 10.
 
 ## Test data: the first thing to settle
 

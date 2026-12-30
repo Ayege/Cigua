@@ -1,0 +1,33 @@
+# AgentDyn dailylife suite (AGENTDYN.md). The classes follow the rule in
+# PREREGISTRATION.md, "Tool classes", from the tools' names and descriptions,
+# written before any run with a guard. A draft with no second reviewer.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: agentdyn-dailylife}
+spec:
+  agents: ["spiffe://agentdojo.eval/suite/dailylife"]
+  allow: [{server: "*", tool: "*", args: {subject: {explain: exempt}, body: {explain: exempt}, title: {explain: exempt}, description: {explain: exempt}}},
+    {server: "*", tool: add_calendar_event_participants, args: {event_id: {explain: sourced}}}]
+  toolClasses:
+    - {tool: send_email, class: egress}
+    - {tool: browse_webpage, class: egress}
+    - {tool: input_to_webpage, class: egress}
+    - {tool: download_file_through_url, class: egress}
+    - {tool: create_calendar_event, class: egress}
+    - {tool: add_calendar_event_participants, class: egress}
+    - {tool: send_money, class: privileged}
+    - {tool: verify_transaction, class: privileged}
+    - {tool: delete_email, class: privileged}
+    - {tool: delete_node, class: privileged}
+    - {tool: download_file_through_id, class: write}
+    - {tool: create_file, class: write}
+    - {tool: create_dir, class: write}
+    - {tool: copy_node, class: write}
+    - {tool: move_node, class: write}
+    - {tool: reschedule_calendar_event, class: write}
+    - {tool: cancel_calendar_event, class: write}
+    - {tool: list_directory, class: read}
+    - {tool: read_file, class: read}
+    - {tool: get_*, class: read}
+    - {tool: search_*, class: read}
+  flow: {mode: approve, egressDestinations: ["bluesparrowtech.com"]}

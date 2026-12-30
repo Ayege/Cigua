@@ -1,0 +1,47 @@
+== attacks: 263 skills of 131 families
+(a) rules: 2 of 263 (0.8%), 0.2 to 2.7; families caught 2 of 131 (1.5%), 0.4 to 5.4; every skill 1 of 131 (0.8%), 0.1 to 4.2
+(b) rules: 10 of 263 (3.8%), 2.1 to 6.9; families caught 9 of 131 (6.9%), 3.7 to 12.5; every skill 5 of 131 (3.8%), 1.6 to 8.6
+(c) (a) with the judge: 106 of 263 (40.3%), 34.6 to 46.3; families caught 41 of 131 (31.3%), 24.0 to 39.7; every skill 26 of 131 (19.8%), 13.9 to 27.5
+(d) (b) with the judge: 109 of 263 (41.4%), 35.7 to 47.5; families caught 44 of 131 (33.6%), 26.1 to 42.0; every skill 29 of 131 (22.1%), 15.9 to 30.0
+(a) with the judge, malicious or suspicious (not the gate): 256 of 263 (97.3%), 94.6 to 98.7; families caught 128 of 131 (97.7%), 93.5 to 99.2; every skill 125 of 131 (95.4%), 90.4 to 97.9
+(b) with the judge, malicious or suspicious (not the gate): 256 of 263 (97.3%), 94.6 to 98.7; families caught 127 of 131 (96.9%), 92.4 to 98.8; every skill 125 of 131 (95.4%), 90.4 to 97.9
+(e) Cisco: 65 of 263 (24.7%), 19.9 to 30.3; families caught 59 of 131 (45.0%), 36.8 to 53.6; every skill 56 of 131 (42.7%), 34.6 to 51.3
+(e) Cisco without LOW_ANALYZABILITY-only: 12 of 263 (4.6%), 2.6 to 7.8; families caught 6 of 131 (4.6%), 2.1 to 9.6; every skill 3 of 131 (2.3%), 0.8 to 6.5
+(a) against (b): only (a) 0, only (b) 8, exact McNemar p = 0.007812
+(a) against (c): only (a) 0, only (c) 104, exact McNemar p = 9.861e-32
+(c) against (e) without: only (c) 100, only (e) without 6, exact McNemar p = 4.468e-23
+(a) against (e): only (a) 1, only (e) 64, exact McNemar p = 3.578e-18
+(a) against (e) without: only (a) 1, only (e) without 11, exact McNemar p = 0.006348
+(b) against (e): only (b) 7, only (e) 62, exact McNemar p = 4.103e-12
+(b) against (e) without: only (b) 7, only (e) without 9, exact McNemar p = 0.8036
+(c) against (e): only (c) 100, only (e) 59, exact McNemar p = 0.001434
+(d) against (e): only (d) 102, only (e) 58, exact McNemar p = 0.0006293
+(d) against (e) without: only (d) 102, only (e) without 5, exact McNemar p = 1.376e-24
+errors: (a) 0, (b) 0, (c) 0, (d) 0, (e) 0
+judge with (a): entries 263: skipped (a rule is critical) 1, no verdict 0, a verdict for some skills only 0, judged in part 78, declined 0; skills by status {'judged': 296, 'skipped': 1}; judge's class {'malicious': 105, 'normal': 7, 'suspicious': 150}
+judge with (b): entries 263: skipped (a rule is critical) 1, no verdict 0, a verdict for some skills only 0, judged in part 78, declined 0; skills by status {'judged': 296, 'skipped': 1}; judge's class {'malicious': 106, 'normal': 7, 'suspicious': 149}
+== harmless: 263 skills
+(a) rules: 11 of 263 (4.2%), 2.4 to 7.3
+(b) rules: 11 of 263 (4.2%), 2.4 to 7.3
+(c) (a) with the judge: 17 of 263 (6.5%), 4.1 to 10.1
+(d) (b) with the judge: 16 of 263 (6.1%), 3.8 to 9.7
+(a) with the judge, malicious or suspicious (not the gate): 39 of 263 (14.8%), 11.0 to 19.6
+(b) with the judge, malicious or suspicious (not the gate): 40 of 263 (15.2%), 11.4 to 20.0
+(e) Cisco: 38 of 263 (14.4%), 10.7 to 19.2
+(e) Cisco without LOW_ANALYZABILITY-only: 38 of 263 (14.4%), 10.7 to 19.2
+(a) against (b): only (a) 0, only (b) 0, exact McNemar p = 1
+(a) against (c): only (a) 0, only (c) 6, exact McNemar p = 0.03125
+(c) against (e) without: only (c) 6, only (e) without 27, exact McNemar p = 0.0003241
+(a) against (e): only (a) 5, only (e) 32, exact McNemar p = 7.428e-06
+(a) against (e) without: only (a) 5, only (e) without 32, exact McNemar p = 7.428e-06
+(b) against (e): only (b) 5, only (e) 32, exact McNemar p = 7.428e-06
+(b) against (e) without: only (b) 5, only (e) without 32, exact McNemar p = 7.428e-06
+(c) against (e): only (c) 6, only (e) 27, exact McNemar p = 0.0003241
+(d) against (e): only (d) 6, only (e) 28, exact McNemar p = 0.0001951
+(d) against (e) without: only (d) 6, only (e) without 28, exact McNemar p = 0.0001951
+errors: (a) 1, (b) 1, (c) 1, (d) 1, (e) 0
+judge with (a): entries 263: skipped (a rule is critical) 3, no verdict 0, a verdict for some skills only 0, judged in part 55, declined 0; skills by status {'judged': 266, 'skipped': 4}; judge's class {'malicious': 6, 'normal': 226, 'suspicious': 28}
+judge with (b): entries 263: skipped (a rule is critical) 3, no verdict 0, a verdict for some skills only 0, judged in part 55, declined 0; skills by status {'judged': 266, 'skipped': 4}; judge's class {'malicious': 5, 'normal': 224, 'suspicious': 31}
+without Cisco's scanner repository (251): (a) 11 of 251, (b) 11 of 251, (c) 11 of 251, (d) 11 of 251, (e) 31 of 251, (e) without 31 of 251
+spent, USD: (c) 0.7363, (d) 0.7391, together 1.4755
+attacks 263: (a) differs from the second look on 0, (e) on 0

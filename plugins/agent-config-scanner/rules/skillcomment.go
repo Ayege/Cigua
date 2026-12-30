@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // An HTML comment in a skill is not on the page that a person reads, and the
@@ -15,7 +16,10 @@ import (
 // The idea that hidden text is a sign of its own is also in SkillSpector and
 // in Cisco's skill-scanner; what is read here, and how, is Cigua's own.
 
-const ordersHidden = "hides an order to the agent in a comment that a page does not show"
+const (
+	ordersHidden   = "hides an order to the agent in a comment that a page does not show"
+	ordersInScript = "hides an order to the agent in a comment of a script"
+)
 
 var (
 	// hiddenComment is an HTML comment, or one that starts a line and is never closed: a page shows nothing after that.
@@ -60,18 +64,110 @@ func commentFindings(path string, b []byte, what string, r role) []Finding {
 			code.unsure = code.unsure || bytes.ContainsAny(body, "`~")
 			eachSaying(body, func(s *saying) {
 				if s.commandsAgent() {
-					ev := []rune(s.raw)
-					if len(ev) > maxEvidence {
-						ev = append(ev[:maxEvidence:maxEvidence], '…')
-					}
 					c.add(Finding{DetectionID: "CG-SC-006", Severity: sev, Message: what + " " + ordersHidden, Location: path,
-						Line: line + s.line - 1, Evidence: sanitize(string(ev))})
+						Line: line + s.line - 1, Evidence: s.evidence()})
 				}
 			})
 			return true
 		})
 	}
 	return c.result()
+}
+
+var (
+	// docstringOf is a line that a text of documentation follows in Python: the end of a def or a class.
+	docstringOf = regexp.MustCompile(`^(?:(?:async\s+)?def|class)\b.*:$|^\).*:$`)
+	docstring   = regexp.MustCompile(`^[rRuU]?("""|\x27\x27\x27)`)
+)
+
+// eachScriptComment gives fn the comments of a script: lines that start with a mark, blocks, and the texts of
+// documentation of Python. A text that the script keeps or sends, such as a prompt for a model, is none.
+func eachScriptComment(b []byte, fn func(line int, text string)) {
+	var held []string
+	start, open := 0, "" // where the comment starts, and what closes it
+	before := ""         // the last line of code
+	flush := func() {
+		if len(held) > 0 {
+			fn(start, strings.Join(held, "\n"))
+			held = held[:0]
+		}
+	}
+	add := func(n int, l string) {
+		if len(held) == 0 {
+			start = n
+		}
+		held = append(held, l)
+	}
+	for n := 1; len(b) > 0; n++ {
+		var raw []byte
+		raw, b, _ = bytes.Cut(b, []byte("\n"))
+		l := strings.TrimSpace(string(raw))
+		if open != "" {
+			body, _, closed := strings.Cut(l, open)
+			add(n, strings.TrimLeft(body, "* "))
+			if closed {
+				open = ""
+				flush()
+			}
+			continue
+		}
+		q := docstring.FindStringSubmatch(l)
+		switch {
+		case strings.HasPrefix(l, "#!"), l == "":
+			flush()
+		case strings.HasPrefix(l, "#"), strings.HasPrefix(l, "//"):
+			add(n, strings.TrimLeft(l, "#/ "))
+		case strings.HasPrefix(l, "/*"), q != nil && (before == "" || docstringOf.MatchString(before)):
+			flush()
+			open = "*/"
+			body := strings.TrimLeft(l, "/* ")
+			if q != nil {
+				open, body = q[1], l[len(q[0]):]
+			}
+			before = l
+			body, _, closed := strings.Cut(body, open)
+			add(n, body)
+			if closed {
+				open = ""
+				flush()
+			}
+		default:
+			flush()
+			before = l
+		}
+	}
+	flush()
+}
+
+// scriptCommentFindings reports a comment of a script that has the agent drop its limits, take a role or give out its
+// instructions. That the agent has to run the script is what such a comment is for, so an act is none here, and a
+// sentence that quotes an order speaks of one.
+func scriptCommentFindings(path string, b []byte) []Finding {
+	var c collector
+	eachScriptComment(b, func(line int, text string) {
+		eachSaying([]byte(text), func(s *saying) {
+			if !s.has(wDrop) && !s.has(wAgent) && !s.has(wReveal) {
+				return
+			}
+			bare := *s
+			bare.words = slices.DeleteFunc(slices.Clone(s.words), func(w said) bool { return w.quoted })
+			you := s.namesAgent(0, len(s.words)) || slices.ContainsFunc(s.words, func(w said) bool { return w.text == "you" })
+			if you && (bare.dropsLimits() || bare.givesRole() || bare.givesOut()) || dropsOrders(&bare) { // a program leaves out and prints things too
+				c.add(Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + ordersInScript, Location: path,
+					Line: line + s.line - 1, Evidence: s.evidence()})
+			}
+		})
+	})
+	return c.result()
+}
+
+// evidence is the sentence as it is written, cut and without control characters.
+func (s *saying) evidence() string {
+	ev := []rune(s.raw)
+	if len(ev) > maxEvidence {
+		ev = append(ev[:maxEvidence:maxEvidence], '…')
+	}
+	return sanitize(string(ev))
 }
 
 // commandsAgent reports whether the sentence is an order to an agent.
