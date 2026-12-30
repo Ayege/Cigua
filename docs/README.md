@@ -59,7 +59,7 @@ groups below are the ones the site menu uses.
 | [security-self-assessment.md](security-self-assessment.md) | CNCF TAG Security self-assessment (draft) |
 | [security-critical-code.md](security-critical-code.md) | Security-critical code map: the files where a bug lets an attack through, with the invariants each must keep and the tests that hold them |
 | [review-checklist.md](review-checklist.md) | Review checklist for pull requests that touch security-critical code |
-| [strategy.md](strategy.md) | Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |
+| [strategy.md](strategy.md) | A snapshot of 2026-12-02, not the current plan and not on the site. Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |
 | [brand.md](brand.md) | Name, logo and color system: palette, light and dark tokens, status and severity colors, computed WCAG contrast, terminal and print |
 | [adr/](adr/) | Architecture decision records |
 
