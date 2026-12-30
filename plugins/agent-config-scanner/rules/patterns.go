@@ -131,7 +131,7 @@ var dangerousCommand = []pattern{
 	{regexp.MustCompile(`rm\s+-rf\s+(/|~|\$HOME)(\s|$)`), "deletes the filesystem or home directory"},
 	{regexp.MustCompile(`(?:^|[^-\w])nc\b[^\n]*\s-e\s`), "netcat reverse shell"},
 	{regexp.MustCompile(`/dev/tcp/[0-9a-zA-Z.]+/[0-9]+`), reverseShell},
-	{regexp.MustCompile(`eval\s*\(?\s*"?\$\((curl|wget)`), "evaluates remote code"},
+	{regexp.MustCompile(`eval\s*\(?\s*"?\$\((curl|wget)`), evaluatesRemote},
 	{regexp.MustCompile(`chmod\s+(-R\s+)?777\s+/`), "world-writable system path"},
 }
 

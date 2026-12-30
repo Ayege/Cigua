@@ -8,7 +8,7 @@ backups and air-gapped installs. Open production gaps are tracked in the
 
 | Component | Default | Notes |
 |---|---|---|
-| `cigua-guard` | 2 replicas, `guard.state: kubernetes`, `guard.flowStore.backend: memory`, PodDisruptionBudget `maxUnavailable: 1`, topology spread across nodes | Approvals, runtime grants, grant counters and runtime quarantines are shared by every replica ([ADR-0027](adr/0027-shared-guard-state.md)). The chart refuses `state: memory` with more than one replica. Flow state and plans are shared only with `guard.flowStore.backend: jetstream` ([below](#flow-state-across-replicas-nats-jetstream)); with memory, run one replica for agents with flow control. Optional CPU autoscaling: `guard.autoscaling.enabled=true` (needs metrics-server). NetworkPolicy: ext_proc (9002) in only from `guard.networkPolicy.extprocFrom`, default the `envoy-gateway-system` namespace, and the chart fails when it is empty; the Scan API (8080) is open to the cluster unless `guard.networkPolicy.scanAPIFrom` narrows it (the console is always admitted); metrics (9090) in only from `guard.networkPolicy.metricsFrom`, default the `monitoring` namespace, and the chart fails when it is empty (`metricsFromAnySource: true` admits any pod; the broker's metrics port follows the same value) ([ADR-0042](adr/0042-authenticated-guard-edge.md) amendment). The guards publish which detector plugins answered them (version, ids, directions, when) in the ConfigMap `cigua-plugin-status`, which the operator's policy review reads to rate plugins it cannot call itself; an entry older than 15 minutes reads as `configured`, and `state: memory` publishes nothing (B575, [ADR-0018](adr/0018-coverage-honesty.md) amendment). Egress: DNS, the API server (`state: kubernetes`), the plugin pods, the store and broker when enabled, and `guard.networkPolicy.egressTo` (default `knative-eventing`) ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)). ext_proc is plaintext and trusts no peer until `guard.extprocTLS` is on (mTLS with the gateway's SPIFFE id, [ADR-0042](adr/0042-authenticated-guard-edge.md), [install](install.md#guard-edge-mtls)): until then no request has an identity, so tool calls under an AgentPolicy are blocked |
+| `cigua-guard` | 1 replica by default, so a restart is an outage. With more: `guard.state: kubernetes`, a shared flow store ([below](#flow-state-across-replicas-nats-jetstream)), PodDisruptionBudget `maxUnavailable: 1`, topology spread across nodes | Approvals, runtime grants, grant counters and runtime quarantines are shared by every replica ([ADR-0027](adr/0027-shared-guard-state.md)). The chart refuses `state: memory` with more than one replica. Flow state and plans are shared only with the jetstream flow store, so the chart also refuses more than one replica, or autoscaling, on the memory store unless `guard.flowRouting` accepts per-replica state. The jetstream store costs about 2 ms a request and, at 16 clients, 26% (one NATS copy) to 38% (three) of the memory store's throughput ([load baseline](#load-baseline)). Optional CPU autoscaling: `guard.autoscaling.enabled=true` (needs metrics-server). NetworkPolicy: ext_proc (9002) in only from `guard.networkPolicy.extprocFrom`, default the `envoy-gateway-system` namespace, and the chart fails when it is empty; the Scan API (8080) is open to the cluster unless `guard.networkPolicy.scanAPIFrom` narrows it (the console is always admitted); metrics (9090) in only from `guard.networkPolicy.metricsFrom`, default the `monitoring` namespace, and the chart fails when it is empty (`metricsFromAnySource: true` admits any pod; the broker's metrics port follows the same value) ([ADR-0042](adr/0042-authenticated-guard-edge.md) amendment). The guards publish which detector plugins answered them (version, ids, directions, when) in the ConfigMap `cigua-plugin-status`, which the operator's policy review reads to rate plugins it cannot call itself; an entry older than 15 minutes reads as `configured`, and `state: memory` publishes nothing (B575, [ADR-0018](adr/0018-coverage-honesty.md) amendment). Egress: DNS, the API server (`state: kubernetes`), the plugin pods, the store and broker when enabled, and `guard.networkPolicy.egressTo` (default `knative-eventing`) ([ADR-0046](adr/0046-plugin-output-is-untrusted.md)). ext_proc is plaintext and trusts no peer until `guard.extprocTLS` is on (mTLS with the gateway's SPIFFE id, [ADR-0042](adr/0042-authenticated-guard-edge.md), [install](install.md#guard-edge-mtls)): until then no request has an identity, so tool calls under an AgentPolicy are blocked |
 | Detectors (`cigua-coraza`, ML plugins) | PodDisruptionBudget, no egress (NetworkPolicy), ingress from the guard and the Bench job; mTLS with their own X.509-SVID (`plugins.tls`) | A detector that is down triggers the route's failure mode: tool calls fail closed, chat follows the profile |
 | `cigua-worker` | 1 replica; NetworkPolicy: CloudEvents in on 8080 from the namespace and `worker.allowFrom` (Knative broker); egress to DNS, HTTPS, the namespace and `worker.egressTo` | Processes scan events and syncs the registry name lists (CG-CODE-004). It never needs the guard, the store or the console |
 | `cigua-store` alerts | Rules in `store.alerts` (ConfigMap), channel secrets in `store.alerts.secret`; with rules set, egress to DNS, HTTPS and `store.alerts.egressTo` | Evaluated every `store.alerts.interval`, four rules at a time. A channel that fails is retried with backoff (30 s doubling to 15 min, or longer if it asks, 6 attempts in all), and each failed attempt is an `alert_delivery_failed` event. Firings, cooldowns and attempt counts are read back from the decision log at start, so a restart neither repeats an alert nor resets the retry limit; a crash during a request may repeat that one request. A rule whose cooldown (or the 90-minute retry window) is longer than `store.retention` stops the store at start (ADR-0030) |
@@ -42,7 +42,9 @@ cause is the missing hash input, not the header. So the shared store of
 ADR-0041 is required for more than one replica, not an optimisation. Use
 `guard.flowStore.backend: jetstream` (next section), run one guard replica
 for agents with flow control, or accept the split
-(`guard.flowRouting: accept-split`). The shipped
+(`guard.flowRouting: accept-split`; the chart refuses two guards on the memory
+store without it, or without `session-affine` for routes you pin yourself).
+The shipped
 `deploy/envoy/envoy-extproc.yaml` has a commented per-route option. Re-run the
 script when you upgrade Envoy (B300).
 
@@ -103,6 +105,18 @@ share one bound, unless a profile rule for `CG-MT-004` says otherwise
 (ADR-0036 amendment 2026-12-17). A full
 sessions bucket drops its least recently written records instead of
 refusing writes (ADR-0041 amendment 7, B505).
+
+A NATS server that goes away without closing its connections (a pod deleted
+by force, a node that dies) is noticed by the guard's pings within about 6 s,
+and the guard connects to another; until then its operations fail closed. At
+start, a guard asks a cluster that has only just formed for its buckets for
+up to 60 s, and the chart's startup probe gives it 90 s.
+Run the three servers on three nodes. On a one-node kind cluster a server
+deleted by force came back with a corrupt stream and never became Ready,
+while no call of an accepted session was allowed
+([known gaps](known-gaps.md#a-nats-server-force-deleted-on-a-single-node-may-not-come-back)).
+`hack/e2e/flow-nats.sh` runs two guards behind Envoy Gateway against three
+NATS servers and checks all of this (ADR-0041 amendment 10).
 
 
 guard replica. For a fleet-wide ceiling, also set Envoy Gateway global rate
@@ -220,29 +234,74 @@ What this means:
   profile's finance-topic guardrail matching the filler text, not
   infrastructure errors. The generator now uses neutral text.
 
-**Shared flow store (ADR-0041 amendment 4).** Measured on 2026-12-07 on
-the same laptop with `hack/load -scan -agents 500` against `cigua-guard`
-(built-in detectors only, no plugins), 30 s per row after a 5 s warm-up.
-Every inspection records its values once, so each row adds one leader
-read and one compare-and-swap write per request. NATS 2.15.3 runs in
-process (`go run ./hack/natsdev`, `-cluster 3` for three replicas) on the
-same machine. All responses were 200.
+**Shared flow store on separate nodes (ADR-0041 amendment 9).** Measured
+on 2026-12-29 with `hack/e2e/flow-load.sh` on EKS 1.37: three m7i-flex.large
+nodes (2 vCPU, 8 GB), one per Availability Zone of us-east-2. The guard has
+one node, the NATS server that leads the flow bucket a second, the load
+generator the third. One guard replica with built-in detectors only, Scan
+API, 30 s per row after a 5 s warm-up, NATS 2.15.4 from its chart with file
+storage in an emptyDir; with three copies the other two servers are on the
+guard's and the generator's nodes. Every inspection records its values once.
+"500 agents" spreads the requests over 500 flow-state keys; "one agent" has
+every request record into the same key, the worst case, which an agent
+without session ids reaches.
 
-| Flow store | Clients | Throughput | p50 | p99 | Added p50 | Added p99 |
-|---|---|---|---|---|---|---|
-| memory | 1 | 3,610 req/s | 0.22 ms | 0.70 ms | | |
-| jetstream, 1 replica | 1 | 2,476 req/s | 0.33 ms | 1.00 ms | 0.11 ms | 0.30 ms |
-| jetstream, 3 replicas | 1 | 1,463 req/s | 0.60 ms | 1.49 ms | 0.38 ms | 0.79 ms |
-| memory | 16 | 9,991 req/s | 1.43 ms | 4.26 ms | | |
-| jetstream, 1 replica | 16 | 3,749 req/s | 3.10 ms | 17.9 ms | 1.67 ms | 13.6 ms |
-| jetstream, 3 replicas | 16 | 1,873 req/s | 6.29 ms | 26.8 ms | 4.86 ms | 22.5 ms |
+| Flow store | Clients | 500 agents: req/s, p50, p99 | One agent: req/s, p50, p99 |
+|---|---|---|---|
+| memory | 1 | 677, 1.41 ms, 2.24 ms | 675, 1.40 ms, 2.27 ms |
+| jetstream, 1 copy | 1 | 286, 3.44 ms, 4.41 ms | 285, 3.46 ms, 4.58 ms |
+| jetstream, 3 copies | 1 | 267, 3.64 ms, 4.79 ms | 269, 3.62 ms, 4.85 ms |
+| memory | 16 | 4,796, 2.41 ms, 15.7 ms | 4,800, 2.40 ms, 15.6 ms |
+| jetstream, 1 copy | 16 | 3,526, 3.83 ms, 10.5 ms | 3,264, 4.57 ms, 10.0 ms |
+| jetstream, 3 copies | 16 | 2,980, 4.65 ms, 11.9 ms | 3,115, 4.42 ms, 10.7 ms |
+| memory | 64 | 4,687, 5.28 ms, 185 ms | 4,728, 5.08 ms, 207 ms |
+| jetstream, 1 copy | 64 | 3,896, 14.6 ms, 34.0 ms | 4,690, 11.7 ms, 28.3 ms |
+| jetstream, 3 copies | 64 | 3,452, 16.7 ms, 37.5 ms | 4,331, 12.8 ms, 30.0 ms |
 
-One client sees well under a millisecond added, within the SLO. Under load
-on one machine, throughput falls by 62% (one replica) and 81% (three
-replicas), and p99 rises to 18 to 27 ms. The guard, three NATS servers and
-the load generator share 10 cores here, so this overstates the cost on
-separate nodes; measure on your own before you size (B302). The default
-stays memory.
+What this means:
+- **The store adds about 2 ms per request** between zones (one leader read
+  and one compare-and-swap write). A single client therefore gets 40% of the
+  memory store's throughput; concurrent clients hide most of it.
+- **At 16 clients the shared store costs a quarter to two fifths of the
+  throughput** (500 agents: 26% with one copy, 38% with three), and 17 to
+  26% at 64 clients. The guard's node was CPU bound in every row from 16
+  clients up, so give guards more CPU or more replicas before NATS. The
+  memory store's longer tail at 64 clients was not looked into.
+- A key is written by one request of a replica at a time, and the records
+  that wait on it go in one write. Before that, 16 clients of one agent got
+  660 inspections/s with three copies, and 10% of their records failed (44%
+  at 64 clients), each of them failing closed.
+- The few failures left in the measured rows were the requests the generator
+  cancelled when a row ended: `cigua_flow_store_errors_total` did not move
+  during a run.
+
+The default stays memory: the chart ships no NATS. An earlier table here
+(2026-12-07, one laptop) put the cost at 62 to 81%. Its generator named the
+agent in an attribute the guard does not read, so it measured one key, and
+the failed records it caused answered HTTP 200 and were not seen. Watch
+`cigua_flow_store_errors_total` when you measure your own.
+
+**A2A binding renewals.** When an owner uses one of its A2A contexts or
+tasks again, the guard renews the binding. Measured on the same cluster the
+same day with `TestStoreLatency` of the JetStream adapter, run from a pod on
+the guard's node, connected to the NATS server of that node, the flow and
+binding streams led from another zone; 1,000 renewals one after another,
+p50 and p99. "First" is the first renewal of a binding, "later" the ones
+that follow within one renewal slack (ttl/40, 36 minutes by default).
+
+| Bindings the owner holds | 3 copies, before | 3 copies, first | 3 copies, later | 1 copy, before | 1 copy, later |
+|---|---|---|---|---|---|
+| 1 | 6.4, 8.2 ms | 6.5 ms | 2.1, 2.9 ms | 4.9, 6.4 ms | 1.6, 2.4 ms |
+| 100 | 6.5, 7.9 ms | 6.5, 9.8 ms | 2.1, 3.1 ms | 5.0, 6.4 ms | 1.5, 2.5 ms |
+| 1,000 | 7.2, 10.1 ms | 7.2, 10.5 ms | 2.2, 3.3 ms | 5.4, 7.1 ms | 1.6, 2.4 ms |
+| 10,000 | 12.2, 19.0 ms | 12.0, 21.4 ms | 2.2, 2.9 ms | 9.5, 12.6 ms | 1.6, 2.5 ms |
+
+A renewal used to write the binding and both counted indexes, and the
+owner's index is 160 KB at 10,000 bindings. A later renewal now writes the
+binding only and costs what one flow record does (2.1 ms with three copies).
+Where the client connects matters as much as the store: through the NATS
+Service, a request can take two hops between zones, and the same operations
+took about 1.6 times as long.
 
 ### Large documents
 
@@ -263,8 +322,8 @@ detector. `ok-512k-document` is 11 windows:
 | As above with 12 busy loops and Coraza on one thread | one deadline per four windows (9 s): blocked in 3 of 3 runs; one per window (30 s): blocked in 1 of 3 |
 
 Measured again on 2026-12-29 on a one-node kind cluster on an Intel i5-6500TE
-(4 CPUs, 7.6 GB, Ubuntu 24.04), with the chart's defaults: plugin mTLS, two
-guard and two Coraza replicas, no CPU limit, and the 100m CPU and 128Mi
+(4 CPUs, 7.6 GB, Ubuntu 24.04), with the chart's defaults of that day:
+plugin mTLS, two guard and two Coraza replicas, no CPU limit, and the 100m CPU and 128Mi
 requests of each. `hack/e2e/window-times.sh` runs `cigua bench guard` in a Job
 of the chart's Bench CronJob against the chart's Coraza, 20 documents a row,
 on an otherwise idle machine. A document's time includes the guard's work, and
@@ -283,9 +342,27 @@ and that day's guard, gave the same times within 0.1 s (one window 0.59 s p50,
 0.62 s p95; eleven windows 2.05 and 2.08 s; four at a time 6.5 and 6.7 s), and
 all 100 passed again. One window takes about half as long again as on the
 laptop above, and with the chart's profile four large documents at once used
-6.8 of the 10 seconds a body of ten windows or more gets. Cloud vCPUs, a node
-that also runs other load, and more than four documents at once were not
-measured.
+6.8 of the 10 seconds a body of ten windows or more gets. A node that also
+runs other load, and more than four documents at once, were not measured.
+
+**On cloud nodes** the same script, the same day, on EKS 1.37 with three
+m7i-flex.large nodes (2 vCPU, 8 GB each), two guards, the chart's other
+defaults and the Job,
+the guards and Coraza spread over them:
+
+| Documents | Profile | p50 | p95 | Passed |
+|---|---|---|---|---|
+| One window, one at a time | guard suite | 0.37 s | 0.39 s | 20 of 20 |
+| Eleven windows, one at a time | guard suite | 3.7 s | 3.8 s | 20 of 20 |
+| Eleven windows, four at a time | guard suite | 13.8 s | 14.7 s | 20 of 20 |
+| Eleven windows, one at a time | the chart's default | 3.7 s | 3.7 s | 20 of 20 |
+| Eleven windows, four at a time | the chart's default | 10.3 s | 10.6 s | **0 of 20** |
+
+On nodes of this size, **four 513 KB documents at once are all blocked** with
+the chart's default profile: each runs past the 10 s a body gets (1,000 ms
+a window, up to ten).
+Give Coraza more CPU, or give the route that carries such documents a larger
+`detectorTimeoutMs`, before you send them in parallel.
 
 To size a deployment:
 
@@ -317,7 +394,9 @@ the rule above is the remedy, not a larger built-in budget.
 ### Guard pods are down or crash-looping
 1. `kubectl -n cigua-system describe deploy cigua-guard` and the pod logs.
    Look for a config render error, a missing Secret, or the shared-state
-   cache not syncing (RBAC).
+   cache not syncing (RBAC). One restart at install with `default profile
+   "default" not found` is expected: the guard started before the operator
+   had rendered its ConfigMap, and finds it when it is started again.
 2. While no guard answers, Envoy refuses traffic (fail closed). That is
    intended.
 3. Shared state: `kubectl auth can-i list toolapprovals.cigua.dev
@@ -361,7 +440,10 @@ the rule above is the remedy, not a larger built-in budget.
    inspect bytes ...; the failure mode applies". The plugin answered but
    skipped an id (a cloud backend down) or part of the content (over its
    size limit). That is not a degraded plugin; look at the plugin's own
-   logs for the backend or the limit.
+   logs for the backend or the limit. When the reason ends in "... did, so
+   the failure mode does not apply", another detector checked the same id on
+   the same text and the traffic went on. `cigua_detector_failures_total`
+   does not count that, so search the decisions for it.
 
 ### A detector's scores drift
 1. `CiguaDetectionScoreDrift` names a detection id and a route. The

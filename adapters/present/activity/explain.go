@@ -3,6 +3,7 @@ package activity
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -213,6 +214,9 @@ func (r record) outcome() string {
 	if c == "" || action == allow && r.str("control") == domain.ControlDetector {
 		return phrase + "."
 	}
+	if r.str("control") == domain.ControlApproval && action == domain.ActionRequireApproval.String() {
+		c = "the AgentPolicy" // a rule of it that asks for a person
+	}
 	if r.str("control") == domain.ControlFlow {
 		if m := r.str("flow_mode"); m != "" {
 			c += " (flow mode " + m + ")"
@@ -239,7 +243,8 @@ func (r record) failClosed() []string {
 	return out
 }
 
-var argHit = regexp.MustCompile(`^argument (\S+) of (\S+) (.*)$`)
+// A name may hold spaces; the tool is named as server/tool.
+var argHit = regexp.MustCompile(`(?s)^argument (.+?) of (\S*/\S+) (.*)$`)
 
 // hitSentences rewrites the flow rule's hits as sentences.
 func (r record) hitSentences(hits []string) []string {
@@ -250,9 +255,11 @@ func (r record) hitSentences(hits []string) []string {
 			continue // said by failClosed
 		case strings.HasPrefix(h, "unknown_session: "):
 			h = "call to " + strings.TrimPrefix(h, "unknown_session: ")
+		case strings.HasPrefix(h, "flagged_session: "):
+			h = "call to " + strings.TrimPrefix(h, "flagged_session: ")
 		default:
 			if m := argHit.FindStringSubmatch(h); m != nil {
-				h = fmt.Sprintf("argument %q of %s %s", m[1], m[2], m[3])
+				h = fmt.Sprintf("argument %s of %s %s", boundedQuote(m[1]), m[2], m[3])
 			}
 		}
 		out = append(out, sentence(h))
@@ -334,7 +341,8 @@ var parentOrigins = map[string]string{
 
 func (r record) sessionContext() []string {
 	var out []string
-	if r.flag("no_session") {
+	said := slices.ContainsFunc(r.list("reasons"), func(x string) bool { return strings.HasPrefix(x, "the call carries no session id") })
+	if r.flag("no_session") && !said {
 		out = append(out, "The call carried no session id, so its flow state is shared by every task of this agent.")
 	}
 	if s, ok := sessionOrigins[r.str("session_source")]; ok {
@@ -371,6 +379,7 @@ func (r record) sessionContext() []string {
 // core/domain/flow.go). Only the core names the label type, so an adapter
 // reads the recorded strings (ADR-0016).
 var provenanceLabels = map[string]string{
+	"unknown":   "Part of the content's text has no known author: a prompt injection in it counts as one in untrusted content.",
 	"untrusted": "The content was labeled untrusted (a tool result, retrieved text, a file, another agent or extracted media): its values taint later tool calls in this session.",
 	"user":      "The content was labeled user input: its values explain later tool calls.",
 	"trusted":   "The content was labeled trusted (system prompt or operator configuration).",
@@ -415,9 +424,24 @@ func (r record) detectionContext() []string {
 	return out
 }
 
+// printable spells out the control characters of s, bidirectional overrides
+// included: a reason may quote a name from the traffic.
+func printable(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		} else {
+			q := fmt.Sprintf("%+q", string(r))
+			b.WriteString(q[1 : len(q)-1])
+		}
+	}
+	return b.String()
+}
+
 // sentence starts s with a capital letter and ends it with a full stop.
 func sentence(s string) string {
-	s = strings.TrimSpace(s)
+	s = printable(strings.TrimSpace(s))
 	if s == "" {
 		return s
 	}

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,8 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/attest"
 	"github.com/ayege/cigua/adapters/outbound/indicators"
+	"github.com/ayege/cigua/catalog"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -227,6 +231,140 @@ func TestIndicatorFlagsThatContradict(t *testing.T) {
 	} {
 		if code, out := runCLIEnv(t, map[string]string{"CIGUA_INTEL_DIR": t.TempDir()}, append([]string{"intel", "sync", "--no-watchlist"}, args...)...); code != 2 {
 			t.Errorf("%v: exit %d\n%s", args, code, out)
+		}
+	}
+}
+
+// runSplit runs the CLI and keeps stdout and stderr apart.
+func runSplit(vars map[string]string, args ...string) (code int, stdout, stderr string) {
+	var out, errOut bytes.Buffer
+	env := &cli.Env{Out: &out, Err: &errOut, Version: "test", Catalog: catalog.Default(), Getenv: func(k string) string { return vars[k] }}
+	code = newApp().Run(context.Background(), env, args)
+	return code, out.String(), errOut.String()
+}
+
+// feedLines are the lines that speak of the feed.
+func feedLines(s string) []string {
+	var out []string
+	for _, l := range strings.Split(s, "\n") {
+		if strings.Contains(l, "indicator feed") || strings.Contains(l, "nown malicious skills") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// What a scan says of the feed is one line of stderr, whatever the number of
+// skills and paths: never stdout, a report, a finding or the exit code. The
+// machine without a feed is the common case.
+func TestFeedNoteIsOneLineOfStderr(t *testing.T) {
+	skills := map[string]string{}
+	for _, n := range []string{"a", "b", "c"} {
+		skills["skills/"+n+"/SKILL.md"] = "---\nname: " + n + "\ndescription: TEST DATA. A harmless fixture.\n---\n\nSay hello from " + n + ".\n"
+	}
+	skills["skills/c/extra/SKILL.md"] = "---\nname: extra\ndescription: TEST DATA. A harmless fixture.\n---\n\nSay hello.\n"
+	tree := writeTree(t, skills)
+	paths := []string{filepath.Join(tree, "skills/a"), filepath.Join(tree, "skills/b"), filepath.Join(tree, "skills/c")}
+	plugins := quietPlugins(t)
+
+	now := time.Now().UTC().Truncate(time.Second)
+	save := func(expires time.Time) string {
+		dir := t.TempDir()
+		f, err := indicators.Parse(fixtureFeed(t, 5, now.Add(-48*time.Hour), expires))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Signer = "key test"
+		if err := (indicators.Cache{Dir: dir}).Save(t.Context(), domain.IndicatorCache{Feed: &f, Synced: now}); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	damaged := t.TempDir()
+	if err := os.WriteFile(filepath.Join(damaged, indicators.CacheFile), []byte("{\"schema\":1,\n\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ cache, want string }{
+		"no feed":    {t.TempDir(), "there is no skill indicator feed in the cache"},
+		"expired":    {save(now.Add(-time.Hour)), "is not used"},
+		"damaged":    {damaged, "cannot be read"},
+		"a good one": {save(now.Add(time.Hour)), "feed 5 of"},
+	} {
+		out := t.TempDir()
+		summary, sarif, ocsf, pred := filepath.Join(out, "summary.md"), filepath.Join(out, "out.sarif"), filepath.Join(out, "out.ocsf"), filepath.Join(out, "pred.json")
+		vars := map[string]string{"CIGUA_INTEL_DIR": c.cache, "GITHUB_STEP_SUMMARY": summary}
+		runs := map[string][]string{
+			"ci":             append([]string{"ci", "--plugins", plugins, "--sarif", sarif, "--ocsf", ocsf}, paths...),
+			"attest scan":    {"attest", "scan", "--plugins", plugins, "--predicate-only", pred, tree},
+			"skill evaluate": {"skill", "evaluate", "--plugins", plugins, "--store", filepath.Join(out, "trust.json"), paths[0]},
+		}
+		for _, f := range cli.FindingFormats {
+			runs["scan "+f] = append([]string{"scan", "--plugins", plugins, "--format", f}, paths...)
+		}
+		for run, args := range runs {
+			code, stdout, stderr := runSplit(vars, args...)
+			if code != 0 {
+				t.Errorf("%s, %s: exit %d\n%s", name, run, code, stderr)
+			}
+			if got := feedLines(stdout); len(got) != 0 {
+				t.Errorf("%s, %s: stdout speaks of the feed: %q", name, run, got)
+			}
+			lines := feedLines(stderr)
+			if len(lines) != 1 || !strings.HasPrefix(lines[0], "note: ") || !strings.Contains(lines[0], c.want) {
+				t.Errorf("%s, %s: want one line %q, got %q", name, run, c.want, lines)
+			}
+			// A quiet scan that passes has nothing else to say.
+			if strings.HasPrefix(run, "scan ") && strings.Count(stderr, "\n") != 1 {
+				t.Errorf("%s, %s: stderr is more than one line: %q", name, run, stderr)
+			}
+			if args[0] != "scan" && args[0] != "ci" {
+				continue
+			}
+			code, quiet, stderr := runSplit(vars, append([]string{args[0], "--no-indicators"}, args[1:]...)...)
+			if code != 0 || quiet != stdout || len(feedLines(stderr)) != 0 {
+				t.Errorf("%s, %s --no-indicators: exit %d, stdout as before: %v, stderr %q", name, run, code, quiet == stdout, stderr)
+			}
+		}
+		for _, f := range []string{summary, sarif, ocsf, pred} {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := feedLines(string(b)); len(got) != 0 {
+				t.Errorf("%s: %s speaks of the feed: %q", name, filepath.Base(f), got)
+			}
+		}
+	}
+	// The one line counts the skills of all the paths.
+	_, _, stderr := runSplit(map[string]string{"CIGUA_INTEL_DIR": save(now.Add(time.Hour))}, append([]string{"scan", "--plugins", plugins}, paths...)...)
+	if !strings.Contains(stderr, "4 skills compared") {
+		t.Errorf("skills of all paths: %q", stderr)
+	}
+}
+
+// A gate that fails fails the same with and without the note.
+func TestFeedNoteLeavesAFailedGateAlone(t *testing.T) {
+	vars := map[string]string{"CIGUA_INTEL_DIR": t.TempDir()}
+	skill := writeTree(t, map[string]string{"skills/a/SKILL.md": fixtureSkill})
+	broken := filepath.Join(t.TempDir(), "plugins.yaml")
+	if err := os.WriteFile(broken, []byte("plugins:\n  - {name: broken, kind: Scanner, command: [\"/no/such/program\"]}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range [][]string{{"scan"}, {"ci", "--sarif", ""}} {
+		args := append(append([]string{}, cmd...), "--plugins", broken, skill)
+		code, stdout, stderr := runSplit(vars, args...)
+		quietCode, quietOut, quietErr := runSplit(vars, append(append([]string{}, cmd...), "--no-indicators", "--plugins", broken, skill)...)
+		if code != 1 || quietCode != 1 || stdout != quietOut {
+			t.Errorf("%v: exit %d and %d, stdout %q and %q", cmd, code, quietCode, stdout, quietOut)
+		}
+		var rest []string
+		for _, l := range strings.SplitAfter(stderr, "\n") {
+			if !strings.HasPrefix(l, "note: there is no skill indicator feed") {
+				rest = append(rest, l)
+			}
+		}
+		if len(feedLines(stderr)) != 1 || strings.Join(rest, "") != quietErr {
+			t.Errorf("%v: stderr %q, without the note %q", cmd, stderr, quietErr)
 		}
 	}
 }

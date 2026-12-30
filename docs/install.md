@@ -75,6 +75,22 @@ The Helm chart installs the guard, operator, worker and optional console:
 helm install cigua deploy/helm/cigua -n cigua-system --create-namespace
 ```
 
+That is one guard (`guard.replicas: 1`), with its flow state in memory. For
+more than one, or autoscaling, the guards must share that state: what one
+marks or taints in its own memory, the other does not see. The chart deploys
+no NATS, so it refuses to render them until you choose one of these:
+
+- **Share the state** through your NATS 2.14 or later with JetStream:
+  `--set guard.replicas=2 --set
+  guard.flowStore.url=nats://nats.nats.svc:4222 --set
+  guard.flowStore.hmacKeySecret=flow-keys`
+  ([operations](operations.md#flow-state-across-replicas-nats-jetstream),
+  with what it costs).
+- **Accept per-replica state**: `--set guard.replicas=2 --set
+  guard.flowRouting=accept-split`. A tool call that reaches another replica
+  than the content its session read is then assessed as if the session were
+  clean; not for agents with flow control.
+
 The guard reaches its detector and extractor plugins over mTLS by default
 (`plugins.tls`, [ADR-0046](adr/0046-plugin-output-is-untrusted.md)), with
 certificates from cert-manager's csi-driver-spiffe. Install that first
@@ -96,6 +112,20 @@ the ml-detectors plugin (2 CPUs and 4 to 6 GiB a pod,
 published its image yet: until one does, build
 `plugins/ml-detectors/Dockerfile` from the repository root, push it to your
 registry and set `mlDetectors.image.repository` and `mlDetectors.image.tag`.
+
+**A public-facing chatbot must choose `untrusted`.** The chart's default profile
+trusts the people who write the prompts: a prompt injection or jailbreak in the
+user's own prompt is flagged and passes. That fits an assistant for your own
+staff. If strangers use the application, install with
+
+```sh
+--set defaultProfile.spec.injection.userPrompts=untrusted
+```
+
+and such a prompt blocks. The install notes repeat this until you set it. With a
+SecurityProfile of your own, set `spec.injection.userPrompts` there
+([who wrote the text](runtime-guard.md#prompt-injection-who-wrote-the-text)). It
+needs a detector for prompt injection, see above.
 
 The guard's NetworkPolicy admits ext_proc only from the Envoy Gateway
 namespace (`envoy-gateway-system`). If your gateway's proxies run elsewhere
@@ -212,7 +242,7 @@ public key ([ADR-0045](adr/0045-signed-policy-bundles.md)):
 cigua keygen --out policy                  # policy.key stays in CI; policy.pub goes to the chart
 cigua policy sign my-rules/ --key policy.key
 kubectl -n cigua-system create configmap my-rules --from-file=my-rules/
-helm upgrade --install cigua deploy/helm/cigua -n cigua-system \
+helm upgrade --install cigua deploy/helm/cigua -n cigua-system --reuse-values \
   --set guard.policyBundle.configMap=my-rules \
   --set-file guard.policyBundle.publicKey=policy.pub
 ```

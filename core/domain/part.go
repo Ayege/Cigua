@@ -67,6 +67,9 @@ type Extraction struct {
 	// extractor reads its media type, and for no other reason: not a budget,
 	// not an extractor that failed or has not said yet what it reads.
 	Unserved bool
+	// Failed is true when the part is unresolved because its extractor failed,
+	// timed out or has not said yet what it reads.
+	Failed bool
 }
 
 // HTMLUnchecked reports an HTML part no extractor serves whose raw markup

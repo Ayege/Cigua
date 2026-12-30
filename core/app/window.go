@@ -170,7 +170,7 @@ var errWindowFailed = errors.New("a window failed")
 // inspection is not reported as a clean result, but the detections of the
 // other windows are returned with the error. Coverage gaps (ADR-0046) merge
 // too: skipped ranges move to body offsets, and an id left unchecked in any
-// window is unchecked.
+// window is unchecked. An id is checked when every window says so.
 func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c domain.Content, normalize bool) (ports.DetectResult, error) {
 	c = capAttributes(capGrounding(c))
 	bounds := windowBounds(c.Body)
@@ -197,6 +197,11 @@ func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c 
 			continue
 		}
 		out.Unchecked = unionIDs(out.Unchecked, res.Unchecked)
+		if i == 0 {
+			out.Checked = res.Checked
+		} else {
+			out.Checked = commonIDs(out.Checked, res.Checked)
+		}
 		out.Uninspected = append(out.Uninspected, shiftUninspected(res.Uninspected, bounds[i][0])...)
 		for _, d := range res.Detections {
 			for j := range d.Spans {

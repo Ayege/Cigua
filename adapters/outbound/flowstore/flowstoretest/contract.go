@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -51,6 +52,72 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 		return v
 	}
 
+	t.Run("a value keeps the source it was first seen in, and a mark says where it was", func(t *testing.T) {
+		s := mk(10, 10)
+		const second = "call_2"
+		first := domain.ContentSource{Kind: domain.SourceToolResult, Tool: "fetch_page", CallID: "call_1", Time: t0}
+		later := domain.ContentSource{Kind: domain.SourceToolResult, Tool: "read_mail", CallID: second, Time: t0.Add(time.Minute)}
+		mark := domain.ContentSource{Kind: domain.SourceToolResult, CallID: second, Finding: "CG-PI-003", Time: t0.Add(time.Minute)}
+		record := func(l domain.ProvenanceLabel, src domain.ContentSource, hs ...domain.ValueHash) {
+			t.Helper()
+			r := domain.ProvenanceRecord{Label: l, Values: hs, Sources: []domain.SourcedValues{{Source: src, Values: hs}}}
+			if err := s.Record(ctx, a, r, src.Time, ttl); err != nil {
+				t.Fatalf("Record: %v", err)
+			}
+		}
+		record(domain.LabelUntrusted, first, h(1))
+		record(domain.LabelUntrusted, first, h(1)) // the history sent again
+		record(domain.LabelUntrusted, later, h(1), h(2))
+		record(domain.LabelFlagged, mark)
+		v := look(t, s, a, t0.Add(2*time.Minute), h(1), h(2), h(3))
+		if got := v.Sources[h(1)]; got.CallID != "call_1" || got.Order != 1 || !got.Time.Equal(t0) {
+			t.Fatalf("source of 1 = %+v", got)
+		}
+		if got := v.Sources[h(2)]; got.CallID != second || got.Order != 2 {
+			t.Fatalf("source of 2 = %+v", got)
+		}
+		if _, ok := v.Sources[h(3)]; ok {
+			t.Fatal("a value never seen has a source")
+		}
+		if len(v.Flagged) != 1 || v.Flagged[0].Finding != "CG-PI-003" || v.Flagged[0].CallID != second {
+			t.Fatalf("flagged = %+v", v.Flagged)
+		}
+		if got := look(t, s, domain.ProvenanceKey{Agent: a.Agent, Session: "other"}, t0, h(1)); len(got.Sources) != 0 || len(got.Flagged) != 0 {
+			t.Fatalf("another session sees %+v", got)
+		}
+		if got := look(t, s, a, t0.Add(2*ttl), h(1)); len(got.Sources) != 0 || len(got.Flagged) != 0 {
+			t.Fatalf("an expired session keeps %+v", got)
+		}
+	})
+	// The bound on sources is on the explanation alone: the value of a source
+	// that was not listed is tracked and labelled as before.
+	t.Run("past the source limit the first stand and a later value is still tracked", func(t *testing.T) {
+		s := mk(10, 4*domain.MaxSources)
+		n := domain.MaxSources + 5
+		for i := range n {
+			src := domain.ContentSource{Kind: domain.SourceToolResult, CallID: "call_" + strconv.Itoa(i), Time: t0}
+			r := domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{h(byte(i))},
+				Sources: []domain.SourcedValues{{Source: src, Values: []domain.ValueHash{h(byte(i))}}}}
+			if err := s.Record(ctx, a, r, t0, ttl); err != nil {
+				t.Fatalf("Record %d: %v", i, err)
+			}
+			mark := domain.ProvenanceRecord{Label: domain.LabelFlagged, Sources: []domain.SourcedValues{{Source: src}}}
+			if err := s.Record(ctx, a, mark, t0, ttl); err != nil {
+				t.Fatalf("Record mark %d: %v", i, err)
+			}
+		}
+		last, past := h(byte(domain.MaxSources-1)), h(byte(n-1))
+		v := look(t, s, a, t0, h(0), last, h(byte(domain.MaxSources)), past)
+		if v.Sources[h(0)].CallID != "call_0" || v.Sources[last].Order != domain.MaxSources || len(v.Sources) != 2 {
+			t.Fatalf("sources = %+v", v.Sources)
+		}
+		if len(v.Flagged) != domain.MaxSources || v.Flagged[0].CallID != "call_0" || v.Live&domain.LabelFlagged == 0 {
+			t.Fatalf("%d marks, live %v", len(v.Flagged), v.Live)
+		}
+		if v.Labels[past]&domain.LabelUntrusted == 0 || v.Saturated != 0 {
+			t.Fatalf("a value past the source limit is not tracked: %+v", v)
+		}
+	})
 	t.Run("an unknown session is empty", func(t *testing.T) {
 		v := look(t, mk(10, 10), a, t0, h(1))
 		if v.Live != 0 || v.Saturated != 0 || len(v.Labels) != 0 {
@@ -109,6 +176,24 @@ func Provenance(t *testing.T, mk func(maxSessions, maxValues int) ports.Provenan
 		}
 		if v := look(t, s, fresh, t0.Add(41*time.Minute)); v.AgentLive != 0 {
 			t.Fatalf("expired labels still live agent-wide: %+v", v)
+		}
+	})
+	t.Run("the mark of a flagged session is the session's alone and expires", func(t *testing.T) {
+		s := mk(10, 10)
+		rec(t, s, a, domain.LabelUntrusted, t0)
+		rec(t, s, a, domain.LabelFlagged, t0.Add(10*time.Minute))
+		if v := look(t, s, a, t0.Add(10*time.Minute)); v.Live != domain.LabelUntrusted|domain.LabelFlagged || v.AgentLive != domain.LabelUntrusted {
+			t.Fatalf("the flagged session: %+v", v)
+		}
+		other := domain.ProvenanceKey{Agent: a.Agent, Session: "s2"}
+		if v := look(t, s, other, t0.Add(10*time.Minute)); v.Live != 0 || v.AgentLive != domain.LabelUntrusted {
+			t.Fatalf("another session of the agent: %+v", v)
+		}
+		if v := look(t, s, a, t0.Add(35*time.Minute)); v.Live != domain.LabelFlagged {
+			t.Fatalf("the mark lives ttl after its own record: %+v", v)
+		}
+		if v := look(t, s, a, t0.Add(41*time.Minute)); v.Live != 0 {
+			t.Fatalf("the mark outlived its TTL: %+v", v)
 		}
 	})
 	t.Run("a client-named parent counts only where the caller was recorded", func(t *testing.T) {

@@ -198,7 +198,7 @@ func shellFailsOpen(stmts []flowStmt) *hookRisk {
 			continue
 		}
 		for _, b := range stmts[i+1:] {
-			if b.text == "then" || strings.HasPrefix(b.text, wordEcho+" ") {
+			if b.text == wordThen || strings.HasPrefix(b.text, wordEcho+" ") {
 				continue
 			}
 			if m := justExits.FindStringSubmatch(b.text); m != nil {

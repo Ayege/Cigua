@@ -600,3 +600,252 @@ func TestA2ACreationTimeIsShared(t *testing.T) {
 		}
 	}
 }
+
+// An owner that keeps using a binding renews it, and the counted indexes,
+// which hold one entry per binding of the owner, are not rewritten at every
+// use: they are written one renewal slack ahead. A renewed binding still
+// counts until it expires, and makes room one slack later at the latest.
+func TestA2ARenewalWritesTheIndexOncePerSlack(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	s := a2aReplica(t, bucket, Keys{Current: key1}, 3)
+	other := a2aReplica(t, bucket, Keys{Current: key1}, 3)
+	lim := ports.A2ABindingLimits{Max: 3, PerAgent: 1}
+	bind := func(s *A2ABindings, id string, at time.Time) error {
+		_, err := s.Bind(ctx, domain.A2ABinding{Ref: domain.A2ARef{Kind: domain.A2ATask, ID: id}, Agent: "a", Created: at, ExpiresAt: at.Add(a2aTTL)}, at, lim)
+		return err
+	}
+	stream, err := s.b.js.Stream(ctx, "KV_"+bucket+"-a2a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writes := func() uint64 {
+		t.Helper()
+		info, err := stream.Info(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return info.State.LastSeq
+	}
+	if err := bind(s, "task", t0); err != nil {
+		t.Fatal(err)
+	}
+	before := writes()
+	var last time.Time
+	for i := 1; i <= 10; i++ {
+		last = t0.Add(time.Duration(i) * time.Minute)
+		r := s
+		if i%2 == 0 {
+			r = other // a replica that has not counted it reads, and writes nothing
+		}
+		if err := bind(r, "task", last); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Ten writes of the binding, and one of each index.
+	if got := writes() - before; got != 12 {
+		t.Errorf("10 renewals within one slack made %d writes, want 12", got)
+	}
+	// Past the slack the indexes are written again.
+	later := last.Add(slack(a2aTTL) + time.Minute)
+	before = writes()
+	if err := bind(s, "task", later); err != nil {
+		t.Fatal(err)
+	}
+	if got := writes() - before; got != 3 {
+		t.Errorf("a renewal past the slack made %d writes, want 3", got)
+	}
+	exp := later.Add(a2aTTL)
+	if err := bind(other, "second", exp.Add(-time.Second)); !errors.Is(err, ports.ErrLimit) {
+		t.Errorf("a renewed binding that is still live must count: %v", err)
+	}
+	if err := bind(other, "second", exp.Add(slack(a2aTTL)+time.Second)); err != nil {
+		t.Errorf("an expired binding did not make room: %v", err)
+	}
+}
+
+// One session under load: an agent that sends no session id has one, and
+// every request it makes records into it. All records are kept and none
+// fails, and a replica writes the key once for the records that waited on
+// it, not once per record.
+func TestBusySessionRecords(t *testing.T) {
+	bucket := freshBucket()
+	a := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	b := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	ctx := context.Background()
+	const writers, each = 64, 10
+	var wg sync.WaitGroup
+	errs := make(chan error, writers*each)
+	for w := range writers {
+		store := a
+		if w%2 == 1 {
+			store = b
+		}
+		wg.Go(func() {
+			for i := range each {
+				rec := domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: []domain.ValueHash{vh(w*each + i)}}
+				if err := store.Record(ctx, sess, rec, t0, 30*time.Minute); err != nil {
+					errs <- err
+				}
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	if n := len(errs); n > 0 {
+		t.Fatalf("%d of %d records failed, first: %v", n, writers*each, <-errs)
+	}
+	var all []domain.ValueHash
+	for i := range writers * each {
+		all = append(all, vh(i))
+	}
+	for name, s := range map[string]*Provenance{"a": a, "b": b} {
+		v, err := s.Lookup(ctx, sess, all, t0)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(v.Labels) != len(all) {
+			t.Fatalf("replica %s sees %d of %d values", name, len(v.Labels), len(all))
+		}
+	}
+	info, err := rawKV(t, bucket).Status(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream, err := a.b.js.Stream(ctx, "KV_"+info.Bucket())
+	if err != nil {
+		t.Fatal(err)
+	}
+	si, err := stream.Info(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := si.State.LastSeq; got > writers*each/4 {
+		t.Errorf("%d records made %d writes, want the waiting ones merged", writers*each, got)
+	}
+}
+
+// Changes to one key that are written together each keep their own result:
+// the session bound refuses exactly the sessions past it, and the others are
+// counted.
+func TestBusyIndexKeepsItsBound(t *testing.T) {
+	const bound, sessions = 20, 64
+	bucket := freshBucket()
+	s := replica(t, bucket, Keys{Current: key1}, bound, 0, 0).Provenance
+	ctx := context.Background()
+	var wg sync.WaitGroup
+	var kept, refused atomic.Int64
+	for i := range sessions {
+		wg.Go(func() {
+			key := domain.ProvenanceKey{Agent: "spiffe://x/a", Session: fmt.Sprintf("s%d", i)}
+			err := s.Record(ctx, key, domain.ProvenanceRecord{Label: domain.LabelUntrusted}, t0, 30*time.Minute)
+			switch {
+			case err == nil:
+				kept.Add(1)
+			case errors.Is(err, ports.ErrCapacity):
+				refused.Add(1)
+			default:
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if kept.Load() != bound || refused.Load() != sessions-bound {
+		t.Fatalf("%d sessions counted and %d refused, want %d and %d", kept.Load(), refused.Load(), bound, sessions-bound)
+	}
+}
+
+// A caller that gives up while its change waits for the key leaves nothing
+// written and does not hold up the writer.
+func TestAWaitingChangeCanBeWithdrawn(t *testing.T) {
+	bucket := freshBucket()
+	b := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance.b
+	ctx := context.Background()
+	started, release, first := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	var once sync.Once
+	go func() {
+		first <- b.update(ctx, "k", func([]byte, bool) ([]byte, error) {
+			once.Do(func() { close(started) })
+			<-release
+			return []byte("first"), nil
+		})
+	}()
+	<-started
+	short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancel()
+	err := b.update(short, "k", func([]byte, bool) ([]byte, error) {
+		t.Error("the withdrawn change was applied")
+		return []byte("second"), nil
+	})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a change that waited past its deadline returned %v", err)
+	}
+	close(release)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	val, _, ok, err := b.get(ctx, "k")
+	if err != nil || !ok || string(val) != "first" {
+		t.Fatalf("the key holds %q %v %v", val, ok, err)
+	}
+}
+
+// raced runs other between the first read of key and the write that follows,
+// so that write loses its compare-and-swap.
+type raced struct {
+	natsjs.KeyValue
+	key   string
+	other func()
+	reads int
+}
+
+func (r *raced) Get(ctx context.Context, key string) (natsjs.KeyValueEntry, error) {
+	e, err := r.KeyValue.Get(ctx, key)
+	if key == r.key {
+		if r.reads++; r.reads == 1 {
+			r.other()
+		}
+	}
+	return e, err
+}
+
+// The mark of a session that read a prompt injection, written by one guard,
+// is read by another, also when the write lost a swap to the other guard and
+// was made again.
+func TestFlaggedMarkSurvivesALostSwap(t *testing.T) {
+	ctx := context.Background()
+	bucket := freshBucket()
+	a := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	b := replica(t, bucket, Keys{Current: key1}, 0, 0, 0).Provenance
+	mark := func(s *Provenance, at time.Time) {
+		if err := s.Record(ctx, sess, domain.ProvenanceRecord{Label: domain.LabelFlagged}, at, 30*time.Minute); err != nil {
+			t.Error(err)
+		}
+	}
+	idx, err := labelIndex(domain.LabelFlagged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	race := &raced{KeyValue: a.b.kv, key: labelKey(keyID(mac(key1, "session", sess.Agent, sess.Session)), idx),
+		other: func() { mark(b, t0) }}
+	a.b.kv = race
+	mark(a, t0.Add(10*time.Minute))
+	if race.reads < 2 {
+		t.Fatalf("the key was read %d times: the swap was not lost", race.reads)
+	}
+	// Only the write of a covers 35 minutes: it must have gone in after the
+	// one of b.
+	for name, s := range map[string]*Provenance{"a": a, "b": b} {
+		v, err := s.Lookup(ctx, sess, nil, t0.Add(35*time.Minute))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if v.Live != domain.LabelFlagged || v.AgentLive != 0 {
+			t.Errorf("guard %s sees live %b, agent-wide %b", name, v.Live, v.AgentLive)
+		}
+	}
+	other := domain.ProvenanceKey{Agent: sess.Agent, Session: "another"}
+	if v, err := b.Lookup(ctx, other, nil, t0); err != nil || v.Live != 0 || v.AgentLive != 0 {
+		t.Errorf("another session of the agent sees the mark: %+v, %v", v, err)
+	}
+}

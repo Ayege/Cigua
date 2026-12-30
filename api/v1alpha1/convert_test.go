@@ -590,3 +590,40 @@ func TestAgentPolicyGrantIDHoldsNamespace(t *testing.T) {
 		t.Fatalf("a grant name with \"/\" must be refused: %v", err)
 	}
 }
+
+func TestAgentPolicyToolClassArguments(t *testing.T) {
+	d, err := (&AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, ToolClasses: []ToolClass{
+		{Server: "lab", Tool: "run", Class: "privileged", WritesTo: []string{"path"}, ProgramArguments: []string{"cell_body"}}}}}).ToDomain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.ToolClass{{Server: "lab", Tool: "run", Class: domain.ClassPrivileged, WritesTo: []string{"path"}, ProgramArguments: []string{"cell_body"}}}
+	if !reflect.DeepEqual(d.ToolClasses, want) {
+		t.Errorf("got %+v", d.ToolClasses)
+	}
+}
+
+func TestSecurityProfileInjection(t *testing.T) {
+	for name, c := range map[string]struct {
+		in                    *InjectionSpec
+		trustsUser, restricts bool
+		bad                   bool
+	}{
+		"unset":                {nil, true, true, false},
+		"empty":                {&InjectionSpec{}, true, true, false},
+		"the defaults, named":  {&InjectionSpec{UserPrompts: "trusted", UntrustedContent: "restrict"}, true, true, false},
+		"a public application": {&InjectionSpec{UserPrompts: "untrusted"}, false, true, false},
+		"as before ADR-0088":   {&InjectionSpec{UserPrompts: "untrusted", UntrustedContent: "block"}, false, false, false},
+		"another case":         {&InjectionSpec{UserPrompts: "Untrusted"}, false, false, true},
+		"a typo":               {&InjectionSpec{UntrustedContent: "blocked"}, false, false, true},
+	} {
+		d, err := (&SecurityProfile{Spec: SecurityProfileSpec{Injection: c.in}}).ToDomain()
+		if (err != nil) != c.bad {
+			t.Errorf("%s: error %v", name, err)
+			continue
+		}
+		if !c.bad && (d.Injection.TrustsUser() != c.trustsUser || d.Injection.Restricts() != c.restricts) {
+			t.Errorf("%s: %+v", name, d.Injection)
+		}
+	}
+}

@@ -6,9 +6,14 @@
 # so renaming this file or running it from another branch gives a feed that
 # every client refuses.
 #
-# Started by hand, by someone who may run workflows here. A feed is good for at
-# most 180 days: without a new run clients stop using it, by design. The
-# environment `skill-feed` is where a maintainer can require a reviewer.
+# Started by hand. The job then waits in the environment `skill-feed` until its
+# required reviewer, the maintainer, approves the run. GitHub makes an
+# environment that nobody set up without any protection, so the first step
+# refuses to go on when the job is not in it or no reviewer is required. The
+# steps to set it up once: docs/threat-intel.md, Publishing the project's feed.
+#
+# A feed is good for at most 180 days: without a new run clients stop using it,
+# by design.
 #
 # With no record in the folder the build refuses and nothing is signed.
 name: skill-feed
@@ -32,9 +37,13 @@ jobs:
     permissions:
       contents: write   # the release asset
       id-token: write   # cosign keyless (Sigstore)
+      actions: read     # the protection of the environment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
+      - name: Refuse to run without a reviewer
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: sh hack/skill-feed-protection.sh --job "$GITHUB_REPOSITORY"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: {go-version-file: go.mod, cache: false}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

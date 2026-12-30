@@ -37,13 +37,17 @@ type Provenance struct {
 	// sessions expires (ProvenanceView.AgentLive). A session is dropped only
 	// once every label of it expired, so the latest expiry is exact. Entries
 	// are swept with the sessions; at most one per live session stays.
-	agents map[string]*[labels]time.Time
+	agents map[string]*[agentLabels]time.Time
 }
 
 var _ ports.ProvenanceStore = (*Provenance)(nil)
 
-// labels is the number of provenance labels a session keeps.
-const labels = 3
+// labels is the number of provenance labels a session keeps; the first
+// agentLabels of them are also kept agent-wide.
+const (
+	labels      = 4
+	agentLabels = 3
+)
 
 type session struct{ labels [labels]*labelSet }
 
@@ -51,6 +55,7 @@ type labelSet struct {
 	values    map[domain.ValueHash]struct{}
 	expires   time.Time
 	saturated bool
+	sources   domain.SourceList[domain.ValueHash]
 }
 
 func (s *session) live(now time.Time) bool {
@@ -70,6 +75,8 @@ func labelIndex(l domain.ProvenanceLabel) (int, error) {
 		return 1, nil
 	case domain.LabelDefinition:
 		return 2, nil
+	case domain.LabelFlagged:
+		return 3, nil
 	}
 	return 0, fmt.Errorf("flowstore: unknown provenance label %d", l)
 }
@@ -116,7 +123,9 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 		s.labels[idx] = l
 	}
 	l.expires = now.Add(ttl)
-	p.renewAgent(key.Agent, idx, l.expires, now)
+	if idx < agentLabels {
+		p.renewAgent(key.Agent, idx, l.expires, now)
+	}
 	maxV, maxT := positive(p.MaxValues, DefaultMaxValues), positive(p.MaxTotal, DefaultMaxTotal)
 	swept := false
 	for _, h := range rec.Values {
@@ -133,6 +142,10 @@ func (p *Provenance) Record(_ context.Context, key domain.ProvenanceKey, rec dom
 		}
 		l.values[h] = struct{}{}
 		p.total++
+	}
+	tracked := func(h domain.ValueHash) bool { _, ok := l.values[h]; return ok }
+	for _, s := range rec.Sources {
+		l.sources.Add(s.Source, s.Values, tracked)
 	}
 	return nil
 }
@@ -167,6 +180,7 @@ func (p *Provenance) Lookup(_ context.Context, key domain.ProvenanceKey, hashes 
 				v.Labels[h] |= bit
 			}
 		}
+		l.sources.AddTo(&v, bit, hashes, func(i int) domain.ValueHash { return hashes[i] })
 	}
 	return v, nil
 }
@@ -195,14 +209,14 @@ func (p *Provenance) sweep(now time.Time) {
 // p.mu and has just recorded the label in a session of agent.
 func (p *Provenance) renewAgent(agent string, idx int, expires, now time.Time) {
 	if p.agents == nil {
-		p.agents = map[string]*[labels]time.Time{}
+		p.agents = map[string]*[agentLabels]time.Time{}
 	}
 	ag := p.agents[agent]
 	if ag == nil {
 		if len(p.agents) >= positive(p.MaxSessions, DefaultMaxSessions) {
 			p.sweepAgents(now) // live agents never outnumber live sessions
 		}
-		ag = &[labels]time.Time{}
+		ag = &[agentLabels]time.Time{}
 		p.agents[agent] = ag
 	}
 	if expires.After(ag[idx]) {

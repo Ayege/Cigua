@@ -13,7 +13,7 @@ CHECK_WIDTH=56
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 PIDS=()
-cleanup() { for p in ${PIDS[@]+"${PIDS[@]}"}; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
+cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; rm -rf "$WORK"; }
 trap cleanup EXIT
 wait_http() { for _ in $(seq 100); do curl -sf "$1" >/dev/null 2>&1 && return 0; sleep 0.2; done; echo "timeout: $1"; exit 1; }
 

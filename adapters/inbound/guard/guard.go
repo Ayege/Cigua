@@ -2,6 +2,7 @@ package guard
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -138,6 +139,10 @@ type Meta struct {
 	// guard did not read because no authenticated gateway set them
 	// (ADR-0042, ADR-0043). Decisions record them; nothing matches them.
 	Untrusted []string
+	// PromptOrigin is what the caller says of the text of its prompt
+	// (PromptOrigin of the PromptOriginHeader lines): "untrusted", "unknown",
+	// or "" when it says nothing.
+	PromptOrigin string
 	// Model is the model the request named (Outcome.Model of the request):
 	// the encrypted reasoning items of the reply are bound to it, not to the
 	// dated name a reply may give. Empty: the reply's model.
@@ -183,6 +188,17 @@ type Outcome struct {
 	// never returned by the Scan API.
 	SetHeaders    map[string]string
 	RemoveHeaders []string
+}
+
+// Unmeasured says what failed while the exchange was inspected
+// (domain.Verdict.Unmeasured), or "" when nothing did.
+func (o Outcome) Unmeasured() string {
+	for _, v := range o.Verdicts {
+		if why := v.Unmeasured(); why != "" {
+			return why
+		}
+	}
+	return ""
 }
 
 // ActionHeader is the reply header that tells the client what the guard
@@ -296,6 +312,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	}
 	rt := e.routeOf(m)
 	f, p, err := readRequest(m.Path, m.ContentType, rt.jsonRPC(), body)
+	p.nameNoAuthor()
 	out := Outcome{Format: f, Decoded: decoded}
 	if err != nil {
 		// A body the guard cannot read the way the upstream will (malformed
@@ -679,6 +696,11 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		texts := make([]string, len(idx))
 		var origins []domain.Origin
 		var hidden []domain.Span
+		var sources []domain.SourceRange
+		server := ""
+		if d == domain.DirectionToolResult && proto == domain.ProtocolMCP {
+			server = m.Peer
+		}
 		off := 0
 		for i, j := range idx {
 			seg := p.segments[j]
@@ -691,6 +713,13 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 			}
 			if seg.hidden {
 				hidden = append(hidden, domain.Span{Start: off, End: off + len(seg.text)})
+			}
+			if d == domain.DirectionToolResult {
+				ref := seg.result
+				if proto != domain.ProtocolLLMChat {
+					ref = callRef{} // the server or peer wrote every field of it
+				}
+				sources = addSource(sources, off, off+len(seg.text), ref, server)
 			}
 			off += len(seg.text)
 		}
@@ -710,16 +739,26 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 			// (CG-PI-004/005, CG-DLP-003) from the kind and hidden ranges.
 			attrs[app.AttrPartKind] = source
 		}
+		if m.PromptOrigin != "" && d == domain.DirectionPrompt && role == "" {
+			attrs[app.AttrProvenance] = m.PromptOrigin
+		}
 		// Provenance (ADR-0016) is decided and recorded by InspectContent
 		// from the direction, protocol, role and part kind given here.
-		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, Hidden: hidden, UntrustedInputs: m.Untrusted}
+		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, Hidden: hidden, Sources: sources, UntrustedInputs: m.Untrusted}
 		if d == domain.DirectionResponse {
 			c.Grounding, c.System, c.Query = m.Grounding, m.System, m.Query
 		}
+		if d == domain.DirectionToolCall {
+			c.ProgramArguments = e.programArguments(m, p)
+		}
 		v, err := e.Inspect.Inspect(ctx, prof, c)
 		if err != nil {
-			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{"inspection error: " + err.Error()}}
+			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{"inspection error: " + err.Error()}, Fault: "inspection"}
 			e.record(ctx, m, proto, d, v)
+		}
+		if d == domain.DirectionToolCall {
+			found, all := e.Inspect.SensitiveText(joined, v)
+			p.sensitive, p.sensitiveAll = append(p.sensitive, found...), p.sensitiveAll || all
 		}
 		e.observe(m.Route, proto, d, v)
 		out.Verdicts = append(out.Verdicts, v)
@@ -757,7 +796,10 @@ func hiddenFirst(a, b bool) int {
 func redactSegments(p *parsed, idx []int, joined string, v domain.Verdict) bool {
 	fired := map[domain.DetectionID]bool{}
 	for _, f := range v.Findings {
-		fired[f.DetectionID] = true
+		// A finding that is only flagged is not what the redaction is for.
+		if f.Action != domain.ActionFlag {
+			fired[f.DetectionID] = true
+		}
 	}
 	mask := make([]bool, len(joined))
 	for _, d := range v.Detections {
@@ -805,6 +847,20 @@ func redactSegments(p *parsed, idx []int, joined string, v domain.Verdict) bool 
 	return true
 }
 
+// programArguments are the arguments the agent's policy says hold a program,
+// for every tool the message calls: their arguments are inspected together.
+func (e *Engine) programArguments(m Meta, p *parsed) []string {
+	pol, ok := e.agentPolicy(m.Agent)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, c := range p.calls {
+		out = append(out, app.ProgramArguments(pol, cmp.Or(c.server, m.Peer), c.tool)...)
+	}
+	return out
+}
+
 // authorizeCalls applies AgentPolicy to tool calls (MCP tools/call, LLM tool
 // calls in responses, A2A messages).
 func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile, p *parsed, out *Outcome) {
@@ -836,10 +892,11 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format), Session: m.Session,
 			SessionSource: m.SessionSource, Lineage: m.Lineage,
 			ArgsInspected: true, Hosted: c.hosted, UntrustedInputs: m.Untrusted,
+			Sensitive: p.sensitive, SensitiveAll: p.sensitiveAll,
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 		if err != nil {
-			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{err.Error()}}
+			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{err.Error()}, Fault: "tool-call decision"}
 			e.record(ctx, m, protocolOf(p.format), domain.DirectionToolCall, v)
 		}
 		if v.Action == domain.ActionRequireApproval && v.ApprovalID != "" {

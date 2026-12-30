@@ -24,6 +24,10 @@ func Scorecard(w io.Writer, s domain.Scorecard) error {
 	}
 	fmt.Fprintf(w, "detector %s %s · suite %s %s · %s · %d calls, %d errors · p50 %s p95 %s p99 %s · threshold %.2f\n\n",
 		s.Detector, v, s.Suite, s.SuiteVer, mode, s.Samples, s.Errors, ms(s.P50), ms(s.P95), ms(s.P99), s.Threshold)
+	if s.Errors > 0 {
+		fmt.Fprintf(w, "ERRORS: %d of %d calls were not measured (a detector or another part failed, or left content unread) and are in no count below: %v\n\n",
+			s.Errors, s.Samples, s.Errored)
+	}
 	if n := domain.CleanJudgeText(s.Notes, 600); n != "" {
 		fmt.Fprintf(w, "note: %s\n\n", n)
 	}

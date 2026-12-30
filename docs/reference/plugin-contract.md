@@ -89,7 +89,7 @@ Uninspected is content the plugin did not evaluate: sampled, truncated or over a
 |---|---|---|---|
 | `detections` | 1 | repeated [`Detection`](#detection) |  |
 | `redacted_content` | 2 | `bytes` | Optional replacement content. The guard never forwards it: it masks the spans of fired detections itself (ADR-0046). |
-| `checked_ids` | 3 | repeated `string` | The declared ids (PluginDescriptor.detection\_ids) the plugin evaluated for this request (ADR-0046). Empty means all of them, as plugins written before this field reply; a plugin that evaluated none fails the call. A declared id missing from a non-empty list is a coverage gap: the guard applies the route's failure mode when the profile enables that id. An id the plugin did not declare fails the reply. |
+| `checked_ids` | 3 | repeated `string` | The declared ids (PluginDescriptor.detection\_ids) the plugin evaluated for this request (ADR-0046). Empty means all of them, as plugins written before this field reply; a plugin that evaluated none fails the call. A declared id missing from a non-empty list is a coverage gap, also when detections names it: the guard applies the route's failure mode when the profile enables that id and no other detector lists it as checked. An id the plugin did not declare fails the reply. |
 | `uninspected` | 4 | [`Uninspected`](#uninspected) | Set when the plugin skipped part of the content. Send it only when DetectRequest.reads\_coverage is true; otherwise fail the call. |
 
 #### DescribeRequest

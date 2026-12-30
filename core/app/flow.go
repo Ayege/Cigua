@@ -117,7 +117,8 @@ func (t *ProvenanceTracker) hashAll(vs []nsv) []domain.ValueHash {
 // other agents and content a caller marks untrusted are
 // untrusted, whatever role they carry; system instructions are trusted;
 // model output, tool-call arguments and assistant history are the model's,
-// which never explains a value; everything else is user input.
+// which never explains a value; a prompt with text whose author nobody named is
+// unknown; everything else is user input.
 func ProvenanceOf(c domain.Content) domain.Provenance {
 	switch {
 	case c.Attributes[AttrProvenance] == string(domain.ProvUntrusted),
@@ -129,6 +130,9 @@ func ProvenanceOf(c domain.Content) domain.Provenance {
 		return domain.ProvTrusted
 	case c.Direction == domain.DirectionResponse, c.Direction == domain.DirectionToolCall, domain.IsModelRole(c.Attributes[AttrRole]):
 		return domain.ProvModel
+	case c.Attributes[AttrProvenance] == string(domain.ProvUnknown),
+		slices.ContainsFunc(c.Origins, func(o domain.Origin) bool { return o.Kind == domain.OriginUnknown }):
+		return domain.ProvUnknown
 	}
 	return domain.ProvUser
 }
@@ -181,14 +185,18 @@ func (t *ProvenanceTracker) observe(ctx context.Context, c domain.Content) error
 	case domain.ProvUntrusted:
 		defs, rest := splitOrigin(c, domain.OriginDefinition)
 		if strings.TrimSpace(defs) != "" {
-			recs = append(recs, domain.ProvenanceRecord{Label: domain.LabelDefinition, Values: t.hashAll(definitionValues(defs))})
+			src := t.sourceOf(c)
+			src.Kind = domain.SourceToolDefinition
+			vs := t.hashAll(definitionValues(defs))
+			recs = append(recs, domain.ProvenanceRecord{Label: domain.LabelDefinition, Values: vs, Sources: []domain.SourcedValues{{Source: src, Values: vs}}})
 		}
 		if strings.TrimSpace(rest) != "" {
 			// An empty value set still marks the session as having read
 			// untrusted content (the egress allowlist rule needs no values).
-			recs = append(recs, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: t.hashAll(taintValues(rest))})
+			vs := t.hashAll(taintValues(rest))
+			recs = append(recs, domain.ProvenanceRecord{Label: domain.LabelUntrusted, Values: vs, Sources: t.attribute(c, rest, vs)})
 		}
-	case domain.ProvUser, domain.ProvTrusted:
+	case domain.ProvUser, domain.ProvUnknown, domain.ProvTrusted:
 		// Model text and tool definitions inside user input never explain.
 		_, text := splitOrigin(c, domain.OriginModel, domain.OriginDefinition)
 		if strings.TrimSpace(text) != "" {
@@ -205,13 +213,113 @@ func (t *ProvenanceTracker) observe(ctx context.Context, c domain.Content) error
 	return nil
 }
 
+// sourceOf is where c came from as far as its own facts say.
+func (t *ProvenanceTracker) sourceOf(c domain.Content) domain.ContentSource {
+	s := domain.ContentSource{Kind: domain.SourceContent, RequestID: sourceName(c.RequestID), Time: t.Clock.Now(),
+		Tool: sourceName(c.Attributes["tool"]), Server: sourceName(c.Attributes["server"]), Part: c.Attributes[AttrPartKind]}
+	switch {
+	case c.Protocol == domain.ProtocolA2A:
+		s.Kind = domain.SourceAgentMessage
+	case s.Part != "":
+		s.Kind = domain.SourceFile
+	case c.Direction == domain.DirectionToolResult:
+		s.Kind = domain.SourceToolResult
+	}
+	return s
+}
+
+func sourceName(s string) string { return domain.CapFieldN(s, domain.MaxSourceName) }
+
+// rangeSource is base narrowed to the call r names.
+func rangeSource(base domain.ContentSource, r domain.SourceRange) domain.ContentSource {
+	base.Kind = domain.SourceToolResult
+	base.Tool, base.CallID = sourceName(r.Tool), sourceName(r.CallID)
+	if r.Server != "" {
+		base.Server = sourceName(r.Server)
+	}
+	return base
+}
+
+// attribute says which source the values of text (c's body without its tool
+// definitions) came from: the calls c.Sources names, and c itself for the
+// rest. whole are the values of all of text. It serves the explanation of a
+// held call only, never the decision.
+func (t *ProvenanceTracker) attribute(c domain.Content, text string, whole []domain.ValueHash) []domain.SourcedValues {
+	base := t.sourceOf(c)
+	var out []domain.SourcedValues
+	rest := []byte(text)
+	for _, r := range c.Sources {
+		if len(out) >= domain.MaxSources {
+			break
+		}
+		if r.Start < 0 || r.End > len(rest) || r.Start >= r.End {
+			continue
+		}
+		part := text[r.Start:r.End]
+		for i := r.Start; i < r.End; i++ {
+			rest[i] = '\n'
+		}
+		if strings.TrimSpace(part) != "" {
+			out = append(out, domain.SourcedValues{Source: rangeSource(base, r), Values: t.hashAll(taintValues(part))})
+		}
+	}
+	switch {
+	case len(out) == 0:
+		return []domain.SourcedValues{{Source: base, Values: whole}}
+	case strings.TrimSpace(string(rest)) != "":
+		out = append(out, domain.SourcedValues{Source: base, Values: t.hashAll(taintValues(string(rest)))})
+	}
+	return out
+}
+
+// marks are the sources of c the findings are in: the calls their spans
+// fall in, or every call of c when a finding points nowhere.
+func (t *ProvenanceTracker) marks(c domain.Content, found []domain.Detection) []domain.SourcedValues {
+	base := t.sourceOf(c)
+	var out []domain.SourcedValues
+	for _, d := range found {
+		base.Finding, base.Detector = domain.DetectionID(sourceName(string(d.ID))), sourceName(d.Detector)
+		n := len(out)
+		for _, r := range c.Sources {
+			if len(out) >= domain.MaxSources {
+				return out
+			}
+			in := len(d.Spans) == 0 || slices.ContainsFunc(d.Spans, func(s domain.Span) bool { return s.Start < r.End && s.End > r.Start })
+			if in {
+				out = append(out, domain.SourcedValues{Source: rangeSource(base, r)})
+			}
+		}
+		if len(out) == n {
+			out = append(out, domain.SourcedValues{Source: base})
+		}
+	}
+	return out
+}
+
+// flag marks c's session as having read content a detector reported as a prompt
+// injection (ADR-0088). The untrusted label goes first: it is what an unknown
+// session of the same agent is held by.
+func (t *ProvenanceTracker) flag(ctx context.Context, c domain.Content, found []domain.Detection) error {
+	key := domain.ProvenanceKey{Agent: c.Attributes[AttrAgent], Session: c.Attributes[AttrSession]}
+	for _, rec := range []domain.ProvenanceRecord{{Label: domain.LabelUntrusted}, {Label: domain.LabelFlagged, Sources: t.marks(c, found)}} {
+		if err := t.Store.Record(ctx, key, rec, t.Clock.Now(), t.ttl()); err != nil {
+			t.failed("record")
+			return err
+		}
+	}
+	return nil
+}
+
 // FlowFacts are what the flow rule decides on.
 type FlowFacts struct {
 	Class domain.ToolClassName
 	Match string // taint or explained (the policy's)
 	// Untrusted: the session (or its parent) read untrusted content within
 	// the TTL, or its state could not be read.
-	Untrusted   bool
+	Untrusted bool
+	// Flagged: the session (or its parent) read content a detector reported as a
+	// prompt injection within the TTL (ADR-0088).
+	Flagged     bool
 	TaintedName bool     // the tool's name appears in untrusted content
 	TaintedArgs []string // argument names whose values appear in untrusted content
 	// UnexplainedArgs are argument names with a value no user input, trusted
@@ -256,6 +364,70 @@ type FlowFacts struct {
 	// decided: domain.ParentSeen when the caller's identity was recorded in
 	// the parent session, domain.ParentUnseen when not.
 	ParentSource domain.SessionOrigin
+	// What explains a held call to the person who decides it, and no rule
+	// reads: the affected arguments with the sources of their values, the
+	// sources the tool's name appears in, and those that marked the session.
+	Affected  []domain.ArgSource
+	NameFrom  []domain.ContentSource
+	FlaggedBy []domain.ContentSource
+}
+
+// Bounds of what a held call's explanation lists.
+const (
+	maxSourcesPerArg = 4
+	maxMarksShown    = 8
+)
+
+// addSources appends to out the sources of the hashes in hs that seen reports,
+// each once, up to max.
+func addSources(out []domain.ContentSource, view domain.ProvenanceView, hs []domain.ValueHash, seen func(domain.ValueHash) bool, max int) []domain.ContentSource {
+	for _, h := range hs {
+		if len(out) >= max {
+			break
+		}
+		if s, ok := view.Sources[h]; ok && seen(h) && !slices.ContainsFunc(out, s.SameAs) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (p argProbe) sources(view domain.ProvenanceView, seen func(domain.ValueHash) bool) []domain.ContentSource {
+	out := addSources(nil, view, p.any, seen, maxSourcesPerArg)
+	for _, g := range p.all {
+		if (argProbe{all: [][]domain.ValueHash{g}}).tainted(seen) {
+			out = addSources(out, view, g, seen, maxSourcesPerArg)
+		}
+	}
+	return out
+}
+
+// explainHold fills the parts of f that only a person reads.
+func explainHold(f *FlowFacts, view domain.ProvenanceView, probes callProbes, eg egress) {
+	const taintLabels = domain.LabelUntrusted | domain.LabelDefinition
+	tainted := func(h domain.ValueHash) bool { return view.Labels[h]&taintLabels != 0 }
+	affected := setOf(f.TaintedArgs)
+	for _, a := range f.UnsourcedIDs {
+		affected[a] = true
+	}
+	if f.Match == domain.FlowMatchExplained {
+		for _, a := range f.UnexplainedArgs {
+			affected[a] = true
+		}
+	}
+	for _, h := range f.OffAllowlist {
+		for _, at := range eg.at[h] {
+			affected[at.arg] = true
+		}
+	}
+	for _, p := range probes.args {
+		if affected[p.name] {
+			f.Affected = append(f.Affected, domain.ArgSource{Name: p.name, Sources: p.sources(view, tainted)})
+		}
+	}
+	if f.TaintedName {
+		f.NameFrom = probes.name.sources(view, tainted)
+	}
 }
 
 // parentKeys returns the provenance keys a call's flow state is read from:
@@ -312,7 +484,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	if err != nil {
 		return unreadFacts(f)
 	}
-	view := domain.ProvenanceView{Labels: map[domain.ValueHash]domain.ProvenanceLabel{}}
+	view := domain.ProvenanceView{Labels: map[domain.ValueHash]domain.ProvenanceLabel{}, Sources: map[domain.ValueHash]domain.ContentSource{}}
 	for i, k := range keys {
 		v, err := t.Store.Lookup(ctx, k, probes.hashes, t.Clock.Now())
 		if err != nil {
@@ -333,6 +505,12 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 		for h, l := range v.Labels {
 			view.Labels[h] |= l
 		}
+		for h, s := range v.Sources {
+			if _, ok := view.Sources[h]; !ok {
+				view.Sources[h] = s
+			}
+		}
+		f.addMarks(v.Flagged)
 	}
 	const taintLabels = domain.LabelUntrusted | domain.LabelDefinition
 	if view.Live&taintLabels == 0 {
@@ -341,6 +519,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	// Tool definitions taint arguments but not the tool name (the called
 	// tool is always among them) and do not make the session untrusted.
 	f.Untrusted = view.Live&domain.LabelUntrusted != 0
+	f.Flagged = view.Live&domain.LabelFlagged != 0
 	tainted := func(h domain.ValueHash) bool { return view.Labels[h]&taintLabels != 0 }
 	untrusted := func(h domain.ValueHash) bool { return view.Labels[h]&domain.LabelUntrusted != 0 }
 	f.TaintedName = probes.name.tainted(untrusted)
@@ -355,6 +534,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 		}
 	}
 	if !f.Untrusted {
+		explainHold(&f, view, probes, eg)
 		return f // explained mode applies after untrusted content only
 	}
 	explains := func(h domain.ValueHash) bool { return view.Labels[h]&domain.LabelExplains != 0 }
@@ -375,7 +555,16 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 	if len(f.OffAllowlist) > 0 {
 		f.OffAllowlist = offAfterUser(eg, probes, taintedArgs, explains, consts)
 	}
+	explainHold(&f, view, probes, eg)
 	return f
+}
+
+func (f *FlowFacts) addMarks(marks []domain.ContentSource) {
+	for _, s := range marks {
+		if len(f.FlaggedBy) < maxMarksShown && !slices.ContainsFunc(f.FlaggedBy, s.SameAs) {
+			f.FlaggedBy = append(f.FlaggedBy, s)
+		}
+	}
 }
 
 // unreadFacts are the facts of a call whose arguments were not read whole:
@@ -451,6 +640,8 @@ func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPo
 			f.ParentSource = domain.ParentSeen
 		}
 		f.Untrusted = f.Untrusted || v.Live&domain.LabelUntrusted != 0
+		f.Flagged = f.Flagged || v.Live&domain.LabelFlagged != 0
+		f.addMarks(v.Flagged)
 	}
 	return f
 }

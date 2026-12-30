@@ -48,16 +48,7 @@ func main() {
 		if *attack > 0 && float64(i%1000) < *attack*1000 {
 			text = inj
 		}
-		var v any = map[string]any{"model": "gpt-demo", "messages": []any{map[string]any{"role": "user", "content": text}}}
-		if *scan {
-			m := map[string]any{"content": text, "direction": "PROMPT"}
-			if *agents > 0 {
-				m["attributes"] = map[string]string{"agent": fmt.Sprintf("spiffe://load.test/agent-%d", i%*agents)}
-			}
-			v = m
-		}
-		b, _ := json.Marshal(v)
-		return b
+		return body(i, text, *scan, *agents)
 	}
 
 	tr := &http.Transport{MaxIdleConns: *conc * 2, MaxIdleConnsPerHost: *conc * 2, IdleConnTimeout: 30 * time.Second}
@@ -130,6 +121,22 @@ func main() {
 	if len(lat) == 0 || errs.Load() > int64(len(lat)/100) {
 		os.Exit(1)
 	}
+}
+
+// body is request i's body: a chat completion, or with scan a Scan API scan
+// of the text as a prompt, by one of agents identities (0: none named).
+// "spiffe_id" is the attribute the guard reads the identity from.
+func body(i int, text string, scan bool, agents int) []byte {
+	var v any = map[string]any{"model": "gpt-demo", "messages": []any{map[string]any{"role": "user", "content": text}}}
+	if scan {
+		m := map[string]any{"content": text, "direction": "PROMPT"}
+		if agents > 0 {
+			m["attributes"] = map[string]string{"spiffe_id": fmt.Sprintf("spiffe://load.test/agent-%d", i%agents)}
+		}
+		v = m
+	}
+	b, _ := json.Marshal(v)
+	return b
 }
 
 func filler(seed string, n int) string {

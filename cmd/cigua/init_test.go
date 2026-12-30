@@ -85,8 +85,21 @@ func TestInitTemplatesAreTheExamples(t *testing.T) {
 		if err := os.WriteFile(p, tpl, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := cli.LoadProfile(p); err != nil {
-			t.Errorf("%s: %v", name, err)
+		prof, err := cli.LoadProfile(p)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		// What a jailbreak does in a guard is the operator's choice (ADR-0088):
+		// the file states it, and the default one explains both values.
+		if prof.Injection.UserPrompts == "" {
+			t.Errorf("%s: injection.userPrompts is not set", name)
+		}
+		if name == "default" {
+			for _, want := range []string{"# trusted:", "# untrusted:", "userPrompts: trusted"} {
+				if !strings.Contains(ex, want) {
+					t.Errorf("%s: no %q", name, want)
+				}
+			}
 		}
 	}
 	w, _ := initTemplates.ReadFile("templates/init/workflow.yml")

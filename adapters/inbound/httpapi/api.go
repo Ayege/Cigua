@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/inbound/guard"
+	"github.com/ayege/cigua/adapters/present/activity"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -254,7 +255,8 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 		httpjson.Write(w, http.StatusBadRequest, map[string]any{"error": fmt.Sprintf("attributes of %d bytes, names and values; at most %d", n, app.AttributeBytes)})
 		return
 	}
-	if in.Direction == "" {
+	undirected := in.Direction == ""
+	if undirected {
 		in.Direction = string(domain.DirectionPrompt)
 	}
 	dir, err := domain.ParseDirection(in.Direction)
@@ -279,6 +281,11 @@ func (a *API) scan(w http.ResponseWriter, r *http.Request) {
 	attrs := make(map[string]string, len(in.Attributes)+1)
 	for k, v := range in.Attributes {
 		attrs[k] = v
+	}
+	if undirected && attrs[app.AttrProvenance] == "" {
+		// PROMPT says that the user wrote the text; a caller that names no
+		// direction did not say who did (ADR-0088).
+		attrs[app.AttrProvenance] = guard.PromptOrigin("unknown")
 	}
 	// The scan records untrusted values in the agent's session (ADR-0016),
 	// so a key may only scan as an agent it may act for.
@@ -337,6 +344,8 @@ type messageReq struct {
 	// encrypted reasoning items are bound to it. Default: the model
 	// the response names.
 	Model string `json:"model"`
+	// PromptOrigin is what guard.PromptOriginHeader says through a gateway.
+	PromptOrigin string `json:"prompt_origin"`
 }
 
 func (a *API) message(w http.ResponseWriter, r *http.Request) {
@@ -362,7 +371,7 @@ func (a *API) message(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m := guard.Meta{RequestID: a.IDs.NewID(), Path: in.Path, Route: in.Route, Agent: in.Agent, Peer: in.Peer,
-		System: []byte(in.System), Model: in.Model}
+		System: []byte(in.System), Model: in.Model, PromptOrigin: guard.PromptOrigin(in.PromptOrigin)}
 	m.SetSession(sess)
 	var out guard.Outcome
 	if in.Direction == "response" {
@@ -582,12 +591,12 @@ func (a *API) decideApproval(w http.ResponseWriter, r *http.Request) {
 }
 
 func approvalJSON(x domain.Approval) map[string]any {
-	args := x.Arguments
+	args := x.ShownArguments()
 	if args == nil {
 		args = map[string]any{}
 	}
 	m := map[string]any{"id": x.ID, "status": x.Status, "agent": x.Agent, "server": x.Server, "tool": x.Tool,
-		"arguments": args, "reason": x.Reason, "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
+		"arguments": args, "reason": x.ShownText(x.Reason), "approver": x.Approver, "created": x.Created, "expires_at": x.ExpiresAt}
 	if !x.Decided.IsZero() {
 		m["decided"] = x.Decided
 	}
@@ -596,6 +605,12 @@ func approvalJSON(x domain.Approval) map[string]any {
 	}
 	if x.DecidedBy != "" {
 		m["decided_by"] = x.DecidedBy
+	}
+	// explanation is why the call was held, in words; held the facts it was
+	// written from, which a client renders it from again.
+	m["explanation"] = activity.Hold(x)
+	if x.Held != nil {
+		m["held"] = x.Held
 	}
 	return m
 }
@@ -622,6 +637,9 @@ func verdictJSON(v domain.Verdict, d time.Duration) map[string]any {
 	}
 	if v.ApprovalID != "" {
 		out["approval_id"] = v.ApprovalID // used (allow) or pending (require_approval)
+	}
+	if v.Uninspected {
+		out["uninspected"] = true // nothing read the part; see domain.Verdict
 	}
 	if len(v.Coverage) > 0 {
 		cov := map[string]any{}

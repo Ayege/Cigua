@@ -108,7 +108,7 @@ func TestIndicatorMatches(t *testing.T) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
-		if !strings.Contains(run.Note, "2027-01-09") {
+		if !strings.Contains(run.Note.String(), "2027-01-09") {
 			t.Errorf("%s: the note does not date the feed: %q", name, run.Note)
 		}
 	}
@@ -124,7 +124,7 @@ func TestIndicatorUnreadFiles(t *testing.T) {
 	if len(run.Findings) != 1 || run.Findings[0].Resource.Kind != "file" {
 		t.Errorf("findings: %+v", run.Findings)
 	}
-	if !strings.Contains(run.Note, "1 file not compared") || !strings.Contains(run.Note, "s/big.bin") {
+	if !strings.Contains(run.Note.String(), "1 file not compared") || !strings.Contains(run.Note.String(), "s/big.bin") {
 		t.Errorf("note: %s", run.Note)
 	}
 }
@@ -243,12 +243,53 @@ func TestIndicatorsWithoutAFeed(t *testing.T) {
 		"cannot be read (torn)":            {Err: errors.New("torn"), Cache: domain.IndicatorCache{Feed: &match}},
 	} {
 		run := runIndicators(t, src, st)
-		if len(run.Findings) != 0 || !strings.Contains(run.Note, want) || !strings.Contains(run.Note, "by the rules alone") {
+		if len(run.Findings) != 0 || !strings.Contains(run.Note.String(), want) || !strings.Contains(run.Note.String(), "by the rules alone") {
 			t.Errorf("%s: %d findings, note %q", want, len(run.Findings), run.Note)
 		}
-		if run := runIndicators(t, &fakes.SkillSource{}, st); run.Note != "" {
+		if run := runIndicators(t, &fakes.SkillSource{}, st); run.Note.String() != "" {
 			t.Errorf("no skill, and the note %q", run.Note)
 		}
+	}
+}
+
+// The notes of the paths of one run are one line: counts add up, few files are
+// named, and a feed that was gone for one path is said beside the other.
+func TestIndicatorNotesAddUp(t *testing.T) {
+	st := cached(feedOf(indicator(domain.IndicatorHost, "bad.example")))
+	src := skillFiles("s", map[string]string{"SKILL.md": testSkillMD})
+	for i := range 4 {
+		src.List[0].Files = append(src.List[0].Files, domain.SkillFile{Path: fmt.Sprintf("gone%d\n\x1b[31m.bin", i)})
+	}
+	one := runIndicators(t, src, st).Note
+	var sum IndicatorNote
+	for range 3 {
+		sum.Add(one)
+	}
+	sum.Add(IndicatorNote{})
+	got := sum.String()
+	if !strings.Contains(got, "3 skills compared with 1 indicator of 1 campaign") || !strings.Contains(got, "12 files not compared") || strings.Count(got, "s/gone") != maxNamedLeft {
+		t.Errorf("sum: %q", got)
+	}
+	if strings.ContainsAny(got, "\n\x1b") {
+		t.Errorf("a file's name breaks the line: %q", got)
+	}
+	if again := one.String(); strings.Count(again, "s/gone") != 4 || !strings.Contains(again, "1 skill compared") {
+		t.Errorf("the note that was added changed: %q", again)
+	}
+	none := runIndicators(t, src, &fakes.IndicatorStore{}).Note
+	var twice IndicatorNote
+	twice.Add(none)
+	twice.Add(none)
+	if twice.String() != none.String() {
+		t.Errorf("no feed, two paths: %q", twice)
+	}
+	twice.Add(one)
+	if got := twice.String(); !strings.Contains(got, "by the rules alone") || !strings.Contains(got, "1 skill compared") {
+		t.Errorf("a feed for one path only: %q", got)
+	}
+	// Files past the listing's limit have no name.
+	if got := (IndicatorNote{feed: "f", size: "n", skills: 1, unread: 2}).String(); strings.Contains(got, "among them") {
+		t.Errorf("files without a name: %q", got)
 	}
 }
 
@@ -267,12 +308,12 @@ func TestScanWithIndicators(t *testing.T) {
 	src := skillFiles("s", map[string]string{"SKILL.md": testSkillMD})
 	st := cached(feedOf(indicator(domain.IndicatorFileDigest, domain.FileDigests([]byte(testSkillMD))[0])))
 	rep := scanWith(t, &SkillIndicators{Source: src, Store: st})
-	if len(rep.Findings) != 1 || rep.Findings[0].Source != IndicatorSource || len(rep.Marks) != 1 || len(rep.Notes) != 1 {
-		t.Errorf("findings %+v, notes %q", rep.Findings, rep.Notes)
+	if len(rep.Findings) != 1 || rep.Findings[0].Source != IndicatorSource || len(rep.Marks) != 1 || rep.Feed.String() == "" {
+		t.Errorf("findings %+v, notes %q", rep.Findings, rep.Feed)
 	}
 	rep = scanWith(t, &SkillIndicators{Source: src, Store: &fakes.IndicatorStore{}})
-	if _, failed := rep.FailedScanners[IndicatorCheck]; failed || len(rep.Findings) != 0 || len(rep.Notes) != 1 {
-		t.Errorf("no feed: failed %v, findings %d, notes %q", rep.FailedScanners, len(rep.Findings), rep.Notes)
+	if _, failed := rep.FailedScanners[IndicatorCheck]; failed || len(rep.Findings) != 0 || rep.Feed.String() == "" {
+		t.Errorf("no feed: failed %v, findings %d, notes %q", rep.FailedScanners, len(rep.Findings), rep.Feed)
 	}
 	// A feed that is there and could not be used on the files fails closed.
 	rep = scanWith(t, &SkillIndicators{Source: &fakes.SkillSource{Err: errors.New("denied")}, Store: st})

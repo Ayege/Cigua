@@ -307,6 +307,13 @@ search, hosted MCP, code interpreter), the built-in computer and shell tools,
 handoffs and `Agent.as_tool` do not run tool guardrails: use the gateway for
 those.
 
+Text the user did not write must not pass as theirs, because by default a
+prompt-injection finding in a user's prompt is only flagged (ADR-0088). Scan
+retrieved text by itself with `scan(text, "PROMPT", provenance="untrusted")`, or
+say that a prompt has such text in it: `provenance="unknown"` for `scan`,
+`prompt_origin="unknown"` for `scan_message`. The LangChain, LlamaIndex and
+Semantic Kernel hooks do so for prompts they get already formatted.
+
 The model calls of the other frameworks are sent whole too, converted to the
 provider format the guard reads, so images, audio and files in their messages
 are inspected and tool messages count as tool results: LangChain chat models
@@ -363,15 +370,40 @@ Code 2.1.337 (claude-agent-sdk 0.2.190) for `Agent`, `AskUserQuestion`,
 `WebSearch`, `Workflow`, `Write`, the `self_hosted_runner_read_health`,
 `read_metrics` and `tail_log` tools and an MCP server's tool.
 
-The Claude Agent SDK hooks do not see everything. A tool call that fails (a
-command that exits non-zero) runs no `PostToolUse` hook and Claude Code takes
-no replacement or stop from `PostToolUseFailure`, so the model reads the error
-text uninspected; a background task's report that arrives while the turn is
-still running is added to the next request with no hook (one that arrives after
-it is a prompt, which `UserPromptSubmit` inspects); a skill's instructions
-reach the model as a message of their own; an image or PDF a tool reads is inspected as base64 text, not as media.
-Put the gateway in front of the model API (`ANTHROPIC_BASE_URL`) to inspect
-the requests whole.
+The Claude Agent SDK hooks send the images, PDFs and audio a tool reads to the
+guard as media. One the guard inspects and does not pass, a redact verdict
+included, gives way to a short text saying it was withheld.
+
+**On a default install, images and PDFs reach the model unread.** No extractor
+plugin is configured, so the guard cannot inspect them, and the hooks let them
+through with a warning (logger `cigua_sdk`): **an injection hidden in an image
+is not seen.** The same holds, with extractors configured, for a type none of
+them reads, a part over the size budget and a failed extraction, which a hostile
+file can bring about. To withhold everything the guard cannot inspect:
+
+```python
+cigua_hooks(cigua, uninspected_media="withhold")  # the default is "pass"
+```
+
+The guard's decision record says each such part was not inspected, with the
+guard's own answer (`block`), also when the hook passed it. The guard has no
+mark for "read uninspected content": the session is recorded as having read a
+tool result, so flow control treats it as any other, but no text in a picture is
+a value it can trace.
+
+The error text of a failed tool call (a command that exits non-zero) cannot be
+replaced: it is inspected as a tool result, and one that does not pass stops the
+run before the model reads it. It stays in the transcript, so do not resume or
+continue that session. Where the profile restricts a session instead of blocking
+a prompt injection (the default, with an `AgentPolicy` that can hold calls), the
+text passes and the session's privileged and egress calls are held.
+
+The hooks do not see everything. A background task's report that arrives while
+the turn is still running is added to the next request with no hook (one that
+arrives after it is a prompt, which `UserPromptSubmit` inspects as untrusted
+content), and a skill's instructions reach the model as a message of their own.
+To have both inspected, run the guard as a proxy in front of the model API
+(`ANTHROPIC_BASE_URL`), which sees every request.
 
 Hooks in `cigua_sdk.integrations`: `langchain.CiguaCallbackHandler`,
 `openai_agents.cigua_input_guardrail` / `cigua_output_guardrail` /

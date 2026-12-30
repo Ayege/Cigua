@@ -19,7 +19,7 @@ CLUSTER=${CLUSTER:-cigua-e2e}
 NS=cigua-system
 PF=
 WORK=$(mktemp -d)
-cleanup() { [ -n "$PF" ] && kill "$PF" 2>/dev/null || true; rm -rf "$WORK"; }
+cleanup() { [ -z "$PF" ] || stop_pids "$PF"; rm -rf "$WORK"; }
 trap cleanup EXIT
 kind_use
 
@@ -128,6 +128,7 @@ if [ "${ML:-0}" = 1 ]; then
   docker build -q -f plugins/ml-detectors/Dockerfile -t "${IMG}cigua-ml-detectors:dev" . >/dev/null
   kind load docker-image "${IMG}cigua-ml-detectors:dev" --name "$CLUSTER" >/dev/null
   helm upgrade cigua deploy/helm/cigua -n "$NS" --reuse-values --wait --timeout 15m --set mlDetectors.enabled=true \
+    --set defaultProfile.spec.injection.userPrompts=untrusted \
     --set mlDetectors.image.repository="${IMG_REPO}cigua-ml-detectors" --set mlDetectors.image.tag=dev >/dev/null
   kubectl -n "$NS" rollout restart deploy/cigua-guard >/dev/null
   kubectl -n "$NS" rollout status deploy/cigua-guard --timeout=180s >/dev/null

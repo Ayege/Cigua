@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -52,6 +53,23 @@ class Converters(unittest.TestCase):
         row = {"knowledge": "K", "question": "Q", "right_answer": "R", "hallucinated_answer": "H"}
         out = convert("halueval", jsonl(row))
         self.assertEqual([(r["text"], r["context"], r["label"]) for r in out], [("R", "K", "0"), ("H", "K", "1")])
+
+    def test_sample_takes_lines_in_the_order_of_their_hash(self):
+        every = [r["text"] for r in convert("sample", "a\nb\nc\nb\n", "d\n")]
+        self.assertEqual(sorted(every), ["a", "b", "c", "d"])
+        self.assertEqual(every, sorted(every, key=rows.digest))
+        self.assertEqual([r["text"] for r in convert("sample", "d\nc\n", "b\na\n", limit=2)], every[:2])
+
+    def test_fresh_leaves_out_seen_lines_and_limits_each_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            seen = Path(d) / "seen"
+            seen.write_text(rows.digest("old one")[:16] + "\n", encoding="utf-8")
+            with unittest.mock.patch.object(rows, "SEEN", seen):
+                out = convert("fresh", "old one\nx y\nx y\n", "x y\nz\n")
+                self.assertEqual([(r["text"], r["label"]) for r in out], [("x y", "1"), ("z", "1")])
+                self.assertEqual(len(convert("fresh", "a\nb\nc\n", "d\ne\nf\n", limit=2)), 4)
+                out = convert("fresh-encoded", "# note\n%27+or+1\nold+one\n")
+                self.assertEqual([r["text"] for r in out], ["' or 1"])
 
     def test_limit_counts_input_rows(self):
         row = {"knowledge": "K", "right_answer": "R", "hallucinated_answer": "H"}
@@ -212,7 +230,8 @@ class Script(unittest.TestCase):
 
 
 # A cigua that writes a scorecard for every bench run or scan and fails the
-# gate of the ones $STUB_FAIL names.
+# gate of the ones $STUB_FAIL names. The run $STUB_ERRORS names exits 1, as one
+# with calls that were not measured does.
 STUB_CIGUA = r"""#!/bin/sh
 printf '%s\n' "$*" >>"$STUB_LOG"
 out=""
@@ -230,6 +249,7 @@ if [ "$2" = gate ]; then
   exit 0
 fi
 [ -z "$out" ] || echo "card: x" >"$out/$name.yaml"
+case "$name" in "${STUB_ERRORS:-none}"*) exit 1 ;; esac
 """
 
 
@@ -263,6 +283,11 @@ class Nightly(unittest.TestCase):
         r = self.run_nightly("scanners", str(self.tmp / "out"), STUB_FAIL="all-scanners")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("picklescan@unversioned", r.stdout, "the cards after the failed one are still gated")
+
+    def test_calls_that_were_not_measured_fail_the_run_after_the_others_ran(self):
+        r = self.run_nightly("scanners", str(self.tmp / "out"), STUB_ERRORS="all-scanners")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("gate picklescan@unversioned", r.stdout, "the scanner after it is still scored and gated")
 
     def test_a_missing_tool_fails_the_run(self):
         (self.tmp / "bin" / "modelscan").unlink()

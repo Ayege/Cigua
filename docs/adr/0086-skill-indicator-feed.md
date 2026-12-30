@@ -36,6 +36,10 @@ address, no publisher. It is fetched over HTTPS and is not signed.
    digests that Cigua computes itself from public repositories. No vendor
    write-up, nothing of MalSkillBench (academic use only), nothing of
    abuse.ch.
+3. **Who reviews and issues it.** The maintainer. Every run that signs a feed
+   goes through the GitHub environment `skill-feed` with a required reviewer.
+4. **The line that says there is no feed stays**, as [one line of
+   stderr](#in-a-scan).
 
 ## Decision
 
@@ -134,10 +138,14 @@ in the core and not in the rules plugin, which has no access to the cache. The
 other commands that scan use it too. It only adds findings.
 
 - With no feed, an expired one or a damaged cache, nothing is compared, and
-  the scan prints one line that says so. That never fails a gate.
+  the scan prints one line that says so. That never fails a gate. The
+  maintainer kept this line (2026-12-29) in this form: one `note:` on stderr
+  for each run, not for each skill; never on stdout, in a report or in the step
+  summary; no finding; no effect on the exit code.
 - With a good feed, skills that cannot be listed fail the gate as a scanner
   that fails does. Files that are too large to compare are named.
-- `--no-indicators` leaves the comparison out, to measure the rules alone.
+- `--no-indicators` on `cigua scan` and `cigua ci` leaves out the comparison
+  and the line, to measure the rules alone.
 
 An expired feed is not used at all. The price is that someone who can block
 the syncs ends the comparison after the last day. The other choice, using a
@@ -155,13 +163,57 @@ empty folder. A feed is good for at most 180 days, 90 by default.
 client does, and attaches it to the rolling release `skill-indicators`. It is
 started by hand, from `main` only.
 
+**The reviewer.** The job names the environment `skill-feed`, so GitHub holds it
+until the required reviewer approves. GitHub creates an environment that a
+workflow names and nobody set up, with no protection. So the first step, before
+anything is built or signed, runs `hack/skill-feed-protection.sh --job`, which
+fails with the reason when
+
+- the job's own OIDC token does not carry the claim `environment: skill-feed`,
+- the environment has no required reviewer, or administrators can bypass it, or
+- either cannot be read.
+
+The protection can be read without administrator rights: with read access to the
+repository, in a workflow with `actions: read`, and without an account on a public
+repository. So the same script tells anybody whether it is on.
+
+The maintainer sets it up once, after the repository is public (on the Free, Pro
+and Team plans GitHub offers required reviewers on public repositories only):
+
+1. **Settings**, **Environments**, **New environment**, name `skill-feed`.
+2. **Required reviewers**: the maintainer. **Prevent self-review** stays off
+   while there is one maintainer, who both starts and approves a run.
+3. Untick **Allow administrators to bypass configured protection rules**. GitHub's
+   API documents no field for this one.
+4. **Deployment branches and tags**, **Selected branches and tags**: `main`.
+
+Steps 1, 2 and 4 as a command:
+
+```sh
+gh api --method PUT repos/Ayege/Cigua/environments/skill-feed --input - <<JSON
+{
+  "reviewers": [{"type": "User", "id": $(gh api users/Ayege --jq .id)}],
+  "prevent_self_review": false,
+  "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}
+}
+JSON
+gh api --method POST repos/Ayege/Cigua/environments/skill-feed/deployment-branch-policies \
+  -f name=main -f type=branch
+```
+
+Whoever can change the workflow on `main` can remove the step, and an
+administrator can change the environment: this guards against a run that nobody
+looked at, not against the maintainer's account. The steps for each feed are in
+[threat intel](../threat-intel.md#publishing-the-projects-feed).
+
 ## What is built, and what is not
 
 | | State |
 |---|---|
 | Format, digests, near copies, matching, sync, cache, `CG-SC-016` | Built and tested with synthetic fixtures |
 | Verification with cosign | Run once by hand with cosign 3.1.6 on cosign's own release bundle: the right identity passes; another identity, another issuer, changed bytes and an empty bundle are refused |
-| The workflow | **Has never run.** Its text and its scripts are tested with a stub `gh` |
+| The workflow | **Has never run.** Its text and its scripts are tested with stubs of `gh` and `curl` |
+| The environment `skill-feed` with its reviewer | **Not set up yet** (2026-12-29). Until then the workflow refuses to run |
 | A published feed, or one real indicator | **None.** The default address answers nothing yet |
 | Catch rate on real malicious skills | **Not measured** ([protocol](../../hack/eval/wildskills/PROTOCOL.md)) |
 | The scan jobs of the cluster worker | Not connected to the feed |
@@ -198,8 +250,9 @@ method.
 
 ## Consequences
 
-- **The project takes on a duty.** Someone reviews records and starts the
-  workflow before the last day of the feed, or clients stop comparing.
+- **The maintainer takes on a duty:** to review records, and to start and
+  approve the workflow before the last day of the feed, or clients stop
+  comparing.
 - A wrong record fails other people's builds. Records name their source, are
   reviewed in a pull request, and a feed without the record takes it away at
   the next sync.

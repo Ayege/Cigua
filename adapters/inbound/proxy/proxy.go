@@ -63,7 +63,8 @@ func (p *Proxy) Handler() http.Handler {
 		// (RFC 9110 §5.3): Header.Get would see only the first.
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.RequestURI(), Method: r.Method, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
 			RequestEncoding: guard.HeaderList(r.Header.Values("Content-Encoding")), ContentType: r.Header.Get("Content-Type"),
-			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization")), BodyDigests: guard.BodyDigests(maps.Keys(r.Header))}
+			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization")), BodyDigests: guard.BodyDigests(maps.Keys(r.Header)),
+			PromptOrigin: guard.PromptOrigin(r.Header.Values(guard.PromptOriginHeader)...)}
 		// One configuration for the request and its reply.
 		p.Engine.Resolve(&m)
 		// The session and its parent come from a signed claim, or from the

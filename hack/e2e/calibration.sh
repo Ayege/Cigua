@@ -32,7 +32,7 @@ NS=cigua-system
 PFS=()
 WORK=$(mktemp -d)
 cleanup() {
-  for p in ${PFS[@]+"${PFS[@]}"}; do kill "$p" 2>/dev/null || true; done
+  stop_pids ${PFS[@]+"${PFS[@]}"}
   if [ -n "${KEEP_CLUSTER:-}" ]; then kind_kept; else kind_delete || true; fi
   rm -rf "$WORK"
 }

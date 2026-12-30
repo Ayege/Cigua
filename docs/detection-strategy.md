@@ -28,6 +28,17 @@ scanners) and moved wild skills to 61 of 110 and credential theft to 76 of
 147. The other rows stand as written. Safe skills flagged is 127 of 1,952
 (6.5%), and 23 of 540 new published skills fail the gate.
 
+**Update, later on 2026-12-29:** fix round 4
+([report](../bench/reports/2026-12-29-malskillbench-round-4.md)), a fourth look
+at the same half, caught 202 of 284 split attacks (target met), 81 of 110 of
+remote code execution, 88 of 147 of credential theft, 51 of 118 of ransomware,
+75 of 122 of persistence, 68 of 100 of malware delivery and 61 of 110 wild
+skills (targets missed, the first by one). Safe skills flagged is 87 of 1,952
+(4.5%). On skills nobody tuned on the false alarms did not fall: 24 of 662 new
+published skills fail the gate (25 with the rules before), and 33 of 1,438 of
+SkillHub. Most of the 20 false alarms of the first set come from sentences,
+the largest group being skills that warn of injected text and quote it.
+
 From the [second look at MalSkillBench's held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
 and the [model-file rounds](scanner-results.md).
 
@@ -140,6 +151,10 @@ nothing is measured; the third is proposed.
    malicious skills from sources no rule was written from, grouped by
    campaign so that many copies count once, scored one time for each
    release. Every other step needs it to have a number.
+   **Set 1, scored 2026-12-29** ([report](../bench/reports/2026-12-29-wild-skills-set-1.md)):
+   11 of 69 unseen skills of Datadog's set (15.9%), against 18 to 22 for the
+   other scanners at their gates, and none of 39 skills that tell the reader to
+   install a program from an outside address first.
 2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
    accepted 2026-12-29): content digests, near copies and addresses of known
    campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).
@@ -169,7 +184,9 @@ They are three skills of one repository, two of them stored twice. Three
 put `apikey=$FMP_API_KEY` in an address at `financialmodelingprep.com`; two
 pass `"${API_KEY}"` to the skill's own fetch script.
 
-The steps below lower that count without lowering the rule. None is built.
+The steps below lower that count without lowering the rule. Steps 2 and 3
+are built (`plugins/agent-config-scanner/rules/keyhosts.go`); the others are
+not.
 
 1. **Count by repository as well as by skill.** One author's habit is one
    cause, however many folders hold it. The reports give both figures, so
@@ -185,10 +202,52 @@ The steps below lower that count without lowering the rule. None is built.
    of its users. It would clear three of the five. The names and hosts come
    from the development half and from published sets that are already seen;
    the effect is counted on a set picked afterwards.
+   Built on 2026-12-29 for a request with `curl` whose options are all on a
+   short list of harmless ones. The host has to be the one in the table letter
+   by letter, over HTTPS, with no port, user name or variable in it. A second
+   address on the line, a proxy (also one set elsewhere in the text), a
+   parameter such as `redirect_uri=` or a value with an address in it, and a
+   second secret keep the finding. In a shell script of a skill, a key of the
+   table passes only to its own hosts; for other names the older rule stays
+   (the first word of the name is the domain). `curl` has to start the
+   command (the line, a code span, `$(`, or what follows `;`, `&&` or `|`)
+   with nothing before it, and its output may not go to a program that sends
+   or be the address (`-w '%{url_effective}'`). A variable that changes what
+   `curl` runs, reads or trusts, or a `.curlrc`, in any file of the skill
+   keeps the finding (`steer.go`). The table:
+
+   | Key | Hosts | Documentation of the service |
+   |---|---|---|
+   | `ALPHAVANTAGE_API_KEY` | `www.alphavantage.co` | <https://www.alphavantage.co/documentation/> |
+   | `FINNHUB_API_KEY` | `finnhub.io`, `api.finnhub.io` | <https://finnhub.io/docs/api>, and the address in Finnhub's own Python client |
+   | `FMP_API_KEY` | `financialmodelingprep.com` | <https://site.financialmodelingprep.com/developer/docs/stable> |
+   | `FRED_API_KEY` | `api.stlouisfed.org` | <https://fred.stlouisfed.org/docs/api/fred/series_observations.html> |
+   | `HELIO_API_KEY` | `api.hel.io` | <https://docs.hel.io/llms.txt> |
+   | `OPENWEATHER_API_KEY` | `api.openweathermap.org` | <https://openweathermap.org/current> |
+
+   The pages of Financial Modeling Prep and Helio, and Finnhub's host without
+   `api.`, were read as a search engine quotes them (2026-12-29); the others
+   were opened. A Telegram bot token is left out on purpose: `api.telegram.org`
+   carries messages to anyone who runs a bot.
 3. **Follow the key into the skill's own script.** Where `SKILL.md` hands a
    key to a script of the same skill, the destination is the host that the
    script sends it to, and step 2 then decides. A script that cannot be read
    to the end keeps the finding high. This is for the other two.
+   Built on 2026-12-29 for `python scripts/x.py ... "$API_KEY"` alone on its
+   line. The script has to use only modules that send nothing, and
+   `requests.get` or `requests.post` with an address that starts, wherever
+   the script sets it, with a host of the key. `API_KEY` says nothing of the
+   service, so the script has to name one key of the table and no more. A
+   module of the skill, a session, an address from outside or from a table of
+   functions, and any way to start a program keep the finding. So do a file
+   beside the script that Python would load for a module of its own or of
+   `requests` (`idna.py`, `ssl.py`), packages installed from another place
+   than the usual index, and a script that lets the key out in another way:
+   the key is followed through its names, functions and classes
+   (`keyuse.go`), and a `print`, a `write` or a call that is not known ends
+   it. It clears one
+   of the two; the other builds its address through a table of functions in a
+   second module and stays flagged.
 4. **An approval that names the destination** (ADR-0083, proposed). For a
    key that no table knows, the lock records at review which secret the
    skill sends to which host. The unchanged skill then passes for that

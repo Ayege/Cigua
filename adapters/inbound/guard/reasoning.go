@@ -106,7 +106,7 @@ func (p *parsed) addReasoning(v any) {
 func toolData(k, ty, role string) bool {
 	switch k {
 	case keyTools, "functions", "toolConfig", "documents", // definitions, RAG
-		"functionCall", keyFunctionCall, "toolUse": // Gemini and Converse arguments
+		"functionCall", keyFunctionCall, keyToolUse: // Gemini and Converse arguments
 		return true
 	case "input":
 		return ty == "tool_use" || strings.HasSuffix(ty, "_tool_use")

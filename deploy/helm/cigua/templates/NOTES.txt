@@ -26,6 +26,21 @@ takes longer passes, flagged: 8,000 characters took 11 s on 4 CPUs. To refuse
 it instead, set defaultProfile.spec.failureModes.PROMPT=closed. Profiles of your
 own need a detectorTimeoutMs of their own.
 {{- end }}
+{{- if .Values.guard.enabled }}
+{{- if not .Values.defaultProfile.create }}
+
+NOTE: set spec.injection.userPrompts in your SecurityProfile: untrusted when
+strangers use the application (a public chatbot), trusted when only people you
+know do. Unset counts as trusted: a prompt injection or jailbreak in the user's
+own prompt is then only flagged (ADR-0088).
+{{- else if ne (toString (dig "injection" "userPrompts" "" .Values.defaultProfile.spec)) "untrusted" }}
+
+WARNING: the default profile trusts the people who write the prompts: a prompt
+injection or jailbreak in the user's own prompt is flagged and passes
+(ADR-0088). For a public-facing chatbot, or any application that strangers use,
+set defaultProfile.spec.injection.userPrompts=untrusted: it then blocks.
+{{- end }}
+{{- end }}
 {{- if .Values.plugins.tls }}
 
 The guard reaches its plugins over mTLS (plugins.tls, ADR-0046). With the
@@ -41,19 +56,20 @@ pins no identity (development opt-out, ADR-0046): a pod that can reach the
 plugin Services can read inspected content and answer as a plugin, within
 the NetworkPolicies.
 {{- end }}
-{{- if and .Values.guard.enabled (or (gt (int .Values.guard.replicas) 1) .Values.guard.autoscaling.enabled) (eq .Values.guard.flowRouting "") (eq .Values.guard.flowStore.backend "memory") }}
+{{- if and .Values.guard.enabled (not (include "cigua.guardReplicated" .)) (eq (include "cigua.flowBackend" .) "memory") }}
 
-WARNING: the guard runs more than one replica and guard.flowRouting is not
-set. Information-flow state and task plans are kept per replica
-(guard.flowStore.backend=memory, ADR-0040): a tool call that reaches
-another replica than the content its session read is assessed as if the
-session were clean. Envoy's ring_hash and maglev give no session affinity
-on ext_proc (measured,
-docs/operations.md#session-affinity-behind-envoy-ext_proc), so share the
-state with guard.flowStore.backend=jetstream (NATS JetStream, ADR-0041),
-run one replica, or pin sessions to replicas yourself and set
-guard.flowRouting=session-affine. To run without affinity knowingly, set
-guard.flowRouting=accept-split.
+A second guard replica needs a shared flow store (guard.flowStore.url and guard.flowStore.hmacKeySecret): what one guard marks or taints in its own memory, the other does not see.
+{{- end }}
+{{- if and .Values.guard.enabled (include "cigua.guardReplicated" .) (eq .Values.guard.flowRouting "accept-split") (eq (include "cigua.flowBackend" .) "memory") }}
+
+WARNING: more than one guard can run and guard.flowRouting=accept-split:
+information-flow state and task plans are kept per replica
+(ADR-0040), so a tool call that reaches another replica than the content
+its session read is assessed as if the session were clean. Envoy's
+ring_hash and maglev give no session affinity on ext_proc (measured,
+docs/operations.md#session-affinity-behind-envoy-ext_proc). Share the state
+with guard.flowStore.url and guard.flowStore.hmacKeySecret (NATS
+JetStream, ADR-0041), or run one replica.
 {{- end }}
 {{- if and .Values.guard.enabled (gt (int64 .Values.guard.maxRequestBytes) 33554432) }}
 

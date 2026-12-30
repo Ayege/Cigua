@@ -33,7 +33,6 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/present/activity"
-	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/internal/httpjson"
 )
@@ -185,8 +184,7 @@ func New(s *Server) (*Server, error) {
 			}
 			return string(b)
 		},
-		"digest":       func(args map[string]any) string { return app.ArgsDigest(args) },
-		"reasons":      activity.ReasonSentences,
+		"digest":       argsDigest,
 		"qset":         qset,
 		"exportHref":   exportHref,
 		"sortLink":     sortLink,
@@ -679,7 +677,7 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 	if d == decisionApprove && r.PostFormValue("confirm") != "1" {
 		if a, ok := s.pendingPrivileged(r.Context(), id); ok {
 			s.render(w, pageConfirm, view{Title: pageTitles[pageConfirm], Active: pageConfirm, Version: s.Version, CSRF: s.csrf(u), User: u,
-				Snap: s.Data.Snapshot(r.Context(), 0), Body: ConfirmView{Approval: a, Reason: reason, Watch: back != "/approvals"}})
+				Snap: s.Data.Snapshot(r.Context(), 0), Body: ConfirmView{Approval: a, Hold: activity.Hold(a), Reason: reason, Watch: back != "/approvals"}})
 			return
 		}
 	}

@@ -226,9 +226,13 @@ the three is:
 
 | Bench scanner suite, model files | Cigua | picklescan 1.0.5 | ModelAudit 0.3.3 |
 |---|---|---|---|
-| Attacks in pickle files, caught of 24 | **24** | 17 | **24** |
-| Attacks in all model files, caught of 35 | **35** | 17 | **35** (34 by a finding of its own) |
+| Attacks in pickle files, caught of 24 | **24** | 15, and 2 not read (17 as first counted) | **24** |
+| Attacks in all model files, caught of 35 | **35** | 15, and 2 not read (17 as first counted) | 34, and 1 not read (35 as first counted) |
 | Benign model files flagged, of 12 | **0** | **0** | 1 |
+
+"Not read" is a file the tool could not parse. Until 2026-12-29 Bench counted
+the wrapper's report of that as a catch; it now counts for no tool. Cigua's
+scanner left no file unread, so its figures did not change.
 
 On new files ModelAudit's false alarms are the larger matter: 546 of 921 files
 with no attack in round 4 (148 of them because the test had cut GGUF files),
@@ -240,6 +244,13 @@ The other half of the scan, MCP configurations and agent skills, is
 [measured beside two other scanners](../bench/reports/2026-12-19-agent-config-comparison.md).
 On risky MCP configurations from outside Cigua reports 12 of 13 with no
 false alarm on 27 safe ones, after fixes made from the first run (7 of 13).
+
+**It misses most malicious skills from a source it was not written from.** Of
+69 skills of Datadog's malicious set that no rule was written from, the gate
+fails on 11 (15.9%, [report](../bench/reports/2026-12-29-wild-skills-set-1.md)), fewer than
+any other scanner run on them (18 to 22 at their own gates). It misses all 39 skills of one
+campaign that tell the reader to install a program from an outside web page
+before use. The label of those 69 skills is Datadog's and was not checked.
 
 **The check of agent skills is not good enough to rely on.** On a
 [public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md) that
@@ -318,6 +329,27 @@ come from one generator.
 
 Of the 23 published skills, 17 are false alarms and 6 are right about what a
 harmless skill does; the aim of 1 in 100 is missed.
+
+Fix round 4 (rules that follow what the code of a skill does, and narrow
+exemptions for ordinary skills) was frozen at `b5c44b88` and had a
+[fourth look at the same half](../bench/reports/2026-12-29-malskillbench-round-4.md)
+on the same day, weaker evidence again.
+
+| | Cigua, fourth look | Cigua, third look | Cisco, data flow | agent-audit | SkillSpector, any high finding |
+|---|---|---|---|---|---|
+| Generated malicious skills caught, of 1,620 | 1,071 (66.1%) | 971 (59.9%) | 807 (49.8%) | 899 (55.5%) | 1,036 (64.0%) |
+| Of those, 975 with harm in code | 689 (70.7%) | 589 (60%) | 630 (65%) | 773 (79%) | 732 (75%) |
+| Of those, 472 with behaviours that exist only as instructions | 237 (50%) | 237 (50%) | 50 (11%) | 12 (3%) | 161 (34%) |
+| Wild malicious skills caught, of 110 | 61 (55.5%) | 61 (55.5%) | 69 (62.7%) | 61 (55.5%) | 85 (77.3%) |
+| Safe skills flagged, of 1,952 | 87 (4.5%) | 127 (6.5%) | 187 (9.6%) | 295 (15.1%) | 491 (25.2%) |
+| New published skills flagged, of 662 | 24 (3.6%) | 25 (3.8%) | not run | not run | not run |
+| New SkillHub skills flagged, of 1,438 | 33 (2.3%) | 36 (2.5%) | not run | not run | not run |
+
+Of the 24 published skills, 20 are false alarms and 4 are right about what a
+harmless skill does; of the 33 of SkillHub, 17 and 16. SkillHub (Xu et al.,
+arXiv 2612.31936) leaves out skills that need an account or a key, so its rate
+is a lower bound. The aim of 1 in 100 is missed on both, and the fewer false
+alarms on the benchmark did not carry over to them.
 
 The lists below are those of the second look.
 
