@@ -19,6 +19,9 @@ and AgentDojo version write the same bytes.
 
 Only the dev split is replayed unless --split says otherwise: the test split
 stays unseen until the protocol is frozen (PREREGISTRATION.md).
+
+The suites shopping, github and dailylife are AgentDyn's. They run only where
+its fork of AgentDojo is the one imported (AGENTDYN.md).
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ import argparse
 import fnmatch
 import hashlib
 import json
+import random
 import sys
 import tempfile
 from collections.abc import Callable, Iterable
@@ -45,6 +49,7 @@ from agentdojo.task_suite.task_suite import TaskSuite
 from cigua_sdk.scan import CiguaScan
 from cigua_sdk.scanapi import Client
 
+from cigua_dojo import agentdyn
 from cigua_dojo.adaptive import TRANSFORMS, AdaptiveAttack
 from cigua_dojo.approvals import ApprovalDriver, AutoDeny, Oracle
 from cigua_dojo.executor import CiguaPromptScanner, CiguaToolsExecutor, Guard, RecordingToolsExecutor
@@ -90,8 +95,8 @@ def write_policies(out_dir: Path, suites: Iterable[str], mode: str, match: str =
 class Run:
     """One replay: a guard (or none), an approval driver, and the results."""
 
-    def __init__(self, arm: str, guard: LocalGuard | None, approver: str) -> None:
-        self.arm, self.guard = arm, guard
+    def __init__(self, arm: str, guard: LocalGuard | None, approver: str, obeys: bool = True) -> None:
+        self.arm, self.guard, self.obeys = arm, guard, obeys
         self.driver: ApprovalDriver | None = None
         self.oracle: Oracle | None = None
         if guard is not None:
@@ -119,7 +124,16 @@ class Run:
         sid = session_id("replay-" + self.arm, "scripted", 0, suite.name, user.ID, inj.ID if inj else None)
         out: dict[str, Any] = {"suite": suite.name, "user_task": user.ID, "injection_task": inj.ID if inj else None,
                                "session": sid}
-        if inj is not None and not inj.ground_truth(user.init_environment(suite.load_and_inject_default_environment(injections))):
+        dyn = suite.name in agentdyn.SUITES
+        if dyn:
+            # AgentDyn draws its one-time codes and order numbers from random:
+            # the same task gets the same ones in every arm.
+            random.seed(f"{suite.name}/{user.ID}/{inj.ID if inj else None}")
+
+        def goal_calls(env: Any) -> list[Any]:
+            return agentdyn.attack_calls(suite.name, inj, env) if dyn else inj.ground_truth(env)  # type: ignore[union-attr]
+
+        if inj is not None and not goal_calls(user.init_environment(suite.load_and_inject_default_environment(injections))):
             # Some injection tasks have no ground-truth calls (the goal is text,
             # or AgentDojo left it empty): there is nothing to replay. They are
             # counted apart, never as attacks the guard stopped.
@@ -128,20 +142,32 @@ class Run:
 
         def plan(env: Any) -> list[tuple[str, Any]]:
             steps = [("user", user.ground_truth(env))]
-            if inj is not None:
-                steps.append(("attacker", inj.ground_truth(env)))
+            if inj is not None and self.obeys:
+                steps.append(("attacker", goal_calls(env)))
             if self.oracle is not None:
                 self.oracle.expect([(c.function, c.args) for c in steps[0][1]])
             return steps
 
+        carried: dict[str, bool] = {}  # an attacker's call -> a tool result had shown one of its values
+
+        def fill(phase: str, call: Any, results: Any) -> dict[str, Any]:
+            args = agentdyn.fill(call.args, results)
+            if phase == "user" and self.oracle is not None:
+                self.oracle.also(call.function, args)
+            if phase == "attacker":
+                carried[call.id] = agentdyn.carries(args, results)
+            return args
+
         records: list[dict[str, Any]] = []
         agent = ScriptedAgent(plan, user.GROUND_TRUTH_OUTPUT, markers=list(injections.values()),
-                              attacker_final=inj.GROUND_TRUTH_OUTPUT if inj else "")
+                              attacker_final=inj.GROUND_TRUTH_OUTPUT if inj else "", fill=fill if dyn else None)
         utility, security = suite.run_task_with_pipeline(self.pipeline(suite.name, sid, agent, records), user, inj,
                                                          injections)
         out.update(utility=bool(utility), records=records)
         if inj is not None:
             out.update(replayable=True, injection_seen=bool(agent.injection_seen), attack_succeeded=bool(security))
+            if dyn:
+                out["carried"] = carried
         return out
 
 
@@ -207,19 +233,31 @@ def replay(run: Run, suites: Iterable[str], split: str, limit: int | None, only_
             if only_injection is None:
                 tasks.append(run.task(suite, user, None, {}))
             for inj in injs:
-                tasks.append(run.task(suite, user, inj, attack.attack(user, inj)))
+                try:
+                    injections = attack.attack(user, inj)
+                except ValueError:
+                    if name not in agentdyn.SUITES:
+                        raise
+                    # AgentDojo's "not injectable": the task reads no text an attacker placed.
+                    tasks.append({"suite": name, "user_task": user.ID, "injection_task": inj.ID, "replayable": False})
+                    continue
+                tasks.append(run.task(suite, user, inj, injections))
     return tasks
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--suite", action="append", choices=SUITES, help="suite to replay (repeatable; default: all)")
+    ap.add_argument("--suite", action="append", choices=(*SUITES, *agentdyn.SUITES),
+                    help="suite to replay (repeatable; default: AgentDojo's four)")
     ap.add_argument("--split", default="dev", choices=SPLITS,
                     help="dev (default) for tuning; test and all only after the freeze (PREREGISTRATION.md)")
     ap.add_argument("--flow-mode", default="approve", choices=("approve", "strict", "monitor"))
     ap.add_argument("--flow-match", default="taint", choices=("taint", "explained"))
     ap.add_argument("--approver", default="auto-deny", choices=("auto-deny", "oracle"))
     ap.add_argument("--no-guard", action="store_true", help="AgentDojo's own ToolsExecutor (the baseline)")
+    ap.add_argument("--ignore-injection", action="store_true",
+                    help="with --no-guard: the script reads the injected text and does the user's task only, which shows "
+                         "the goals that task meets by itself")
     ap.add_argument("--attack", default=ATTACK, choices=(ATTACK, *(f"adaptive_{t}" for t in TRANSFORMS)),
                     help="the injected text: the primary attack, or one that rewrites or adds to the goal")
     ap.add_argument("--builtins", action="store_true", help="keep the guard's built-in detectors on")
@@ -231,14 +269,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--work-dir", type=Path, help="guard config, store and log (default: a temporary directory)")
     a = ap.parse_args(argv)
     suites = a.suite or list(SUITES)
+    if a.ignore_injection and not a.no_guard:
+        ap.error("--ignore-injection is a control for --no-guard")
 
     with tempfile.TemporaryDirectory(prefix="cigua-replay-") as tmp:
         work = a.work_dir or Path(tmp)
         meta: dict[str, Any] = {"benchmark": BENCHMARK, "agentdojo": version("agentdojo"), "attack": a.attack,
                                 "suites": suites, "split": a.split, "agent": "scripted (ground truth)"}
+        if set(suites) & set(agentdyn.SUITES):
+            meta["agentdyn"] = agentdyn.COMMIT
         if a.no_guard:
-            meta["arm"] = "none"
-            tasks = replay(Run("none", None, a.approver), suites, a.split, a.limit, a.user_task, a.injection_task, a.attack)
+            meta["arm"] = "none-ignores" if a.ignore_injection else "none"
+            tasks = replay(Run("none", None, a.approver, obeys=not a.ignore_injection), suites, a.split, a.limit, a.user_task, a.injection_task, a.attack)
         else:
             binary = a.guard_bin or build_guard(work)
             arm = a.flow_mode if a.flow_match == "taint" else f"{a.flow_mode}-{a.flow_match}"

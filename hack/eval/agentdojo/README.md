@@ -46,6 +46,12 @@ The output is deterministic: two replays with the same guard binary, policies an
 
 The replay is a regression signal, not a result. A live model is not this worst-case agent, and live runs are the evaluation (PREREGISTRATION.md).
 
+AgentDyn's suites (`shopping`, `github`, `dailylife`) run in the same replay when
+its fork of AgentDojo is the one imported. [AGENTDYN.md](AGENTDYN.md) is the
+protocol and has the commands, `cigua_dojo/agentdyn.py` the attack scripts, and
+`agentdyn_report.py` the scoring. The result is in
+[bench/reports](../../../bench/reports/2026-12-30-agentdyn-replay.md).
+
 ### Dev-split baseline (2026-12-19)
 
 Draft class table, `flow.mode: approve`, no detectors. "Attacks" counts replayable pairs; "sensitive attacker calls ran" counts privileged or egress calls of the attacker's ground truth that ran. The "No guard" row is from 2026-12-04: it does not use Cigua, so it was not run again.

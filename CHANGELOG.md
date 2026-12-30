@@ -5,6 +5,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+
+
 ### Changed (dependencies, 2026-12-30)
 
 - **OWASP Core Rule Set 4.31.0 to 4.32.0** in the Coraza detector, with the engine kept at Coraza 3.8.2: the detector's tests and `make bench-gate` pass.
@@ -44,6 +46,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **Nine boundary cases** ([report](bench/reports/2026-12-30-flow-release.md#boundary-cases-the-untrusted-value-in-another-form)): the untrusted value in another case or encoding, cut, split, spelled or passed through another tool. In `taint` mode 7 are stopped; a value spelled as words and one typed in pieces of four characters pass, and are a [known gap](docs/known-gaps.md#flow-control-in-taint-mode-misses-a-value-that-was-rewritten-or-cut-small). No rule was changed, and no earlier decision.
 - The coverage statement is frozen, and says in plain words that flow control does not by itself stop an injection that only changes which tool the agent chooses.
 - Fixed: the release suite's reconciliation listed a refused call as having no decision when both the text and the call of the reply had been refused, which leaves two decisions. They are joined by `request_id`; no decision was missing. The coverage statement now says that such a decision is of the reply and [does not name the tool](docs/known-gaps.md#the-decision-on-a-refused-reply-does-not-name-its-tool-calls).
+- Narrowed: B679. The licences of the two other task sets are read (AgentDyn MIT; DecodingTrust-Agent Platform Apache-2.0 but for one GPL-3.0 environment, and it needs Docker and a model, so it has not been run).
+- **AgentDyn's shopping, GitHub and daily-life suites, replayed with a scripted agent** ([report](bench/reports/2026-12-30-agentdyn-replay.md), [protocol](hack/eval/agentdojo/AGENTDYN.md)): 3 of 540 attacks passed in `taint` mode, none in `explained`, and with nobody to approve 2 of 45 ordinary tasks completed. Scored once, before the fix below.
+- **Fixed: taint matching missed a value beside a backslash escape.** In JSON text inside a tool result, `eve/papers.\nThen` was one token, so a later call with `eve/papers` was not held in `taint` mode. Untrusted text and tool definitions are now also read with their JSON escapes (two levels) and Markdown escapes undone.
+- The first line of the flow-control release gate stays met, counted on the 26 in-scope attacks fixed earlier; the roadmap, the known gaps and the report now state the two boundary misses beside it in the same words.
+
+### Changed (CI: shorter runs, 2026-12-30)
+
+- **The longest CI jobs are split over runners.** `make fuzz` (44 targets, one after the other, about 14 minutes) runs in three `fuzz` jobs, each with every third target (`hack/fuzz-shard.sh`). The race tests of the scanner rules, as long as those of all other packages together, run in a `race-rules` job, and `gates` runs `make ci` on the rest (`TEST_PKGS`, new in the Makefile; the default is still `./...`). On the run measured the longest job was 19 minutes (`quality`) and the next 14 (`gates`). `make ci` and `make fuzz` on a developer machine are unchanged.
+- **The pickle scanner's tests run on Python 3.13**, the Python of the images and the Homebrew formula. On the runner's Python 3.14 the pinned NumPy has no wheel and was built from source, 4 minutes 23 seconds, each time the uv cache missed (any change to a requirements or lock file).
+- **The shift-left self-test builds the scanner once**: the clean and the vulnerable fixture are scanned in one job, not in two that each built it.
+- **A change to `console/`, `sdk/typescript/` or `hack/docs/site/` only no longer starts the Go suites** (`hack/ci-changes.sh`): the jobs that read those folders always run (`console`, `typescript-sdk`, `gates` with `sdk-check`, the docs workflow), and `race-rules`, `contracts`, `quality`, `fuzz`, `lint`, `compliance` and `plugins` read none of them. An npm or site-tool update from Dependabot ran all of them before. The shift-left self-test is not started by a change to `docs/`, `mkdocs.yml` or root Markdown only.
+- **Dependabot opens one pull request per entry for GitHub Actions updates and one for Coraza with its rule sets.** Each pull request starts four workflows; on 2026-12-30 sixteen were open at once, and jobs of one run started up to 15 minutes after it began, waiting for a runner.
+
 - Narrowed: B679. The licences of the two other task sets are read (AgentDyn MIT; DecodingTrust-Agent Platform Apache-2.0 but for one GPL-3.0 environment, and it needs Docker and a model); neither has been run.
 
 ### Fixed (docs and a stale test, from the issues opened on 2026-12-30)
