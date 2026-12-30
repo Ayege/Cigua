@@ -109,6 +109,9 @@ and its report disagree.
 - **Skills:** on Datadog's malicious skills from the wild
   ([wild set 1](../bench/reports/2026-12-29-wild-skills-set-1.md)) Cigua catches
   11 of the 69 skills of unseen campaigns, the fewest of the scanners run.
+  Rules written since for such skills catch no more on the half of the set
+  kept for them
+  ([1 of 28, against 8 for Cisco](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
   On the newest published skills it fails 25 of 559, 14 of them false
   alarms, where the rules of the round before fail 26
   ([fix round 5](../bench/reports/2026-12-29-malskillbench-round-5.md)); the
@@ -526,8 +529,9 @@ any other scanner run on them (18 to 22 at their own gates). It misses all 39 sk
 campaign that tell the reader to install a program from an outside web page
 before use. The label of those 69 skills is Datadog's and was not checked.
 Nine rules written since for such skills are frozen and
-[counted on seen data only](../bench/reports/2026-12-30-wild-attack-rules.md); they have no figure on
-unseen skills yet.
+[counted on seen data](../bench/reports/2026-12-30-wild-attack-rules.md). On the half of the set kept
+for them they catch 1 of 28, as the rules before them do, against 8 for Cisco's skill-scanner with
+data flow ([second look](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
 
 **The check of agent skills is not good enough to rely on.** On a
 [public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md) that

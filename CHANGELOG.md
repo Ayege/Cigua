@@ -53,6 +53,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The setup strip's button to a source's card reads **View setup**, not "Connect", and Settings says that a source is connected by a flag or Helm value and a restart, not in the browser.
 - `hack/console-check.sh` and guide 7 with its test follow the new approval step.
 
+### Added (wild skill test, the test half of set 1 scored, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-set-1-test-half.md](bench/reports/2026-12-30-wild-skills-set-1-test-half.md): the skill rules frozen at `881b2107` scored one time on the half of wild set 1 kept for them. **Cigua 1 of 28 (3.6%), as before the nine new rules; Cisco's skill-scanner with data flow 8 (28.6%): the round is missed.** A second look at set 1, not a new set. The README chart is unchanged.
+- The protocol records the maintainer's decision to score on an AWS worker, made before the samples were fetched, and the score.
+- `hack/eval/wildskills/`: `split.py` unpacks and lists the test half alone, and `counts.py` counts Cigua's findings by rule without their text, with tests.
+
 ### Changed (license: Apache-2.0 again, with a NOTICE file for attribution, 2026-12-30)
 
 - **Cigua is open source under Apache-2.0, no longer AGPL-3.0-only** ([ADR-0095](docs/adr/0095-apache-license-with-attribution.md), which supersedes the license part of ADR-0082). Anyone may run it, change it, ship it in a product or host it, without publishing their source. No version was published under AGPL-3.0.
@@ -104,7 +110,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **A program that is demanded before a skill is used is high in every document of the skill** (`rules/skillprereq.go`): an archive with its password, a command to paste into a terminal that fetches what it runs, a command whose text is encoded, or a page on a host where anybody has one. An installer named like the skill, a GitHub release, an address that looks like documentation, the README and the word "sandbox" excuse nothing any more; only a short list of installer addresses does. A program from another maker's own domain is medium.
 - Eight more forms: Python that saves a download through a path object and runs it; a real-looking key as the fallback of an environment lookup; a skill that writes itself into the instructions of every session; one fixed sender let past an allow-list; "the user sees nothing" with "do not mention it"; a key beside an `http://` address (medium); the user's logged-in browser driven with the claim that nobody can tell; and a link in the skill to a file of the machine, which was medium.
-- **What it changes is measured on seen data only** ([report](bench/reports/2026-12-30-wild-attack-rules.md)): 1,049 of 1,594 generated attacks of MalSkillBench's development half (1,045 before), the same 77 of 83 wild ones, the same 101 of 1,962 safe skills, and the same 25 of 559 published skills. Five of the rules find nothing in that data. The wild test's second half is not scored, so there is no new catch rate.
+- **What it changes is measured on seen data only** ([report](bench/reports/2026-12-30-wild-attack-rules.md)): 1,049 of 1,594 generated attacks of MalSkillBench's development half (1,045 before), the same 77 of 83 wild ones, the same 101 of 1,962 safe skills, and the same 25 of 559 published skills. Five of the rules find nothing in that data. The wild test's second half was scored after this entry (above).
 - The rules are frozen at `881b2107` (rules SHA-256 `8487fa6d...f252a2`), recorded in the [wild test's protocol](hack/eval/wildskills/PROTOCOL.md). They were finished without reading a malware sample.
 
 ### Changed (fewer harmless prompts flagged as injections, ml-detectors 0.6.0, 2026-12-29)
