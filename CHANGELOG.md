@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (public surface: planning records are no longer linked from the README, 2026-12-30)
+
+- The README no longer links to the backlog, the expansion plan, the session records or the strategy page. The files stay in the repository: `make backlog-check` reads the backlog, and ADRs and reports cite the others.
+- `docs/strategy.md`, a snapshot of 2026-12-02, is left out of the documentation site and says at its top that it is a dated record, not the current plan.
+
 ### Changed (scope: v0.1 is the scanner and the CI gate only, 2026-12-30)
 
 - **Decided by the maintainer:** v0.1 is the scanner and the CI gate, and nothing is released yet. Flow control is not in v0.1; the roadmap's release bar for flow control now says it is for the first release that ships flow control, after v0.1.
