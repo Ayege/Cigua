@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README: what sets Cigua apart says what is specific, 2026-12-30)
+
+- "What sets Cigua apart" no longer reads as a claim to a category: it says other tools scan agent files and guard agents at run time, and names the specific differences. The scanner's five (the release) come first with where it is behind. The runtime one, a preview, follows with its picture: Cigua shows which untrusted content the arguments of a privileged or egress tool call came from, and holds that exact call. It states what the check leaves out, the scripted and live measurements, and the prior work (CaMeL, FIDES, FORGE).
+- The instruction-only figures sit side by side (50% against 11% for the best other scanner). "Scored in public" is no longer listed as a strength; it opens the Results section as before.
+
 ### Changed (README: shorter, and it leads with what sets Cigua apart, 2026-12-30)
 
 - The README went from 798 to about 470 lines. A new section, "What sets Cigua apart", gives six strengths with their figures (one scan for skills, MCP, model files and secrets; instruction-only attacks; few false alarms; offline rules; a gate for repositories with findings; public scoring with losses) and, beside them, where Cigua is behind. The first picture is the scan, the released part, not the console preview.

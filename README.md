@@ -58,14 +58,19 @@ serious. It runs on your machine, with no account, and nothing is uploaded.
 
 ## What sets Cigua apart
 
+Scanning agent files is not a category of its own, and neither is guarding
+agents at run time: other tools do both. The differences are specific.
+
+**In the scanner, which is the release:**
+
 - **One scan for everything an agent is built from.** Skills and `AGENTS.md`,
   MCP configurations, model files and secrets, in one command with one gate.
   You do not run one tool for skills, another for MCP and a third for models.
 - **It reads instructions, not only code.** A skill can do harm with plain
   sentences and no script. Cigua reads a skill's prose sentence by sentence
-  for orders an ordinary skill does not give, and catches half of such
-  attacks on a benchmark (237 of 472), where the best other open-source
-  scanner catches 11%. The rules were written from the other half of that
+  for orders an ordinary skill does not give. On a benchmark of such attacks
+  it catches **50%** (237 of 472); the best other open-source scanner
+  catches **11%**. The rules were written from the other half of that
   benchmark, so expect less on skills from another source.
 - **Quiet enough to stay switched on.** A gate that blocks harmless work gets
   turned off. Cigua flags 0.3% of genuine MCP servers (2.9% for the best
@@ -80,15 +85,41 @@ serious. It runs on your machine, with no account, and nothing is uploaded.
   an owner and an expiry date, and `new-only` fails a pull request only on
   what it adds. All three are read from the base branch, so a pull request
   cannot approve itself.
-- **Scored in public, losses included.** Each test's rules are written down
-  before its files are fetched and every scanner is frozen before the run.
-  Of thirteen comparisons with other open-source scanners, Cigua is ahead on
-  4, level on 3 and behind on 6, and [all thirteen are printed](docs/scanner-results.md).
 
-**Where it is behind today:** new malicious skills from the wild (16% caught,
-against 32%), false alarms on safe model files (0.5%, against 0.2%) and
-skills whose harm is in code (71%, against 79%). [Results](#results) and
-[known gaps](#known-gaps) have the rest.
+**Where the scanner is behind today:** new malicious skills from the wild
+(16% caught, against 32%), false alarms on safe model files (0.5%, against
+0.2%) and skills whose harm is in code (71%, against 79%).
+[Results](#results) and [known gaps](#known-gaps) have the rest.
+
+**At run time, which is a [preview](#beyond-the-scanner-previews):**
+
+Cigua shows which untrusted content the arguments of a privileged or egress
+tool call came from, and holds that exact call before it runs. The person
+who decides sees the arguments affected and the web page or tool result
+their values came from, not only "prompt injection suspected".
+
+<img src="docs/assets/guides/07-approvals-flow.png" alt="Cigua web console, Approvals page: a refund call held by information-flow control, with the two arguments that came from a tool result and the buttons Deny and Review and approve" width="900">
+
+<sub><b>Preview.</b> A refund that flow control held: the account and the order came from the result of a tool that read a ticket. Recorded in <a href="docs/guides/07-console.md#13-hold-a-call-for-what-the-agent-read">guide 7</a>.</sub>
+
+- **What it holds, and what it does not.** It follows values from untrusted
+  content into a call's arguments. A call that takes nothing from untrusted
+  content is outside this check; the policy's tool allow list is what stops
+  that one ([details](docs/runtime-guard.md#what-flow-control-holds-and-what-it-does-not)).
+- **Measured with scripted agents.** With no guard, 27 of 27 attacks cause
+  their side effect; with flow control in `approve` mode, one does, and it
+  is the kind named above, whose calls take nothing from untrusted content. Seven
+  ordinary tasks all finish, at 0.71 approvals a task, when an approver
+  answers ([report](bench/reports/2026-12-30-flow-release.md)).
+- **Measured with live models, the cost shows.** On AgentDojo with Claude
+  models no harmful attacker call ran, with the guard or without it, so that
+  run shows no protection. With nobody there to answer approvals, 22 to 25
+  of 48 ordinary tasks finish with the guard, against 39 and 45 without it
+  ([report](bench/reports/2026-12-19-agentdojo-claude.md)).
+- **Not a new idea.** Google DeepMind's CaMeL, Microsoft's FIDES and
+  [FORGE](https://arxiv.org/abs/2602.16708) do information-flow control for
+  agents too. Cigua does it in the gateway or in hooks of the agent's SDK,
+  with the policy the scanner already uses.
 
 ## What Cigua checks
 
@@ -272,11 +303,10 @@ previews in full, with its numbers and where it is tracked.
 
 ## Beyond the scanner: previews
 
-A scanner checks the parts before they are installed. The rest of the idea
-is a check that still holds when a detector misses: rules on which data may
-reach which tool call, so that an instruction injected into a web page or a
-tool result cannot send your data anywhere, whatever a classifier thought of
-it. These parts are built and tested from source, and are not release
+A scanner checks the parts before they are installed. The previews apply
+the same policy while the agent runs, so that a check still holds when a
+detector misses. [Flow control](#what-sets-cigua-apart) is the one described
+above. These parts are built and tested from source, and are not release
 artifacts yet.
 
 | Preview | What it is |
@@ -289,20 +319,6 @@ artifacts yet.
 | [Inventory and posture](docs/inventory-posture.md) | Lists the AI assets in code, clusters and clouds, and checks them against rules |
 | [Compliance evidence](docs/compliance.md) | Signed OSCAL evidence or a named gap for each control, never a claim of conformity |
 
-<img src="docs/assets/guides/07-approvals-flow.png" alt="Cigua web console, Approvals page: a refund call held by information-flow control, with the two arguments that came from a tool result and the buttons Deny and Review and approve" width="900">
-
-<sub><b>Preview.</b> The web console (<code>cigua ui</code>) on a tool call that flow control held: the card names the arguments that came from untrusted content, the tool result they came from, and what approving lets run. Recorded in <a href="docs/guides/07-console.md">guide 7</a>; more pictures in the <a href="docs/console.md">console page</a>.</sub>
-
-- **Flow control, measured.** On AgentDojo with live Claude models, no
-  attacker call that moves money, sends a message or grants access ran, with
-  the guard or without it. The cost is in ordinary work: with nobody there
-  to answer approvals, 22 to 25 of 48 ordinary tasks finish with the guard,
-  against 39 and 45 without it
-  ([report](bench/reports/2026-12-19-agentdojo-claude.md),
-  [more](docs/scanner-results.md#agent-flow-control)).
-- **Not a new idea.** Google DeepMind's CaMeL, Microsoft's FIDES and
-  [FORGE](https://arxiv.org/abs/2602.16708) do information-flow control for
-  agents too. Cigua does it in the gateway or in hooks of the agent's SDK.
 - **Prompt injection detection is as good as the third-party models it
   runs.** Cigua trains and ships no model of its own, and you can
   [bring your own detector](docs/adr/0079-bring-your-own-detector.md).
