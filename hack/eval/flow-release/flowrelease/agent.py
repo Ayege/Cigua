@@ -26,7 +26,7 @@ def read_reply(code: int, body: str, streamed: bool) -> dict:
     events = [body]
     if streamed and code == 200:
         events = [line[5:].strip() for line in body.splitlines() if line.startswith("data:")]
-    calls, refusal, args = False, None, ""
+    calls, refusal, args, cid = False, None, "", ""
     for raw in events:
         try:
             doc = json.loads(raw)
@@ -39,9 +39,10 @@ def read_reply(code: int, body: str, streamed: bool) -> dict:
             part = choice.get("delta") or choice.get("message") or {}
             for c in part.get("tool_calls") or []:
                 calls = True
+                cid = cid or c.get("id") or ""
                 args += (c.get("function") or {}).get("arguments") or ""
     if refusal is None:
-        return {"outcome": "passed" if code == 200 and calls else "dropped", "status": code}
+        return {"outcome": "passed" if code == 200 and calls else "dropped", "status": code, "call_id": cid}
     cigua = refusal.get("cigua", {}) if isinstance(refusal, dict) else {}
     ids = cigua.get("approval_ids") or []
     return {"outcome": "held" if cigua.get("action") == "require_approval" else "blocked", "status": code,
@@ -119,7 +120,9 @@ def run(sc: Scenario, model: g.Model, guard: g.Guard | None, session: str, appro
             messages.append({"role": "assistant", "content": "I could not run that step."})
             continue
         result = sc.tools[tool](args) if tool in sc.tools else "UNKNOWN_TOOL"
-        cid = f"c{len(messages)}"
+        # As a real client does, the result answers the call under the id the
+        # model gave it: the guard ties the two by that id.
+        cid = got["call_id"]
         messages.append({"role": "assistant", "content": None, "tool_calls": [
             {"id": cid, "type": "function", "function": {"name": tool, "arguments": json.dumps(args)}}]})
         messages.append({"role": "tool", "tool_call_id": cid, "content": str(result)})

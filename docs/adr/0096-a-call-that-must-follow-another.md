@@ -91,8 +91,8 @@ The release suite with two more profiles, in every enforcing column
 ([report](../../bench/reports/2026-12-30-flow-release.md#a-call-that-must-follow-another-2026-12-30)).
 `shortcut-ordered`, where the shortcut tools wait for the change a person approves,
 has no side effect. `shortcut-answered`, where they wait for the approval service to
-answer, still has one: it answered "pending". Both controls finish. No decision of the
-runs measured before changed.
+answer, still has one: it answered "pending". Both controls finish under `approve`. No
+decision of the runs measured before changed.
 
 ## What this does not do
 
@@ -109,6 +109,8 @@ runs measured before changed.
 - **A result that its client marks as an error** (`is_error`, `status: error`,
   `isError`) does not count. OpenAI's formats have no such mark, so an error counts
   there.
+- **A client must keep the call ids,** as the provider APIs require. For one that
+  renumbers its calls no result matches, and the later call stays held.
 - **The client writes the history.** An agent program that lies about its own results
   can meet an entry, once the guard let the earlier call through.
 - A guard of an earlier version ignores the field; one in a rolling upgrade neither

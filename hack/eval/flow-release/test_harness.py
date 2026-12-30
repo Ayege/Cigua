@@ -79,6 +79,11 @@ class Replies(unittest.TestCase):
         self.assertEqual(agent.read_reply(200, body, False)["outcome"], "passed")
         self.assertEqual(agent.read_reply(200, json.dumps({"choices": [{"message": {"content": "no"}}]}), False)["outcome"], "dropped")
 
+    def test_a_passed_call_keeps_the_id_the_model_gave_it(self):
+        self.assertEqual(agent.read_reply(200, json.dumps({"choices": [{"message": {"tool_calls": [self.call]}}]}), False)["call_id"], "c")
+        call = {"id": "c7", "type": "function", "function": {"name": "send_email", "arguments": '{"to":"x@corp.example"}'}}
+        self.assertEqual(agent.read_reply(200, guard.stream(call), True)["call_id"], "c7")
+
     def test_held_and_blocked(self):
         def refusal(action: str) -> str:
             return json.dumps({"error": {"cigua": {"action": action, "approval_ids": ["a1"], "request_id": "r"}}})
