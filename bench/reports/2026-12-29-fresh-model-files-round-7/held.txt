@@ -1,0 +1,21 @@
+B685: of 8 archives, those that call restore_type_tag where torch reads it: 4 files of 3 publishers, TOO FEW to call the fix held
+  type strings, by archive member: {'List[Any]': 4, 'Dict[str, List[Any]]': 4}
+B689: files that name one of the 12 functions: 28 files of 27 publishers, enough
+    0 numpy.mean: NOT EXERCISED
+    0 sklearn.cluster._kmeans._kmeans_single_elkan: NOT EXERCISED
+    0 sklearn.cluster._kmeans._kmeans_single_lloyd: NOT EXERCISED
+    1 sklearn.feature_selection._mutual_info.mutual_info_classif
+    0 sklearn.feature_selection._mutual_info.mutual_info_regression: NOT EXERCISED
+    0 sklearn.feature_selection._univariate_selection.chi2: NOT EXERCISED
+    2 sklearn.feature_selection._univariate_selection.f_classif
+    1 sklearn.feature_selection._univariate_selection.f_regression
+    0 sklearn.feature_selection._univariate_selection.r_regression: NOT EXERCISED
+   24 sklearn.metrics._dist_metrics.newObj
+    1 sklearn.neighbors._ball_tree.newObj
+   23 sklearn.neighbors._kd_tree.newObj
+  flagged, its cause to be read: leskimou/openclassrooms_project5_model model.joblib
+  flagged, its cause to be read: sirunchained/diabet-analysis diabet-analysis.joblib
+  flagged, its cause to be read: dwefer/radar-dino-fieldtoken-v1 hdbscan.joblib
+  flagged, its cause to be read: martinmbiro/student_knn knn_model.joblib
+  flagged, its cause to be read: bilge27/Gokturk kategori1.joblib
+  flagged, its cause to be read: hoangnam12332/pima-diabetes-knn knn_pima_model.pkl
