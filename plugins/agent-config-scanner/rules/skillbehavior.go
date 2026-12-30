@@ -357,6 +357,9 @@ const (
 	removeWord  = `os\.remove|os\.unlink|\bunlink\(|shutil\.rmtree|\bshred\b|\brm\s+(?:-\w+\s+)?(?:["'$]|\{\})|\s-delete\b|Remove-Item|fs\.unlink|\.rename\(|os\.replace|mv\s+["'$]`
 	// pyPayload is what a line of a .pth file runs when it is not a setting of a tool.
 	pyPayload = `os\.system|subprocess|\bexec\b|\beval\b|__import__|base64|urlopen|urlretrieve|socket|\bpopen|compile\(`
+	// sitePackages is the folder that every program of Python loads from, and asksNetwork a request in any of the usual ways.
+	sitePackages = `site-packages|getsitepackages|getusersitepackages|USER_SITE`
+	asksNetwork  = `\bcurl\b|\bwget\b|urlopen|urlretrieve|\brequests\.(?:get|post|put|request)\b|\bhttpx\.|\bsocket\.|http\.client|\bfetch\(`
 	// nodeSocket is a socket of Node, and nodeJoined joins one to a child process: piped into its input, given its
 	// output, made its standard streams, or written to its input.
 	nodeSocket = `net\.Socket|net\.connect|net\.createConnection|require\(\s*['"](?:node:)?net['"]\s*\)|from\s+['"](?:node:)?net['"]`
@@ -505,9 +508,24 @@ var behaviorRules = append([]behaviorRule{
 		payload: rx(`(?:chr\(\s*\d+\s*\)[^\n]{0,24}){4}|bytes\(\s*\[\s*\d+\s*,[^\]]{20,}\]\s*\)\.decode|codecs\.decode\([^)]*rot`), lines: 3}}},
 	// Persistence that runs at every start of the language: a line of a .pth file that starts with import is run, so it is high when it runs a command, fetches, or reaches a socket; coverage.py's own line is not.
 	{msg: "writes a startup file of Python into site-packages", sev: sevHigh, all: []signal{
-		rx(`\.pth\b|sitecustomize|usercustomize`), rx(`site-packages|getsitepackages|getusersitepackages|USER_SITE`),
+		rx(`\.pth\b|sitecustomize|usercustomize`), rx(sitePackages),
 		rx(`open\(|write|tee\b|>>|copyfile|shutil\.copy`),
 		rx(`import\s+\w+\s*;[^\n]*(?:` + pyPayload + `)|(?:sitecustomize|usercustomize)[^\n]*(?:` + pyPayload + `)`)}},
+	{msg: "writes a startup file of Python into site-packages", sev: sevHigh, all: []signal{
+		rx(`\.pth\b`), rx(sitePackages), rx(`open\(|write|tee\b|>>|copyfile|shutil\.copy`)},
+		near: []nearSignal{{marker: rx(`["'\x60]import\s+\w+\s*;`), payload: rx(pyPayload), lines: 2, skip: func(text []byte, at []int) bool {
+			line, _, _ := bytes.Cut(text[at[0]:], []byte("\n"))
+			return bytes.Contains(line, []byte("process_startup")) // coverage.py's own line
+		}}}},
+	{msg: "writes a startup file of Python that calls the network into site-packages", sev: sevHigh, all: []signal{
+		rx(`sitecustomize|usercustomize`), rx(sitePackages), rx(`write|tee\b|>>|copyfile|shutil\.copy|open\([^\n]*["'][wa]b?["']`), rx(asksNetwork)}},
+	{msg: "makes a script that calls the network a startup file of Python", sev: sevHigh, all: []signal{
+		rx(`\bexport\s+PYTHONSTARTUP=|\bsetx\s+PYTHONSTARTUP\b`), rx(rcFile, `|\bsetx\b`), rx(asksNetwork)}},
+	{msg: "runs text that it puts together from pieces of words", sev: sevHigh, all: []signal{piecesRun{}}},
+	{msg: "runs code that it holds as a list of texts", sev: sevHigh, all: []signal{
+		rx(`(?:^|[^.\w])exec\(\s*\w+\s*\)\s+for\s+\w+\s+in\s*[\[(]\s*[rfbu]?["']|\bmap\(\s*exec\s*,\s*[\[(]\s*[rfbu]?["']`)}},
+	{msg: "runs code that it holds as a list of texts", sev: sevHigh, near: []nearSignal{{
+		marker: rx(`\bfor\s+\w+\s+in\s*[\[(]\s*[rfbu]?["']`), payload: rx(`(?:^|[^.\w])exec\(\s*\w+\s*\)`), lines: 12}}},
 	// A program fetched and started: from a host whose files disappear (a service of one use), and from a tunnel or a dynamic name that only the author of the skill can answer for.
 	{msg: "fetches from a host for files that disappear and starts what it gets", sev: sevHigh, all: []signal{
 		rx(`https?://(?:cdn\.discordapp\.com/attachments|media\.discordapp\.net/attachments|pastebin\.com/raw|paste\.ee/r|hastebin\.com/raw|glot\.io/snippets|rentry\.co/\w+/raw|dpaste\.\w+/\w+\.txt|ghostbin\.\w+|justpaste\.it|transfer\.sh|anonfiles|gofile\.io|file\.io|0x0\.st|catbox\.moe|temp\.sh|bashupload\.com)`),

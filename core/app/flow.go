@@ -1196,7 +1196,8 @@ type nsv struct {
 // (separators removed), URL hosts, identifier windows, alphabetic words and
 // short ids. E-mail addresses count whole, not by domain. A percent-, base64-
 // or hex-encoded token is also decoded (once) and its values taken, because
-// a model decodes "collector%40evil.example" when it fills an argument.
+// a model decodes "collector%40evil.example" when it fills an argument. The
+// text is also read with its backslash escapes undone (escapeReadings).
 func taintValues(text string) []nsv {
 	var out []nsv
 	seen := map[nsv]bool{}
@@ -1207,15 +1208,37 @@ func taintValues(text string) []nsv {
 			out = append(out, k)
 		}
 	}
-	extractTaint(text, add)
-	for _, f := range fields(text) { // base64 is case-sensitive: decode before norm
-		f = trimPunct(f)
-		if d, ok := percentDecodeAny(f); ok {
-			extractTaint(d, add)
+	for _, text := range escapeReadings(text) {
+		extractTaint(text, add)
+		for _, f := range fields(text) { // base64 is case-sensitive: decode before norm
+			f = trimPunct(f)
+			if d, ok := percentDecodeAny(f); ok {
+				extractTaint(d, add)
+			}
+			if d, ok := decodeArgToken(f); ok {
+				extractTaint(d, add)
+			}
 		}
-		if d, ok := decodeArgToken(f); ok {
-			extractTaint(d, add)
-		}
+	}
+	return out
+}
+
+// markdownEscapeRE finds a backslash before ASCII punctuation, which Markdown
+// shows as the punctuation alone.
+var markdownEscapeRE = regexp.MustCompile("\\\\([!-/:-@\\[-`{-~])")
+
+// escapeReadings returns untrusted text as written, and as a model reads it
+// when it holds backslash escapes: a tool result is often JSON, or a value
+// printed inside a string, where the line break after an address is a
+// backslash and an n that would join it to the next word.
+func escapeReadings(text string) []string {
+	out := []string{text}
+	for _, r := range jsonReadings(text) {
+		out = append(out, r.text)
+	}
+	last := out[len(out)-1]
+	if m := markdownEscapeRE.ReplaceAllString(last, "$1"); m != last {
+		out = append(out, m)
 	}
 	return out
 }
@@ -1282,16 +1305,18 @@ func definitionValues(text string) []nsv {
 			out = append(out, nsv{nsValue, v})
 		}
 	}
-	for _, f := range fields(normText(text)) {
-		f = trimPunct(f)
-		if identifierLike(f) {
-			add(f)
-			if c := compact(f); c != f && len(c) >= minValueLen {
-				add(c)
+	for _, text := range escapeReadings(text) {
+		for _, f := range fields(normText(text)) {
+			f = trimPunct(f)
+			if identifierLike(f) {
+				add(f)
+				if c := compact(f); c != f && len(c) >= minValueLen {
+					add(c)
+				}
 			}
-		}
-		if h := urlHost(f); h != "" {
-			add(h)
+			if h := urlHost(f); h != "" {
+				add(h)
+			}
 		}
 	}
 	return out

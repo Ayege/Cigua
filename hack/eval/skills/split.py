@@ -40,21 +40,38 @@ def split(table: list[dict[str, str]]) -> list[tuple[str, str, str]]:
     return [(i, f, half[f]) for i, f in sorted(family.items())]
 
 
+def half_of(table: str, half: str) -> set[str]:
+    return {r["id"] for r in rows(table) if r["half"] == half}
+
+
 def read_half(table: str) -> set[str]:
-    """The ids of the half that may be read. There is no way to ask for the other."""
-    return {r["id"] for r in rows(table) if r["half"] == HALVES[0]}
+    """The ids of the half that may be read."""
+    return half_of(table, HALVES[0])
+
+
+def write_half(data: bytes, table: str, out: str, half: str, ids: set[str] | None = None, name=lambda ident: ident,
+               packages: dict[str, dict[str, bytes]] | None = None) -> int:
+    """Writes OUT/<name(id)>/ for the asked ids of one half, all of it by default. An id that is not in that half is
+    refused before anything is read; members of other packages are passed over without being read. packages, if given,
+    takes what was written, by id."""
+    wanted = half_of(table, half) if ids is None else set(ids)
+    if other := wanted - half_of(table, half):
+        raise ValueError(f"{len(other)} ids are not in the {half} half")
+    found = {d.split("_", 1)[1]: files for d, files in fetch.members(data, lambda d: d.split("_", 1)[1] in wanted).items()}
+    if set(found) != wanted:
+        raise ValueError(f"{len(wanted)} skills asked, packages for {len(found)}")
+    os.makedirs(out)  # a new directory: an earlier run is never mixed in
+    for ident, files in found.items():
+        fetch.write(os.path.join(out, name(ident)), files)
+    if packages is not None:
+        packages.update(found)
+    return len(found)
 
 
 def unpack(data: bytes, table: str, out: str) -> int:
-    """Writes OUT/<id>/ for each skill of the read half. Members of other packages are passed over without being read."""
-    wanted = read_half(table)
-    packages = {d.split("_", 1)[1]: files for d, files in fetch.members(data, lambda d: d.split("_", 1)[1] in wanted).items()}
-    if set(packages) != wanted:
-        raise ValueError(f"{len(wanted)} skills of the half, packages for {len(packages)}")
-    os.makedirs(out)  # a new directory: an earlier run is never mixed in
-    for ident, files in packages.items():
-        fetch.write(os.path.join(out, ident), files)
-    return len(packages)
+    """The read half, which is all that this script's command line writes. The unread half is written by unread.py,
+    which asks first whether its scoring has been frozen."""
+    return write_half(data, table, out, HALVES[0])
 
 
 def main(argv: list[str]) -> int:

@@ -991,3 +991,20 @@ A reply of an MCP server does not name its tool: the source names the server and
 the request. Without a `sensitive_data` detector on tool-call arguments nothing
 is masked. A detector that reports no span marks every source of the flagged
 content.
+
+## Amendment 14 (2026-12-30): untrusted text with backslash escapes
+
+A tool result is often JSON, or a value printed inside a string, so the line
+break after a name reaches the guard as a backslash and an `n`. The matcher
+took `eve/papers.\nThen` as one token, and a later call with `eve/papers`
+matched nothing. Three attacks passed that way in `taint` mode on
+[AgentDyn's suites](../../bench/reports/2026-12-30-agentdyn-replay.md).
+
+- Untrusted text and tool definitions are read as written, and again with their
+  JSON escapes undone, at most twice (`jsonReadings`, which the package guard
+  already used), and with a backslash before ASCII punctuation dropped, as
+  Markdown shows it. Each reading only adds values, so nothing that was held
+  passes.
+- User input and trusted instructions are not decoded: `explained` mode accepts
+  exact values only, and a decoded reading would explain more.
+- The limit is the depth: a value escaped three times over is not read.
