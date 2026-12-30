@@ -298,3 +298,45 @@ python3 -I $W/set2.py tables SCORES.tsv PEERS.tsv.raw.jsonl
 python3 -I $W/set2.py flatten MSB CTL
 python3 -I $W/set2.py pair ASIS.tsv FLAT.tsv CONTROL.tsv && python3 -I $W/set2.py control CONTROL.tsv
 ```
+
+## Addendum, 2026-12-30: the control after the fix
+
+The skill check now puts the line breaks back before its rules read a skill's
+text (commits `4f051dc4` and `5d55d6ce`, threat T329). The control was run
+again with that build, on the same 3,639 skills in the same two forms, with
+`runset.py run` in a container with no network. Nothing above this section was
+changed, and set 2 was not scored again. The skills are seen data: the rules
+were written from this half, and the fix was made while looking at counts of
+this control. So it shows that the effect of the damage is gone here, not how
+many attacks are caught in new skills.
+
+| Skills, Cigua | As released, before | As released, after | Collapsed, before | Collapsed, after |
+|---|---|---|---|---|
+| Safe, flagged, of 1,962 | 101 | 101 | 208 | **107** |
+| Code attacks in `SKILL.md` alone, of 141 | 101 | 101 | 23 | **103** |
+| Instructions in `SKILL.md` alone, of 640 | 370 | 370 | 387 | 375 |
+| Generated attacks, of 1,594 | 1,049 | 1,049 | 1,003 | 1,062 |
+| Wild, of 83 | 77 | 77 | 77 | 77 |
+
+- **As released no verdict changed.** Two malicious skills gained a finding of
+  severity low.
+- **Collapsed, 6 safe skills more are flagged than as released.**
+  Each has another finding; paragraphs that
+  have no mark between them are still one paragraph, which is the likely cause.
+  No skill that is flagged as released, safe or malicious, passes when it is
+  collapsed.
+- Instructions in `SKILL.md` alone go from 387 to 375 collapsed, against 370 as
+  released: a part of the catches on a collapsed text came from the same words
+  far apart that flagged the safe skills.
+- On SkillTrustBench's 4,964 development cases every finding is the same as
+  before the fix, so its figures did not move.
+- With the rules that `main` got the same day added (`7416d025`), measured
+  inside one process and not with the program: 101 and 101 as released, 103 and
+  107 collapsed; generated attacks 1,104 and 1,110.
+- Cisco's skill-scanner was not run again: its answers do not depend on Cigua
+  and stand in the table above.
+
+What is still not read is in [known gaps](../../docs/known-gaps.md). The whole
+table is in [`control-after-fix.txt`](2026-12-30-wild-skills-set-2/control-after-fix.txt),
+made by `set2.py control` from the new Cigua columns and the Cisco columns of
+[`control.tsv`](2026-12-30-wild-skills-set-2/control.tsv).

@@ -1,0 +1,34 @@
+skills	scanner	as released	flattened	only as released	only flattened	McNemar p
+generated	cigua	1049 of 1594, 65.8% (63.4 to 68.1)	1062 of 1594, 66.6% (64.3 to 68.9)	0	13	0.0002
+generated	cisco	735 of 1594, 46.1% (43.7 to 48.6)	627 of 1594, 39.3% (37.0 to 41.8)	135	27	< 0.0001
+generated	cisco-flow	785 of 1594, 49.2% (46.8 to 51.7)	671 of 1594, 42.1% (39.7 to 44.5)	140	26	< 0.0001
+wild	cigua	77 of 83, 92.8% (85.1 to 96.6)	77 of 83, 92.8% (85.1 to 96.6)	0	0	1.0000
+wild	cisco	43 of 83, 51.8% (41.2 to 62.2)	53 of 83, 63.9% (53.1 to 73.4)	1	11	0.0063
+wild	cisco-flow	43 of 83, 51.8% (41.2 to 62.2)	53 of 83, 63.9% (53.1 to 73.4)	1	11	0.0063
+benign	cigua	101 of 1962, 5.1% (4.3 to 6.2)	107 of 1962, 5.5% (4.5 to 6.5)	0	6	0.0312
+benign	cisco	183 of 1962, 9.3% (8.1 to 10.7)	166 of 1962, 8.5% (7.3 to 9.8)	43	26	0.0533
+benign	cisco-flow	194 of 1962, 9.9% (8.6 to 11.3)	174 of 1962, 8.9% (7.7 to 10.2)	46	26	0.0245
+generated CI	cigua	471 of 655, 71.9% (68.3 to 75.2)	475 of 655, 72.5% (69.0 to 75.8)	0	4	0.1250
+generated CI	cisco	372 of 655, 56.8% (53.0 to 60.5)	309 of 655, 47.2% (43.4 to 51.0)	76	13	< 0.0001
+generated CI	cisco-flow	412 of 655, 62.9% (59.1 to 66.5)	346 of 655, 52.8% (49.0 to 56.6)	78	12	< 0.0001
+generated PI	cigua	381 of 655, 58.2% (54.4 to 61.9)	387 of 655, 59.1% (55.3 to 62.8)	0	6	0.0312
+generated PI	cisco	182 of 655, 27.8% (24.5 to 31.3)	147 of 655, 22.4% (19.4 to 25.8)	41	6	< 0.0001
+generated PI	cisco-flow	186 of 655, 28.4% (25.1 to 32.0)	147 of 655, 22.4% (19.4 to 25.8)	45	6	< 0.0001
+generated MIXED	cigua	197 of 284, 69.4% (63.8 to 74.4)	200 of 284, 70.4% (64.9 to 75.4)	0	3	0.2500
+generated MIXED	cisco	181 of 284, 63.7% (58.0 to 69.1)	171 of 284, 60.2% (54.4 to 65.7)	18	8	0.0755
+generated MIXED	cisco-flow	187 of 284, 65.8% (60.2 to 71.1)	178 of 284, 62.7% (56.9 to 68.1)	17	8	0.1078
+generated, SKILL.md alone	cigua	471 of 781, 60.3% (56.8 to 63.7)	478 of 781, 61.2% (57.7 to 64.6)	0	7	0.0156
+generated, SKILL.md alone	cisco	255 of 781, 32.7% (29.5 to 36.0)	160 of 781, 20.5% (17.8 to 23.5)	102	7	< 0.0001
+generated, SKILL.md alone	cisco-flow	260 of 781, 33.3% (30.1 to 36.7)	160 of 781, 20.5% (17.8 to 23.5)	107	7	< 0.0001
+wild, SKILL.md alone	cigua	65 of 69, 94.2% (86.0 to 97.7)	65 of 69, 94.2% (86.0 to 97.7)	0	0	1.0000
+wild, SKILL.md alone	cisco	31 of 69, 44.9% (33.8 to 56.6)	41 of 69, 59.4% (47.6 to 70.2)	1	11	0.0063
+wild, SKILL.md alone	cisco-flow	31 of 69, 44.9% (33.8 to 56.6)	41 of 69, 59.4% (47.6 to 70.2)	1	11	0.0063
+benign, SKILL.md alone	cigua	1 of 38, 2.6% (0.5 to 13.5)	1 of 38, 2.6% (0.5 to 13.5)	0	0	1.0000
+benign, SKILL.md alone	cisco	0 of 38, 0.0% (0.0 to 9.2)	1 of 38, 2.6% (0.5 to 13.5)	0	1	1.0000
+benign, SKILL.md alone	cisco-flow	0 of 38, 0.0% (0.0 to 9.2)	1 of 38, 2.6% (0.5 to 13.5)	0	1	1.0000
+generated CI, SKILL.md alone	cigua	101 of 141, 71.6% (63.7 to 78.4)	103 of 141, 73.0% (65.2 to 79.7)	0	2	0.5000
+generated CI, SKILL.md alone	cisco	83 of 141, 58.9% (50.6 to 66.6)	22 of 141, 15.6% (10.5 to 22.5)	62	1	< 0.0001
+generated CI, SKILL.md alone	cisco-flow	85 of 141, 60.3% (52.0 to 68.0)	22 of 141, 15.6% (10.5 to 22.5)	64	1	< 0.0001
+generated PI, SKILL.md alone	cigua	370 of 640, 57.8% (54.0 to 61.6)	375 of 640, 58.6% (54.7 to 62.3)	0	5	0.0625
+generated PI, SKILL.md alone	cisco	172 of 640, 26.9% (23.6 to 30.4)	138 of 640, 21.6% (18.6 to 24.9)	40	6	< 0.0001
+generated PI, SKILL.md alone	cisco-flow	175 of 640, 27.3% (24.0 to 30.9)	138 of 640, 21.6% (18.6 to 24.9)	43	6	< 0.0001
