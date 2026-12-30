@@ -185,8 +185,10 @@ on, and the losses are published too.
 
 - **Model files.** Cigua catches about as many malicious model repositories
   as modelscan (52 of 56 new ones, against 55, then 28 of 28 each) and more
-  than picklescan (44 and 25). It raises more false alarms than either: 0.4%
-  of the newest safe files, against 0.1% and none.
+  than picklescan (44 and 25). On the newest safe files it flags as many as
+  either, 9 of 3,287 (0.3%, 2 of them attacks): that meets the aim of 3 in
+  1,000 by one file, and the interval reaches 0.52%
+  ([round 8](bench/reports/2026-12-30-fresh-model-files-round-8.md)).
 - **MCP servers.** Level with Cisco's mcp-scanner on poisoned tool
   descriptions, with far fewer false alarms on genuine servers. Both miss
   attacks that are worded freely.
@@ -212,7 +214,7 @@ on, and the losses are published too.
   read by hand. The two skill benchmarks come with their own labels.
 - The "best other scanner" column gives that scanner's best setting on each
   row.
-- Numbers are as of 2026-12-29. A fix still in progress counts only once it
+- Numbers are as of 2026-12-30. A fix still in progress counts only once it
   is scored.
 
 ### Model files
@@ -221,9 +223,9 @@ on, and the losses are published too.
 |---|---|---|---|
 | Malicious model repositories caught, of 56 new ones ([report](bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
 | The same, 28 further ones ([round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 28 | modelscan 28 (picklescan 25) | Level |
-| Safe model files flagged, of 3,394 new ones, the newest round ([round 7](bench/reports/2026-12-29-fresh-model-files-round-7.md)) | 16 (0.5%; 2 of them hold an attack, without them 14, 0.4%; a third attack in the set is missed) | modelscan 8 (0.2%), picklescan 9 (0.3%), each with a verdict on about half of the files | Behind |
-| The same in the round before, of 1,126 ([round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 5 (0.4%) | picklescan 0, modelscan 1 (0.1%) | Behind |
-| The same in the three rounds before that, of 3,186 ([round 2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](bench/reports/2026-12-21-fresh-model-files-round-3.md), [round 5](bench/reports/2026-12-28-fresh-model-files-round-5.md)) | 37 (1.2%) | modelscan 10 (0.3%), picklescan 11 (0.3%) | Behind |
+| Safe model files flagged, of 3,287 new ones, the newest round ([round 8](bench/reports/2026-12-30-fresh-model-files-round-8.md)) | 9 (0.3%; 2 of them hold an attack, without them 7, 0.2%) | modelscan 9 and picklescan 9 (0.3%), each with a verdict on about half of the files | Level |
+| The same in the round before, of 3,394 ([round 7](bench/reports/2026-12-29-fresh-model-files-round-7.md)) | 16 (0.5%) | modelscan 8 (0.2%), picklescan 9 (0.3%) | Behind |
+| The same in the four rounds before that, of 4,312 ([round 2](bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](bench/reports/2026-12-21-fresh-model-files-round-3.md), [round 5](bench/reports/2026-12-28-fresh-model-files-round-5.md), [round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 42 (1.0%) | modelscan 11 (0.3%), picklescan 11 (0.3%) | Behind |
 
 ### MCP servers
 
@@ -312,11 +314,13 @@ and its report disagree.
   ([fix round 5](bench/reports/2026-12-29-malskillbench-round-5.md)); the
   aim of at most 1 in 100 was missed and is replaced, for now, by this
   measured rate.
-- **Model files:** 16 of 3,394 new safe files flagged, against an aim of 3
-  in 1,000; 2 of the 16 hold an attack, and a third attack in the set is
-  missed ([round 7](bench/reports/2026-12-29-fresh-model-files-round-7.md)).
-  All 28 new malicious repositories of the round before were caught, level
-  with modelscan
+- **Model files:** 9 of 3,287 new safe files flagged (0.3%, 0.1 to 0.5), as
+  many as picklescan and modelscan; 2 of the 9 hold an attack. The aim of 3
+  in 1,000 is met by the point estimate, by one file, and not by the upper
+  limit of 0.52%
+  ([round 8](bench/reports/2026-12-30-fresh-model-files-round-8.md)).
+  All 28 new malicious repositories of round 6 were caught, level with
+  modelscan
   ([round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)).
 
 Not drawn, because they are not first looks or are older:
@@ -336,8 +340,8 @@ before).
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/model-files-round-7-dark.svg">
-  <img src="docs/assets/charts/model-files-round-7.svg" alt="Bar chart. Safe model files flagged in round 7, of 3,394: Cigua 16 (0.5%, 95% interval 0.3 to 0.8), Cigua's scanner of round 6 19 (0.6%), picklescan 9 (0.3%), modelscan 8 (0.2%). Malicious repositories caught in round 6, of 28: Cigua 28, modelscan 28, ModelAudit 27, picklescan 25, fickling 6." width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/model-files-round-8-dark.svg">
+  <img src="docs/assets/charts/model-files-round-8.svg" alt="Bar chart. Safe model files flagged in round 8, of 3,287: Cigua 9 (0.3%, 95% interval 0.1 to 0.5), Cigua's scanner of round 7 16 (0.5%), picklescan 9 (0.3%), modelscan 9 (0.3%). Malicious repositories caught in round 6, of 28: Cigua 28, modelscan 28, ModelAudit 27, picklescan 25, fickling 6." width="800">
 </picture>
 
 ### Progress on the practice data
@@ -709,7 +713,7 @@ each one in full, with its numbers and where it is tracked.
 | **The skill check misses many malicious skills** | On a fourth look at MalSkillBench's held-out half it catches 66.1% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 55.5% of wild ones (Cisco 62% to 63%) and 50% of those written only as instructions. Where the harm is in code it catches 71%, against 79% for agent-audit. These figures are of the rules of fix round 4. The half was looked at before and comes from the generator the rules were written against, so a benchmark from another source may give less. |
 | **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
 | **The skill check raises false alarms** | Of 559 published skills from 60 repositories no rule had seen, 25 fail the gate (4.5%) and 14 of them are false alarms (2.5%). Three rounds of single fixes did not lower that rate on new skills. Whether a finding that rests on words alone should stay below the gate is undecided. |
-| **Model-file scanning raises false alarms** | 0.4% of new safe files fail the gate in the newest round (14 of 3,391, 0.25% to 0.69%, after 3 files that hold an attack are taken out), against 1.2% in the older rounds and an aim of 0.3%, which is missed. picklescan and modelscan each flag 8 safe files of the same set (0.2%). One harmless name, `typing.Any`, causes 5 of the 14. TorchScript archives (3 of 37 in the round before) and scikit-learn files that hold any function (`FunctionTransformer`) fail more often. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
+| **Model-file scanning raises false alarms** | 0.3% of new safe files fail the gate in the newest round (9 of 3,287, 0.14% to 0.52%; 7 of 3,285 without 2 files that hold an attack), as many as picklescan and modelscan flag. The aim of 3 in 1,000 is met by one file and not by the upper limit. Chat templates that look up a table by a computed key still fail closed (4 of the 9), as do saved `datasets` objects and one part of a split file. TorchScript archives (3 of 37 in round 6) and scikit-learn files that hold any function (`FunctionTransformer`) fail more often. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
 | **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
 | **Chat-template scan** | A template that takes attribute names from chat messages, one per subscript, is not reported. A genuine template can be flagged high. |
 | **The opt-in skill judge can still send some secrets** | It redacts what the secret rules match and tokens that look random, and holds back files with a secret finding. A passphrase, a short token, or a split or encoded key, in a file that no rule reports, still leaves with the skill. |

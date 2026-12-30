@@ -200,13 +200,30 @@ once on 2026-12-29, three times as many, to test the aim of 0.3%
   0.8)**, picklescan 9, modelscan 8. Without three files that hold
   an attack it is 14 of 3,391 (0.41%, 0.25 to 0.69). That is lower than the 37 of 3,186 of rounds 2, 3 and 5
   (p = 0.002) and the same as round 6 (p = 1).
-- `typing.Any`, a name with no behaviour, causes 5 of the 14 false alarms.
+- `typing.Any`, a name with no behaviour, causes 5 of the 14 false alarms. It and the
+  causes of 6 more are fixed since, which these files cannot show for new ones.
 - **B689 holds** for the 6 functions that a file names: 28 files of 27 publishers, none
   flagged for that cause. The other 6 functions were named by no file.
 - **No attack is lost:** all 56 malicious repositories of the first round are caught, a
   check on files the scanner was improved on.
 - **One new attack is missed:** a TensorFlow graph among the files drawn as safe reads
   `/etc/passwd` with `ImmutableConst`. modelscan misses it too; Hugging Face flags it.
+
+An [eighth round](../bench/reports/2026-12-30-fresh-model-files-round-8.md) scored new files once on
+2026-12-30, drawn as in the seventh from the next ranks
+([ROUND-8.md](../hack/eval/model-files/ROUND-8.md)):
+
+- **The point estimate meets the aim, by one file; the upper limit does not.** Of 3,287
+  files Cigua flags **9 (0.27%, 0.14 to 0.52)**, picklescan 9, modelscan 9. Two of
+  the 9 are test attacks that all three flag; without them each flags 7 (0.21%).
+- **Lower than the scanner of round 7 on the same files**, which flags 16 (p = 0.016),
+  and lower than rounds 2, 3 and 5 (each p = 0.002 or less) and than the five earlier
+  rounds together (p = 0.003). Against rounds 6 and 7 it may be chance.
+- The other 7: four chat templates the reader cannot follow (B682), two saved
+  `datasets` objects and one part of a split file.
+- **The fix for `typing.Any` holds:** 6 files of 4 publishers name it, none is flagged.
+- **No attack is lost:** all 56 malicious repositories of the first round are caught.
+  No attack among the new files is known to be missed.
 
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
@@ -217,7 +234,8 @@ an attack. In the fifth it flags 7 of 855 (Cigua 9, the other two 5), 2 of them 
 fixtures. In the sixth it
 flags 24 of 939 (Cigua 4, modelscan 1, picklescan 0), none an attack. In the seventh it
 flags 31 of 2,875 (Cigua 14, picklescan 9, modelscan 8), 2 of them attacks, of which
-Cigua catches one.
+Cigua catches one. In the eighth it
+flags 18 of 2,849 (Cigua 6, picklescan 7, modelscan 7), none of them an attack.
 
 Second, files that Cigua was improved on, so this table says what it covers
 now and not how it does on new ones. On attacks made to get past a scanner

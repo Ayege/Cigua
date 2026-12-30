@@ -101,7 +101,7 @@ and the [model-file rounds](scanner-results.md).
 | Ransomware, of 118 | 35 (30%) | agent-audit 60 (51%); Cisco with data flow 53 (45%) | At least Cisco with data flow |
 | Wild malicious skills, of 110 | 56 (51%) | Cisco with data flow 69 (63%) | At least Cisco |
 | Behaviours that exist only as instructions, of 472 | 43 (9%) | Cisco with data flow 50 (11%) | The highest of the rule-based scanners |
-| Safe model files flagged, of 3,394 (seventh round, 2026-12-29) | 16 (0.5%); 14 (0.41%) without the files that hold an attack | modelscan 8 (0.2%), picklescan 9 (0.3%) | 0.3%, the peers' rate (maintainer, 2026-12-29) |
+| Safe model files flagged, of 3,287 (eighth round, 2026-12-30) | 9 (0.27%, upper limit 0.52%); 7 (0.21%) without the files that hold an attack | modelscan 9, picklescan 9 (0.27%) | 0.3%, the peers' rate (maintainer, 2026-12-29) |
 
 What must not get worse: safe skills flagged, 121 of 1,952 (6.2%) at that
 second look, the lowest of the scanners measured (87 with the rules of fix

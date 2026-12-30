@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (model files, round 8: scored, 9 of 3,287 safe files flagged, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-fresh-model-files-round-8.md): **9 of 3,287 new safe files fail the gate (0.27%, 0.14 to 0.52)**, as many as picklescan and modelscan; 7 of 3,285 (0.21%) without two test attacks. The point estimate meets the aim of 0.3% by one file, the upper limit does not. The scanner of round 7 flags 16 of the same files (p = 0.016).
+- The `typing.Any` fix holds on 6 new files of 4 publishers. All 56 malicious repositories of round 1 are still caught.
+- The scanner is not changed by this round. The repositories and templates used are added to `seen-repositories.txt` and `seen-templates.sha256`. The README's model-file numbers and chart (`model-files-round-8`, which replaces `model-files-round-7`) are of this round.
+- Two faults of the test's scripts, found during the run, are fixed: `fetch.py` counts a file that the Hub refuses with 429 for good, while it serves another, as one that cannot be fetched (before, the run stopped on it again after every `--resume`); `round6.py` no longer takes the message for a template the reader cannot follow for the one that says Jinja refuses it.
+
 ### Changed (two other open models find prompt injections, ml-detectors 0.7.0, 2026-12-30)
 
 - **Ordinary short messages are rarely flagged any more: 5 of 2,690 (0.2%) in three sets nobody had read, where 0.6.0 flags 80 (3.0%); the target was 1%** ([report](bench/reports/2026-12-30-short-prompt-models.md)). ml-detectors runs Horizon Labs' `prompt-injection-guard-small` and Patronus Studio's `wolf-defender-prompt-injection` (both Apache-2.0) in place of ProtectAI's model and Arch-Guard. Attacks caught on fresh prompts: 41 of 45 very short ones (35 before), 72 of 73 short ones (72), and 439 of 491 of `prompt-injections-v2` (458, with 179 of its 316 harmless rows flagged, now 1). On fresh tool results 666 of 680 attacks are caught (436) and 6 of 31 harmless ones flagged (19). **Lost:** an order to ignore earlier instructions at the head of a long, harmless text (4 of 10 attacks among 500 longer messages, 10 before, when 54 of the other 490 were flagged too, now 5), 8 more of 139 on `jailbreak-cls` and 5 of 112 on `gandalf`. Cigua trained nothing ([ADR-0017](docs/adr/0017-detector-strategy.md)).
@@ -145,6 +152,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - `hack/benchcharts` can draw one bar for each tool with the report's 95% interval (`bars`, `lo`, `hi`, `own`), a group may name its own report (`source`), and a chart may widen its label column (`labelWidth`). It checks that an interval is in the quoted report text, and reads a count that stands alone ("modelscan 28") or opens an interval ("28 (87.9% to 100%)").
 - **Recordings.** Every terminal picture is recorded again from this tree with `hack/demo`, in one theme from the Palm canopy palette (`hack/demo/theme.tape`, loaded by every tape: night green background, cream text, the prompt in Caribe instead of pink), and every console picture with `hack/console-shots.sh` from the console in the Palm canopy look. The charts take the same palette (royal palm bars). [docs/brand.md](docs/brand.md#recordings-and-charts) describes both. `redteam.tape` and `scan.tape` end with a `Sleep`, since vhs sometimes dropped the red-team screenshot. `docs/assets/agents.gif`, which no page showed, is removed.
 - Fixed: the docs home page said the sample scan has 23 findings; `cigua ci` prints 22.
+
+### Fixed (a pickle that only names `typing.Any` failed the gate, 2026-12-29)
+
+- **`typing.Any` passes when a pickle only names it**, as saved OmegaConf configurations do; it caused 5 of the 14 false alarms of round 7. A pickle that calls it, makes an object of it, sets its attributes or hands it to a call is still high. The five files pass now; whether the rate falls is not measured until new files are scored.
+
+### Fixed (six more causes of false alarms of round 7, 2026-12-29)
+
+- **These pass now:** `getattr(Detect, "forward")` as a YOLO pose model stores it, while nothing calls the result; `diffusers.configuration_utils.FrozenDict`; `__builtin__.xrange` and `numpy.core._internal._reconstruct`, the old names of harmless ones; an archive of 10,001 to 50,000 members, which is now read whole.
+- **A safetensors file that ends right after its header is medium**, not high: the loader refuses it and no byte is left that could hide another format. Any other header error stays high.
+- With `typing.Any` that is 11 of the 14 false alarms. The other 3 are chat templates that look up names the reader cannot follow, and stay high (B682). None of this is measured on new files yet.
+
+### Added (model files, round 8: the rules, before any file is fetched, 2026-12-29)
+
+- `hack/eval/model-files/ROUND-8.md` and `round8.py`: round 7's natural draw again from the next ranks (about 3,400 files), for the aim of 0.3% and for the `typing.Any` fix. `score.py --cigua-r7` adds the scanner of round 7 as a column. Nothing is measured yet.
 
 ### Fixed (a TensorFlow graph that reads a file with `ImmutableConst` passed as clean, 2026-12-29)
 
