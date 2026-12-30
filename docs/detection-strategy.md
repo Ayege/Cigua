@@ -207,9 +207,13 @@ nothing is measured; the third is proposed.
    install a program from an outside address first.
    **Rules after it, frozen 2026-12-30** ([report](../bench/reports/2026-12-30-wild-attack-rules.md)):
    set 1 was split by campaign into a half to read and a half to test. Nine
-   rules came of the first; the second is not scored yet. On seen data no
-   attack is lost and no more safe skills are flagged, and five of the nine
-   find nothing there, so only the second half can say what they are worth.
+   rules came of the first. On seen data no attack is lost and no more safe
+   skills are flagged, and five of the nine find nothing there.
+   **The second half, scored 2026-12-30**
+   ([report](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md), a
+   second look at set 1): 1 of 28 with the nine rules and without them,
+   against 8 for Cisco's skill-scanner with data flow. The round is missed,
+   and rules written from known campaigns did not reach other ones.
 2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
    accepted 2026-12-29): content digests, near copies and addresses of known
    campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).

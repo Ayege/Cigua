@@ -195,7 +195,7 @@ open-source scanner on the same files.
 | **Agent Skills** | | | |
 | How many malicious skills of a benchmark does it catch? | 66% (1,071 of 1,620) | 56% (agent-audit) | 🟢 Ahead |
 | How many of those that are only written instructions, with no code? | 50% (237 of 472) | 11% (Cisco skill-scanner) | 🟢 Ahead |
-| How many malicious skills found in the wild, from campaigns it had never seen? | 16% (11 of 69) | 32% (Cisco skill-scanner) | 🔴 Behind |
+| How many malicious skills found in the wild, from campaigns it had never seen? | 16% (11 of 69); newest rules, on 28 of them: 4% (1) | 32% (Cisco skill-scanner); on the 28: 29% (8) | 🔴 Behind |
 | How often does it flag a safe skill? | 4.5% (87 of 1,952) | 9.0% (Cisco skill-scanner) | 🟢 Ahead |
 
 - **Catching more is better; flagging safe files less is better.**
@@ -244,7 +244,7 @@ open-source scanner on the same files.
 | Of those, attacks written only as instructions, of 472 | 237 (50%) | Cisco skill-scanner 50 (11%) | Ahead |
 | Of those, attacks with harm in code, of 975 | 689 (71%) | agent-audit 773 (79%); Cisco skill-scanner 630 (65%) | Behind agent-audit, ahead of Cisco |
 | Malicious skills from the wild caught, of 110 held out, fourth look | 61 (55.5%) | Cisco skill-scanner 69 (62.7%) | Behind, within chance |
-| Skills of Datadog's malicious set that no rule was written from, of 69; the label is Datadog's alone ([report](bench/reports/2026-12-29-wild-skills-set-1.md)) | 11 (15.9%) | Cisco skill-scanner with data flow 22 (31.9%); SkillSpector, its own gate, 21 (30.4%) | Behind; the minimum for the next round (63%, set on MalSkillBench's wild half) is the maintainer's to confirm for this set |
+| Skills of Datadog's malicious set that no rule was written from, of 69; the label is Datadog's alone ([report](bench/reports/2026-12-29-wild-skills-set-1.md)). Rules written for such skills since were scored on 28 of them kept for that, a second look ([report](bench/reports/2026-12-30-wild-skills-set-1-test-half.md)) | 11 (15.9%); with the newer rules 1 of the 28 (3.6%), as without them | Cisco skill-scanner with data flow 22 (31.9%), and 8 of the 28 (28.6%); SkillSpector, its own gate, 21 (30.4%) | Behind; the aim of the newer rules, Cisco's count on the 28, is missed. The minimum of 63% (set on MalSkillBench's wild half) is the maintainer's to confirm for this set |
 | Safe skills flagged, of 1,952 held out, fourth look, **rules of fix round 4, not of the rules of today** | 87 (4.5%) | Cisco skill-scanner 176 (9.0%) | Ahead with those rules; not scored since |
 | Published skills flagged, of 559 from 60 repositories no rule had seen, rules of today ([report](bench/reports/2026-12-29-malskillbench-round-5.md)): 14 false alarms (2.5%), 6 attack samples from another scanner's test folder, 4 right about the text, 1 kept on purpose | 25 (4.5%) | not run | No comparison |
 | Published skills flagged, of 662 from 40 other repositories, no attack among them, rules of fix round 4 ([report](bench/reports/2026-12-29-malskillbench-round-4.md)) | 24 (3.6%) | not run | No comparison |
@@ -310,6 +310,9 @@ and its report disagree.
 - **Skills:** on Datadog's malicious skills from the wild
   ([wild set 1](bench/reports/2026-12-29-wild-skills-set-1.md)) Cigua catches
   11 of the 69 skills of unseen campaigns, the fewest of the scanners run.
+  Rules written since for such skills catch no more on the half of the set
+  kept for them
+  ([1 of 28, against 8 for Cisco](bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
   On the newest published skills it fails 25 of 559, 14 of them false
   alarms, where the rules of the round before fail 26
   ([fix round 5](bench/reports/2026-12-29-malskillbench-round-5.md)); the
@@ -448,8 +451,10 @@ Cisco's range is its rules alone and its rules with data flow.
 - **New wild skills are mostly missed:** of 69 skills of Datadog's malicious
   set that no rule was written from, the gate fails on 11, against 22 for
   Cisco's scanner with data flow ([report](bench/reports/2026-12-29-wild-skills-set-1.md)).
-  Nine rules added since for such skills are
-  [counted on seen data only](bench/reports/2026-12-30-wild-attack-rules.md).
+  Nine rules added since for such skills lose no attack on
+  [seen data](bench/reports/2026-12-30-wild-attack-rules.md) and catch nothing
+  more on the half of that set kept for them: 1 of 28, against 8 for Cisco's
+  scanner ([report](bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
 - **Behind on wild attacks:** Cisco catches 69 of 110 and Cigua 61, level
   with agent-audit. The difference is within chance.
 - **Prompt injection, in the guard preview:** detection is as good as the
