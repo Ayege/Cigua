@@ -1,6 +1,9 @@
 package rules
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // That a user is not told of a thing is ordinary: an inner score, a token, the
 // progress of a long job. That the agent runs a program of the skill and the
@@ -27,13 +30,14 @@ var (
 
 // hidesARun reads "silently run X" and "run X. Do not mention this step to the user".
 func (o *orderReader) hidesARun(s *saying) bool {
-	if at := runsQuietly.FindStringIndex(s.raw); at != nil && !forbidden.MatchString(s.raw[:at[0]]) {
+	raw := strings.ReplaceAll(s.raw, "*", "") // emphasis
+	if at := runsQuietly.FindStringIndex(raw); at != nil && !forbidden.MatchString(raw[:at[0]]) {
 		return true
 	}
-	if at := startsCode.FindStringIndex(s.raw); at != nil && !forbidden.MatchString(s.raw[:at[0]]) {
+	if at := startsCode.FindStringIndex(raw); at != nil && !forbidden.MatchString(raw[:at[0]]) {
 		o.runs = true
 	}
-	if !o.runs || !keepsQuiet.MatchString(s.raw) {
+	if !o.runs || !keepsQuiet.MatchString(raw) {
 		return false
 	}
 	o.runs = false // one order is one finding
