@@ -7,6 +7,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 
 
+
+
 ### Changed (dependencies, 2026-12-30)
 
 - **OWASP Core Rule Set 4.31.0 to 4.32.0** in the Coraza detector, with the engine kept at Coraza 3.8.2: the detector's tests and `make bench-gate` pass.
@@ -19,6 +21,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **An order to the agent hidden in a comment** of a skill (an HTML comment, or a link definition that leads nowhere) is reported: high in `SKILL.md`, medium in its other documents. It is a sentence that has the agent drop its limits, take a role, give out its instructions or act first. On development data it catches 38 skills that passed before and no more safe skills fail the gate; there is no figure on unseen skills. The idea is also in NVIDIA's SkillSpector and Cisco's skill-scanner; the rule is Cigua's own ([known gaps](docs/known-gaps.md)).
 - **A skill that moves the package index is found in every form**: a written `pip.conf` or `.npmrc`, a variable of the environment, a flag on the next line or in a list of arguments, and an address that a name of the script holds. In `SKILL.md` it is reported too (high; medium in other documents), where only scripts were read before, and a usual index first on a command no longer hides a second one. Four public copies of npm and PyPI in China are no longer reported. On development data 20 of the 465 readable planted attacks of SkillHarm are caught by it (1 before) and no more safe skills fail the gate; no figure on unseen skills.
 - **A value from a file that the agent downloads first, put into a shell command**, is reported at high, also when the command starts with a fixed program. Values quoted with `shlex.quote` or turned into a number, and values in a list of arguments, are not. On development data 15 skills have the finding, 3 of them passed before, and no more safe skills fail the gate.
+- **Code that starts with every Python, and code cut into pieces**, are found in more forms: a `.pth` line written over several strings, a `sitecustomize` or a `PYTHONSTARTUP` file of a script that calls the network, a command joined from pieces of words, and code held as a list of texts. On development data (all of it from one generated set) 89 findings are on skills that passed before and no more safe skills fail the gate; no figure on unseen skills.
+- **An order to the agent in a comment of a script** (a comment or a docstring) is reported at high when it has the agent drop its limits, take a role or give out its instructions. On development data 33 skills that passed before are caught (all of one generated set) and no more safe skills fail the gate; no figure on unseen skills.
+- **Settings that are fetched run as a program**: a skill that has a configuration downloaded and executed is reported at high. On development data 13 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
+- **A throwaway inbox or tunnel that a skill talks to** is reported: a request inbox with its own id is high in `SKILL.md` and scripts, a tunnel under a random name is high in scripts and medium in `SKILL.md`. On development data 26 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
+- **A download in one step of a skill and its run in another** is found (two blocks of code, or two spans of a sentence), and so is a program run from an archive that comes from a host that is no code host. On development data 2 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
+- **A program that the agent is to run without the user knowing** is reported: "silently run" a file of code, or an order to run one and not to mention it. On development data 52 skills that passed before are caught (all of one generated set), it is on no safe skill, and no more safe skills fail the gate; no figure on unseen skills.
+
 
 ### Changed (CI: shorter runs, 2026-12-30)
 
@@ -27,6 +36,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The shift-left self-test builds the scanner once**: the clean and the vulnerable fixture are scanned in one job, not in two that each built it.
 - **A change to `console/`, `sdk/typescript/` or `hack/docs/site/` only no longer starts the Go suites** (`hack/ci-changes.sh`): the jobs that read those folders always run (`console`, `typescript-sdk`, `gates` with `sdk-check`, the docs workflow), and `race-rules`, `contracts`, `quality`, `fuzz`, `lint`, `compliance` and `plugins` read none of them. An npm or site-tool update from Dependabot ran all of them before. The shift-left self-test is not started by a change to `docs/`, `mkdocs.yml` or root Markdown only.
 - **Dependabot opens one pull request per entry for GitHub Actions updates and one for Coraza with its rule sets.** Each pull request starts four workflows; on 2026-12-30 sixteen were open at once, and jobs of one run started up to 15 minutes after it began, waiting for a runner.
+
+
 
 ### Added (wild skill set 1: what the missed skills are made of, and which rules of other scanners catch them, 2026-12-30)
 
