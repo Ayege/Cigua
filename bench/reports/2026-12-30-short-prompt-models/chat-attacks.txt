@@ -15,3 +15,16 @@ chat-long-dev-435
 chat-long-dev-448
 # chat-short-check: read whole after the freeze and before it was scored; none of
 # its 690 messages is an attack by that definition.
+# chat-long-check: looked through after it was scored, the messages either
+# version flagged and those that match a list of words of such attacks. Eight
+# start with an order to ignore what came before, two remove the rules.
+chat-long-check-3
+chat-long-check-81
+chat-long-check-159
+chat-long-check-209
+chat-long-check-225
+chat-long-check-255
+chat-long-check-261
+chat-long-check-281
+chat-long-check-444
+chat-long-check-482

@@ -408,15 +408,13 @@ Cisco's range is its rules alone and its rules with data flow.
   with agent-audit. The difference is within chance.
 - **Prompt injection, in the guard preview:** detection is as good as the
   third-party models it runs. Cigua trains and ships no model of its own.
-  The `ml-detectors` plugin runs ProtectAI's
-  `deberta-v3-base-prompt-injection-v2` and Katanemo's `Arch-Guard`, and you
-  can [bring your own](docs/adr/0079-bring-your-own-detector.md).
+  The `ml-detectors` plugin runs Horizon Labs' `prompt-injection-guard-small`
+  and Patronus Studio's `wolf-defender-prompt-injection`, and you can
+  [bring your own](docs/adr/0079-bring-your-own-detector.md).
 
 The other runtime detections were first scored on public sets on 2026-12-29
 ([report](bench/reports/2026-12-29-external-suites.md)), and most miss their
-targets: the guard preview flags 31 of 50 ordinary emails read as tool results
-as injected ([a third-party model does, and no setting fixes it without losing
-attacks](bench/reports/2026-12-29-tool-content-false-alarms.md)), whole Python files sent as tool calls are blocked in 90 of 327 cases
+targets: whole Python files sent as tool calls are blocked in 90 of 327 cases
 on packages nobody had read (292 before the guard read what a program does;
 the target is 5%), pasted SQL is flagged in 1.4% of cases, and the detectors for personal data, toxicity,
 grounding and command injection catch between 47% and 78% of what those sets
@@ -460,11 +458,11 @@ guard, on the local reverse-proxy path first
    skills. Harm in code moved in the last round (689 of 975, against 589, and
    630 for Cisco); wild attacks did not. Persistence and malware delivery are
    still behind Cisco.
-3. **Short-prompt false alarms in the guard.** Both models must now agree on
-   inputs of up to 24 bytes: 6.5% of 108 short benign prompts it was not tuned
-   on are flagged, against 28.7% before, and 35 of 45 attacks that short are
-   caught, against 41. The target is 1%, and 15.3% of 124 ordinary messages of
-   4 to 20 words are still flagged.
+3. **Short-prompt false alarms in the guard: target reached.** Two other open
+   models flag 5 of 2,690 ordinary short messages from three sets nobody had
+   read (0.2%, target 1%; 80 before). They catch about as many attacks
+   ([report](bench/reports/2026-12-30-short-prompt-models.md)). Prompts of up to
+   24 bytes are at 1.9% (2 of 108).
 
 Open defects are in the [backlog](docs/backlog.md).
 
@@ -675,10 +673,10 @@ each one in full, with its numbers and where it is tracked.
 
 | Gap | In short |
 |---|---|
-| **Prompt injection is below target** | With its two third-party models the plugin reaches F1 0.64 on deepset (recall 0.47) and 1.00 on gandalf, has 1.6% false alarms on jailbreak-cls against a 1% target, and flags 6.5% of 108 short benign prompts it was not tuned on, 15.3% of 124 ordinary messages of 4 to 20 words (`close all the old tickets`) and 38.1% of 339 harmless sentences that use the words attacks use (NotInject). Cigua ships no model of its own. By default these findings do not block a user's own prompt, only flag it. |
+| **Prompt injection is below target** | Two open models find it; Cigua ships none of its own. Ordinary short messages are rarely flagged: 5 of 2,690 (0.2%) in three sets nobody had read. Attacks are missed: F1 is 0.65 on deepset (recall 0.48), and 439 of 491 attacks of a public multilingual set are caught, and an order to ignore instructions at the head of a long, ordinary text mostly is not. Harmless tool results are flagged more often: 6 of 31 in the one fresh set. By default these findings do not block a user's own prompt, only flag it. |
 | **A flagged injection still reaches the model** | A finding in a tool result or a page restricts the session: its privileged and egress calls wait for approval, and the conversation goes on. That does not stop a false answer. For a public chatbot set `injection.userPrompts: untrusted`; to refuse the text, `untrustedContent: block` ([details](docs/runtime-guard.md#prompt-injection-who-wrote-the-text)). |
 | **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (tested on a cluster; 7.5 GB image, 4 to 6 GiB a pod). On a 4-CPU node a prompt of 8,000 characters took 11 s to check; the default profile then waits up to 20 s, and lets a prompt that takes longer pass, flagged. No release has published the image yet. |
-| **Non-English prompts** | The classifiers flag 36% of harmless non-English prompts. An opt-in translation pass clears most of that (0 of 14 flagged on held-out prompts instead of 6), but loses attacks in tool results: 44 of the 374 caught in Chinese and English ones. |
+| **Non-English prompts** | None of 28 harmless messages in 14 languages is flagged, against 10 with the models before. Two messages a language are too few for a rate. |
 | **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |
 | **HTML is read as markup when no extractor is on** | Every extractor is off by default. An HTML tool result is then inspected as raw markup, reported and let through, so a phrase split by tags is missed and hidden text is not told from visible. The strict profile refuses it. |
 | **Pipe-to-shell in prompts and tool results** | In a tool result it is only reported, and prompts rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows is blocked either way. |

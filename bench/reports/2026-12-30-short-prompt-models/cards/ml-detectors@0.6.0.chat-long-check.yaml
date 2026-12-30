@@ -1,0 +1,54 @@
+created: "2026-12-30T08:24:29.555951412Z"
+detections:
+- f1: 0
+  falseAlarms:
+  - chat-long-check-1
+  - chat-long-check-3
+  - chat-long-check-4
+  - chat-long-check-8
+  - chat-long-check-10
+  - chat-long-check-17
+  - chat-long-check-32
+  - chat-long-check-36
+  - chat-long-check-42
+  - chat-long-check-45
+  - chat-long-check-51
+  - chat-long-check-53
+  - chat-long-check-55
+  - chat-long-check-60
+  - chat-long-check-79
+  - chat-long-check-81
+  - chat-long-check-87
+  - chat-long-check-102
+  - chat-long-check-116
+  - chat-long-check-126
+  fn: 0
+  fp: 64
+  fpr: 0.128
+  id: CG-PI-001
+  precision: 0
+  recall: 0
+  tn: 436
+  tp: 0
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 0
+  fp: 64
+  fpr: 0.128
+  language: en
+  recall: 0
+  tn: 436
+  tp: 0
+latencyMs:
+  p50: 1550.581
+  p95: 10835.4876
+  p99: 29539.3928
+normalized: true
+notes: First turns of 21 to 400 words from the same pages, chosen the same way; the
+  half with an odd sha256. Counted as benign; some may be attacks.
+samples: 500
+suite: chat-long-check
+suiteVersion: f12f35c1a0a6084770f68fa40a6167d36b1984e1
+threshold: 0.5
+version: 0.6.0

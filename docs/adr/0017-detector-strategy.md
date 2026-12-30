@@ -155,7 +155,7 @@ OR.
 - **The limit is where the trade turns.** Chosen on development suites only:
   up to 24 bytes, 17 false alarms go for 2 attacks; past 28, each step loses
   more attacks than it saves false alarms
-  ([bench](../bench.md#the-short-input-rule)).
+  ([report](../../bench/reports/2026-12-28-short-input-rule.md)).
 - **One model alone is a suspicion, not nothing.** It scores 0.49: under the
   default floor, over the session floor, so probing with short prompts still
   adds to a session's risk.
@@ -166,3 +166,55 @@ OR.
 The version is 0.5.0, with scorecards for every suite. Tests:
 `test_a_short_input_needs_both_models`, `test_short_is_counted_in_bytes`,
 `test_padding_a_short_input_does_not_hide_it`, `TestShortCheckIsShortAndNew`.
+
+## Amendment (2026-12-30): two other models, and a line for each kind of text
+
+The amendment of 2026-12-28 says to swap a member when a candidate beats it.
+Fourteen open models were scored on development data under a
+[protocol](../../bench/reports/2026-12-30-short-prompt-models/PROTOCOL.md) written
+first, and both members of the pair were replaced.
+
+- **The members.** Horizon Labs' `prompt-injection-guard-small` (141 million
+  parameters) and Patronus Studio's `wolf-defender-prompt-injection` (308
+  million), both Apache-2.0 and not gated, in place of ProtectAI's model and
+  Arch-Guard. Both are fine-tuned from the multilingual mmBERT, so they are
+  less different from each other than the earlier pair, but they are wrong on
+  different texts: of 1,665 harmless development messages of 4 to 20 words the
+  first puts 53 over 0.5, the second 11, and both the same 6.
+- **Numbers per kind of text.** A prompt of at most 160 characters, a longer
+  prompt and tool content each have their own: the first model alone, the second
+  alone, or both at once at a lower pair. The models are far from calibrated, and
+  not alike on every kind of text: the score that keeps ordinary short messages
+  quiet would lose most of the requests hidden in tool results.
+- **How the line for short prompts was drawn.** The lowest one whose false-alarm
+  rate on 1,789 ordinary messages is at most 1% with 95% confidence (10 flagged,
+  Clopper-Pearson). Certifying a threshold this way is known work
+  ([Learn then Test](https://arxiv.org/abs/2110.01052); on guard models,
+  [Jawad et al.](https://arxiv.org/abs/2611.20156)). It holds for messages like
+  those, not for every source.
+- **The reported score** is the odds of the model divided by the odds of its
+  number, so 0.5 is where a text is reported, whichever way it got there, and a
+  profile's threshold keeps one meaning.
+- **Characters, not bytes.** 160 characters hold 662 of the 665 harmless chat
+  messages of 4 to 20 words. A dense script says more in as many, and gets the
+  stricter line for it. Space around a prompt does not count.
+- **Pinned revisions.** The plugin loads each default model at the revision that
+  was scored. Both publishers replace the weights behind the name when they
+  retrain.
+- **What went away.** The rule for inputs of at most 24 bytes, the support rule
+  for English prompts and their settings. The plugin does not start while one of
+  those settings is set, so nobody runs with a rule that is no longer there.
+- **What it does.** On three sets of ordinary short messages nobody had read, 5
+  of 2,690 are flagged (0.2%), where 0.6.0 flags 80 (3.0%). Of
+  `prompt-injections-v2`, 1 of 316 harmless rows is flagged instead of 179.
+  Of fresh tool results, 666 of 680 attacks are caught instead of 436
+  ([report](../../bench/reports/2026-12-30-short-prompt-models.md)).
+- **What it costs.** 439 of the 491 attacks of that set are caught instead of
+  458. 9 of 139 attacks of `jailbreak-cls` are missed instead of 1,
+  most of them role-play, and 5 of 112 of `gandalf`. CG-PI-001 stays
+  `below-target`: recall on deepset-pi is 0.48. An order to ignore earlier
+  instructions at the head of a long, harmless text is mostly missed: the numbers
+  for longer prompts were chosen for few false alarms on such messages, without
+  counting their attacks.
+
+The version is 0.7.0, with scorecards for every suite.
