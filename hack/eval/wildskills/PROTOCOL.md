@@ -377,3 +377,14 @@ rule is the one above. For its MalSkillBench condition the counts that exist
 are those of the development half in the
 [report of the frozen rules](../../../bench/reports/2026-12-30-wild-attack-rules.md);
 this step scores the wild test half and nothing of MalSkillBench.
+
+## Scored 2026-12-30: the test half
+
+The test half was scored one time with the programs built from `881b2107`
+(rules SHA-256 as frozen, checked on the machine before the build), on 28
+skills of 26 campaigns. **Cigua 1 of 28, Cisco's skill-scanner with data flow
+8 of 28: the round is missed.** The Cigua of the first report also catches 1,
+and no skill has another answer under the new rules. No rule changed after the
+freeze, no run was repeated, and no skill of the half was read. The folder of
+samples was deleted when scoring ended. By "Once" the half is seen data now.
+[Report](../../../bench/reports/2026-12-30-wild-skills-set-1-test-half.md).

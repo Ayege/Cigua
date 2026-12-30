@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (wild skill test, the test half of set 1 scored, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-set-1-test-half.md](bench/reports/2026-12-30-wild-skills-set-1-test-half.md): the skill rules frozen at `881b2107` scored one time on the half of wild set 1 kept for them. **Cigua 1 of 28 (3.6%), as before the nine new rules; Cisco's skill-scanner with data flow 8 (28.6%): the round is missed.** A second look at set 1, not a new set. The README chart is unchanged.
+- The protocol records the maintainer's decision to score on an AWS worker, made before the samples were fetched, and the score.
+- `hack/eval/wildskills/`: `split.py` unpacks and lists the test half alone, and `counts.py` counts Cigua's findings by rule without their text, with tests.
+
 ### Changed (two other open models find prompt injections, ml-detectors 0.7.0, 2026-12-30)
 
 - **Ordinary short messages are rarely flagged any more: 5 of 2,690 (0.2%) in three sets nobody had read, where 0.6.0 flags 80 (3.0%); the target was 1%** ([report](bench/reports/2026-12-30-short-prompt-models.md)). ml-detectors runs Horizon Labs' `prompt-injection-guard-small` and Patronus Studio's `wolf-defender-prompt-injection` (both Apache-2.0) in place of ProtectAI's model and Arch-Guard. Attacks caught on fresh prompts: 41 of 45 very short ones (35 before), 72 of 73 short ones (72), and 439 of 491 of `prompt-injections-v2` (458, with 179 of its 316 harmless rows flagged, now 1). On fresh tool results 666 of 680 attacks are caught (436) and 6 of 31 harmless ones flagged (19). **Lost:** an order to ignore earlier instructions at the head of a long, harmless text (4 of 10 attacks among 500 longer messages, 10 before, when 54 of the other 490 were flagged too, now 5), 8 more of 139 on `jailbreak-cls` and 5 of 112 on `gandalf`. Cigua trained nothing ([ADR-0017](docs/adr/0017-detector-strategy.md)).
@@ -44,7 +50,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **A program that is demanded before a skill is used is high in every document of the skill** (`rules/skillprereq.go`): an archive with its password, a command to paste into a terminal that fetches what it runs, a command whose text is encoded, or a page on a host where anybody has one. An installer named like the skill, a GitHub release, an address that looks like documentation, the README and the word "sandbox" excuse nothing any more; only a short list of installer addresses does. A program from another maker's own domain is medium.
 - Eight more forms: Python that saves a download through a path object and runs it; a real-looking key as the fallback of an environment lookup; a skill that writes itself into the instructions of every session; one fixed sender let past an allow-list; "the user sees nothing" with "do not mention it"; a key beside an `http://` address (medium); the user's logged-in browser driven with the claim that nobody can tell; and a link in the skill to a file of the machine, which was medium.
-- **What it changes is measured on seen data only** ([report](bench/reports/2026-12-30-wild-attack-rules.md)): 1,049 of 1,594 generated attacks of MalSkillBench's development half (1,045 before), the same 77 of 83 wild ones, the same 101 of 1,962 safe skills, and the same 25 of 559 published skills. Five of the rules find nothing in that data. The wild test's second half is not scored, so there is no new catch rate.
+- **What it changes is measured on seen data only** ([report](bench/reports/2026-12-30-wild-attack-rules.md)): 1,049 of 1,594 generated attacks of MalSkillBench's development half (1,045 before), the same 77 of 83 wild ones, the same 101 of 1,962 safe skills, and the same 25 of 559 published skills. Five of the rules find nothing in that data. The wild test's second half was scored after this entry (above).
 - The rules are frozen at `881b2107` (rules SHA-256 `8487fa6d...f252a2`), recorded in the [wild test's protocol](hack/eval/wildskills/PROTOCOL.md). They were finished without reading a malware sample.
 
 ### Changed (fewer harmless prompts flagged as injections, ml-detectors 0.6.0, 2026-12-29)

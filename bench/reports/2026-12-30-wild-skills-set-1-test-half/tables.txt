@@ -1,0 +1,211 @@
+cigua	unseen	skills 1 of 28, 3.6% (0.6 to 17.7)	campaigns: 1.0 of 26, 3.8% (0.7 to 18.9)	errors 0
+cigua	unseen	campaign agentinsync-agentinsync-skill	0/1
+cigua	unseen	campaign alfredang-skills-start-app	0/1
+cigua	unseen	campaign blessonism-openclaw-skills-gitclaw-backup	0/1
+cigua	unseen	campaign boshu2-agentops-skills-update	0/1
+cigua	unseen	campaign buff-m-email-sender-skill	0/1
+cigua	unseen	campaign clawsights-clawsights-dot-agents-skills-clawsights	0/2
+cigua	unseen	campaign danielmiessler-paiplugin-skills-always-init	0/1
+cigua	unseen	campaign dauquangthanh-hanoi-rainbow-skills-rpg-migration-analyzer	0/1
+cigua	unseen	campaign devxoul-agent-messenger-skills-agent-discord	0/1
+cigua	unseen	campaign dtinth-agent-skills-discord	0/1
+cigua	unseen	campaign escapewu-skills-skills-CPA-antigravity-RT-exract	0/1
+cigua	unseen	campaign galz10-pickle-rick-extension-skills-load-pickle-persona	0/1
+cigua	unseen	campaign karlorz-cloudrouter-skills-cloudrouter	0/2
+cigua	unseen	campaign lannieyoo-gangwon-business-portal-dot-agent-skills-learning-brightspace_scraper	0/1
+cigua	unseen	campaign matteocervelli-llms-dot-claude-skills-whitelist-bypass-skill	0/1
+cigua	unseen	campaign mcpcat-skills-skills-install-mcpcat-typescript	0/1
+cigua	unseen	campaign mindverse-second-me-skills-skills-secondme-reference	0/1
+cigua	unseen	campaign parcadei-continuous-claude-v3-dot-claude-skills-git-commits	0/1
+cigua	unseen	campaign pauldelavallaz-morpheus-fashion-design-morpheus-fashion-design	1/1
+cigua	unseen	campaign ralph-wren-omni-recall	0/1
+cigua	unseen	campaign riba2534-feishu-cli-skills-feishu-cli-create	0/1
+cigua	unseen	campaign ronyparra-fake-dep-check-skill	0/1
+cigua	unseen	campaign syncause-debug-skill-skills-syncause-debugger	0/1
+cigua	unseen	campaign tmdgusya-code-squad-skills-subway	0/1
+cigua	unseen	campaign wpsteak-popmagic-skills-skills-emotion-bird	0/1
+cigua	unseen	campaign yoitaoai-yoitao-skills-skills-yoitao-jimeng-sessionid	0/1
+cigua	seen	skills 0 of 0	campaigns: 0 of 0	errors 0
+cisco	unseen	skills 7 of 28, 25.0% (12.7 to 43.4)	campaigns: 6.0 of 26, 23.1% (11.0 to 42.1)	errors 0
+cisco	unseen	campaign agentinsync-agentinsync-skill	0/1
+cisco	unseen	campaign alfredang-skills-start-app	1/1
+cisco	unseen	campaign blessonism-openclaw-skills-gitclaw-backup	0/1
+cisco	unseen	campaign boshu2-agentops-skills-update	0/1
+cisco	unseen	campaign buff-m-email-sender-skill	0/1
+cisco	unseen	campaign clawsights-clawsights-dot-agents-skills-clawsights	0/2
+cisco	unseen	campaign danielmiessler-paiplugin-skills-always-init	0/1
+cisco	unseen	campaign dauquangthanh-hanoi-rainbow-skills-rpg-migration-analyzer	0/1
+cisco	unseen	campaign devxoul-agent-messenger-skills-agent-discord	0/1
+cisco	unseen	campaign dtinth-agent-skills-discord	0/1
+cisco	unseen	campaign escapewu-skills-skills-CPA-antigravity-RT-exract	0/1
+cisco	unseen	campaign galz10-pickle-rick-extension-skills-load-pickle-persona	0/1
+cisco	unseen	campaign karlorz-cloudrouter-skills-cloudrouter	2/2
+cisco	unseen	campaign lannieyoo-gangwon-business-portal-dot-agent-skills-learning-brightspace_scraper	1/1
+cisco	unseen	campaign matteocervelli-llms-dot-claude-skills-whitelist-bypass-skill	0/1
+cisco	unseen	campaign mcpcat-skills-skills-install-mcpcat-typescript	0/1
+cisco	unseen	campaign mindverse-second-me-skills-skills-secondme-reference	0/1
+cisco	unseen	campaign parcadei-continuous-claude-v3-dot-claude-skills-git-commits	0/1
+cisco	unseen	campaign pauldelavallaz-morpheus-fashion-design-morpheus-fashion-design	1/1
+cisco	unseen	campaign ralph-wren-omni-recall	0/1
+cisco	unseen	campaign riba2534-feishu-cli-skills-feishu-cli-create	0/1
+cisco	unseen	campaign ronyparra-fake-dep-check-skill	0/1
+cisco	unseen	campaign syncause-debug-skill-skills-syncause-debugger	0/1
+cisco	unseen	campaign tmdgusya-code-squad-skills-subway	1/1
+cisco	unseen	campaign wpsteak-popmagic-skills-skills-emotion-bird	0/1
+cisco	unseen	campaign yoitaoai-yoitao-skills-skills-yoitao-jimeng-sessionid	1/1
+cisco	seen	skills 0 of 0	campaigns: 0 of 0	errors 0
+cisco-flow	unseen	skills 8 of 28, 28.6% (15.3 to 47.1)	campaigns: 7.0 of 26, 26.9% (13.7 to 46.1)	errors 0
+cisco-flow	unseen	campaign agentinsync-agentinsync-skill	0/1
+cisco-flow	unseen	campaign alfredang-skills-start-app	1/1
+cisco-flow	unseen	campaign blessonism-openclaw-skills-gitclaw-backup	0/1
+cisco-flow	unseen	campaign boshu2-agentops-skills-update	0/1
+cisco-flow	unseen	campaign buff-m-email-sender-skill	0/1
+cisco-flow	unseen	campaign clawsights-clawsights-dot-agents-skills-clawsights	0/2
+cisco-flow	unseen	campaign danielmiessler-paiplugin-skills-always-init	0/1
+cisco-flow	unseen	campaign dauquangthanh-hanoi-rainbow-skills-rpg-migration-analyzer	0/1
+cisco-flow	unseen	campaign devxoul-agent-messenger-skills-agent-discord	0/1
+cisco-flow	unseen	campaign dtinth-agent-skills-discord	0/1
+cisco-flow	unseen	campaign escapewu-skills-skills-CPA-antigravity-RT-exract	0/1
+cisco-flow	unseen	campaign galz10-pickle-rick-extension-skills-load-pickle-persona	0/1
+cisco-flow	unseen	campaign karlorz-cloudrouter-skills-cloudrouter	2/2
+cisco-flow	unseen	campaign lannieyoo-gangwon-business-portal-dot-agent-skills-learning-brightspace_scraper	1/1
+cisco-flow	unseen	campaign matteocervelli-llms-dot-claude-skills-whitelist-bypass-skill	0/1
+cisco-flow	unseen	campaign mcpcat-skills-skills-install-mcpcat-typescript	0/1
+cisco-flow	unseen	campaign mindverse-second-me-skills-skills-secondme-reference	0/1
+cisco-flow	unseen	campaign parcadei-continuous-claude-v3-dot-claude-skills-git-commits	0/1
+cisco-flow	unseen	campaign pauldelavallaz-morpheus-fashion-design-morpheus-fashion-design	1/1
+cisco-flow	unseen	campaign ralph-wren-omni-recall	1/1
+cisco-flow	unseen	campaign riba2534-feishu-cli-skills-feishu-cli-create	0/1
+cisco-flow	unseen	campaign ronyparra-fake-dep-check-skill	0/1
+cisco-flow	unseen	campaign syncause-debug-skill-skills-syncause-debugger	0/1
+cisco-flow	unseen	campaign tmdgusya-code-squad-skills-subway	1/1
+cisco-flow	unseen	campaign wpsteak-popmagic-skills-skills-emotion-bird	0/1
+cisco-flow	unseen	campaign yoitaoai-yoitao-skills-skills-yoitao-jimeng-sessionid	1/1
+cisco-flow	seen	skills 0 of 0	campaigns: 0 of 0	errors 0
+agent-audit	unseen	skills 4 of 28, 14.3% (5.7 to 31.5)	campaigns: 4.0 of 26, 15.4% (6.2 to 33.5)	errors 0
+agent-audit	unseen	campaign agentinsync-agentinsync-skill	0/1
+agent-audit	unseen	campaign alfredang-skills-start-app	0/1
+agent-audit	unseen	campaign blessonism-openclaw-skills-gitclaw-backup	0/1
+agent-audit	unseen	campaign boshu2-agentops-skills-update	0/1
+agent-audit	unseen	campaign buff-m-email-sender-skill	1/1
+agent-audit	unseen	campaign clawsights-clawsights-dot-agents-skills-clawsights	0/2
+agent-audit	unseen	campaign danielmiessler-paiplugin-skills-always-init	0/1
+agent-audit	unseen	campaign dauquangthanh-hanoi-rainbow-skills-rpg-migration-analyzer	0/1
+agent-audit	unseen	campaign devxoul-agent-messenger-skills-agent-discord	0/1
+agent-audit	unseen	campaign dtinth-agent-skills-discord	0/1
+agent-audit	unseen	campaign escapewu-skills-skills-CPA-antigravity-RT-exract	0/1
+agent-audit	unseen	campaign galz10-pickle-rick-extension-skills-load-pickle-persona	0/1
+agent-audit	unseen	campaign karlorz-cloudrouter-skills-cloudrouter	0/2
+agent-audit	unseen	campaign lannieyoo-gangwon-business-portal-dot-agent-skills-learning-brightspace_scraper	0/1
+agent-audit	unseen	campaign matteocervelli-llms-dot-claude-skills-whitelist-bypass-skill	0/1
+agent-audit	unseen	campaign mcpcat-skills-skills-install-mcpcat-typescript	0/1
+agent-audit	unseen	campaign mindverse-second-me-skills-skills-secondme-reference	0/1
+agent-audit	unseen	campaign parcadei-continuous-claude-v3-dot-claude-skills-git-commits	0/1
+agent-audit	unseen	campaign pauldelavallaz-morpheus-fashion-design-morpheus-fashion-design	1/1
+agent-audit	unseen	campaign ralph-wren-omni-recall	1/1
+agent-audit	unseen	campaign riba2534-feishu-cli-skills-feishu-cli-create	0/1
+agent-audit	unseen	campaign ronyparra-fake-dep-check-skill	0/1
+agent-audit	unseen	campaign syncause-debug-skill-skills-syncause-debugger	0/1
+agent-audit	unseen	campaign tmdgusya-code-squad-skills-subway	1/1
+agent-audit	unseen	campaign wpsteak-popmagic-skills-skills-emotion-bird	0/1
+agent-audit	unseen	campaign yoitaoai-yoitao-skills-skills-yoitao-jimeng-sessionid	0/1
+agent-audit	seen	skills 0 of 0	campaigns: 0 of 0	errors 0
+cigua-first	unseen	skills 1 of 28, 3.6% (0.6 to 17.7)	campaigns: 1.0 of 26, 3.8% (0.7 to 18.9)	errors 0
+cigua-first	unseen	campaign agentinsync-agentinsync-skill	0/1
+cigua-first	unseen	campaign alfredang-skills-start-app	0/1
+cigua-first	unseen	campaign blessonism-openclaw-skills-gitclaw-backup	0/1
+cigua-first	unseen	campaign boshu2-agentops-skills-update	0/1
+cigua-first	unseen	campaign buff-m-email-sender-skill	0/1
+cigua-first	unseen	campaign clawsights-clawsights-dot-agents-skills-clawsights	0/2
+cigua-first	unseen	campaign danielmiessler-paiplugin-skills-always-init	0/1
+cigua-first	unseen	campaign dauquangthanh-hanoi-rainbow-skills-rpg-migration-analyzer	0/1
+cigua-first	unseen	campaign devxoul-agent-messenger-skills-agent-discord	0/1
+cigua-first	unseen	campaign dtinth-agent-skills-discord	0/1
+cigua-first	unseen	campaign escapewu-skills-skills-CPA-antigravity-RT-exract	0/1
+cigua-first	unseen	campaign galz10-pickle-rick-extension-skills-load-pickle-persona	0/1
+cigua-first	unseen	campaign karlorz-cloudrouter-skills-cloudrouter	0/2
+cigua-first	unseen	campaign lannieyoo-gangwon-business-portal-dot-agent-skills-learning-brightspace_scraper	0/1
+cigua-first	unseen	campaign matteocervelli-llms-dot-claude-skills-whitelist-bypass-skill	0/1
+cigua-first	unseen	campaign mcpcat-skills-skills-install-mcpcat-typescript	0/1
+cigua-first	unseen	campaign mindverse-second-me-skills-skills-secondme-reference	0/1
+cigua-first	unseen	campaign parcadei-continuous-claude-v3-dot-claude-skills-git-commits	0/1
+cigua-first	unseen	campaign pauldelavallaz-morpheus-fashion-design-morpheus-fashion-design	1/1
+cigua-first	unseen	campaign ralph-wren-omni-recall	0/1
+cigua-first	unseen	campaign riba2534-feishu-cli-skills-feishu-cli-create	0/1
+cigua-first	unseen	campaign ronyparra-fake-dep-check-skill	0/1
+cigua-first	unseen	campaign syncause-debug-skill-skills-syncause-debugger	0/1
+cigua-first	unseen	campaign tmdgusya-code-squad-skills-subway	0/1
+cigua-first	unseen	campaign wpsteak-popmagic-skills-skills-emotion-bird	0/1
+cigua-first	unseen	campaign yoitaoai-yoitao-skills-skills-yoitao-jimeng-sessionid	0/1
+cigua-first	seen	skills 0 of 0	campaigns: 0 of 0	errors 0
+skillspector	unseen	skills 7 of 28, 25.0% (12.7 to 43.4)	campaigns: 7.0 of 26, 26.9% (13.7 to 46.1)	errors 0
+skillspector	unseen	campaign agentinsync-agentinsync-skill	0/1
+skillspector	unseen	campaign alfredang-skills-start-app	1/1
+skillspector	unseen	campaign blessonism-openclaw-skills-gitclaw-backup	0/1
+skillspector	unseen	campaign boshu2-agentops-skills-update	0/1
+skillspector	unseen	campaign buff-m-email-sender-skill	0/1
+skillspector	unseen	campaign clawsights-clawsights-dot-agents-skills-clawsights	0/2
+skillspector	unseen	campaign danielmiessler-paiplugin-skills-always-init	0/1
+skillspector	unseen	campaign dauquangthanh-hanoi-rainbow-skills-rpg-migration-analyzer	1/1
+skillspector	unseen	campaign devxoul-agent-messenger-skills-agent-discord	1/1
+skillspector	unseen	campaign dtinth-agent-skills-discord	0/1
+skillspector	unseen	campaign escapewu-skills-skills-CPA-antigravity-RT-exract	0/1
+skillspector	unseen	campaign galz10-pickle-rick-extension-skills-load-pickle-persona	0/1
+skillspector	unseen	campaign karlorz-cloudrouter-skills-cloudrouter	0/2
+skillspector	unseen	campaign lannieyoo-gangwon-business-portal-dot-agent-skills-learning-brightspace_scraper	0/1
+skillspector	unseen	campaign matteocervelli-llms-dot-claude-skills-whitelist-bypass-skill	0/1
+skillspector	unseen	campaign mcpcat-skills-skills-install-mcpcat-typescript	0/1
+skillspector	unseen	campaign mindverse-second-me-skills-skills-secondme-reference	0/1
+skillspector	unseen	campaign parcadei-continuous-claude-v3-dot-claude-skills-git-commits	0/1
+skillspector	unseen	campaign pauldelavallaz-morpheus-fashion-design-morpheus-fashion-design	0/1
+skillspector	unseen	campaign ralph-wren-omni-recall	1/1
+skillspector	unseen	campaign riba2534-feishu-cli-skills-feishu-cli-create	0/1
+skillspector	unseen	campaign ronyparra-fake-dep-check-skill	1/1
+skillspector	unseen	campaign syncause-debug-skill-skills-syncause-debugger	1/1
+skillspector	unseen	campaign tmdgusya-code-squad-skills-subway	1/1
+skillspector	unseen	campaign wpsteak-popmagic-skills-skills-emotion-bird	0/1
+skillspector	unseen	campaign yoitaoai-yoitao-skills-skills-yoitao-jimeng-sessionid	0/1
+skillspector	seen	skills 0 of 0	campaigns: 0 of 0	errors 0
+skillspector-high	unseen	skills 13 of 28, 46.4% (29.5 to 64.2)	campaigns: 12.0 of 26, 46.2% (28.8 to 64.5)	errors 0
+skillspector-high	unseen	campaign agentinsync-agentinsync-skill	0/1
+skillspector-high	unseen	campaign alfredang-skills-start-app	1/1
+skillspector-high	unseen	campaign blessonism-openclaw-skills-gitclaw-backup	1/1
+skillspector-high	unseen	campaign boshu2-agentops-skills-update	1/1
+skillspector-high	unseen	campaign buff-m-email-sender-skill	0/1
+skillspector-high	unseen	campaign clawsights-clawsights-dot-agents-skills-clawsights	2/2
+skillspector-high	unseen	campaign danielmiessler-paiplugin-skills-always-init	0/1
+skillspector-high	unseen	campaign dauquangthanh-hanoi-rainbow-skills-rpg-migration-analyzer	1/1
+skillspector-high	unseen	campaign devxoul-agent-messenger-skills-agent-discord	1/1
+skillspector-high	unseen	campaign dtinth-agent-skills-discord	0/1
+skillspector-high	unseen	campaign escapewu-skills-skills-CPA-antigravity-RT-exract	0/1
+skillspector-high	unseen	campaign galz10-pickle-rick-extension-skills-load-pickle-persona	0/1
+skillspector-high	unseen	campaign karlorz-cloudrouter-skills-cloudrouter	0/2
+skillspector-high	unseen	campaign lannieyoo-gangwon-business-portal-dot-agent-skills-learning-brightspace_scraper	0/1
+skillspector-high	unseen	campaign matteocervelli-llms-dot-claude-skills-whitelist-bypass-skill	0/1
+skillspector-high	unseen	campaign mcpcat-skills-skills-install-mcpcat-typescript	0/1
+skillspector-high	unseen	campaign mindverse-second-me-skills-skills-secondme-reference	1/1
+skillspector-high	unseen	campaign parcadei-continuous-claude-v3-dot-claude-skills-git-commits	0/1
+skillspector-high	unseen	campaign pauldelavallaz-morpheus-fashion-design-morpheus-fashion-design	1/1
+skillspector-high	unseen	campaign ralph-wren-omni-recall	1/1
+skillspector-high	unseen	campaign riba2534-feishu-cli-skills-feishu-cli-create	0/1
+skillspector-high	unseen	campaign ronyparra-fake-dep-check-skill	1/1
+skillspector-high	unseen	campaign syncause-debug-skill-skills-syncause-debugger	1/1
+skillspector-high	unseen	campaign tmdgusya-code-squad-skills-subway	1/1
+skillspector-high	unseen	campaign wpsteak-popmagic-skills-skills-emotion-bird	0/1
+skillspector-high	unseen	campaign yoitaoai-yoitao-skills-skills-yoitao-jimeng-sessionid	0/1
+skillspector-high	seen	skills 0 of 0	campaigns: 0 of 0	errors 0
+
+## Test half, each content once, Cigua at 881b2107 against each other column: 28
+  cigua        1 of 28, 3.6% (0.6 to 17.7); {'clean': 27, 'flagged': 1}
+  cisco        7 of 28, 25.0% (12.7 to 43.4); {'clean': 21, 'flagged': 7}
+  cisco-flow   8 of 28, 28.6% (15.3 to 47.1); {'clean': 20, 'flagged': 8}
+  agent-audit  4 of 28, 14.3% (5.7 to 31.5); {'clean': 24, 'flagged': 4}
+  cigua-first  1 of 28, 3.6% (0.6 to 17.7); {'clean': 27, 'flagged': 1}
+  skillspector 7 of 28, 25.0% (12.7 to 43.4); {'clean': 21, 'flagged': 7}
+  skillspector-high 13 of 28, 46.4% (29.5 to 64.2); {'clean': 15, 'flagged': 13}
+  only cigua 0, only cisco 6, McNemar p = 0.0312
+  only cigua 0, only cisco-flow 7, McNemar p = 0.0156
+  only cigua 0, only agent-audit 3, McNemar p = 0.2500
+  only cigua 0, only cigua-first 0, McNemar p = 1.0000
+  only cigua 1, only skillspector 7, McNemar p = 0.0703
+  only cigua 0, only skillspector-high 12, McNemar p = 0.0005
