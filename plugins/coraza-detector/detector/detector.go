@@ -399,18 +399,55 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 		}
 		return programs(args)
 	})
+	// The rules for SQL read, in a tool call, what can go on in a statement
+	// (statement.go). A program and a text keep their verdict.
+	live := map[string][]string{}
+	statements := func(v string) []string {
+		if !call || whole()[v] {
+			return []string{v}
+		}
+		pieces, read := live[v]
+		if !read {
+			pieces = statementText(v)
+			live[v] = pieces
+		}
+		return pieces
+	}
+	otherSQL := map[string]bool{}
+	for _, mr := range matched {
+		if id := fmt.Sprint(mr.Rule().ID()); call && strings.HasPrefix(id, "942") && !sqlFormRules[id] && !sqlDataRules[id] && !documentRules[id] {
+			otherSQL[id] = true
+		}
+	}
 	for _, set := range []struct {
 		rules map[string]bool
 		rest  func(string) []string
 	}{
 		// Words around SQL are ordinary in a text and not in an argument.
-		{sqlFormRules, func(v string) []string { return sqlRest(v, !call, whole()[v]) }},
+		{sqlFormRules, func(v string) []string {
+			var rest []string
+			for _, piece := range statements(v) {
+				rest = append(rest, sqlRest(piece, !call, whole()[v])...)
+			}
+			return rest
+		}},
 		{sqlDataRules, func(v string) []string {
+			var rest []string
+			for _, piece := range statements(v) {
+				if !whole()[v] {
+					piece = sqlDataRest(piece)
+				}
+				rest = append(rest, piece)
+			}
+			return rest
+		}},
+		{documentRules, func(v string) []string {
 			if !whole()[v] {
 				v = sqlDataRest(v)
 			}
 			return []string{v}
 		}},
+		{otherSQL, statements},
 		{codeFormRules, func(v string) []string {
 			rest := codeRest(v)
 			if call && !whole()[v] {

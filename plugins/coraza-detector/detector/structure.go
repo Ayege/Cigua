@@ -34,9 +34,13 @@ var shellFormRules = map[string]bool{"932130": true, "932160": true, "932280": t
 // runs them (sinkArg) keep these rules, but for the ones of commandArgSkipped.
 var separatorRules = map[string]bool{"932125": true, "932370": true, "932380": true}
 
-// sqlDataRules are the CRS rules for operators of MongoDB (942290) and for JSON
-// inside SQL (942550). sqlDataRest takes out what is no operand.
-var sqlDataRules = map[string]bool{"942290": true, "942550": true}
+// documentRules is the CRS rule for operators of MongoDB (942290), and
+// sqlDataRules the one for JSON inside SQL (942550). sqlDataRest takes out what
+// is no operand.
+var (
+	documentRules = map[string]bool{"942290": true}
+	sqlDataRules  = map[string]bool{"942550": true}
+)
 
 var (
 	// expansion is a variable a shell or a template puts a text in place of.
