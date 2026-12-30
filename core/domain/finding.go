@@ -126,6 +126,10 @@ type Verdict struct {
 	DecisionID      string
 	Profile         string
 	FailedDetectors []string
+	// Fault names what failed beside a detector while the verdict was reached
+	// (the policy engine, the flow, plan or session store, an extractor); empty
+	// when nothing did. See Unmeasured.
+	Fault string
 	// Gaps are the detectors that answered but did not cover all of the
 	// content or every enabled id (ADR-0046). Each that no other detector
 	// covers is also in FailedDetectors, so the failure mode applies.
@@ -149,6 +153,16 @@ type Verdict struct {
 	// value that does not pass whole (app.InspectParts); nil when nothing
 	// may be.
 	Parts []string
+}
+
+// Unmeasured says what failed while the verdict was reached, or "" when nothing
+// did. Such a verdict protects (the failure mode decided it) but says nothing
+// about the content: a benchmark counts it as an error, whatever its action.
+func (v Verdict) Unmeasured() string {
+	if len(v.FailedDetectors) > 0 {
+		return "detectors failed or left content unread: " + strings.Join(v.FailedDetectors, ", ")
+	}
+	return v.Fault
 }
 
 // DetectorQuality is a detector's measured result on its Bench suite.

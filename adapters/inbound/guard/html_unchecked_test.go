@@ -348,10 +348,18 @@ func TestHTMLUncheckedFailsClosed(t *testing.T) {
 		e.Extract.Extractors.(*fakes.Extractors).Funcs["toy"] = func(context.Context, domain.Part, domain.MultimodalLimits) (domain.Extraction, error) {
 			return domain.Extraction{}, errors.New("crashed")
 		}
-		wantRefused(t, mcpReply(e, body), "crashed")
+		out := mcpReply(e, body)
+		wantRefused(t, out, "crashed")
+		if out.Unmeasured() == "" {
+			t.Error("a crashed extractor is not a verdict on the page")
+		}
 	})
 	t.Run("an extractor that has not answered", func(t *testing.T) {
-		wantRefused(t, mcpReply(htmlEngine(t, true), body), "has not answered yet")
+		out := mcpReply(htmlEngine(t, true), body)
+		wantRefused(t, out, "has not answered yet")
+		if out.Unmeasured() == "" {
+			t.Error("an extractor that is not up is not a verdict on the page")
+		}
 	})
 	t.Run("an HTML extractor decides", func(t *testing.T) {
 		e := htmlEngine(t, true, "text/html")

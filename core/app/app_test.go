@@ -125,6 +125,9 @@ func TestInspectContent(t *testing.T) {
 			if len(v.Findings) != tt.wantFind || len(pub.Findings) != tt.wantFind {
 				t.Errorf("findings = %d (published %d), want %d", len(v.Findings), len(pub.Findings), tt.wantFind)
 			}
+			if got, want := v.Unmeasured() != "", tt.wantFailed > 0 || tt.policyErr != nil; got != want {
+				t.Errorf("Unmeasured = %q, want one: %v", v.Unmeasured(), want)
+			}
 			if len(v.FailedDetectors) != tt.wantFailed {
 				t.Errorf("failed = %v, want %d", v.FailedDetectors, tt.wantFailed)
 			}
@@ -431,6 +434,9 @@ func TestDecideToolCall(t *testing.T) {
 			}
 			if v.Action != tt.want {
 				t.Fatalf("action = %v, want %v (%v)", v.Action, tt.want, v.Reasons)
+			}
+			if got := v.Unmeasured() != ""; got != (tt.polErr != nil) {
+				t.Fatalf("Unmeasured = %q", v.Unmeasured())
 			}
 		})
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,6 +40,23 @@ func benchCommands() []cli.Command {
 	}
 }
 
+func allowErrorsFlag(fs *flag.FlagSet) *bool {
+	return fs.Bool("allow-errors", false, "exit 0 also when some calls were not measured (a detector or scanner failed, or left content unread)")
+}
+
+// benchDone prints a run's scorecard. Its exit code is 1 when a call was not
+// measured, unless allowErrors: the rates then speak for the rest alone.
+func benchDone(env *cli.Env, sc domain.Scorecard, allowErrors bool) int {
+	if err := table.Scorecard(env.Out, sc); err != nil {
+		return 2
+	}
+	if sc.Errors > 0 && !allowErrors {
+		fmt.Fprintf(env.Err, "%d of %d calls were not measured: fix what failed and run again, or accept them with --allow-errors\n", sc.Errors, sc.Samples)
+		return 1
+	}
+	return 0
+}
+
 func loadSuite(env *cli.Env, path string) (domain.BenchSuite, error) {
 	if path == "" || path == "seed" {
 		return bench.Seed(env.Catalog)
@@ -66,6 +84,7 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	out := fs.String("out", "bench/scorecards", "`DIR` to store the scorecard in (\"\" = do not store)")
 	sweep := fs.Bool("sweep", false, "also score thresholds 0.05..0.95 and recommend one per id")
 	maxFPR := fs.Float64("max-fpr", app.SweepMaxFPR, "false-positive budget for the --sweep recommendation")
+	allowErrors := allowErrorsFlag(fs)
 	if fs.Parse(args) != nil || (*endpoint == "") == !*builtin || (*builtin && *name == "") {
 		fmt.Fprintln(env.Err, "usage: cigua bench run (--endpoint host:port | --builtin --detector NAME) [--suite FILE] [--mutations all]")
 		return 2
@@ -122,13 +141,11 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	if err := table.Scorecard(env.Out, sc); err != nil {
-		return 2
-	}
+	code := benchDone(env, sc, *allowErrors)
 	if *out != "" {
 		fmt.Fprintf(env.Out, "\nscorecard stored in %s\n", *out)
 	}
-	return 0
+	return code
 }
 
 // runBenchCalibrate proposes thresholds for a profile from one detector's
@@ -366,6 +383,7 @@ func runBenchScan(ctx context.Context, env *cli.Env, args []string) int {
 	plugins := fs.String("plugins", "", "plugins `FILE` (default: .cigua/plugins.yaml or built-in scanners)")
 	suitePath := fs.String("suite", "bench/datasets/scanners/suite.yaml", "scanner suite YAML `FILE`")
 	concurrency := fs.Int("concurrency", 4, "parallel scans")
+	allowErrors := allowErrorsFlag(fs)
 	out := fs.String("out", "bench/scorecards", "`DIR` to store the scorecard in (\"\" = do not store)")
 	if fs.Parse(args) != nil {
 		return 2
@@ -399,10 +417,7 @@ func runBenchScan(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	if err := table.Scorecard(env.Out, sc); err != nil {
-		return 2
-	}
-	return 0
+	return benchDone(env, sc, *allowErrors)
 }
 
 func runBenchList(ctx context.Context, env *cli.Env, args []string) int {
@@ -417,7 +432,7 @@ func runBenchList(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	tw := tabwriter.NewWriter(env.Out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "DETECTOR\tVERSION\tSUITE\tCREATED\tIDS\tMEAN F1\tMAX FPR\tP95")
+	fmt.Fprintln(tw, "DETECTOR\tVERSION\tSUITE\tCREATED\tIDS\tMEAN F1\tMAX FPR\tP95\tERRORS")
 	for _, s := range all {
 		// An F1 needs attacks and a false-positive rate benign samples: an
 		// id measured on one kind alone is left out of the other figure.
@@ -433,8 +448,8 @@ func runBenchList(ctx context.Context, env *cli.Env, args []string) int {
 		if scored > 0 {
 			f1 /= float64(scored)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\n", s.Detector, s.Version, s.Suite,
-			s.Created.Format(time.DateOnly), len(s.Detections), table.Rate(f1, scored > 0), table.Rate(fpr, benign), s.P95.Round(time.Microsecond*100))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\t%d/%d\n", s.Detector, s.Version, s.Suite,
+			s.Created.Format(time.DateOnly), len(s.Detections), table.Rate(f1, scored > 0), table.Rate(fpr, benign), s.P95.Round(time.Microsecond*100), s.Errors, s.Samples)
 	}
 	return boolCode(tw.Flush() != nil)
 }

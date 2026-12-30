@@ -51,6 +51,14 @@ flagged:
 | All model files (35, 12) | 35, 0 flagged | 17, 0 flagged | 35 (34 by a finding of its own), 1 flagged |
 | Whole suite (35, 64) | 35, 0 flagged | 17, 0 flagged | 35 (34 by a finding of its own), 2 flagged |
 
+**Correction (2026-12-29).** Until 2026-12-29 Bench counted a file a tool could not read as caught, because the
+wrapper reports it at high severity. Counted as Bench does since, such a file is
+an error and no catch: picklescan catches 15 with 2 not read (`pickle-zlib-joblib`,
+`pickle-tar-legacy`) where the table says 17, ModelAudit 34 with 1 not read
+(`safetensors-trailing-pickle`) where it says 35, and Cigua's figures are the same,
+as it left no file unread. picklescan's two were identified in a run of the same
+version on 2026-12-29; its table was not scored again.
+
 No scan errored. **Cigua wrote the suite and its scanner was developed against
 it**, so its score is not evidence that it is better; the comparison that can
 be read is picklescan against ModelAudit, on cases Cigua chose.
