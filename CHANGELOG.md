@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the Bench guard gate runs four exchanges at a time again, 2026-12-30)
+
+- `hack/bench/ci-gate.sh` runs the guard bypass suite at `--concurrency 4`, not 1 (B422 closed). It passed 10 of 10 full runs on an idle 2-vCPU machine, with the large benign `ok-512k-document` allowed in 8.6 to 9.2 s of its 30 s ([operations](docs/operations.md#large-documents)). The Coraza detector step stays at one call at a time.
+
 ### Changed (ml-detectors declares an input budget of 1,024 bytes, 2026-12-30)
 
 - `ml-detectors` declares `max_input_bytes` 1,024 (B229 closed). Timed on 2 vCPUs, 8 GB, x86_64, no GPU, harmless text of 1 KiB took at most 0.9 s in English and 6.9 s in the densest form tried; at 1.5 KiB the densest took 11 s, over half of the 20 s the chart waits ([table](docs/bench.md)).
