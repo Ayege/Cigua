@@ -56,6 +56,9 @@
         "class": {
           "type": "string"
         },
+        "definition": {
+          "type": "string"
+        },
         "destinations": {
           "items": {
             "type": "string"
@@ -120,6 +123,7 @@
       "required": [
         "answered",
         "class",
+        "definition",
         "destinations",
         "flagged",
         "match",

@@ -653,3 +653,27 @@ func TestCallOrderIsValidated(t *testing.T) {
 		}
 	}
 }
+
+func TestApprovedDefinitionsAreValidated(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	convert := func(d ApprovedDefinition) (domain.AgentPolicy, error) {
+		p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"spiffe://a/b"}, ApprovedDefinitions: []ApprovedDefinition{d}}}
+		return p.ToDomain()
+	}
+	got, err := convert(ApprovedDefinition{ToolRef: ToolRef{Tool: "pay"}, Digest: digest})
+	if want := (domain.ToolDefinition{ToolRef: domain.ToolRef{Server: "*", Tool: "pay"}, Digest: digest}); err != nil || len(got.Definitions) != 1 || got.Definitions[0] != want {
+		t.Fatalf("%+v, %v", got.Definitions, err)
+	}
+	for name, d := range map[string]ApprovedDefinition{
+		"no tool":        {Digest: digest},
+		"a tool glob":    {ToolRef: ToolRef{Tool: "pay_*"}, Digest: digest},
+		"a server glob":  {ToolRef: ToolRef{Server: "*.example", Tool: "pay"}, Digest: digest},
+		"no digest":      {ToolRef: ToolRef{Tool: "pay"}},
+		"a short digest": {ToolRef: ToolRef{Tool: "pay"}, Digest: "sha256:aa"},
+		"upper case":     {ToolRef: ToolRef{Tool: "pay"}, Digest: "sha256:" + strings.Repeat("A", 64)},
+	} {
+		if _, err := convert(d); err == nil || !strings.Contains(err.Error(), "approvedDefinitions[0]") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

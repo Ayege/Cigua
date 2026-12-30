@@ -368,6 +368,10 @@ type FlowFacts struct {
 	// the guard saw in this session (callorder.go). Nil when the state could
 	// not be read: the rules are then unmet.
 	Answered []domain.ToolRef
+	// Definition says how the tool's definition compares with the ones the
+	// policy approves (domain.DefinitionApproved and the others). Without a
+	// record a listed tool is DefinitionUnseen.
+	Definition string
 	// What explains a held call to the person who decides it, and no rule
 	// reads: the affected arguments with the sources of their values, the
 	// sources the tool's name appears in, and those that marked the session.
@@ -473,7 +477,7 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 		return t.assessHosted(ctx, pol, call)
 	}
 	f := FlowFacts{Class: ClassOf(pol.ToolClasses, call.Server, call.Tool), Match: cmp.Or(pol.FlowMatch, domain.FlowMatchTaint),
-		NoSession: call.Session == ""}
+		NoSession: call.Session == "", Definition: definitionState(pol, call)}
 	eg, err := readEgress(ctx, pol.EgressDestinations, call.Arguments)
 	if err != nil {
 		return unreadFacts(f)
@@ -489,19 +493,19 @@ func (t *ProvenanceTracker) Assess(ctx context.Context, pol domain.AgentPolicy, 
 		return unreadFacts(f)
 	}
 	view := domain.ProvenanceView{Labels: map[domain.ValueHash]domain.ProvenanceLabel{}, Sources: map[domain.ValueHash]domain.ContentSource{}}
-	refs, order := t.orderProbes(pol, call)
-	hashes := slices.Concat(probes.hashes, order)
+	own := t.guardProbes(pol, call)
+	hashes := slices.Concat(probes.hashes, own.hashes)
 	for i, k := range keys {
 		v, err := t.Store.Lookup(ctx, k, hashes, t.Clock.Now())
 		if err != nil {
 			t.failed("lookup")
-			f.StoreError, f.Untrusted, f.Answered = true, true, nil
+			f.StoreError, f.Untrusted, f.Answered, f.Definition = true, true, nil, definitionState(pol, call)
 			f.TaintedArgs, f.UnexplainedArgs = probes.names(), probes.names()
 			f.UnexplainedNumbers = probes.numberNames()
 			return f
 		}
 		if i == 0 {
-			f.Answered = answered(refs, order, v)
+			own.read(v, &f)
 			f.UnknownSession = unknownSession(call, v)
 		}
 		if parentSeen(call, i, v) {
@@ -618,7 +622,7 @@ func offAfterUser(eg egress, probes callProbes, tainted map[string]bool,
 // any host, which is never on the allowlist.
 func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPolicy, call domain.ToolCall) FlowFacts {
 	f := FlowFacts{Class: hostedClass(pol.ToolClasses, call.Tool), Match: cmp.Or(pol.FlowMatch, domain.FlowMatchTaint),
-		NoSession: call.Session == ""}
+		NoSession: call.Session == "", Definition: definitionState(pol, call)}
 	eg, err := readEgress(ctx, pol.EgressDestinations, call.Arguments)
 	if err != nil {
 		return unreadFacts(f)
@@ -633,16 +637,16 @@ func (t *ProvenanceTracker) assessHosted(ctx context.Context, pol domain.AgentPo
 	if t == nil || t.Store == nil {
 		return f
 	}
-	refs, order := t.orderProbes(pol, call)
+	own := t.guardProbes(pol, call)
 	for i, k := range keys {
-		v, err := t.Store.Lookup(ctx, k, order, t.Clock.Now())
+		v, err := t.Store.Lookup(ctx, k, own.hashes, t.Clock.Now())
 		if err != nil {
 			t.failed("lookup")
-			f.StoreError, f.Untrusted, f.Answered = true, true, nil
+			f.StoreError, f.Untrusted, f.Answered, f.Definition = true, true, nil, definitionState(pol, call)
 			return f
 		}
 		if i == 0 {
-			f.Answered = answered(refs, order, v)
+			own.read(v, &f)
 			f.UnknownSession = unknownSession(call, v)
 		}
 		if parentSeen(call, i, v) {

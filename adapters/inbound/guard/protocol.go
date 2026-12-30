@@ -166,13 +166,15 @@ type parsed struct {
 	// the result, not an error, of one JSON-RPC reply (recordOrder).
 	allowed  []domain.ToolCall
 	answered bool
-	model    string
-	stream   bool
-	rpcID    any  // JSON-RPC id for error replies
-	batch    bool // JSON-RPC batch: the error reply is an array
-	rpcIDs   []any
-	usageIn  int
-	usageOut int
+	// definitions are the tool definitions the message gives the agent.
+	definitions []domain.ToolDefinition
+	model       string
+	stream      bool
+	rpcID       any  // JSON-RPC id for error replies
+	batch       bool // JSON-RPC batch: the error reply is an array
+	rpcIDs      []any
+	usageIn     int
+	usageOut    int
 	// usageCacheRead and usageCacheWrite are the tokens of usageIn read
 	// from and written to the provider's prompt cache.
 	usageCacheRead, usageCacheWrite int
@@ -1611,6 +1613,7 @@ func (p *parsed) requestDoc(doc any) {
 		p.hostedResults(doc)
 		if root != nil && protocolOf(f) == domain.ProtocolLLMChat {
 			p.hostedTools(root)
+			p.definitions = chatDefinitions(root)
 		}
 		p.addReasoning(doc)
 		p.walkRoot(doc, domain.DirectionPrompt, "", req)
@@ -1821,6 +1824,7 @@ func (p *parsed) responseDoc(doc any) {
 		_, isBatch := doc.([]any)
 		p.batch = p.batch || isBatch
 		for _, m := range msgs {
+			p.definitions = append(p.definitions, definitionsIn(arr(member(obj(member(m, "result")), "tools")))...)
 			if p.rpcID == nil {
 				p.rpcID = m["id"]
 			}

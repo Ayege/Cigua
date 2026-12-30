@@ -193,6 +193,10 @@ type FlowInput struct {
 	// Answered are the prerequisites of policy.call_order whose result the
 	// guard saw in this session, by its own record.
 	Answered []RefInput `json:"answered"`
+	// Definition is how the tool's definition compares with the approved ones:
+	// "" when the policy approves none, else approved, changed, unseen or
+	// unlisted (ADR-0083).
+	Definition string `json:"definition"`
 }
 
 // GrantInput says whether the policy requires a task grant and whether a
@@ -526,7 +530,7 @@ func newFlowInput(mode string, f FlowFacts) FlowInput {
 		TaintedArgs: list(f.TaintedArgs), UnexplainedArgs: list(f.UnexplainedArgs), UnexplainedNumbers: list(f.UnexplainedNumbers),
 		UnsourcedIDs: list(f.UnsourcedIDs),
 		Destinations: list(f.Destinations), OffAllowlist: list(f.OffAllowlist), Saturated: f.Saturated, StoreError: f.StoreError,
-		UnknownSession: f.UnknownSession, Answered: newRefs(f.Answered)}
+		UnknownSession: f.UnknownSession, Answered: newRefs(f.Answered), Definition: f.Definition}
 }
 
 // inputMap converts a typed rule input into the map the PolicyDecider port

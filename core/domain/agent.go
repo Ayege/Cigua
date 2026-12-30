@@ -189,6 +189,9 @@ type AgentPolicy struct {
 	FlowMatch          string   // taint (default), explained
 	EgressDestinations []string // hosts egress tools may reach after untrusted content
 	CallOrder          []OrderRule
+	// Definitions are the tool definitions a person approved (ADR-0083). A tool
+	// may have several, one per version in use.
+	Definitions []ToolDefinition
 	// TrustedValues are policy constants that explain an argument in
 	// explained mode (account numbers, fixed recipients).
 	TrustedValues []string

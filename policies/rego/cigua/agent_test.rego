@@ -484,3 +484,47 @@ test_order_never_offers_a_denied_call if {
 	p := object.union(order_pol(after_check), {"allow": [], "default_action": "block"})
 	agent.decision.action == "block" with input as {"policy": p, "call": call("ops", "apply_change", {}), "flow": order_flow("approve", [])}
 }
+
+# Approved tool definitions (ADR-0083).
+
+definition_decision(mode, definition, pol) := d if {
+	d := agent.decision with input as {
+		"policy": pol, "call": call("ops", "send_money", {}),
+		"flow": object.union(order_flow(mode, []), {"definition": definition}),
+	}
+}
+
+test_definition_not_approved_waits_in_every_mode if {
+	every mode in ["approve", "strict", "monitor"] {
+		every state in ["changed", "unseen", "a state no version knows"] {
+			d := definition_decision(mode, state, order_pol([]))
+			d.action == "require_approval"
+			d.control == "approval"
+			some r in d.reasons
+			contains(r, "approvedDefinitions")
+		}
+	}
+}
+
+test_definition_approved_passes if {
+	d := definition_decision("strict", "approved", order_pol([]))
+	d.action == "allow"
+	count(d.reasons) == 0
+}
+
+test_definition_not_listed_is_reported if {
+	d := definition_decision("strict", "unlisted", order_pol([]))
+	d.action == "allow"
+	d.reasons == ["tool ops/send_money has no approved definition (approvedDefinitions)"]
+}
+
+test_no_definitions_in_the_policy_says_nothing if {
+	d := definition_decision("strict", "", order_pol([]))
+	d.action == "allow"
+	count(d.reasons) == 0
+}
+
+test_definition_never_offers_a_blocked_call if {
+	definition_decision("approve", "changed", object.union(order_pol([]), {"allow": [], "default_action": "block"})).action == "block"
+	definition_decision("approve", "changed", object.union(order_pol([]), {"deny": [{"server": "*", "tool": "send_money", "args": {}}]})).action == "block"
+}

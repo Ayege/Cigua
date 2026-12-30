@@ -73,6 +73,10 @@ Versions: `cigua.dev/v1beta1` (stored), `cigua.dev/v1alpha1` (deprecated).
 | `spec.allow[].server` | `string` |  | Server is an MCP server name or, for A2A, a peer SPIFFE id. | max length 2048 |
 | `spec.allow[].tool` | `string` |  |  | max length 256 |
 | `spec.allowedPeers` | `[]string` |  | AllowedPeers are A2A agents (SPIFFE ids or patterns, as Agents) these agents may call. | max items 256 |
+| `spec.approvedDefinitions` | `[]object` |  | ApprovedDefinitions are the tool definitions a person reviewed, by digest (ADR-0083). A call to a listed tool waits for a person, in every flow mode, when the session was given another definition of it, or none the guard saw. A tool that is not listed is only reported. cigua policy tool-digests prints the entries for a tool list. | max items 1024 |
+| `spec.approvedDefinitions[].digest` | `string` | yes |  | max length 71; pattern `^sha256:[0-9a-f]{64}$` |
+| `spec.approvedDefinitions[].server` | `string` |  | Server is one server's name; empty or "\*" is any server. | max length 2048 |
+| `spec.approvedDefinitions[].tool` | `string` | yes |  | min length 1; max length 256 |
 | `spec.containment` | `object` |  | Containment is rendered into node-level controls (Phase 17.7). |  |
 | `spec.containment.egress` | `[]string` |  | Egress are allowed destinations: CIDRs or "cidr:port". | max items 256 |
 | `spec.containment.enforce` | `boolean` |  | Enforce kills violating processes (Tetragon Sigkill) and applies the NetworkPolicy. Default false: detect and alert only. |  |

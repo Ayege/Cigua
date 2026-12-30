@@ -62,18 +62,22 @@ func chatResults(doc any) []domain.CallResult {
 	return out
 }
 
-// recordOrder keeps, for the order rules of the agent's policy, the results
-// this message brought to the agent and the calls it lets through. A message
-// that is refused or held brings neither.
+// recordOrder keeps, for the order rules and approved definitions of the
+// agent's policy, the results and tool definitions this message brought to the
+// agent and the calls it lets through. A message that is refused or held brings
+// none of them.
 func (e *Engine) recordOrder(ctx context.Context, m Meta, results []domain.CallResult, p *parsed, out *Outcome) {
-	if e.ToolCalls == nil || out.held() || len(results) == 0 && len(p.allowed) == 0 {
+	if e.ToolCalls == nil || out.held() || len(results) == 0 && len(p.allowed) == 0 && len(p.definitions) == 0 {
 		return
 	}
 	pol, ok := e.agentPolicy(m.Agent)
-	if !ok || len(pol.CallOrder) == 0 {
+	if !ok || len(pol.CallOrder) == 0 && len(pol.Definitions) == 0 {
 		return
 	}
 	caller := domain.ToolCall{Agent: m.Agent, Session: m.Session, SessionSource: m.SessionSource}
+	if e.recordDefinitions(ctx, m, pol, caller, p, out); out.held() {
+		return
+	}
 	e.ToolCalls.Flow.RecordResults(ctx, pol, caller, results)
 	e.ToolCalls.Flow.RecordCalls(ctx, pol, p.allowed)
 }

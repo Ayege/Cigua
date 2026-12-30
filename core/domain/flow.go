@@ -48,6 +48,27 @@ type OrderRule struct {
 	After        ToolRef
 }
 
+// ToolDefinition is a tool as an agent is told of it: its name and the digest
+// of all the definition says. In a policy it is one a person approved.
+type ToolDefinition struct {
+	ToolRef
+	Digest string
+}
+
+// How the definition of a called tool compares with the approved ones
+// (ADR-0083). Empty: the policy approves no definitions.
+const (
+	DefinitionApproved = "approved"
+	// DefinitionChanged: the session was given a definition of the tool that no
+	// approved digest matches.
+	DefinitionChanged = "changed"
+	// DefinitionUnseen: the tool has an approved definition, and the guard's
+	// record of this session holds none.
+	DefinitionUnseen = "unseen"
+	// DefinitionUnlisted: the policy approves definitions, none of this tool.
+	DefinitionUnlisted = "unlisted"
+)
+
 // CallResult is a tool result as the message structure gives it: the id of the
 // call it answers and the tool, when named. Its text is not here, because no
 // decision reads it.

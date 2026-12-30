@@ -319,6 +319,11 @@ func (p *AgentPolicy) ToDomain() (domain.AgentPolicy, error) {
 		}
 		out.CallOrder = order
 	}
+	defs, err := approvedDefinitions(p.Spec.ApprovedDefinitions)
+	if err != nil {
+		return out, err
+	}
+	out.Definitions = defs
 	for _, rs := range [][]domain.ToolRule{out.Allow, out.Deny, out.RequireApproval} {
 		for _, r := range rs {
 			for name, c := range r.Args {
@@ -458,18 +463,40 @@ func callOrder(in []CallOrder) ([]domain.OrderRule, error) {
 	var out []domain.OrderRule
 	for i, c := range in {
 		at := fmt.Sprintf("flow.callOrder[%d]", i)
-		server := cmp.Or(c.After.Server, "*")
+		after, ok := oneTool(c.After)
 		switch {
 		case c.Tool == "" || c.After.Tool == "":
 			return nil, fmt.Errorf("%s: tool and after.tool are required", at)
 		case strings.ContainsAny(c.Server+c.Tool, globMeta):
 			return nil, fmt.Errorf("%s: server and tool may use only * as a wildcard", at)
-		case strings.ContainsAny(c.After.Tool, globMeta+"*") || server != "*" && strings.ContainsAny(server, globMeta+"*"):
+		case !ok:
 			return nil, fmt.Errorf("%s.after: names one tool, without wildcards", at)
 		case c.Tool == c.After.Tool:
 			return nil, fmt.Errorf("%s: tool %q cannot wait for itself", at, c.Tool)
 		}
-		out = append(out, domain.OrderRule{Server: c.Server, Tool: c.Tool, After: domain.ToolRef{Server: server, Tool: c.After.Tool}})
+		out = append(out, domain.OrderRule{Server: c.Server, Tool: c.Tool, After: after})
+	}
+	return out, nil
+}
+
+// oneTool converts a reference to one tool, and reports whether it is one: it
+// has a name and no wildcard but a server "*".
+func oneTool(r ToolRef) (domain.ToolRef, bool) {
+	out := domain.ToolRef{Server: cmp.Or(r.Server, "*"), Tool: r.Tool}
+	return out, r.Tool != "" && !strings.ContainsAny(r.Tool, globMeta+"*") && (out.Server == "*" || !strings.ContainsAny(out.Server, globMeta+"*"))
+}
+
+// approvedDefinitions converts the approved definitions (ADR-0083). A digest
+// that can match nothing would hold every call, and one tool named by a
+// wildcard would approve one tool's definition for another.
+func approvedDefinitions(in []ApprovedDefinition) ([]domain.ToolDefinition, error) {
+	var out []domain.ToolDefinition
+	for i, d := range in {
+		ref, ok := oneTool(d.ToolRef)
+		if !ok || !domain.ValidDigest(d.Digest) {
+			return nil, fmt.Errorf("approvedDefinitions[%d]: needs one tool, without wildcards, and a digest sha256:<64 hex>", i)
+		}
+		out = append(out, domain.ToolDefinition{ToolRef: ref, Digest: d.Digest})
 	}
 	return out, nil
 }

@@ -181,6 +181,39 @@ spec:
                   type: string
                 maxItems: 256
                 type: array
+              approvedDefinitions:
+                description: |-
+                  ApprovedDefinitions are the tool definitions a person reviewed, by
+                  digest (ADR-0083). A call to a listed tool waits for a person, in every
+                  flow mode, when the session was given another definition of it, or none
+                  the guard saw. A tool that is not listed is only reported. cigua policy
+                  tool-digests prints the entries for a tool list.
+                items:
+                  description: |-
+                    ApprovedDefinition is the digest of one tool's definition: its name,
+                    description, input schema and every other field the agent is given, but for
+                    icons, cache hints and _meta. Several entries for a tool approve several
+                    versions.
+                  properties:
+                    digest:
+                      maxLength: 71
+                      pattern: ^sha256:[0-9a-f]{64}$
+                      type: string
+                    server:
+                      description: Server is one server's name; empty or "*" is any
+                        server.
+                      maxLength: 2048
+                      type: string
+                    tool:
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                  required:
+                  - digest
+                  - tool
+                  type: object
+                maxItems: 1024
+                type: array
               containment:
                 description: Containment is rendered into node-level controls (Phase
                   17.7).
@@ -808,6 +841,39 @@ spec:
                   pattern: ^(\*|spiffe://\*|spiffe://[a-z0-9._-]{1,255}(/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*|\.[A-Za-z0-9_-][A-Za-z0-9._-]*|\.\.[A-Za-z0-9._-]+))*(/?\*)?)$
                   type: string
                 maxItems: 256
+                type: array
+              approvedDefinitions:
+                description: |-
+                  ApprovedDefinitions are the tool definitions a person reviewed, by
+                  digest (ADR-0083). A call to a listed tool waits for a person, in every
+                  flow mode, when the session was given another definition of it, or none
+                  the guard saw. A tool that is not listed is only reported. cigua policy
+                  tool-digests prints the entries for a tool list.
+                items:
+                  description: |-
+                    ApprovedDefinition is the digest of one tool's definition: its name,
+                    description, input schema and every other field the agent is given, but for
+                    icons, cache hints and _meta. Several entries for a tool approve several
+                    versions.
+                  properties:
+                    digest:
+                      maxLength: 71
+                      pattern: ^sha256:[0-9a-f]{64}$
+                      type: string
+                    server:
+                      description: Server is one server's name; empty or "*" is any
+                        server.
+                      maxLength: 2048
+                      type: string
+                    tool:
+                      maxLength: 256
+                      minLength: 1
+                      type: string
+                  required:
+                  - digest
+                  - tool
+                  type: object
+                maxItems: 1024
                 type: array
               containment:
                 description: Containment is rendered into node-level controls (Phase

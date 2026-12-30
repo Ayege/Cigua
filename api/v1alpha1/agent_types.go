@@ -89,6 +89,17 @@ type ToolRef struct {
 	Tool string `json:"tool"`
 }
 
+// ApprovedDefinition is the digest of one tool's definition: its name,
+// description, input schema and every other field the agent is given, but for
+// icons, cache hints and _meta. Several entries for a tool approve several
+// versions.
+type ApprovedDefinition struct {
+	ToolRef `json:",inline"`
+	// +kubebuilder:validation:MaxLength=71
+	// +kubebuilder:validation:Pattern=`^sha256:[0-9a-f]{64}$`
+	Digest string `json:"digest"`
+}
+
 // Grant is a task-scoped permission (Phase 17.5). Grants in the policy are
 // written by whoever may edit the AgentPolicy (Kubernetes RBAC); runtime
 // grants come from approver keys through the Scan API. An agent never

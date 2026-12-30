@@ -101,7 +101,9 @@ decision of the runs measured before changed.
   opens change 2: an entry compares no argument. Limits per change belong in
   `requireApproval` on the later tool, or in a grant with `maxCalls`.
 - **The record lives as long as a flow label,** `-flow-ttl` (30 minutes) after the last
-  call or result that an entry waits for. A slow approval then holds the call again.
+  call or result that an entry waits for, or the last definition or call of a tool in
+  `approvedDefinitions` (ADR-0083), which shares the record. A slow approval then holds
+  the call again.
 - **Parent sessions do not count.** A sub-agent makes the earlier call itself.
 - **The record needs the guard to see both ends.** On the Scan API and the MCP server
   of the CLI a call has no id and its result is not tied to it, and a provider-run tool

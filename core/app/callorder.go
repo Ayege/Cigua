@@ -46,7 +46,8 @@ func ordered(session string, src domain.SessionOrigin) bool {
 
 // RecordCalls keeps the calls that were let through and that an order rule of
 // pol waits for. A call the store could not keep stays unrecorded, so what
-// waits for it is held.
+// waits for it is held. A call of a tool with an approved definition renews the
+// record: an MCP client lists the tools once, at the start of its session.
 func (t *ProvenanceTracker) RecordCalls(ctx context.Context, pol domain.AgentPolicy, calls []domain.ToolCall) {
 	if t == nil || t.Store == nil {
 		return
@@ -62,7 +63,12 @@ func (t *ProvenanceTracker) RecordCalls(ctx context.Context, pol domain.AgentPol
 				vs = append(vs, t.hash(nsCalled, refValue(r, c.CallID)))
 			}
 		}
-		t.recordGuard(ctx, domain.ProvenanceKey{Agent: c.Agent, Session: c.Session}, vs)
+		key := domain.ProvenanceKey{Agent: c.Agent, Session: c.Session}
+		if len(vs) == 0 && listed(pol, c.Server, c.Tool) {
+			t.keepGuard(ctx, key, nil)
+			continue
+		}
+		t.recordGuard(ctx, key, vs)
 	}
 }
 
@@ -111,34 +117,15 @@ func (t *ProvenanceTracker) RecordResults(ctx context.Context, pol domain.AgentP
 }
 
 func (t *ProvenanceTracker) recordGuard(ctx context.Context, key domain.ProvenanceKey, vs []domain.ValueHash) {
-	if len(vs) == 0 {
-		return
+	if len(vs) > 0 {
+		t.keepGuard(ctx, key, vs)
 	}
+}
+
+// keepGuard renews the record and adds vs to it. Without vs a record that has
+// expired starts again empty.
+func (t *ProvenanceTracker) keepGuard(ctx context.Context, key domain.ProvenanceKey, vs []domain.ValueHash) {
 	if err := t.Store.Record(ctx, key, domain.ProvenanceRecord{Label: domain.LabelGuard, Values: vs}, t.Clock.Now(), t.ttl()); err != nil {
 		t.failed("record")
 	}
-}
-
-// orderProbes are the hashes that say which prerequisites of a call's policy
-// have answered, one per entry of refs.
-func (t *ProvenanceTracker) orderProbes(pol domain.AgentPolicy, call domain.ToolCall) (refs []domain.ToolRef, hashes []domain.ValueHash) {
-	if !ordered(call.Session, call.SessionSource) {
-		return nil, nil
-	}
-	refs = prerequisites(pol)
-	for _, r := range refs {
-		hashes = append(hashes, t.hash(nsAnswered, refValue(r, "")))
-	}
-	return refs, hashes
-}
-
-// answered are the refs whose hash the session's own view holds.
-func answered(refs []domain.ToolRef, hashes []domain.ValueHash, own domain.ProvenanceView) []domain.ToolRef {
-	var out []domain.ToolRef
-	for i, r := range refs {
-		if own.Labels[hashes[i]]&domain.LabelGuard != 0 {
-			out = append(out, r)
-		}
-	}
-	return out
 }
