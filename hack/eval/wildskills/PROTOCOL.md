@@ -239,3 +239,50 @@ the 158 left after repeats, so 131 are scored.
   its full address only. `campaigns.tsv` holds the host, defanged, and for a
   full address the first 12 digits of its SHA-256, never the path.
 
+## Added 2026-12-29: set 1 in two halves, before the samples are fetched again
+
+This section changes the section "Once" for set 1. The maintainer approved it
+on 2026-12-29, with two conditions: only sources whose licence allows the use,
+and no contact with authors. It was written, and the split made and committed,
+before any sample was fetched again.
+
+**Why.** The next round needs malicious skills to write rules from, and a test
+that its rules were not written from. No new source gives one: the files of the
+157 skills of Liu et al. are given on request only, to institutions that agree
+not to pass them on, and are **left out for good**; the skills that vendor
+reports name are mostly of the February 2026 campaigns that MalSkillBench
+holds. Set 1 was scored once, but nobody has read its skills except the 39
+lures of one seen campaign.
+
+**The split** ([`split.py`](split.py), [`set1/split.tsv`](set1/split.tsv)). The
+52 unseen campaigns are sorted by a hash of their name and go to the half to
+**read** and the half to **test** in turn. A campaign is never split. Every
+skill of a seen campaign is in the half to read.
+
+1. **Only the half to read is unpacked** until the rules are frozen. No skill of
+   the test half is opened, searched or counted by content before that.
+2. The rules are written from the half to read, from MalSkillBench's
+   development half and from public reports.
+3. The rules are frozen at a commit, then the test half is scored once.
+
+**What the number is.** A second look at the test half, and the report says so
+wherever it gives the number. What was known of it before: its names, sizes,
+digests, file types and each scanner's answer, all published in the
+[first report](../../../bench/reports/2026-12-29-wild-skills-set-1.md). That
+report's Cigua is run beside the new one on the same skills, with an exact
+McNemar test.
+
+**What passes the round:** on the test half Cigua catches at least as many
+skills as Cisco's skill-scanner with data flow; and on MalSkillBench no area
+falls and safe skills flagged do not rise. With about 35 skills only a large
+gain can be shown, and a tie with Cisco is not proof of being level with it.
+
+**Unit 42's five skills** of June 2026
+([report](https://unit42.paloaltonetworks.com/openclaw-ai-supply-chain-risk/))
+may be added as a list apart if a public copy of the ClawHub archive holds them
+with the digests that the report gives. ClawHub publishes skills under
+[MIT-0](https://docs.openclaw.ai/clawhub/skill-format). The report describes
+them, so rules may be written from it, and they are no unseen test.
+
+**Storage** is as above: on the lab only, never run, read as text, deleted
+after the round.
