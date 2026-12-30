@@ -7,7 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (model files, round 7: scored, the aim of 0.3% is missed, 2026-12-29)
 
-- [Report](bench/reports/2026-12-29-fresh-model-files-round-7.md): 16 of 3,394 new safe files fail the gate (0.5%, 0.3 to 0.8; picklescan 9, modelscan 8), 14 of 3,392 (0.41%) without two files that hold an attack. `typing.Any` causes 5 of the 14. Lower than rounds 2, 3 and 5 together (1.2%), the same as round 6.
+- [Report](bench/reports/2026-12-29-fresh-model-files-round-7.md): 16 of 3,394 new safe files fail the gate (0.5%, 0.3 to 0.8; picklescan 9, modelscan 8), 14 of 3,391 (0.41%) without three files that hold an attack; one of the three, a TensorFlow graph that reads `/etc/passwd`, is missed. `typing.Any` causes 5 of the 14. Lower than rounds 2, 3 and 5 together (1.2%), the same as round 6.
 - B689 (scikit-learn's own functions) holds on 28 new files of 27 publishers and is closed; 6 of the 12 functions were named by no file. All 56 malicious repositories of round 1 are still caught.
 - The scanner is not changed by this round. The repositories and templates used are added to `seen-repositories.txt` and `seen-templates.sha256`.
 

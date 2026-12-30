@@ -229,7 +229,7 @@ that is not yet shown.
   0.034): the point estimate meets the aim, the upper limit just misses it.
   A seventh set ([seventh round](../bench/reports/2026-12-29-fresh-model-files-round-7.md),
   scored once on 2026-12-29) has 16 of 3,394 flagged (0.5%, interval 0.3 to
-  0.8; picklescan 9, modelscan 8), 14 of 3,392 without two attacks (0.41%,
+  0.8; picklescan 9, modelscan 8), 14 of 3,391 without three attacks (0.41%,
   interval 0.25 to 0.69).
   The item stays open: the maintainer's bar of 0.3% is missed. On 2026-12-19 it looked done, on the files the fixes were made for:
   1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner

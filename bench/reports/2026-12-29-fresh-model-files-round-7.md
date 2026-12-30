@@ -14,7 +14,8 @@ frozen at commit `752598a6` (`scanner.py` SHA-256 `240aa5fe…`) on 2026-12-29 a
 | Question | Answer |
 |---|---|
 | **False alarm rate:** safe files flagged, of 3,394 | **16 (0.5%, 0.3 to 0.8). The aim of 3 in 1,000 is missed**: it asked for 10 or fewer for the point estimate, and 3 or fewer for the upper limit |
-| Without the 2 flagged files that hold an attack | 14 of 3,392 (0.41%, 0.25 to 0.69). Still missed |
+| Without the 3 files that hold an attack | 14 of 3,391 (0.41%, 0.25 to 0.69). Still missed |
+| **Attacks among the files drawn as safe** | **3, and Cigua misses 1**: a TensorFlow graph that reads `/etc/passwd`. picklescan catches 1 and modelscan none. Found by reading the files the Hub calls `unsafe` |
 | Against rounds 2, 3 and 5 together (37 of 3,186, 1.2%) | **Lower** (Fisher's exact test, p = 0.002), and lower than each alone (p = 0.023, 0.014, 0.028) |
 | Against round 6 (5 of 1,126) | The same (p = 1) |
 | Did the fixes since round 6 do it? | On the same files the scanner of round 6 flags 19. The difference of 3 may be chance (exact McNemar test, p = 0.25) |
@@ -36,7 +37,7 @@ that of GGUF (449 of 450 after one repeat).
 | that hold a pickle, of 1,586 | 10 (0.6%, 0.3 to 1.2) | 13 | 9 (0.6%) | 8 (0.5%) |
 | that hold a chat template, of 1,049 | 4 (0.4%, 0.1 to 1.0) | 4 | not read | not read |
 
-**The 16 files, read by hand. Two hold an attack.**
+**The 16 files, read by hand. Two hold an attack** (a third attack in the set is not flagged, see [below](#an-attack-that-cigua-misses)).
 
 | File | Cause |
 |---|---|
@@ -69,6 +70,19 @@ it were counted the number would be 17.
 **The other scanners' flags:** both flag 6 `training_args.bin` whose pickle
 calls `getattr` for a value of an enumeration, and the two YOLO models: 8 false
 alarms each. picklescan's ninth is the attack above.
+
+## An attack that Cigua misses
+
+`nono31/malicious-models-repo` `tensorflow_saved_model.pb` (11,032 bytes,
+SHA-256 `0a6c8a2f…`) was drawn as a safe file. The function that the model runs
+holds an `ImmutableConst` operation, which maps a file of the machine into
+memory, with the name `/etc/passwd`, and a `PrintV2` that prints it. Whoever
+calls the model prints that file. Cigua looks for two TensorFlow operations by
+name, `WriteFile` and `ReadFile`, and says nothing here; modelscan reads the
+format and answers "clean"; picklescan does not read it. Only the Hub flags it.
+It is one file, and gives no rate. The scanner was changed after this report
+was written (see the changelog); the numbers here are those of the frozen
+scanner.
 
 ## Files read by each scanner
 
@@ -114,7 +128,28 @@ bytes of round 1. **Cigua catches all 56**, as after round 6. The scanner was
 improved on four of them, so the number measured on new files stays round 1's 52
 of 56.
 
-@@HUB@@
+## Hugging Face's own verdict
+
+The Hub scans public files with its own scanners and gives each one level;
+"flagged" is the level `unsafe`, read for the same bytes (rules in
+[ROUND-2.md](../../hack/eval/model-files/ROUND-2.md#hugging-faces-own-verdict)).
+It has no answer for 519 of the 3,394 natural files and 12 of the 28
+scikit-learn files.
+
+| On the files the Hub's answer is about | Cigua | picklescan | modelscan | Hugging Face |
+|---|---|---|---|---|
+| **Natural stratum**, of 2,875 | 14 (0.5%, 0.3 to 0.8) | 9 | 8 | **31** (1.1%, 0.8 to 1.5) |
+| Of them, files that hold a pickle, of 1,444 | 9 | 9 | 8 | 30 |
+| Of them, chat templates, of 762 | 3 | not read | not read | 0 |
+| scikit-learn files (not a rate), of 16 | 1 | 0 | 0 | 1 |
+
+In the natural stratum both flag 3 files, Cigua alone 11 and the Hub alone 28
+(exact McNemar test, p = 0.009). **Two of the Hub's 31 are attacks**: the
+pickle that Cigua also flags and the TensorFlow graph that it misses. The
+other 29 are false alarms: 21 `training_args.bin`, 19 of which name a class of
+the author's own script, 5 YOLO models, 2 saved pandas tables and a saved list
+of Keras callbacks. The levels `caution` (245 files, copies included) and
+`suspicious` (7) are not counted.
 
 ## Hand reading
 
@@ -125,7 +160,7 @@ of 56.
 |---|---|---|
 | 1. Flagged by Cigua, `cigua-r6`, picklescan or modelscan, in either stratum | 32 | 32 |
 | 2. Templates that Jinja refuses | 1 | 1 |
-@@HUBROW@@
+| 3. Files the Hub calls `unsafe` (32 contents) | 34 | 34 |
 | 4. Named malicious files that round 1 caught and Cigua now misses | 0 | 0 |
 
 ## How it was done
@@ -144,6 +179,8 @@ of 56.
 ## Limits
 
 - Safe is an assumption: only the files under "Hand reading" were read.
+- One attack among the files drawn as safe was found only because the Hub
+  flags it. An attack that no scanner flags would be counted as a safe file.
 - 0.41% is a point estimate; the true rate may be from 0.25% to 0.69%.
 - Natural files are up to 10 MB; most of the larger ones of these models are
   weights.
