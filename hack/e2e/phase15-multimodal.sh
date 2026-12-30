@@ -132,6 +132,9 @@ if [ -n "${P15_CLUSTER:-}" ]; then
   for x in doc ocr asr; do
     sets+=(--set "extractors.$x-extractor.enabled=true" --set "extractors.$x-extractor.image.repository=cigua-$x-extractor" --set "extractors.$x-extractor.image.tag=dev")
   done
+  # The ASR extractor asks for a whole CPU, which a 2-CPU node does not have
+  # left; this check is about the policy, not capacity.
+  sets+=(--set extractors.asr-extractor.resources.requests.cpu=250m)
   helm template p15 deploy/helm/cigua -n $NS "${sets[@]}" --show-only templates/extractors.yaml --show-only templates/policies.yaml |
     $K apply -f - >/dev/null
   $K rollout status deploy/cigua-doc-extractor deploy/cigua-ocr-extractor deploy/cigua-asr-extractor --timeout 600s >/dev/null
@@ -139,7 +142,7 @@ if [ -n "${P15_CLUSTER:-}" ]; then
   verify() { # name port fixture type expect
     $K port-forward "svc/cigua-$1" "$2:$2" >"$WORK/pf-$1.log" 2>&1 & local pf=$!
     for _ in $(seq 30); do nc -z 127.0.0.1 "$2" 2>/dev/null && break; sleep 1; done
-    local out; out=$("$WORK/cigua" plugin verify --kind extractor --endpoint "127.0.0.1:$2" --fixture "$3" --fixture-type "$4" --expect "$5" 2>&1 | tail -1)
+    local out; out=$("$WORK/cigua" plugin verify --kind extractor --endpoint "127.0.0.1:$2" --fixture "$3" --fixture-type "$4" --expect "$5" 2>&1 | tail -1) || true # check_has reports it
     kill $pf 2>/dev/null || true
     check_has "$1 passes conformance in the cluster" "PASS" "$out"
   }

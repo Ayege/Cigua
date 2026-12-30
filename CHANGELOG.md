@@ -13,7 +13,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `e2e.yml` has a `multimodal` job: `hack/e2e/phase15-multimodal.sh` with the doc, OCR and ASR extractors and the kind check of their NetworkPolicy. tesseract and espeak-ng are pinned to Ubuntu 24.04's versions; `hack/e2e/media-fetch.sh` gets the Tika jar and the speech model at the checksums the extractor Dockerfiles pin.
 - The spoken-injection sample is also made with espeak-ng, so the audio check runs on Linux. `P15_REQUIRE_AUDIO=1` makes a skipped audio check fail.
-- **The job has not run on a GitHub runner.**
+- The kind check asks for 250m CPU for the ASR extractor (the chart asks for 1), so it fits a 2-CPU node, and a failed conformance call now prints FAIL instead of ending the script without a message.
+- The suite passed on 2026-12-29 in an Ubuntu 24.04 container with a kind cluster on an idle 2-CPU AWS machine, spoken injection included. **The job has not run on a GitHub runner.**
 
 ### Changed (the chart refuses Istio ambient where any meshed pod would reach ext_proc, 2026-12-29)
 
