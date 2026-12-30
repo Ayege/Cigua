@@ -318,11 +318,11 @@ func linearIn(t *testing.T, sizes linearSizes, timeOf func(size int) time.Durati
 	for size := 2 * sizes.first; size <= sizes.largest; size *= 2 {
 		cur := timeOf(size)
 		t.Logf("%d bytes: %v", size, cur)
-		// A busy machine slows one of the two runs, so both are timed again, a few times,
-		// before the rule is blamed. A rule that is more than linear is slow by the same
-		// factor in every one of these pairs, and still fails.
-		for again := 0; again < 4 && cur > 10*time.Millisecond && float64(cur) > 3.3*float64(prev); again++ {
-			prev, cur = timeOf(size/2), timeOf(size)
+		// A busy machine only ever adds time to a run, so both are timed again, a few times,
+		// and the shortest time of each is kept before the rule is blamed. A rule that is more
+		// than linear is slow by the same factor in its shortest runs too, and still fails.
+		for again := 0; again < 8 && cur > 10*time.Millisecond && float64(cur) > 3.3*float64(prev); again++ {
+			prev, cur = min(prev, timeOf(size/2)), min(cur, timeOf(size))
 		}
 		if cur > 10*time.Millisecond && float64(cur) > 3.3*float64(prev) {
 			t.Fatalf("%d bytes take %v and the half of them %v: more than linear", size, cur, prev)

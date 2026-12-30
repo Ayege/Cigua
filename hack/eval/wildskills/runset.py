@@ -5,7 +5,7 @@
     python3 -I runset.py layout UNPACKED GATHERED.tsv OUT         # the scored skills, as skills.py lays them out
     python3 -I runset.py nodes UNPACKED GATHERED.tsv MSB-OUT NODES.tsv   # the input of campaigns/
     python3 -I runset.py tables MEMBERS.tsv TABLE...             # by campaign, unseen apart from seen
-    python3 -I runset.py run OUT TABLE --cigua DIR [--cisco BIN --agent-audit BIN --reuse OLD.raw.jsonl]   # in a container with no network
+    python3 -I runset.py run OUT TABLE --cigua DIR [--cisco BIN [--agent-audit BIN] --reuse OLD.raw.jsonl] [--jobs N]   # in a container with no network
     python3 -I runset.py nodes UNPACKED GATHERED.tsv MSB-OUT NODES.tsv   # the input of campaigns/
     python3 -I runset.py tables MEMBERS.tsv TABLE...             # by campaign, unseen apart from seen
     python3 -I runset.py run OUT TABLE --skillspector BIN                            # the same
@@ -24,7 +24,7 @@ of all scored skills, and the share of each campaign averaged over campaigns,
 each with a Wilson 95% interval (of an average, the sum of the shares stands
 for the count, so it is approximate).
 
-run is skills.py's scoring, with one job, Cigua without the indicator feed,
+run is skills.py's scoring, with one job unless told otherwise, Cigua without the indicator feed,
 and no sandbox of its own: it refuses to start when an interface
 besides the loopback is up. findings keeps of Cigua's answers the entry,
 rule, severity, path inside the skill and line. Messages and evidence are text of the samples
@@ -181,6 +181,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("table")
     for a in ("--cigua", "--cisco", "--agent-audit", "--skillspector", "--reuse"):
         p.add_argument(a, default="")
+    p.add_argument("--jobs", type=int, default=1)
     p = sub.add_parser("nodes")
     for a in ("unpacked", "gathered", "msb", "out"):
         p.add_argument(a)
@@ -206,7 +207,9 @@ def main(argv: list[str]) -> int:
         if not isolated():
             raise SystemExit("this machine has a network: run in a container with --network none")
         skills.run = plain_run
-        skills.scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, 1, only_cigua=not (a.cisco or a.skillspector),
+        if not a.agent_audit:
+            skills.TOOLS = tuple(t for t in skills.TOOLS if t != "agent-audit")
+        skills.scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs, only_cigua=not (a.cisco or a.skillspector),
                        ss_bin=a.skillspector, no_indicators=True, reuse=a.reuse)
     return 0
 

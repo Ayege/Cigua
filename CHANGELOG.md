@@ -16,6 +16,39 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - Text in ROT13 or written backwards is decoded for the detectors when it reads as German, Spanish, French, Italian, Portuguese, Dutch, Polish or Turkish too, not in English alone. Of 260 attacks of four development suites that are caught as written, 13 are missed backwards (34 before) and 6 in ROT13 (18). None of 11,784 harmless Bench texts gets a reading it did not get before. Short orders and other scripts stay open ([ADR-0010](docs/adr/0010-normalization-pre-pass.md)).
 
+### Added (wild skill set 2: the round on the half to test, written before it is scored, 2026-12-30)
+
+- [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) fixes the next round: the 64 VirusTotal-positive and 82 malicious skills of the half to test, 500 safe skills that no earlier run scored, the columns, the pass rule (no fewer catches than the best other scanner and than the rules of `881b2107`, no more safe skills flagged) and what texts without line breaks can show. **Nothing is scored yet**, and the frozen head is still to be filled in.
+- `hack/eval/wildskills/set2round.py`, with tests: the round is one command that takes the head and the model judge's answers. It scans nothing unless the protocol names the head's commit, and stops before the head when the baseline does not repeat the first look's answers.
+
+### Fixed (a skill without line breaks passed the scanner, 2026-12-30)
+
+- **The skill check puts back the line breaks that a `SKILL.md` or a document of a skill lost** before its rules read it: front matter, headings, items, table rows, comments, blocks of code and the statements in them. On one line the rules saw no block of code, and the whole text was one paragraph whose words made up orders that nobody gave. MalSkillBench's development half with the white space of `SKILL.md` collapsed: code attacks in `SKILL.md` alone caught 23 to 103 of 141, safe skills flagged 208 to 107 of 1,962. As released both stay at 101. What is still not read is in [known gaps](docs/known-gaps.md); threat T329.
+- A block of code that opens after other text on its line (`- ```bash`, `Run this: ```bash`) or has a command beside its language is read as code too, and a lone carriage return, a form feed and Unicode's line separators end a line.
+- A finding still has the line of the text as written, so on a file of one line it is line 1.
+- **A command in backquotes is found after a short code span.** After a span of fewer than 12 characters (`` `sh` ``) or more than 400 the text between two spans was taken for the code, and the next command was missed: "With `sh` installed, run `curl … && bash …`" gave no finding. The spans are now those of CommonMark, read in linear time.
+
+### Added (wild skill test, set 2: ClawHub Security Signals, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-set-2.md](bench/reports/2026-12-30-wild-skills-set-2.md): the skill rules frozen at `881b2107` scored one time on the ClawHub registry's skills as OpenClaw and NVIDIA published them ([arXiv 2606.01494](https://arxiv.org/abs/2606.01494)). **Cigua catches 18 of 129 unseen malicious skills (14.0%), Cisco's skill-scanner 10 (7.8%); Cigua flags 249 of 5,000 safe ones (5.0%), Cisco 94 to 100 (1.9% to 2.0%).** The labels are automated. No rule changed.
+- **It ranks no scanner:** the data set's `SKILL.md` texts have no line breaks. A control on seen data shows that this alone doubles the safe skills Cigua flags (101 to 208 of 1,962) and cuts its catches of code attacks in a `SKILL.md` alone from 101 to 23 of 141. Known gaps says that such a skill is read badly.
+- `hack/eval/wildskills/`: [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md), written before the download, `set2.py`, `refs.py` and `near/`, with tests; `runset.py run` takes `--jobs` and can leave agent-audit out.
+- **Decided by the maintainer:** the nine wild-attack rules stay; the next rule round is developed from set 1's test half and set 2's half to read; on both wild sets a round passes when it catches at least as many as the best other scanner run and flags no more safe skills than before, and the 63% stays the aim on MalSkillBench's wild half only.
+
+### Added (SkillTrustBench: the sealed run is prepared, 2026-12-30)
+
+- **The protocol of the one scoring of the 556 sealed cases** is written before the archive is opened ("The sealed run" in `hack/eval/malskillbench/PROTOCOL.md`): what is scored, the metrics and their intervals, the board's thresholds as recorded, the columns (the frozen rules as the headline, the scanner that was preregistered for these cases beside it, and the rules with the opt-in judge, never blended) and what the figure does not say. The line that names the frozen commit is empty until the rules are frozen. The sealed cases were not opened, and there is no figure yet.
+- `hack/eval/skilltrustbench/sealed.py` makes that run with one command from the scripts that were there (`run.py stage` and its rules mode, `labelfiles.py`, `score.py`). It opens nothing unless the protocol names the commit the program was built from and the SHA-256 of the rules, and the judge's committed `FROZEN.md` names the same program and plugins; it refuses a second scoring, a committed result, another archive or label file, and a process with a network. It lists the file names first and waits when a person has to read them. Its `dev` mode takes the same path on the development cases and compares the macro F1 with the one recorded for a commit. Both scanners scan every case before a label is read.
+- Development data only (tuned): that dry run gives macro F1 0.799, accuracy 0.843 and malicious recall 0.886 at `7416d025`, and again the recorded 0.758, 0.793 and 0.788 at `9cf11b19`.
+
+### Fixed (tests: the linear-time checks on a busy machine, 2026-12-30)
+
+- The tests that check a rule reads a text in linear time failed twice on GitHub's runners, on a
+  different case each time, with the rules unchanged. A pair of timings that looked more than
+  linear was timed again, and each new single timing replaced the old one, so one slow run still
+  decided. The tests now keep the shortest of up to nine timings of each size: load only adds
+  time, and a rule that really is more than linear is as slow in its shortest runs.
+
 ### Changed (README: the blind round on planted skill attacks and the judge's rows, 2026-12-30)
 
 - The README's results table gains two rows from the round scored once on the unread half of the planted attacks, with the rules alone and with the opt-in judge side by side: the rules catch 10 of 263, Cisco's skill-scanner 65 (12 without the skills it fails only for a file it cannot read), and Cigua with the opt-in LLM judge 109; 11 of 263 harmless published skills fail with the rules, 16 with the judge and 38 with Cisco. The notes under the table say that the judge is not the default scan, what it cost, that two of its runs disagree on 22 of 251 attacks, and that Cisco is ahead by attack family when all its failures are counted.
