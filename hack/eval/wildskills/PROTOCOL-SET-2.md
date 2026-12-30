@@ -314,10 +314,10 @@ The half to test only, as split above by the owner's hash.
 
 | Count | |
 |---|---|
-| Safe rows of the half's owners | to be filled in before the scan |
-| Safe contents, none of them malicious | to be filled in before the scan |
-| Safe and unseen | to be filled in before the scan |
-| Safe, unseen and not in the first look | to be filled in before the scan |
+| Safe rows of the half's owners | 17,078 |
+| Safe contents, none of them malicious | 16,695 |
+| Safe and unseen | 14,828 |
+| Safe, unseen and not in the first look | 12,195 |
 
 From this commit on, safe rows of owners of the half to test are not read and
 not used to develop a rule either.
