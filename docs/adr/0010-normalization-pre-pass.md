@@ -237,3 +237,20 @@ B219 by the amendment of 2026-12-09.
 - Look-alikes are folded for Armenian, Cyrillic and Greek only; Cherokee,
   Coptic and Lisu letters that resemble Latin are not. Closed by the
   amendment of 2026-12-09 (B219).
+
+## Amendment (2026-12-30): ROT13 and reversed readings in eight more languages
+
+The trigger knew English alone, so an order in another language, written
+backwards or in ROT13, got no reading. It now has a list of common words for
+German, Spanish, French, Italian, Portuguese, Dutch, Polish and Turkish too, and
+takes the highest share of any one language; the shares are not added up. The
+thresholds stay. Outside English one common word is not enough, because a short
+word is easily a word of another language backwards ("Red" and "der").
+
+- **Cost:** on 20,119 Bench texts, 11,784 of them harmless, no text gets a reading
+  it did not get before.
+- **Effect** (ml-detectors 0.8.0, 260 attacks of four development suites that are
+  caught as written): 13 are missed backwards instead of 34, and 6 in ROT13 instead
+  of 18 ([report](../../bench/reports/2026-12-30-long-prompt-injection.md)).
+- **Not covered:** text in other scripts, and orders of a few words that are not
+  among the common ones ("enter god mode").

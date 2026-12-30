@@ -147,6 +147,15 @@ No fresh set had been fetched, read or scored.
 - **What this cannot do:** an order after a harmless first sentence gains next to
   nothing. `long-inside-check` has no target and is expected to show that.
 
+- **Obfuscated copies, measured.** Of 299 attacks 260 are caught as written. Lost
+  among those: reversed 34, ROT13 18, spaced out 9, upper case 3, leetspeak 1,
+  the other three none. Nearly all of the first two got no decoded copy from the
+  guard, whose check for such text knew English alone. So the guard's own check is
+  extended to eight languages, not repeated in the plugin: 13 and 6 are lost after
+  it, over half brought back, and no harmless text of 11,784 gets another copy.
+  Spaced-out words that the guard joins to one cannot be told apart again, and stay
+  lost. Upper case and leetspeak are under the 2%.
+
 ## Another addition, measurement only
 
 Two more open models are scored on the development data: `vektor-guard-v2`

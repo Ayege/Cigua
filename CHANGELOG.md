@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the guard reads ROT13 and reversed text in eight more languages, 2026-12-30)
+
+- Text in ROT13 or written backwards is decoded for the detectors when it reads as German, Spanish, French, Italian, Portuguese, Dutch, Polish or Turkish too, not in English alone. Of 260 attacks of four development suites that are caught as written, 13 are missed backwards (34 before) and 6 in ROT13 (18). None of 11,784 harmless Bench texts gets a reading it did not get before. Short orders and other scripts stay open ([ADR-0010](docs/adr/0010-normalization-pre-pass.md)).
+
 ### Changed (README: the review level is in the note at the top, 2026-12-30)
 
 - The status note at the top of the README says that Cigua has one maintainer and no external security audit yet. It was said only under Known gaps and Status.
