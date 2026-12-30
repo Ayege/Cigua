@@ -3,10 +3,6 @@
 Step-by-step guides for people who use Cigua to secure AI applications and
 agents, and how-tos for people who change it. Each guide covers one task, from start to finish, on your own machine.
 
-v0.1 is the scanner and the CI gate, which guides 1 and 2 cover. A guide about
-anything outside it says so at the top:
-**Source preview: not part of the v0.1 release.**
-
 New to Cigua? Start with [Get started](01-getting-started.md). The guides
 after it stand alone, so you can jump to the one you need:
 
@@ -18,26 +14,29 @@ after it stand alone, so you can jump to the one you need:
 
 ### Guides for users
 
-Tasks for people who run Cigua.
+Tasks for people who run Cigua. **v0.1** is the scanner and the CI gate:
+guides 1 and 2. Every other guide covers a **preview**, built from source and
+not part of v0.1.
 
-| # | Guide | You will | Time |
-|---|---|---|---|
-| 1 | [Get started](01-getting-started.md) | Build Cigua, read a finding, check coverage, then scan and fix your own project | 20 min |
-| 2 | [Scan a repository in CI](02-scan-in-ci.md) | Gate pull requests on scan results, upload SARIF and write your own profile | 20 min |
-| 3 | [Protect an LLM app](03-protect-an-llm-app.md) | Put the guard in front of an LLM and see it block injection and redact personal data | 15 min |
-| 4 | [Secure an agent](04-secure-an-agent.md) | Control an agent's tool calls with an `AgentPolicy`, approvals and the kill switch | 20 min |
-| 5 | [Red-team your app](05-red-team.md) | Attack your own endpoint, read the risk score and gate regressions | 15 min |
-| 6 | [Inventory and posture](06-inventory-and-posture.md) | Find the AI assets in your code, write an AI-BOM and check posture rules | 10 min |
-| 7 | [Use the web console](07-console.md) | Open the console: act on what needs attention, decide approvals, review tool calls, routes and the supply chain | 20 min |
-| 8 | [Produce compliance evidence](08-compliance-evidence.md) | Write a signed evidence report, system cards and a tamper-evident audit log | 15 min |
-| 9 | [Keep threat intel current](09-keep-threat-intel-current.md) | Refresh advisories, see the guard stop malicious, typosquatted and hallucinated installs, run offline and on a schedule | 15 min |
-| 11 | [Sign and verify a model](11-sign-and-verify-a-model.md) | Sign a model directory, verify it, and see a changed, added or removed file, an untrusted key and a forged signature fail as CG-SC-003 | 10 min |
-| 12 | [Search findings and decisions](12-search-findings-and-decisions.md) | Store a guard's findings and decisions, then search, explain, count and export them with `cigua findings` and `cigua decisions` | 15 min |
-| 13 | [Inspect images, documents and audio](13-inspect-images-documents-and-audio.md) | Attach PDFs and images to prompts and MCP replies, see hidden instructions and personal data in files blocked, and handle parts no extractor can read | 15 min |
+| # | Guide | You will | Time | Status |
+|---|---|---|---|---|
+| 1 | [Get started](01-getting-started.md) | Build Cigua, read a finding, check coverage, then scan and fix your own project | 20 min | v0.1 |
+| 2 | [Scan a repository in CI](02-scan-in-ci.md) | Gate pull requests on scan results, upload SARIF and write your own profile | 20 min | v0.1 |
+| 3 | [Protect an LLM app](03-protect-an-llm-app.md) | Put the guard in front of an LLM and see it block injection and redact personal data | 15 min | Preview |
+| 4 | [Secure an agent](04-secure-an-agent.md) | Control an agent's tool calls with an `AgentPolicy`, approvals and the kill switch | 20 min | Preview |
+| 5 | [Red-team your app](05-red-team.md) | Attack your own endpoint, read the risk score and gate regressions | 15 min | Preview |
+| 6 | [Inventory and posture](06-inventory-and-posture.md) | Find the AI assets in your code, write an AI-BOM and check posture rules | 10 min | Preview |
+| 7 | [Use the web console](07-console.md) | Open the console: act on what needs attention, decide approvals, review tool calls, routes and the supply chain | 20 min | Preview |
+| 8 | [Produce compliance evidence](08-compliance-evidence.md) | Write a signed evidence report, system cards and a tamper-evident audit log | 15 min | Preview |
+| 9 | [Keep threat intel current](09-keep-threat-intel-current.md) | Refresh advisories, see the guard stop malicious, typosquatted and hallucinated installs, run offline and on a schedule | 15 min | Preview |
+| 11 | [Sign and verify a model](11-sign-and-verify-a-model.md) | Sign a model directory, verify it, and see a changed, added or removed file, an untrusted key and a forged signature fail as CG-SC-003 | 10 min | Preview |
+| 12 | [Search findings and decisions](12-search-findings-and-decisions.md) | Store a guard's findings and decisions, then search, explain, count and export them with `cigua findings` and `cigua decisions` | 15 min | Preview |
+| 13 | [Inspect images, documents and audio](13-inspect-images-documents-and-audio.md) | Attach PDFs and images to prompts and MCP replies, see hidden instructions and personal data in files blocked, and handle parts no extractor can read | 15 min | Preview |
 
 ### How-tos for contributors and maintainers
 
 Tasks for people who change Cigua: a plugin, the catalog, a rule, a provider, a release.
+Guides 10, 14, 16, 17 and 20 extend a preview.
 
 | # | Guide | You will | Time |
 |---|---|---|---|

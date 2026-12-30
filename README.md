@@ -31,6 +31,10 @@ and model files before they are installed or deployed.
 > **Status:** Cigua is **pre-1.0**, and v0.1 is not tagged yet, so today you
 > build it from source. v0.1 is the scanner and the CI gate. Everything else
 > in this repository is a [preview](#beyond-the-scanner-previews).
+>
+> **Review level:** one maintainer, and no external security audit yet.
+> The tests, their results and the [known gaps](#known-gaps) are published
+> so you can judge it yourself.
 
 ## Try it
 
@@ -447,8 +451,7 @@ change.
 - **Reviews:** a black-box test on 2026-12-02 found about 70 ways around the
   guard's inspection, all closed and kept as regression tests
   ([ADR-0015](docs/adr/0015-inspect-by-default.md)). A hardening review on
-  2026-12-04 found 67 gaps, of which two wait on upstream releases
-  ([record](docs/sessions/2026-12-04-hardening-review.md)). There has been no
+  2026-12-04 found 67 gaps, of which two wait on upstream releases. There has been no
   external audit.
 
 ## Documentation
@@ -460,8 +463,8 @@ change.
 | **Contribute** | [Developer how-tos](docs/guides/README.md): write a detector plugin in Python or Go, add a detection id, write a posture rule, add an LLM provider, add an alert channel, cut a release, write an ADR · [CONTRIBUTING.md](CONTRIBUTING.md) |
 | **Reference** | [Runtime guard](docs/runtime-guard.md) · [Multimodal](docs/multimodal.md) · [Agent security](docs/agent-security.md) · [Credentials](docs/credentials.md) · [Providers](docs/providers.md) · [Integrations](docs/integrations.md) · [Red teaming](docs/red-teaming.md) · [Inventory and posture](docs/inventory-posture.md) · [Threat intel](docs/threat-intel.md) · [Console](docs/console.md) · [Compliance](docs/compliance.md) · [Search](docs/query.md) · Generated: [CLI](docs/reference/cli.md), [server flags](docs/reference/servers.md), [CRDs](docs/reference/crds.md), [detection catalog](docs/reference/detections.md), [Helm values](docs/reference/helm-values.md), [metrics](docs/reference/metrics.md), [plugin contract](docs/reference/plugin-contract.md) |
 | **Operate** | [Operations](docs/operations.md) · [Production support profiles](docs/production-support.md) · [Compatibility and upgrades](docs/compatibility.md) · [Test suites](docs/test-suites.md) · [Security self-assessment](docs/security-self-assessment.md) |
-| **Design** | [Architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) · [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · [Security-critical code](docs/security-critical-code.md) · [Review checklist](docs/review-checklist.md) · [Strategy](docs/strategy.md) · [Brand](docs/brand.md) |
-| **Plans and history** | [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Expansion plan](docs/expansion-plan.md) · [Backlog](docs/backlog.md) · [Changelog](CHANGELOG.md) · [Session records](docs/sessions/) |
+| **Design** | [Architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) · [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · [Security-critical code](docs/security-critical-code.md) · [Review checklist](docs/review-checklist.md) · [Brand](docs/brand.md) |
+| **Plans and history** | [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) |
 
 ## Contributing
 

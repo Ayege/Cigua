@@ -1,7 +1,5 @@
 # Protect an LLM app with the runtime guard
 
-> **Source preview: not part of the v0.1 release.**
-
 In this guide you put the Cigua guard between an application and its LLM.
 Every prompt and every reply passes through the guard. It blocks prompt
 injection and command injection, masks personal data, and stops a reply that
@@ -9,6 +7,8 @@ tries to leak data. You run everything on your laptop: a stand-in LLM, two
 detector plugins and the guard. Your application needs no code change, only a
 new base URL.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start), `curl` and `jq`. Step 9 also uses

@@ -1,5 +1,11 @@
 # Strategy: why Cigua, and how it answers the hard objections
 
+> **A dated snapshot, not the current plan.** This page was written on
+> 2026-12-02, before the release scope was set. v0.1 is the scanner and the
+> CI gate, and the [README](../README.md#what-sets-cigua-apart) says how
+> Cigua is positioned today. The page is kept as a record and is not on the
+> documentation site.
+
 Snapshot: 2026-12-02. The decisions behind this page are
 [ADR-0016](adr/0016-agent-information-flow-control.md) to
 [ADR-0020](adr/0020-standards-posture.md).

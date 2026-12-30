@@ -1,13 +1,13 @@
 # Find your AI assets and fix posture issues
 
-> **Source preview: not part of the v0.1 release.**
-
 You list every model, MCP server, Agent Skill, prompt and AGENTS.md file in
 a source tree, export them as a CycloneDX AI-BOM, and check them against
 posture rules and live threat intelligence. You then fix a finding and gate
 CI on the rest. You can't protect AI assets you don't know about, and most
 AI incidents start with a misconfiguration, not an exotic attack.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 10 minutes (plus about a minute for the threat-intel download)
 >
 > **You need:** a built repo (`make build`); network access for step 6

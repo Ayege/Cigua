@@ -1,7 +1,5 @@
 # Search findings and decisions
 
-> **Source preview: not part of the v0.1 release.**
-
 Cigua keeps a record of everything it finds and everything it decides. A
 finding says what was detected: a prompt injection, an e-mail address, a
 denied tool. A decision says what the guard did about a request and why. In
@@ -10,6 +8,8 @@ search the records from the command line: by severity, detection, agent,
 session and time, as tables, CSV, OCSF and SARIF, with saved views and
 counts.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start)

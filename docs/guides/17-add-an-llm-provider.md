@@ -1,7 +1,5 @@
 # Add an LLM provider
 
-> **Source preview: not part of the v0.1 release.**
-
 The guard reads each provider's wire format to know which text is a prompt,
 a system instruction or a tool result, which model was called, how many
 tokens it used, and how to answer a block so the provider's SDK raises its
@@ -15,6 +13,8 @@ files a new provider touches, in three cases:
 - **B.** It has its own wire format: the guard learns its fields.
 - **C.** Red-team campaigns should attack it: a target adapter.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 30 minutes to read; the change itself depends on the provider.
 >
 > **You need:** a clone of this repository, Go, and the provider's API

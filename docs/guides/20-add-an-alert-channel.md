@@ -1,7 +1,5 @@
 # Add an alert channel
 
-> **Source preview: not part of the v0.1 release.**
-
 Alert rules ([search](../query.md#alerts-and-suppressions)) count findings
 or decisions over a saved view and, past a threshold, notify channels:
 chat, on-call and ticket systems. Response playbooks open their tickets
@@ -12,6 +10,8 @@ through the same channels. Each channel type is a few cases in one file,
 Discord channel webhook, writes its test first, and then watches a running
 store deliver an alert to a stand-in for Discord on your machine.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 30 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start)

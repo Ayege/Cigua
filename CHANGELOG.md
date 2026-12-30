@@ -14,15 +14,29 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   call came from and holds that call, that a call taking nothing from such
   content is for the allow list, and that traffic bypassing the guard is not
   protected.
-- **Guides about previews say so at the top**, with one line: "Source preview:
-  not part of the v0.1 release."
+- **The preview how-tos (guides 10, 14, 16, 17 and 20)** carry the same status
+  line as the other preview guides.
 - **A short "Try it" path near the top of the README**; "Install" points to it.
   The Action example says what `cigua init` really writes: a source build
   writes a placeholder, not a commit.
-- **The guide index** says which guides are previews and which parts of an
-  example differ from run to run; the home page gives guide 1 20 minutes.
+- **The guide index** says which parts of an example differ from run to run;
+  the home page gives guide 1 20 minutes.
 - **Guides 2, 4 and 7 name a short path** at the top and mark their other steps
   as optional or for an existing repository. No command changed.
+
+### Changed (README: the review level is in the note at the top, 2026-12-30)
+
+- The status note at the top of the README says that Cigua has one maintainer and no external security audit yet. It was said only under Known gaps and Status.
+
+### Changed (public surface: planning records are no longer linked from the README, 2026-12-30)
+
+- The README no longer links to the backlog, the expansion plan, the session records or the strategy page. The files stay in the repository: `make backlog-check` reads the backlog, and ADRs and reports cite the others.
+- `docs/strategy.md`, a snapshot of 2026-12-02, is left out of the documentation site and says at its top that it is a dated record, not the current plan.
+
+### Changed (scope: v0.1 is the scanner and the CI gate only, 2026-12-30)
+
+- **Decided by the maintainer:** v0.1 is the scanner and the CI gate, and nothing is released yet. Flow control is not in v0.1; the roadmap's release bar for flow control now says it is for the first release that ships flow control, after v0.1.
+- Each user guide says in its header whether it covers v0.1 (guides 1 and 2) or a preview (guides 3 to 9 and 11 to 13), and the guide index has a Status column.
 
 ### Fixed (docs: first run, a broken link and wording from a release review, 2026-12-30)
 

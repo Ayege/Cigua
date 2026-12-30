@@ -1,7 +1,5 @@
 # Write a detector plugin
 
-> **Source preview: not part of the v0.1 release.**
-
 Cigua doesn't detect attacks itself. Detector plugins do: small gRPC services
 that receive a piece of content and report what they found, using detection
 ids from Cigua's catalog. In this guide you write one in Python. It finds your
@@ -9,6 +7,8 @@ company's own API tokens, which no generic scanner knows about. You run it,
 pass Cigua's conformance kit, plug it into the guard, unit-test it and
 measure it with Cigua Bench.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 30 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start),

@@ -1,7 +1,5 @@
 # Inspect images, documents and audio
 
-> **Source preview: not part of the v0.1 release.**
-
 An instruction does not have to be typed to reach a model. It can sit in
 white text on a PDF page, in a screenshot a tool returns, or in a voice
 note. Cigua inspects these parts with the same detectors as text: an
@@ -11,6 +9,8 @@ requests and MCP replies, watch the guard block a hidden instruction and
 personal data in a file, see what happens to parts nothing can read, and
 check an extractor with the conformance kit.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start)

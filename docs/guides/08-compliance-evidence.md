@@ -1,7 +1,5 @@
 # Produce compliance evidence
 
-> **Source preview: not part of the v0.1 release.**
-
 Auditors and risk teams ask what protects your AI systems and how you know.
 In this guide you turn what Cigua already records into a signed evidence
 report for the EU AI Act: policies, detector scorecards, an AI-BOM, an AI
@@ -13,6 +11,8 @@ see tampering get caught.
 > certification, an audit opinion or a statement of conformity. A qualified
 > assessor reviews the evidence and its scope. Cigua never says "compliant".
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** A clone of the repository and `make build` run once. No network, Docker or cluster
