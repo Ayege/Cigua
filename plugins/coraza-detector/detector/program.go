@@ -20,7 +20,7 @@ var (
 		`(?:async )?with .+ as [\w(].*:.*|(?:for .+ in .+|while .+|if .+|elif .+|except\b.*|try|else|finally):(?:\s*#.*)?|@\w[\w.]*(?:\(.*\))?|(?:exec|eval|print|open|__import__)\(.*)$`)
 	// pythonLine is any other line of one.
 	pythonLine = regexp.MustCompile(`^(?:#.*|(?:return|raise|yield|assert|del|global|nonlocal|await)\b.*|pass|break|continue|[A-Za-z_][\w.]*(?:\[.*\])?(?:\s*,\s*[A-Za-z_]\w*)*(?:: ?[\w\[\], .|]+)? ?[-+*/%|&^]?= ?\S.*|` +
-		`[A-Za-z_][\w.]*(?:\(.*|\[.*)|(?:[)\]}(\d]|[rbfuRBFU]{0,2}["']).*|(?:for .+ in .+|while .+|if .+|with .+): \S.*)$`)
+		`[A-Za-z_][\w.]*(?:\(.*|\[.*)|(?:[)\]}(\d]|[rbfuRBFU]{0,2}["']).*|(?:(?:async )?for .+ in .+|while .+|if .+|elif .+|with .+|match .+|case .+|except\b.*|else|try|finally):.*)$`)
 	shellHead = regexp.MustCompile(`^#!\s*/\S*\b(?:(?:ba|z|k|da)?sh|python[\d.]*|env)\b`)
 	// shellWord is a line of a shell script that is no command.
 	shellWord = regexp.MustCompile(`^(?:#.*|[A-Za-z_]\w*=\S*|(?:if|for|while|until|case)\b.*(?:;\s*(?:then|do)|\bin)|then|do|done|fi|else|esac|;;|\w+ ?\(\) ?\{|\{|\}|set -\w+)$`)

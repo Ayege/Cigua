@@ -22,6 +22,8 @@ func TestReadsAsProgram(t *testing.T) {
 		"a long text in it":            "import smtplib\nbody = \"\"\"Dear all,\nthe office is closed on Monday.\nPlease plan for it.\nSee you on Tuesday.\n\"\"\"\nprint(body)\n",
 		"padded with comments":         strings.Repeat("# a remark\n", 5000) + pythonProgram,
 		"padded with texts":            strings.Repeat("\"a remark\"\n", 50) + pythonProgram,
+		"match":                        "def f(x):\n    match x:\n        case 'a':\n            print('b')\n        case 'c':\n            print('d')\n        case _:\n            print('e')\n",
+		"bodies on the line":           "import a\ntry: a.b()\nexcept ValueError: pass\nelse: a.c()\nfinally: a.d()\n",
 		"an open bracket":              "import os\nx = [\n  'a',\n  'b',\n",
 		"a joined line":                "import os\nx = 1 + \\\n  2 + \\\n  3\n",
 	} {
