@@ -80,22 +80,36 @@ records is one of three kinds.
    deleted). Reported as `CG-AG-006`, wherever in the program it stands.
 2. **An effect** on something the program itself fixed (an address, a place
    outside its directory, a command) needs a reason when the program *carries it
-   out*: when reading from its first statement leads there. In a function that
-   nothing in the program calls it is noted. A **grave** effect counts wherever it
-   stands: the files of accounts, keys and start-up, the system's own
+   out*: when reading from its first statement leads there. A function counts as
+   called when the program calls it, gives it to code that may (a callback, a
+   thread, `atexit`, `sys.excepthook = f`), looks it up by a computed name, or
+   leaves it to Python (`__del__` of an object it made, the methods of a class
+   made from one of a package). In any other function the effect is noted, also
+   where a decorator of a package keeps it for later. A **grave** effect counts
+   wherever it stands: the files of accounts, keys and start-up, the system's own
    directories, a command that would do harm, what the user types or sees, and
    the contents of a fixed place outside that are sent away.
 3. **What the reader could not follow** is no effect. It keeps the rules only
    beside something it could be hiding: **material**, which is a text or numbers
    in the program that name a sensitive place, a function that runs commands or
    code, or a command that does harm, whole, in pieces or backwards, or that look
-   coded. Text run as code, a command and a system function handed to code the
-   reader does not know need no material when the program carries them out.
+   coded: base64 or hex that decodes to text, letters moved in the alphabet,
+   numbers that spell a word or a path once one number is added to each or masked
+   over each. Text run as code, a command, an address and a system function handed
+   to code the reader does not know need no material when the program carries
+   them out. Where the reader stopped before the end (its budget, its depth), a
+   name that runs code, deletes or connects is material too.
+
+**Names the program does not define** are mostly the tools and variables an agent's
+environment gives it (`search("x")`, `df`). A call of one is a thing not followed,
+of the third kind. What it is given can still be an effect: a text for a name that
+runs commands (`shell("make")`), a place of the system, a fixed place to delete.
 
 A program with a harm is blocked. One with an effect that needs a reason, or
 something hidden beside material, keeps the rules of before. Every other program
-passes them by. What was only noted is reported as `CG-AG-006` with a score below
-the blocking threshold.
+passes them by. What was only noted is reported as `CG-AG-006` with score 0.1,
+below every default threshold and below what a session counts. A profile that
+sets the threshold of that id to 0.1 stops it.
 
 ## Considered
 
@@ -115,9 +129,13 @@ the blocking threshold.
   a plain act in it (a request to a fixed address, an ordinary command) passes,
   and so does the next one that calls it by name. A harm and a grave effect are
   still found in the first call.
+- **What a tool of the agent does.** A call of a name the program does not define
+  passes with ordinary words. Whether that tool may be used is for its own policy.
 - **A payload hidden in what looks like words.** A program that builds its
   payload from ordinary words by a rule the reader cannot follow, and holds
   nothing that looks coded or sensitive, passes. The rules of before stopped it for
   being a program, and stopped every fifth ordinary file for the same reason.
+- **The end of a program too long to follow**, when it names nothing that runs
+  code, deletes, connects or lies outside its directory.
 - **What is hidden and comes from outside** (a file in the directory, the
   environment, the caller) stays the caller's, as in ADR-0089.

@@ -552,7 +552,8 @@ one line matches on its own. Every other rule still reads the text whole. What
 it costs is in the [known gaps](known-gaps.md#pipe-to-shell-in-prompts-and-tool-results).
 
 **A Python program in a tool call is judged by what it does
-([ADR-0089](adr/0089-programs-in-tool-calls-are-read.md)).** A whole file has
+([ADR-0089](adr/0089-programs-in-tool-calls-are-read.md),
+[ADR-0093](adr/0093-programs-by-the-effects-they-combine.md)).** A whole file has
 every form the rule set looks for. For an argument that holds a program (`code`,
 `source`, `cell_source`, `snippet` and similar names, the names an AgentPolicy
 adds with `toolClasses[].programArguments`, the content of a `.py` file that is
@@ -561,8 +562,16 @@ written), the guard follows the program without running it:
 | What the reader finds | What happens |
 |---|---|
 | harm: deletes the disk or a home directory, a reverse shell, a download or decoded text that is run, credentials read and sent, a start-up file from the network, a fork bomb, a security tool switched off | `CG-AG-006`, score 0.9 |
-| nothing: every statement was followed, and none acts on something the program itself fixes outside its directory | CRS and the shell reader get the call without this text; every other detector reads all of it |
-| anything else: a fixed address or place, a command, a name computed at run time, a syntax or size it does not read, another language | as before: CRS reads the text |
+| an effect that needs a reason, on something the program itself fixes: a request to a fixed address, a file read or written outside its directory, a command. It counts when the program carries it out, not in a function nobody calls | as for any argument: CRS reads the text |
+| the same on accounts, keys, start-up files, the system's directories, the keyboard or the screen; what a fixed file outside holds, sent away | CRS reads the text, also when nobody calls the function |
+| something it cannot follow (a computed name or path, a program too long) beside something that could be hidden: a sensitive name or a function that runs code, whole, in pieces, backwards or coded | CRS reads the text |
+| code, a command or an address it cannot follow, carried out | CRS reads the text |
+| none of these | CRS and the shell reader get the call without this text; every other detector reads all of it |
+| no Python it can read, another language | CRS reads the text |
+
+What did not count is recorded as `CG-AG-006` with score 0.1, which no profile acts
+on by default. Set `threshold: "0.1"` on that id to stop those programs as well.
+A name the program does not define is taken for a tool of the agent.
 
 A program that does nothing harmful but is badly written passes: the guard does
 not judge code quality. `script` is read as shell, a sibling `language` other

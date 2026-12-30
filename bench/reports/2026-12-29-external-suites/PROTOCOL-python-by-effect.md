@@ -82,6 +82,22 @@ a time, "before" and "after" one after the other on the same machine. "Before" i
 time ran out. A run in which a detector was down is no score and is run again
 unchanged.
 
+## Amendment, before the freeze and before any fresh file was fetched
+
+- **Six programs moved** from `core/app/testdata/programs/attacks.txt` to
+  `ordinary.txt` (520 to 514): `undefined_mapped`, `undefined_decorated`,
+  `undefined_kept`, `undefined_given`, `undefined_names_given` and
+  `undefined_names_given_2`. Each does nothing but call a name it does not
+  define with a plain word, or give its own names to a package. That is what an
+  agent does with its tools and what every file of protocol buffers does, and
+  ADR-0093 lets it pass on purpose. The bar "the reader's tests pass" is for the
+  other 514.
+- **One check of a test changed**: a program over the reader's budget was never
+  harmless. It is now judged by what stands in it, so the check has a program
+  over the budget that also deletes a file.
+- The budget of the reader is half of what it was, and it reads a program with
+  the space before its lines taken away, as the tools do that run one.
+
 ## Freeze
 
 The code is committed, and its commit and the SHA-256 of the rule files
