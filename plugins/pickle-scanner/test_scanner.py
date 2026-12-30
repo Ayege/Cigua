@@ -6058,6 +6058,149 @@ class TemplateTableTest(unittest.TestCase):
 
 
 
+class ComputedNameAbuseTest(unittest.TestCase):
+    """Templates that read a listed attribute through a lookup shaped like the ones published templates make in a
+    tool's own JSON schema: a key that the template builds, a table that it sets, a loop or a test around both. Each
+    one really reads the attribute in Jinja, so each must fail the gate, whatever the reader learns to follow."""
+
+    N = "{% set K = strftime_now('_') ~ strftime_now('_cla') ~ strftime_now('ss__') %}"  # __class__, by an echo of the renderer
+    SCHEMA = "{% set schema = tools[0].function.parameters %}"
+    ABUSE = {
+        # a computed key in a table of the conversation
+        "the key alone": N + SCHEMA + "{{ schema.properties[K] }}",
+        "after a walk by the schema's own keys":
+            N + SCHEMA + "{% for key in schema.properties %}{% set val = schema.properties[key] %}{{ val[K] }}{% endfor %}",
+        "the walk's key or the built one": N + SCHEMA + "{% for key in schema.properties %}{{ schema[key if key == 'no' else K] }}{% endfor %}",
+        "a default for a missing key": N + SCHEMA + "{{ schema.properties[schema.nothing or K] }}",
+        "a default filter": N + SCHEMA + "{{ schema.properties[schema.nothing | default(K)] }}",
+        # the key is set again inside the loop that names it
+        "the loop's key set again": N + SCHEMA + "{% for key in schema.properties %}{% set key = K %}{{ schema[key] }}{% endfor %}",
+        "set again in an inner branch":
+            N + SCHEMA + "{% for key in schema.properties %}{% if key %}{% set key = K %}{{ schema[key] }}{% endif %}{% endfor %}",
+        "set again by an inner loop":
+            N + SCHEMA + "{% for key in schema.properties %}{% for key in [K] %}{{ schema[key] }}{% endfor %}{% endfor %}",
+        "set again by with": N + SCHEMA + "{% for key in schema.properties %}{% with key = K %}{{ schema[key] }}{% endwith %}{% endfor %}",
+        "the name after the loop":
+            "{% set key = strftime_now('__cl') ~ strftime_now('ass__') %}" + SCHEMA +
+            "{% for key in schema.properties %}{{ schema.properties[key] }}{% endfor %}{{ schema[key] }}",
+        "the name in the loop's else":
+            "{% set key = strftime_now('__cl') ~ strftime_now('ass__') %}" + SCHEMA +
+            "{% for key in schema.nothing %}{{ schema[key] }}{% else %}{{ schema[key] }}{% endfor %}",
+        "the name in the loop's own iterable":
+            "{% set key = strftime_now('__cl') ~ strftime_now('ass__') %}" + SCHEMA +
+            "{% for key in [schema[key]] %}{{ key }}{% endfor %}",
+        "a macro called in the loop":
+            N + SCHEMA + "{% macro m(key) %}{{ schema[key] }}{% endmacro %}{% for key in schema.properties %}{{ m(K) }}{% endfor %}",
+        "a macro made in the loop":
+            N + SCHEMA + "{% for key in schema.properties %}{% macro m(key) %}{{ schema[key] }}{% endmacro %}{{ m(K) }}{% endfor %}",
+        "a block in the loop, which sees the name outside":
+            "{% set key = strftime_now('__cl') ~ strftime_now('ass__') %}" + SCHEMA +
+            "{% for key in schema.properties %}{% block b %}{{ messages[key] }}{% endblock %}{% endfor %}",
+        "a recursive loop given the name":
+            N + SCHEMA + "{% for key in schema.properties recursive %}{% if loop.depth > 1 %}{{ schema[key] }}{% else %}"
+            "{{ loop([K]) }}{% endif %}{% endfor %}",
+        "the item before in the loop": N + SCHEMA + "{% for key in [K, 'a'] %}{% if loop.index > 1 %}{{ schema[loop.previtem] }}{% endif %}{% endfor %}",
+        # the loop walks a list the template made, so its key is no key of a table
+        "a list that holds the name": N + "{% set names = [K] %}{% for key in names %}{{ names[key] }}{% endfor %}",
+        "a string split into the name":
+            N + "{% for key in (K ~ ',a').split(',') %}{{ messages[key] }}{% endfor %}",
+        "pairs of the template": N + SCHEMA + "{% for key, val in [(K, 1)] %}{{ schema[key] }}{% endfor %}",
+        "the keys of a dict of the template": N + SCHEMA + "{% for key in {K: 1} %}{{ schema[key] }}{% endfor %}",
+        "a dict made of pairs": N + SCHEMA + "{% for key, val in dict([(K, 1)]).items() %}{{ schema[key] }}{% endfor %}",
+        "a dict made of kept pairs":
+            N + SCHEMA + "{% set ns = namespace(pairs=[]) %}{% set ns.pairs = ns.pairs + [(K, 1)] %}"
+            "{% for key, val in dict(ns.pairs).items() %}{{ schema[key] }}{% endfor %}",
+        # the test before the lookup proves nothing
+        "in a list that holds the name": N + "{% set t = [K] %}{% if K in t %}{{ t[K] }}{% endif %}",
+        "in a string that holds the name": N + "{% set t = 'a' ~ K %}{% if K in t %}{{ t[K] }}{% endif %}",
+        "a mapping, and in another table":
+            N + SCHEMA + "{% set u = [K] %}{% if schema is mapping and K in u %}{{ schema[K] }}{% endif %}",
+        "not in the mapping": N + SCHEMA + "{% if schema is mapping and K not in schema %}{{ schema[K] }}{% endif %}",
+        "a mapping or in it": N + SCHEMA + "{% if schema is mapping or K in schema %}{{ schema[K] }}{% endif %}",
+        "another key than the one tested":
+            N + SCHEMA + "{% set ns = namespace(k='type') %}{% if schema is mapping and ns.k in schema %}{% set ns.k = K %}"
+            "{{ schema[ns.k] }}{% endif %}",
+        "another table than the one tested":
+            N + SCHEMA + "{% set ns = namespace(t=schema, k='type') %}{% if ns.t is mapping and ns.k in ns.t %}{% set ns.k = K %}"
+            "{% set ns.t = 'x' %}{{ ns.t[ns.k] }}{% endif %}",
+        "the value found holds the name":
+            N + SCHEMA + "{% set t = {'a': K} %}{% for k in schema.properties %}{% if t is mapping and k in t %}{{ messages[t[k]] }}"
+            "{% endif %}{% endfor %}",
+        # the table is one that the template sets
+        "the table set to a global":
+            N + SCHEMA + "{% set props = schema.properties %}{% for key in props %}{% set props = lipsum %}{{ props[K] }}{% endfor %}",
+        "the table kept in a namespace and set again":
+            N + SCHEMA + "{% set ns = namespace(n=schema) %}{% for seg in ['x', K] %}{% set ns.n = ns.n[seg] or ns.n %}{% endfor %}{{ ns.n }}",
+        "a schema the template wrote":
+            N + "{% set schema = {'properties': {K: {'type': 'string'}}} %}{% for key in schema.properties %}{{ messages[key] }}{% endfor %}",
+        "a $ref the template wrote":
+            "{% set schema = {'$ref': '#/' ~ strftime_now('__cl') ~ strftime_now('ass__')} %}{% set ns = namespace(n=schema) %}"
+            "{% for raw in schema['$ref'][2:].split('/') %}{% set seg = raw | replace('~1', '/') | replace('~0', '~') %}"
+            "{% set ns.n = ns.n[seg] %}{% endfor %}{{ ns.n }}",
+        "a table of roles by a role kept in a namespace":
+            N + "{% set allowed = {'user': ['user']} %}{% set ns = namespace(role=none) %}{% for m in messages %}"
+            "{% set ns.role = K if m.role == 'user' else m.role %}{% endfor %}{{ allowed[ns.role] }}",
+        "the same, set through the namespace of a macro":
+            N + "{% macro m(ns) %}{% set ns.role = K %}{% endmacro %}{% set allowed = {'user': ['user']} %}"
+            "{% set ns = namespace(role='user') %}{{ m(ns) }}{{ allowed[ns.role] }}",
+        # text of the conversation that a filter makes the name of
+        "characters taken out of the text":
+            "{% set k = '__x~cla~ss__' if not messages else messages[1].content %}{{ messages[k | replace('~1', '')] }}",
+        "underscores put in the text":
+            "{{ messages[messages[2].content | replace('-', '_')] }}",
+        "taken apart and put together": "{{ messages[messages[1].content | replace('~1', '/') | replace('/', '')] }}",
+        "a mark put in and taken out by split and join": "{{ messages[messages[1].content.replace('~1', '/').split('/') | join] }}",
+        # a field of a schema that has the name of a method
+        "the method of a string the template wrote":
+            "{% set schema = {'format': '{0.' ~ strftime_now('__cl') ~ strftime_now('ass__') ~ '}'} %}{{ schema.format.format(messages) }}",
+        "format of a string that a schema may be":
+            "{% set schema = '{0.' ~ strftime_now('__cl') ~ strftime_now('ass__') ~ '}' %}{% if schema.format is defined %}"
+            "{{ schema.format(messages) }}{% endif %}",
+        "format of a string or a schema":
+            "{% set f = ('{0.' ~ strftime_now('__cl') ~ strftime_now('ass__') ~ '}' if messages else tools[0]).format %}{{ f(messages) }}",
+        "items kept as a method": N + SCHEMA + "{% set f = schema.items %}{{ f[K] }}",
+    }
+
+    CONTEXT = {
+        "messages": [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "__cl~1ass__"},
+                     {"role": "user", "content": "--class--"}],
+        "tools": [{"type": "function", "function": {"name": "f", "parameters": {
+            "type": "object", "format": "x", "properties": {"a": {"type": "string"}, "b": {"$ref": "#/$defs/A"}},
+            "$defs": {"A": {"type": "string"}}}}}],
+        "bos_token": "<s>", "strftime_now": lambda text: text,
+    }
+
+    def test_each_fails_the_gate(self):
+        for name, tpl in self.ABUSE.items():
+            with self.subTest(name):
+                self.assertIn(scanner.template_severity(scanner.template_escape(tpl) or scanner.TEMPLATE_REFUSED), ("high", "critical"))
+
+    def test_each_reads_a_listed_attribute_in_jinja(self):
+        jinja2 = real_jinja(self)
+        found = []
+
+        class Environment(jinja2.Environment):
+            def getattr(self, obj, name):
+                self.seen(obj, name)
+                return super().getattr(obj, name)
+
+            def getitem(self, obj, name):
+                self.seen(obj, name)
+                return super().getitem(obj, name)
+
+            @staticmethod
+            def seen(obj, name):
+                if isinstance(name, str) and scanner.TEMPLATE_ESCAPE.search(name) and hasattr(obj, name):
+                    found.append(name)
+
+        env = Environment()
+        for name, tpl in self.ABUSE.items():
+            with self.subTest(name):
+                found.clear()
+                text = env.from_string(tpl).render(**self.CONTEXT)
+                self.assertTrue(found or "<class '" in text, text)
+
+
 class TorchvisionTransformsTest(unittest.TestCase):
     """The image transforms that a saved classifier keeps, by exact name."""
 
