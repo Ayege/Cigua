@@ -192,6 +192,22 @@ once on 2026-12-29, with the scanner frozen first
   scikit-learn names and one of the two files written with dill pass now. The numbers above
   stay as they are.
 
+A [seventh round](../bench/reports/2026-12-29-fresh-model-files-round-7.md) scored new files
+once on 2026-12-29, three times as many, to test the aim of 0.3%
+([ROUND-7.md](../hack/eval/model-files/ROUND-7.md)):
+
+- **The aim is missed.** Of 3,394 files drawn as before Cigua flags **16 (0.5%, 0.3 to
+  0.8)**, picklescan 9, modelscan 8. Without three files that hold
+  an attack it is 14 of 3,391 (0.41%, 0.25 to 0.69). That is lower than the 37 of 3,186 of rounds 2, 3 and 5
+  (p = 0.002) and the same as round 6 (p = 1).
+- `typing.Any`, a name with no behaviour, causes 5 of the 14 false alarms.
+- **B689 holds** for the 6 functions that a file names: 28 files of 27 publishers, none
+  flagged for that cause. The other 6 functions were named by no file.
+- **No attack is lost:** all 56 malicious repositories of the first round are caught, a
+  check on files the scanner was improved on.
+- **One new attack is missed:** a TensorFlow graph among the files drawn as safe reads
+  `/etc/passwd` with `ImmutableConst`. modelscan misses it too; Hugging Face flags it.
+
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
 compared on (Cigua 36, modelscan 37, picklescan 28), and flags 8 of 799 safe
@@ -199,7 +215,9 @@ files of the second round (Cigua 11, the other two 3), none of them an attack.
 In the third round it flags 5 of 810 (Cigua 11, the other two 1), again none
 an attack. In the fifth it flags 7 of 855 (Cigua 9, the other two 5), 2 of them test
 fixtures. In the sixth it
-flags 24 of 939 (Cigua 4, modelscan 1, picklescan 0), none an attack.
+flags 24 of 939 (Cigua 4, modelscan 1, picklescan 0), none an attack. In the seventh it
+flags 31 of 2,875 (Cigua 14, picklescan 9, modelscan 8), 2 of them attacks, of which
+Cigua catches one.
 
 Second, files that Cigua was improved on, so this table says what it covers
 now and not how it does on new ones. On attacks made to get past a scanner
