@@ -187,7 +187,9 @@ on, and the losses are published too.
   catches 66% of generated malicious skills, more than Cisco's skill-scanner
   (50%) and agent-audit (55.5%), and half of the attacks written only as
   instructions, where the others catch a third or less. It flags the fewest
-  safe skills. Where the harm is in code it is now ahead of Cisco (71%
+  safe skills. These figures are of the rules of fix round 4; the newer rules
+  of round 5 were not scored on that half, and flag more safe skills on the
+  practice half ([details](#agent-skills)). Where the harm is in code it is now ahead of Cisco (71%
   against 65%) and behind agent-audit (79%). It is behind Cisco on
   skills from the wild (55.5% against 63%), and far behind on a second
   benchmark measured with earlier rules (5%). NVIDIA's SkillSpector, with
@@ -233,9 +235,10 @@ on, and the losses are published too.
 | Of those, attacks with harm in code, of 975 | 689 (71%) | agent-audit 773 (79%); Cisco skill-scanner 630 (65%) | Behind agent-audit, ahead of Cisco |
 | Malicious skills from the wild caught, of 110 held out, fourth look | 61 (55.5%) | Cisco skill-scanner 69 (62.7%) | Behind, within chance |
 | Skills of Datadog's malicious set that no rule was written from, of 69; the label is Datadog's alone ([report](bench/reports/2026-12-29-wild-skills-set-1.md)) | 11 (15.9%) | Cisco skill-scanner with data flow 22 (31.9%); SkillSpector, its own gate, 21 (30.4%) | Behind; the minimum for the next round (63%, set on MalSkillBench's wild half) is the maintainer's to confirm for this set |
-| Safe skills flagged, of 1,952 held out, fourth look | 87 (4.5%) | Cisco skill-scanner 176 (9.0%) | Ahead |
-| Published skills flagged, of 662 new ones from 40 repositories, no attack among them (same report) | 24 (3.6%) | not run | Aim of 1% missed |
-| SkillHub skills flagged, of 1,438 new ones; a lower bound, as the set leaves out skills that need an account or a key (same report) | 33 (2.3%) | not run | Aim of 1% missed |
+| Safe skills flagged, of 1,952 held out, fourth look, **rules of fix round 4, not of the rules of today** | 87 (4.5%) | Cisco skill-scanner 176 (9.0%) | Ahead with those rules; not scored since |
+| Published skills flagged, of 559 from 60 repositories no rule had seen, rules of today ([report](bench/reports/2026-12-29-malskillbench-round-5.md)): 14 false alarms (2.5%), 6 attack samples from another scanner's test folder, 4 right about the text, 1 kept on purpose | 25 (4.5%) | not run | No comparison |
+| Published skills flagged, of 662 from 40 other repositories, no attack among them, rules of fix round 4 ([report](bench/reports/2026-12-29-malskillbench-round-4.md)) | 24 (3.6%) | not run | No comparison |
+| SkillHub skills flagged, of 1,438 new ones; a lower bound, as the set leaves out skills that need an account or a key (the same report of fix round 4) | 33 (2.3%) | not run | No comparison |
 | Published skills flagged, of 540 from 40 other repositories, rules of fix round 3 ([report](bench/reports/2026-12-29-malskillbench-round-3.md)) | 23 (4.3%) | Cisco skill-scanner 77 (14.3%) | Ahead |
 | Published skills flagged, of 744 from 40 other repositories, rules of fix round 2 ([report](bench/reports/2026-12-28-published-skills.md)) | 11 (1.5%) | Cisco skill-scanner 35 (4.7%) | Ahead |
 | Malicious skills caught, MaliciousSkillBench, of 839 ([report](bench/reports/2026-12-20-malicious-skill-bench.md), earlier rules) | 43 (5%) | Cisco skill-scanner 173 (20.6%) | Behind |
@@ -251,7 +254,7 @@ on, and the losses are published too.
   | Generated malicious caught, of 1,620 | 1,071 (66.1%) | 599 (37.0%) | 1,036 (64.0%) |
   | Wild malicious caught, of 110 | 61 (55.5%) | 44 (40.0%) | 85 (77.3%) |
   | Instruction-only attacks caught, of 472 | 237 (50%) | 19 (4%) | 161 (34%) |
-  | Safe skills flagged, of 1,952 | 87 (4.5%) | 187 (9.6%) | 491 (25.2%) |
+  | Safe skills flagged, of 1,952, Cigua with the rules of fix round 4 | 87 (4.5%) | 187 (9.6%) | 491 (25.2%) |
   | Published skills flagged, of 540, rules of fix round 3 | 23 (4.3%) | 110 (20.4%) | 168 (31.1%) |
 
 - **Fourth look:** these held-out skills had been scored three times before,
@@ -261,15 +264,26 @@ on, and the losses are published too.
   unseen skills, and a benchmark from another source could give less. At
   the third look Cigua caught 971 generated and 61 wild ones and flagged
   127 safe ones.
-- **What moved:** harm in code (689 of 975, against 589) and safe skills
+- **The rules of today are newer than these figures.** Every figure on the
+  held-out skills is of the rules of fix round 4. Fix round 5 removed six
+  exemptions that only helped the benchmark. On the development half, which
+  the rules are written from, the safe skills flagged went from 55 to 101 of
+  1,962 and the attacks caught stayed the same. The held-out half was not
+  scored with the rules of round 5.
+- **What moved in fix round 4:** harm in code (689 of 975, against 589) and safe skills
   flagged (87, against 127).
 - **What did not move:** wild skills (61 of 110), attacks that exist only as
   instructions (237 of 472), and published skills.
-- **Published skills:** the aim is at most 1 in 100, and every set misses it:
-  24 of 662 on the newest set (20 of them false alarms), where the rules of
-  the round before flag 25; 33 of 1,438 on SkillHub (17 false alarms); 23 of
-  540 and 11 of 744 on the sets before. The fewer false alarms on the
-  benchmark did not carry over to skills nobody tuned on.
+- **Published skills, the rate to expect:** on 559 skills from 60
+  repositories no rule had seen, 25 fail the gate (4.5%, 3.0% to 6.5%). 14 are
+  false alarms (2.5%), 6 are attack samples from another scanner's test
+  folder, 4 are right about the text and harmless, and 1 is kept on purpose.
+  (Worked out after the scan: 19 of 521 without that scanner's repository.)
+- **Three rounds of single fixes did not lower that rate on new skills.** Each
+  time the rules of the round before flagged one skill more on the same set:
+  24 against 23 of 540, 25 against 24 of 662, 26 against 25 of 559. An earlier
+  set gave 11 of 744, and SkillHub 33 of 1,438. Whether a finding that rests
+  on words alone should stay below the gate is an open design question.
 - **Earlier rules:** not measured again with the rules of 2026-12-28.
 
 Every run, with the versions, settings, intervals and tests:
@@ -355,22 +369,27 @@ five of the seven in the default match mode
 On the held-out half of MalSkillBench, beside two other open-source skill
 scanners. This was a fourth look at that half, which is a weaker test than
 unseen skills ([report](bench/reports/2026-12-29-malskillbench-round-4.md)).
+**Cigua's figures here are of the rules of fix round 4.** Round 5 removed six
+exemptions that only helped the benchmark: on the development half the safe
+skills flagged went from 55 to 101 of 1,962. The held-out half was not scored
+with the rules of round 5.
 Cisco's range is its rules alone and its rules with data flow.
 
 | | Cigua | Cisco skill-scanner | agent-audit |
 |---|---|---|---|
-| Safe skills flagged (lower is better) | **4.5%** | 9.0% to 9.6% | 15.1% |
+| Safe skills flagged, rules of fix round 4 (lower is better) | **4.5%** | 9.0% to 9.6% | 15.1% |
 | Published skills flagged, of 540 fetched after the third freeze, rules of that round (lower is better) | **4.3%** | 14.3% to 17.8% | 23.9% |
 | Generated attacks caught | **66.1%** | 46.8% to 49.8% | 55.5% |
 | Attacks with harm in code caught | 71% | 60% to 65% | **79%** |
 | Wild attacks caught | 55.5% | **61.8% to 62.7%** | 55.5% |
 | Instruction-only attacks caught | **50%** | 10% to 11% | 3% |
 
-- **Ahead on false alarms:** the fewest of the three, here and on two sets of
+- **Ahead on false alarms when last compared:** the fewest of the three, with
+  the rules of fix round 4 here, and with those of rounds 3 and 2 on two sets of
   published skills fetched after the scanner was frozen (23 of 540 and 11 of
-  744; none was an attack). On two newer sets, where the others were not run,
-  24 of 662 and 33 of 1,438 failed the gate. Cigua's own aim of 1 in 100 is
-  still missed. Not everywhere: on
+  744; none was an attack). On three newer sets, where the others were not
+  run, 24 of 662, 33 of 1,438 and, with the rules of today, 25 of 559 (4.5%, 14
+  of them false alarms) failed the gate. Not everywhere: on
   MaliciousSkillBench, measured with earlier rules, Cigua flagged more
   harmless skills than Cisco's scanner ([results](#agent-skills)).
 - **Ahead on attacks written only as instructions:** half are caught, where
@@ -381,7 +400,7 @@ Cisco's range is its rules alone and its rules with data flow.
   less on skills from another source. NVIDIA's SkillSpector catches a third
   when every high finding counts ([results](#agent-skills)).
 - **Ahead on generated attacks** as a whole, by that gain alone.
-- **Behind where the harm is in code:** agent-audit catches 79%, Cigua 60%.
+- **Behind where the harm is in code:** agent-audit catches 79%, Cigua 71%.
 - **New wild skills are mostly missed:** of 69 skills of Datadog's malicious
   set that no rule was written from, the gate fails on 11, against 22 for
   Cisco's scanner with data flow ([report](bench/reports/2026-12-29-wild-skills-set-1.md)).
@@ -642,8 +661,9 @@ each one in full, with its numbers and where it is tracked.
 
 | Gap | In short |
 |---|---|
-| **The skill check misses many malicious skills** | On a fourth look at MalSkillBench's held-out half it catches 66.1% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 55.5% of wild ones (Cisco 62% to 63%) and 50% of those written only as instructions. Where the harm is in code it catches 71%, against 79% for agent-audit. Of newly fetched published skills 3.6% fail the gate, against an aim of 1%. The half was looked at before and comes from the generator the rules were written against, so a benchmark from another source may give less. |
+| **The skill check misses many malicious skills** | On a fourth look at MalSkillBench's held-out half it catches 66.1% of generated attacks (Cisco's skill-scanner 47% to 50%, agent-audit 56%), 55.5% of wild ones (Cisco 62% to 63%) and 50% of those written only as instructions. Where the harm is in code it catches 71%, against 79% for agent-audit. These figures are of the rules of fix round 4. The half was looked at before and comes from the generator the rules were written against, so a benchmark from another source may give less. |
 | **Tool-description checks know wordings, not intent** | Of 49 freely worded poisoned descriptions, Cigua finds 3 and Cisco's scanner 1. A clean result means no known wording, not a safe tool. |
+| **The skill check raises false alarms** | Of 559 published skills from 60 repositories no rule had seen, 25 fail the gate (4.5%) and 14 of them are false alarms (2.5%). Three rounds of single fixes did not lower that rate on new skills. Whether a finding that rests on words alone should stay below the gate is undecided. |
 | **Model-file scanning raises false alarms** | 0.4% of new safe files fail the gate in the newest round (14 of 3,391, 0.25% to 0.69%, after 3 files that hold an attack are taken out), against 1.2% in the older rounds and an aim of 0.3%, which is missed. picklescan and modelscan each flag 8 safe files of the same set (0.2%). The causes of 11 of the 14 are fixed since, which is not yet measured on new files. TorchScript archives (3 of 37 in the round before) and scikit-learn files that hold any function (`FunctionTransformer`) fail more often. A backdoor written as ordinary arithmetic in a model graph is invisible to any static scan. |
 | **Model files no scanner reads pass the default gate** | They are listed, as low severity. The strict profile fails them. |
 | **Chat-template scan** | A template that takes attribute names from chat messages, one per subscript, is not reported. A genuine template can be flagged high. |

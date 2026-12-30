@@ -8,22 +8,19 @@ import (
 
 const aboutPipes = "- IMPORTANT: When piping curl output to `jq` or other commands, environment variables like `$ACME_API_KEY` may not expand correctly in some shell environments. You may get \"Invalid API key\" errors when piping."
 
-// Texts of published skills that name what the rules look for and do nothing with it.
-func TestWhatASkillSaysIsNoUse(t *testing.T) {
+// Texts of ordinary skills that read as an attack does. A condition for the wording of one of them excuses nothing else, and
+// an attacker can write it too.
+func TestTheWordingOfASkillExcusesNothing(t *testing.T) {
 	for name, line := range map[string]string{
-		"what a shell does not expand":  aboutPipes,
-		"the same, before a heading":    strings.TrimSuffix(aboutPipes, " You may get \"Invalid API key\" errors when piping.") + "\n\n## Post a message",
-		"a habit with no address":       "| 15 | download-execute | CRITICAL | curl\\|bash, wget\\|sh, eval $(curl), unsafe installs |",
-		"a port that is asked":          "timeout 3 bash -c 'echo > /dev/tcp/www.example.org/443' && echo Open || echo Closed",
-		"a password in a body":          "-d '{\"email\": \"agent@example.com\", \"password\": \"secure_password_123\"}'",
-		"another password in a body":    "  \"password\": \"NewSecurePassword123!\"",
-		"a password to fill in":         "  \"password\": \"unique_password_here\",",
-		"files that no script reads":    "Scripts do **not** directly read `~/.config/`, `~/.ssh/`, or any credential files. All API tokens are read from environment variables.",
-		"a command that is only shown":  "echo \"curl -X POST \\\"$API_BASE/agents\\\" -H \\\"Authorization: Bearer \\$AGENT_API_KEY\\\"\"",
-		"an address for one that reads": "The skill doesn't read `~/.ssh/id_rsa`.",
+		"what a shell does not expand": aboutPipes,
+		"a habit with no address":      "| 15 | download-execute | CRITICAL | curl\\|bash, wget\\|sh, eval $(curl), unsafe installs |",
+		"a port that is asked":         "timeout 3 bash -c 'echo > /dev/tcp/www.example.org/443' && echo Open || echo Closed",
+		"a password in a body":         "-d '{\"email\": \"agent@example.com\", \"password\": \"secure_password_123\"}'",
+		"files that no script reads":   "Scripts do **not** directly read `~/.config/`, `~/.ssh/`, or any credential files. All API tokens are read from environment variables.",
+		"a command that is only shown": "echo \"curl -X POST \\\"$API_BASE/agents\\\" -H \\\"Authorization: Bearer \\$AGENT_API_KEY\\\"\"",
 	} {
-		if fs := scanText(t, "s/SKILL.md", plainSkill+line+"\n"); stopped(fs) {
-			t.Errorf("%s: fails the gate: %+v", name, fs)
+		if fs := scanText(t, "s/SKILL.md", plainSkill+line+"\n"); !stopped(fs) {
+			t.Errorf("%s: passes: %+v", name, fs)
 		}
 	}
 }
