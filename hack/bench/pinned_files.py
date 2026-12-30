@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bench rows from many small files of public repositories, each pinned by its
-commit and its sha256 (docs/bench.md). Six sets come this way:
+commit and its sha256 (docs/bench.md). Seven sets come this way:
 
     pinned_files.py pin KIND=OWNER/REPO@COMMIT:FOLDER...   lines for a list
     pinned_files.py urls LIST HALF                          what a half needs
@@ -14,7 +14,8 @@ A list has one file per line: KIND|SHA256|OWNER/REPO|COMMIT|PATH.
 - `arg-values.txt`: ordinary texts, expressions, URLs, log lines and
   configuration. Only values with a character a shell reads are kept, at most
   PER_KIND of a kind in a half. A value is in the half it hashes to.
-- `arg-values-2.txt`: the same from other sources, whole (`all`).
+- `arg-values-2.txt` and `arg-values-3.txt`: the same from other sources, whole
+  (`all`).
 - `cmdi-poc.txt`: templates of two scanners whose name says command injection or
   command execution and that are not in `nuclei-cmdi.txt`. A third is the
   development part. A row is the arguments of a tool call, as above. Those whose
@@ -108,6 +109,9 @@ KINDS = {
     "agent-regex": lambda t: re.findall(r"^\s*- regex: '(.*)'$", t, re.M),
     "parser-regex": lambda t: re.findall(r"^\s*Regex\s+(\S.*?)\s*$", t, re.M),
     "test-url": lambda t: re.findall(r"^\s*'url': '(https?://[^']+)',$", t, re.M),
+    "heuristic-regex": lambda t: [v.replace("''", "'") for v in re.findall(r"^\s*(?:- )?(?:(?:negative_)?pattern: )?'(.*)'$", t, re.M)],
+    "grok": lambda t: re.findall(r"^[A-Z][A-Z0-9_]+ (\S.*)$", t, re.M),
+    "matched-url": lambda t: re.findall(r'"(https?://[^"]+)"', t),
 }
 
 

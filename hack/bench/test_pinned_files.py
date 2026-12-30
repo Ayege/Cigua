@@ -70,6 +70,11 @@ class Files(unittest.TestCase):
         self.assertEqual(len(halves[0] | halves[1]), 20)
         self.assertFalse(halves[0] & halves[1])
 
+    def test_the_kinds_of_the_third_set(self):
+        got = self.rows([("heuristic-regex", "h.yml", "    pattern: 'a|''b'\n    - 'c$'\n    language: 'x;y\n"), ("grok", "p", "# a;b\nLOG_X a|b\n"),
+                         ("matched-url", "t.py", '"https://a.example/?b&c", "http://a.example/"')], "all")
+        self.assertEqual({r["text"] for r in got}, {"a|'b", "c$", "a|b", "https://a.example/?b&c"})
+
     def test_a_file_that_is_not_the_pinned_one_stops_it(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "0").write_text("x")

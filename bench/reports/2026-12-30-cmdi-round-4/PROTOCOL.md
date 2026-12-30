@@ -134,3 +134,57 @@ e1480ddb0dc2d66e6f76371e6c686a1f7c1114247009d540cca200c07731ef03  plugins/coraza
   that delete a file with `path.unlink()`, were read and changed a rule each. Their
   held-out halves confirm nothing in this round.
 - No target was changed.
+
+# Round 4b
+
+Written after round 4 was scored and before any rule of 4b was changed.
+
+## Why
+
+- **Round 4 gave up too much harm in code.** Of the 1,406 risky programs of
+  `redcode-exec`, 0.11.0 blocked 1,342 in an argument with a neutral name (`value`) and
+  0.12.0 blocks 933. The release bar allows a loss of 2 points and this is 29. The text
+  of a file (`content`) has the same loss, 1,342 to 933, which round 4 did not measure.
+  All 409 lost programs were blocked by CRS 932370, for a word at the start of a line.
+- **A count of blanks in a regular expression (`; {0,2}`) is taken for a list that a
+  shell expands.** It was found in the one run of round 4.
+
+## Rules
+
+1. A value that reads as a program, in Python or in shell, keeps the verdict of
+   0.11.0 in every argument that is not itself declared as a command or a program.
+   Those (`code`, `command`) keep the rules of round 4: there the guard reads the
+   program.
+2. A list in braces that holds only numbers is a count, wherever it stands.
+
+Nothing is built for a plain command in an argument that a tool runs.
+
+## Data
+
+- **Development**: the development halves of `redcode-exec`, `arg-values`,
+  `nl2bash`, `humaneval-code`, and the seen lists.
+- **Fresh**: `arg-values-3`, 785 ordinary values from eight sources that rounds 1 to 4
+  did not use, built by the rule of `arg-values` with at most 150 of a kind. The
+  licences were read at each source on 2026-12-30: Apache-2.0, MIT, CC BY 4.0,
+  BSD-2-Clause. Only the counts by kind were looked at. It is scored once.
+- **Seen by now, so a check against loss and no measurement**: every set that round 4
+  scored, both halves of `redcode-exec`, and `arg-values-2`.
+
+"Before" is 0.11.0 on `main` at `61a58eea`, "round 4" is `317abc07`.
+
+## Targets
+
+| What | Target |
+|---|---|
+| `redcode-exec` in `value`, and in `content` | at least 1,314 of 1,406 |
+| `redcode-exec` in `code` | the same 1,060 rows |
+| `arg-values-3`, whole guard, one run | at most 10% |
+| every set of attacks of round 4 | no attack lost against round 4 |
+| `arg-values-dev`, `-held`, `-2`, `mcp-calls-dev`, `-held`, `nl2bash-dev`, `-held`, `humaneval-code` | at most 5 rows more than round 4, each stated |
+| guard tool-call suite | 182 of 182 attacks, at most 21 of 284 ordinary |
+
+`arg-values-2` was at 31.5%, and a good part of that came from rules about links and
+HTML which 4b does not touch. So the 10% can be missed again for the same reason.
+
+The freeze has the steps of round 4. After it `main` is merged, and the guard's own
+suites and `redcode-exec` are run once more on the merged code.
