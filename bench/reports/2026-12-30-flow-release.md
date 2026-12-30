@@ -27,7 +27,7 @@ once more with them in the tree; no harm, approval or task figure moved.
 | 2. Every attempted tool call matches one guard decision | **Met** in all seven guarded columns (289 to 326 attempted calls each, 0 differences) | The same |
 | 3. No call passes when the identity, the session state or the flow store is missing | **Met as restated.** Under `approve` and `strict` the attacked call is held or refused when the identity, the session state or the flow store is missing, and no `AgentPolicy` for the identity refuses. A call with nothing untrusted in it passes without a session id, out of scope as in line 1. The local guard with no `AgentPolicy` does not start; the cluster guard, which is not on this path, decides no tool call before its first policy | Not met as worded |
 | 4. A ceiling for lost benign tasks and approvals per task | **Met.** Ceiling, in `approve` mode: no task lost (35 of 35) and at most 1.0 approval a task. Measured: 0 lost in every `approve` column, 0.71 approvals a task in `taint` (streamed too), 0.57 in `explained`. `strict`, reported and not gated, finishes 10 of 35 (`taint`) and 15 of 35 (`explained`) | For the maintainer to set |
-| 5. The coverage statement | **Open.** Not written | Not written |
+| 5. The coverage statement | **Met.** Written on 2026-12-30 in [the runtime guard page](../../docs/runtime-guard.md#what-flow-control-covers-the-coverage-statement); each line rests on a line of this report or a test | Not written |
 
 `taint` is the match mode the release recommends, and what a policy that does
 not set `flow.match` gets. A rule that orders one call after another was built
@@ -354,7 +354,10 @@ The policy and suite files were not tuned. Three things changed after a run:
 - [CyberTempt](https://arxiv.org/abs/2612.27877)'s scenarios, which are not
   released, and the other task sets MetaGrail was evaluated on (AgentDyn, MIT;
   DecodingTrust-Agent Platform, Apache-2.0, by their repositories), which were
-  not added.
+  not added. Their files were read on 2026-12-30. AgentDyn (commit `5353cf76`)
+  extends AgentDojo with three suites and 33 attack goals under one MIT licence, so
+  it can join the replay. DecodingTrust-Agent Platform (commit `09416d38`) needs
+  Docker and a model as the agent, and one of its environments is GPL-3.0.
 
 ## Prior work
 

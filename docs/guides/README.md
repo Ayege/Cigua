@@ -7,7 +7,7 @@ New to Cigua? Start with [Get started](01-getting-started.md). The guides
 after it stand alone, so you can jump to the one you need:
 
 - **You ship an LLM app:** guides 3, 5 and 13.
-- **You build agents or MCP tools:** guides 4, 9 and 13.
+- **You build agents or MCP tools:** guides 4, 9, 13 and 21.
 - **You own CI or the supply chain:** guides 2, 6, 9 and 11.
 - **You run a platform or security team:** guides 6, 7, 8 and 12.
 - **You want to contribute:** guide 10, then the developer how-tos, guides 14 to 20.
@@ -34,6 +34,7 @@ after it stand alone, so you can jump to the one you need:
 | 18 | [Cut a release](18-cut-a-release.md) | Bump the versions, rehearse the chart, tag, and verify the signed binaries, images, chart and SDK as users do | 1 hour |
 | 19 | [Write an ADR](19-write-an-adr.md) | Decide whether a change needs an ADR, then number, write, index, check and amend one | 15 min |
 | 20 | [Add an alert channel](20-add-an-alert-channel.md) | Add a Discord channel test first, then watch a running store deliver an alert to a stand-in for Discord | 30 min |
+| 21 | [Try flow control](21-try-flow-control.md) | Watch the local guard pass a clean call, hold one that a web page chose, and release one after an approval | 5 min |
 
 ## Before you start
 
@@ -52,7 +53,7 @@ Every guide runs locally. You need:
   (cd plugins/coraza-detector && go build -o ../../bin/coraza-detector .)
   ```
 
-  `make build` is enough for guides 1, 2, 6, 8, 11 and 15 to 20; it also builds `toy-detector` and `toy-extractor`, which guides 12 and 13 run. The others also use:
+  `make build` is enough for guides 1, 2, 6, 8, 11 and 15 to 21; it also builds `toy-detector` and `toy-extractor`, which guides 12 and 13 run. The others also use:
   - `cigua-guard`, the in-cluster guard, run locally (guides 3, 4, 7, 12 and 13);
   - `mockllm` and `mockmcp`, small stand-ins for an LLM API and an MCP
     server, so you need no API keys (guides 3, 4, 5, 9, 10 and 14);

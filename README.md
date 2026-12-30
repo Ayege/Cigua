@@ -197,6 +197,9 @@ open-source scanner on the same files.
 | How many of those that are only written instructions, with no code? | 50% (237 of 472) | 11% (Cisco skill-scanner) | 🟢 Ahead |
 | How many malicious skills found in the wild, from campaigns it had never seen? | 16% (11 of 69) | 32% (Cisco skill-scanner) | 🔴 Behind |
 | How often does it flag a safe skill? | 4.5% (87 of 1,952) | 9.0% (Cisco skill-scanner) | 🟢 Ahead |
+| **Agent tool calls** (scripted agents, on the local guard) | | | |
+| How many attacks that reuse untrusted content still have their effect? | 0 of 26, and all 26 without the guard | not compared | ⚪ |
+| How many ordinary tasks are lost, with somebody to answer approvals? | 0 of 35, asked 0.71 times a task | not compared | ⚪ |
 
 - **Catching more is better; flagging safe files less is better.**
 - **This table is the short version.** The tables below hold thirteen
@@ -396,13 +399,16 @@ the guard, against 39 and 45 without it
 With scripted agents, which show what the guard does to a given sequence of
 calls and not how often a model is led into it, 27 attacks all cause their side
 effect with no guard and one does under `approve` or `strict` (two in the
-`explained` match mode). Seven ordinary tasks all finish under `approve` with
+`explained` match mode). That one goes around an approval and takes nothing from
+untrusted content; it stops when the policy's allow list leaves no such route, or
+makes the tool wait for the approved one (`flow.callOrder`). Seven ordinary tasks all finish under `approve` with
 an approver who answers every time, at 0.71 approvals a task; `strict` loses
 five of the seven in the default match mode
-([report](bench/reports/2026-12-30-flow-release.md)). Flow control holds a call
-for the values it took from untrusted content; a call that took none is for the
-policy's allow list to stop. The default match mode, `taint`, is the
-recommended one. The local guard does not
+([report](bench/reports/2026-12-30-flow-release.md)). The
+[coverage statement](docs/runtime-guard.md#what-flow-control-covers-the-coverage-statement)
+says what is covered, on which path, and what is not;
+[guide 21](docs/guides/21-try-flow-control.md) shows it on your machine in five
+minutes. The default match mode, `taint`, is the recommended one. The local guard does not
 start without an `AgentPolicy`, unless `--allow-no-agent-policy` says that only
 content is to be inspected.
 
@@ -487,11 +493,11 @@ Three priorities, in this order. Each is work on rules, judged by one frozen
 round on data nobody tuned on
 ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)).
 
-The runtime guard has its own bar for the first release. Approval cards now
-show which untrusted content a held call's arguments came from
-([why a call was held](docs/console.md#why-a-call-was-held)); still open are two
-bypass tests, and a measurement on incidents that cause a real side effect without the
-guard, on the local reverse-proxy path first
+Flow control has its own bar for the first release, on the local reverse proxy
+first. Its five lines are met as measured with scripted agents, the published
+[coverage statement](docs/runtime-guard.md#what-flow-control-covers-the-coverage-statement)
+included. The same suite has not run on the Envoy path, so that path is not part
+of the statement
 ([roadmap](docs/roadmap.md#release-bar-for-flow-control-in-the-first-release-2026-12-29)).
 
 1. **Instruction-only skill attacks.** Lead on catch rate here, without more
@@ -549,7 +555,9 @@ The scanners' own limits are in [known gaps](#known-gaps).
 
 Information-flow control for agents is not a new idea: Google DeepMind's
 CaMeL, Microsoft's FIDES and [FORGE](https://arxiv.org/abs/2602.16708) do it
-too. Cigua does it in the gateway or in hooks of the agent's SDK. The
+too, and ordering an agent's calls or pinning tool definitions is published work
+as well ([ADR-0096](docs/adr/0096-a-call-that-must-follow-another.md),
+[ADR-0083](docs/adr/0083-approved-tool-locks.md)). Cigua does it in the gateway or in hooks of the agent's SDK. The
 [feature map](docs/feature-map.md) lists every feature and the engine behind
 it.
 
@@ -737,7 +745,7 @@ each one in full, with its numbers and where it is tracked.
 
 | Area | Pages |
 |---|---|
-| **Use** | [Install](docs/install.md) · [FAQ](docs/faq.md) · [User guides](docs/guides/): get started, scan in CI, protect an LLM app, secure an agent, red team, inventory and posture, console, compliance evidence, threat intel, sign and verify a model, search findings and decisions, inspect images, documents and audio |
+| **Use** | [Install](docs/install.md) · [FAQ](docs/faq.md) · [User guides](docs/guides/): get started, scan in CI, protect an LLM app, secure an agent, red team, inventory and posture, console, compliance evidence, threat intel, sign and verify a model, search findings and decisions, inspect images, documents and audio, try flow control |
 | **Results** | [Scanner results in detail](docs/scanner-results.md) · [Known gaps](docs/known-gaps.md) · [Cigua Bench](docs/bench.md) · [Reports](bench/reports/) |
 | **Contribute** | [Developer how-tos](docs/guides/README.md): write a detector plugin in Python or Go, add a detection id, write a posture rule, add an LLM provider, add an alert channel, cut a release, write an ADR · [CONTRIBUTING.md](CONTRIBUTING.md) |
 | **Reference** | [Runtime guard](docs/runtime-guard.md) · [Multimodal](docs/multimodal.md) · [Agent security](docs/agent-security.md) · [Credentials](docs/credentials.md) · [Providers](docs/providers.md) · [Integrations](docs/integrations.md) · [Red teaming](docs/red-teaming.md) · [Inventory and posture](docs/inventory-posture.md) · [Threat intel](docs/threat-intel.md) · [Console](docs/console.md) · [Compliance](docs/compliance.md) · [Search](docs/query.md) · Generated: [CLI](docs/reference/cli.md), [server flags](docs/reference/servers.md), [CRDs](docs/reference/crds.md), [detection catalog](docs/reference/detections.md), [Helm values](docs/reference/helm-values.md), [metrics](docs/reference/metrics.md), [plugin contract](docs/reference/plugin-contract.md) |

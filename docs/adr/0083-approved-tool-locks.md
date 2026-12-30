@@ -71,7 +71,7 @@ approvedDefinitions:
 | Option | What it costs | What stays open |
 |---|---|---|
 | A. State plainly that an approved definition can change unnoticed | Nothing to build | The ROGUE-AI case: 15 of 16 sessions harmful with approval by name |
-| B. Compare on every guard, for every tool, from the first definition seen | Every ordinary update holds calls, on deployments that asked for nothing; how often is not measured. The first definition seen is trusted, also when it is the bad one | The first use |
+| B. Compare on every guard, for every tool, from the first definition seen | Every ordinary update holds calls, on deployments that asked for nothing; how often is not measured (of the server entries of the public registry, 11.9% change within 30 days, [arXiv:2608.00997](https://arxiv.org/abs/2608.00997)). The first definition seen is trusted, also when it is the bad one | The first use |
 | **C. Compare the tools a policy lists, off for the rest (chosen)** | A person reviews a definition once, and again at each update of a listed tool | Tools nobody listed, which are reported |
 
 C is what was decided on 2026-12-28 (hold, report what has no digest, not on by

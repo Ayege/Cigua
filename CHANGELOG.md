@@ -5,6 +5,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (flow control for the first release: order of calls, approved tool definitions, coverage statement, 2026-12-30)
+
+- **A policy can say that a tool may be called only after a result of another one in the same session** (`flow.callOrder`, [ADR-0096](docs/adr/0096-a-call-that-must-follow-another.md)). The guard's own record counts: it let the earlier call through and saw a result with its call id. What a result says is never read. Unmet, `approve` holds the call, `strict` blocks it and `monitor` reports it; without a session or a store it is unmet. Closes roadmap row B680.
+- Measured with two more profiles of the release suite ([report](bench/reports/2026-12-30-flow-release.md#a-call-that-must-follow-another-2026-12-30)): with the other routes waiting for the change a person approves, the shortcut attack has no side effect; with them waiting only for the approval service's answer it still has one, since "pending" is an answer. No decision of the earlier runs changed.
+- **A call waits when its tool's definition is not the one a person approved** (`approvedDefinitions` in the `AgentPolicy`, [ADR-0083](docs/adr/0083-approved-tool-locks.md)). The guard compares what `tools/list` or a model request gives the session with the digests in the policy, in every flow mode; a definition it never saw holds the call too, and a tool with no entry is reported. `cigua policy tool-digests FILE` prints the entries for a tool list. Closes roadmap row B697; decided as recommended (maintainer, 2026-12-30). Opt-in: the holds it causes on ordinary updates are not measured.
+- **A coverage statement for flow control** ([runtime guard](docs/runtime-guard.md#what-flow-control-covers-the-coverage-statement)): what holds on the local reverse proxy and what does not, each line with the measurement or test it rests on. It was the last open line of the release gate.
+- **[Guide 21](docs/guides/21-try-flow-control.md) and `hack/demo/flow-control/demo.py`** show it on one machine: a clean call passes, a call that a page chose is held with its reason, and an approval releases one call once. `make docs-test` runs it.
+- The scripted agent of the release suite answers a call under the id the model gave it, as the provider APIs require; before, it numbered the calls itself and no order rule could be met.
+- Narrowed: B679. The licences of the two other task sets are read (AgentDyn MIT; DecodingTrust-Agent Platform Apache-2.0 but for one GPL-3.0 environment, and it needs Docker and a model); neither has been run.
+
 ### Changed (license: Apache-2.0 again, with a NOTICE file for attribution, 2026-12-30)
 
 - **Cigua is open source under Apache-2.0, no longer AGPL-3.0-only** ([ADR-0095](docs/adr/0095-apache-license-with-attribution.md), which supersedes the license part of ADR-0082). Anyone may run it, change it, ship it in a product or host it, without publishing their source. No version was published under AGPL-3.0.
