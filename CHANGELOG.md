@@ -123,6 +123,28 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **`cigua ci` printed it on stdout and in the GitHub step summary, and every scan took three lines for it.** It is now one `note:` line on stderr, once per run however many skills and paths there are, for `scan`, `ci`, `attest scan` and `skill evaluate`. It is in no report, is no finding and does not change the exit code. `--no-indicators` on `scan` and `ci` removes it ([ADR-0086](docs/adr/0086-skill-indicator-feed.md)).
 - With a feed, a scan of several paths counts the skills of all of them. It said "1 skill compared" for three paths of one skill each.
 
+### Changed (the media e2e runs nightly, 2026-12-29)
+
+- `e2e.yml` has a `multimodal` job: `hack/e2e/phase15-multimodal.sh` with the doc, OCR and ASR extractors and the kind check of their NetworkPolicy. tesseract and espeak-ng are pinned to Ubuntu 24.04's versions; `hack/e2e/media-fetch.sh` gets the Tika jar and the speech model at the checksums the extractor Dockerfiles pin.
+- The spoken-injection sample is also made with espeak-ng, so the audio check runs on Linux. `P15_REQUIRE_AUDIO=1` makes a skipped audio check fail.
+- The kind check asks for 250m CPU for the ASR extractor (the chart asks for 1), so it fits a 2-CPU node, and a failed conformance call now prints FAIL instead of ending the script without a message.
+- The suite passed on 2026-12-29 in an Ubuntu 24.04 container with a kind cluster on an idle 2-CPU AWS machine, spoken injection included. **The job has not run on a GitHub runner.**
+
+### Changed (the chart refuses Istio ambient where any meshed pod would reach ext_proc, 2026-12-29)
+
+- With `networkPolicies.ambient=true`, the render fails when `guard.networkPolicy.scanAPIFrom` is empty or `metricsFromAnySource` is true: the guard's NetworkPolicy would admit HBONE from any pod, ext_proc (9002) included. The message says how to fix it.
+- To install anyway, where an Istio AuthorizationPolicy or `guard.extprocTLS` restricts the guard: `networkPolicies.ambientOpensGuardToAnyMeshPod=true`.
+- Upgrade note: an ambient installation without `scanAPIFrom` needs one of the two before `helm upgrade`.
+- The peers of `scanAPIFrom` and `metricsFrom` still reach every guard port under ambient.
+
+### Added (the gateway's downstream connection as a session source, off by default, 2026-12-29)
+
+- `cigua-guard -session-from-connection` (chart `guard.sessionFromConnection`): one session per downstream connection of the gateway, where no signed claim or session header gave one. Decisions record `session_source: connection` ([ADR-0044 amendment 4](docs/adr/0044-session-identity.md)).
+- The Envoy instance is the address of the ext_proc peer, so two gateway replicas with the same `connection.id` and client port get different sessions. Behind a NAT or a proxy between Envoy and the guard they look like one.
+- The gateway must send the request attributes `connection.id`, `source.address` and `source.port`, and be authenticated. An AgentPolicy with `sessionKeys` never takes the connection.
+- **An agent that controls its connections starts a new session by reconnecting.** Use signed session claims there.
+- Run on 2026-12-29 on a kind cluster on a 2-CPU AWS machine (Kubernetes 1.37.0, standalone Envoy 1.40.2 and Envoy Gateway v1.10.1 with two proxies, `hack/e2e/gateway-inputs.sh`): requests of one connection shared a session, another connection got another, and each proxy's session ids were those recomputed from its pod address. This closes B236.
+
 ### Fixed (a check one detector left out refused text that another had checked, 2026-12-29)
 
 - **With `ml-detectors` beside `cloud-guardrails` and `failureModes.PROMPT: closed`, every German prompt was refused**, because the cloud check does not support the language, though `ml-detectors` had checked the same id. The failure mode now applies only to an id that no detector checked on the whole text. The verdict's reasons still name the detector that did not check ([ADR-0046](docs/adr/0046-plugin-output-is-untrusted.md), last amendment).

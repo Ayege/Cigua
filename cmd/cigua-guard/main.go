@@ -55,6 +55,7 @@ func main() {
 	insecureExtproc := flag.Bool("insecure-extproc-plaintext", false, "serve ext_proc in plaintext beyond loopback; no peer is trusted, so no request has an identity and zero trust blocks tool calls once an AgentPolicy exists")
 	trustGatewayHeaders := flag.Bool("trust-gateway-headers", false, "read x-cigua-route and x-cigua-peer from the authenticated gateway where Envoy sends no xds.route_name or xds.cluster_name attribute (ADR-0043)")
 	sessionHeader := flag.String("session-header", "", "trusted `HEADER` with the session id the gateway asserts (a JWT sid it verified; ext_proc only; the gateway must strip it from client input) (ADR-0044)")
+	sessionFromConnection := flag.Bool("session-from-connection", false, "take the gateway's downstream connection as the session where no claim or session header gave one (ext_proc only; needs the request attributes connection.id, source.address and source.port from an authenticated gateway). A client starts a new session by reconnecting (ADR-0044)")
 	sessionKeys := flag.String("session-keys", os.Getenv("CIGUA_SESSION_KEYS_DIR"), "`DIR` of session keys, one file per key named by its id (a mounted Secret): verifies the session claims SDK hooks sign for AgentPolicies that name sessionKeys (ADR-0044)")
 	var policyDirs, policyKeys, credRoutes stringList
 	flag.Var(&policyDirs, "policy-dir", "extra Rego directory `DIR`, signed with cigua policy sign (repeatable; reloaded when it changes)")
@@ -257,6 +258,7 @@ func main() {
 	ep.Gateway = trust.Gateway
 	ep.TrustGatewayHeaders = *trustGatewayHeaders
 	ep.SessionHeader = *sessionHeader
+	ep.SessionFromConnection = *sessionFromConnection
 	extprocv3.RegisterExternalProcessorServer(gs, ep)
 
 	// What only this command knows of the deployment status (ADR-0074):
