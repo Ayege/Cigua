@@ -276,6 +276,12 @@ calls side by side took at most 13.2 s, a `RESPONSE` 2.3 s, one checked against
 s, over half of the wait but under all of it. A `TOOL_RESULT` took no longer
 than a prompt. Peak memory was 3.7 GB.
 
+The guard's normalized copy can be up to four times as long as the text. With a
+4 KiB call beside it, a 1 KiB call of the three densest kinds was still
+answered within 13.5 s. The longer call took up to 33 s: over the budget, its
+timeout does not count against the plugin, and the guard applies the route's
+failure mode to a copy that is not answered.
+
 The figure is for that machine and that wait. At the profile's 200 ms default no
 size is answered (256 bytes of English take 0.32 s). Set `maxInputBytes` in the
 plugins file or the CiguaPlugin for another wait or faster hardware, after
