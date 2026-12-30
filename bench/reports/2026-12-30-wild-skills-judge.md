@@ -167,6 +167,11 @@ was not run on them.
 - A judge's report and a scan's output quote skills, so none left the worker.
   [`verdicts.tsv`](2026-12-30-wild-skills-judge/verdicts.tsv) holds names,
   verdicts, finding ids, counts and dollars, one row an entry, the trial of 20
-  and the planted samples included; [`tables.txt`](2026-12-30-wild-skills-judge/tables.txt) is made
+  and the planted samples included. The harmless published skills (the trial
+  and the sample of 69) are given by an id, the first 12 hex characters of the
+  SHA-256 of the name, not by name: a judge's "suspicious" on a public
+  repository is unverified, and no person read these skills. The list that was
+  sampled is in [`harmless.tsv`](../../hack/eval/wildskills/set1/harmless.tsv),
+  without verdicts; [`tables.txt`](2026-12-30-wild-skills-judge/tables.txt) is made
   from it by [`judgeset.py tables`](../../hack/eval/wildskills/judgeset.py).
 - No skill was run twice.

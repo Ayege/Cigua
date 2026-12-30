@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (judge report: harmless published skills by id, 2026-12-30)
+
+- `bench/reports/2026-12-30-wild-skills-judge/verdicts.tsv` gives the 89 harmless published skills (the trial of 20 and the sample of 69) by the first 12 hex characters of the SHA-256 of their name, not by name. A model judge's "suspicious" on a public repository is unverified and no person read those skills. No count changes.
+
 ### Changed (documentation site: the home page, 2026-12-30)
 
 - **The home page of the site is rebuilt around the scanner, which is the release.** It opens with the logo, one sentence and the three buttons; what Cigua checks and what sets the scanner apart are cards; and it says that Cigua is not a dependency scanner.
