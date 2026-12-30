@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Measured (skill check: a second look at MaliciousSkillBench, 2026-12-30)
+
+- **With the rules of `8a675233` Cigua catches 63 of the 839 malicious skills of the test split and flags 14 of the 545 harmless ones** ([report](bench/reports/2026-12-30-malicious-skill-bench-second-look.md)); the first look, with the rules of 2026-12-20, gave 43 and 34. Cisco's skill-scanner 2.3.3, rules only, catches 65 from `SKILL.md` alone and 173 with the whole package, and flags 22. **It is not a held-out result:** the first fix round was made from the first report's false alarms and missed packages, and 15 of the 20 false alarms that are gone were gone with that round. Of the 20 new catches 17 are generated skills; of the 728 attacks planted in real skills Cigua catches 3. No rule changed.
+- `hack/eval/skills/second.py` joins a second look with the first and counts by rule id and reason which rules fire; the protocol's sixth measurement fixes the run. `docs/scanner-results.md` and `docs/known-gaps.md` show both looks.
+
 ### Changed (README: shorter, and it leads with what sets Cigua apart, 2026-12-30)
 
 - The README went from 798 to about 470 lines. A new section, "What sets Cigua apart", gives six strengths with their figures (one scan for skills, MCP, model files and secrets; instruction-only attacks; few false alarms; offline rules; a gate for repositories with findings; public scoring with losses) and, beside them, where Cigua is behind. The first picture is the scan, the released part, not the console preview.
