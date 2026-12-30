@@ -74,7 +74,8 @@ an upload. ADR-0090 leaves the first to flow control and the tool allowlist.
   the family that matched, from an engine of its own, and answers as the whole set does
   (`TestFamilyRulesAnswerAsInTheWholeSet`). Whole files take about half the time of
   before (p95 311 ms, was 572), for 7 MB of memory.
-- Figures: [report](../../bench/reports/2026-12-30-cmdi-round-5.md).
+- Figures: [report](../../bench/reports/2026-12-30-cmdi-round-5.md), measured with Core Rule
+  Set 4.31.0; with 4.32.0 no verdict moved.
 
 Rejected:
 

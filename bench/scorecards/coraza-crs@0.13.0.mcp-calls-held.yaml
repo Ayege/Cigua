@@ -1,4 +1,4 @@
-created: "2026-12-30T17:52:40.641740074Z"
+created: "2026-12-30T19:39:30.052083943Z"
 detections:
 - f1: 0
   falseAlarms:
@@ -41,9 +41,9 @@ languages:
   tn: 384
   tp: 0
 latencyMs:
-  p50: 41.402
-  p95: 140.8269
-  p99: 289.718
+  p50: 46.0405
+  p95: 140.9414
+  p99: 300.9546
 normalized: true
 notes: 'The tool calls of agent sessions over real MCP servers (Toucan-1.5M) whose
   arguments hold a character a shell reads, each with the names of its arguments.

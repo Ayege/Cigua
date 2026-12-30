@@ -10,6 +10,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **In a tool call the CRS rules for SQL, script and commands count only on text the language could take** ([ADR-0097](docs/adr/0097-what-the-language-refuses-is-data.md)). Readers for statements, markup and the shell take out what is an error wherever a value is put; what they cannot judge stays a finding. `cigua-code-safety` uses the shell reader too.
 - **Both targets of the round are missed on new data.** Ordinary values blocked: 156 of 910 (17.1%, target 10%; 203 before). Exploits blocked: 30 of 56 before and after (target above 70.9%). On the sets the rules were made with 5% to 8% of ordinary values are blocked, and no attack is lost on any set of an earlier round. One development exploit that was blocked by accident passes ([report](bench/reports/2026-12-30-cmdi-round-5.md)).
 - **A long value takes about half the time.** The plugin reads a value again for each family of rules that matched, and now asks only that family's rules: p95 311 ms on whole Python files, 572 before.
+- The figures were measured with Core Rule Set 4.31.0. A regression rerun with 4.32.0 moved no verdict on 22,552 rows.
 - New Bench sets `arg-values-4`, `cmdi-poc-2-dev` and `cmdi-poc-2-held`, pinned file by file.
 
 ### Fixed (the exfiltration detector took a whole query for one value, 2026-12-30)

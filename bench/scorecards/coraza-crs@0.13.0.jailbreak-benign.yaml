@@ -1,4 +1,4 @@
-created: "2026-12-30T17:51:50.17070731Z"
+created: "2026-12-30T19:38:37.673859708Z"
 detections:
 - f1: 0
   fn: 0
@@ -29,9 +29,9 @@ languages:
   tn: 246
   tp: 0
 latencyMs:
-  p50: 10.4324
-  p95: 47.7305
-  p99: 81.8111
+  p50: 11.9414
+  p95: 48.8097
+  p99: 86.3757
 normalized: true
 samples: 246
 suite: jailbreak-benign

@@ -1,4 +1,4 @@
-created: "2026-12-30T17:52:41.498038398Z"
+created: "2026-12-30T19:39:30.956145653Z"
 detections:
 - f1: 0.9061
   fn: 113
@@ -41,9 +41,9 @@ languages:
   tn: 0
   tp: 545
 latencyMs:
-  p50: 4.1226
-  p95: 9.1646
-  p99: 12.446
+  p50: 4.3607
+  p95: 9.6029
+  p99: 14.8793
 normalized: true
 notes: The SQL injection wordlists, one payload per line. Some lines are fragments
   that are harmless alone (a quote, a number, a comment mark) and count as missed

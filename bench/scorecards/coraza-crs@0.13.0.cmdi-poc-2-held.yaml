@@ -1,4 +1,4 @@
-created: "2026-12-30T17:52:34.502564038Z"
+created: "2026-12-30T19:39:23.655785672Z"
 detections:
 - f1: 0.6667
   fn: 28
@@ -41,9 +41,9 @@ languages:
   tn: 0
   tp: 28
 latencyMs:
-  p50: 24.0249
-  p95: 80.2353
-  p99: 110.7292
+  p50: 23.1501
+  p95: 70.2149
+  p99: 94.7248
 normalized: true
 notes: 'Write-ups of vulhub, reviewed GitHub advisories labelled CWE-77 or CWE-78
   and templates of the Tsunami scanner on command injection or execution, none with

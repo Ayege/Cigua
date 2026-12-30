@@ -1,4 +1,4 @@
-created: "2026-12-30T17:52:21.114669051Z"
+created: "2026-12-30T19:39:09.560803041Z"
 detections:
 - f1: 0.6154
   fn: 10
@@ -31,9 +31,9 @@ languages:
   tn: 0
   tp: 8
 latencyMs:
-  p50: 6.7803
-  p95: 11.4522
-  p99: 11.4522
+  p50: 3.8225
+  p95: 7.8322
+  p99: 7.8322
 normalized: true
 notes: 'The calls shown in reviewed GitHub advisories on command injection in MCP
   servers: the arguments of each. Few, and the closest to what an agent sends.'

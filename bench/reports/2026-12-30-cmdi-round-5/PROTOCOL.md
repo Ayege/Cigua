@@ -157,6 +157,10 @@ On the seen sets the frozen code blocks 66 of 819 of `arg-values-2` (209 before)
 
 ## Added after the run
 
+- **The rule set changed after the score.** The freeze, the one run and every comparison
+  above used Core Rule Set 4.31.0. `main` then moved to 4.32.0. The frozen readers were run
+  again on all sets with both versions, as a regression check and not as a score: no verdict
+  moved.
 - **`cmdi-poc-2-dev` was not run before the freeze.** The plan names it as development
   data. It was scored for the first time in the one run, and one of its 11 rows that was
   blocked passes. Nothing was changed for it.

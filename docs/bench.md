@@ -980,7 +980,8 @@ of regular expression.
 Round 5 (2026-12-30) did the same for the rules on SQL, script and links: they count in a
 tool call only on what the language could take (coraza-crs 0.13.0,
 [ADR-0097](adr/0097-what-the-language-refuses-is-data.md)). Both targets on new sets are
-missed ([report](../bench/reports/2026-12-30-cmdi-round-5.md)). Whole guard, as tool calls:
+missed ([report](../bench/reports/2026-12-30-cmdi-round-5.md)). Whole guard, as tool calls,
+with Core Rule Set 4.31.0; a rerun with 4.32.0 moved no verdict:
 
 | Set | What is counted | 0.12.0 | 0.13.0 |
 |---|---|---|---|

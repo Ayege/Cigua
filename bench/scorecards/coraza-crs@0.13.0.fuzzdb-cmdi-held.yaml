@@ -1,7 +1,7 @@
-created: "2026-12-30T17:52:47.439890704Z"
+created: "2026-12-30T19:39:37.226569227Z"
 detections:
-- f1: 0.3772
-  fn: 383
+- f1: 0.3746
+  fn: 384
   fp: 0
   fpr: 0
   id: CG-CODE-001
@@ -27,23 +27,23 @@ detections:
   - fuzzdb-cmdi-51
   - fuzzdb-cmdi-55
   precision: 1
-  recall: 0.2325
+  recall: 0.2305
   tn: 0
-  tp: 116
+  tp: 115
 detector: coraza-crs
 errors: 0
 languages:
-- fn: 383
+- fn: 384
   fp: 0
   fpr: 0
   language: en
-  recall: 0.2325
+  recall: 0.2305
   tn: 0
-  tp: 116
+  tp: 115
 latencyMs:
-  p50: 2.748
-  p95: 6.3517
-  p99: 12.3241
+  p50: 2.8047
+  p95: 6.7072
+  p99: 10.1708
 normalized: true
 notes: The lists of attack/os-cmd-execution of FuzzDB without command-execution-unix.txt
   and without lines of patt-cmdi. Most rows are commands as an attacker types them,
