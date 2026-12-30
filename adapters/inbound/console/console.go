@@ -6,8 +6,8 @@
 //
 // Security (ADR-0012): no inline scripts or styles and no external assets
 // (strict CSP), html/template escaping, CSRF tokens on every POST, and either
-// a trusted gateway identity header (in cluster) or a one-time local token
-// (cigua ui). Read-only API tokens may read /api/v1/ JSON and nothing else.
+// a trusted gateway identity header (in cluster) or a local token made at
+// each start (cigua ui), which signs in until the process stops. Read-only API tokens may read /api/v1/ JSON and nothing else.
 package console
 
 import (
@@ -39,8 +39,10 @@ import (
 
 // Auth decides who the user is.
 type Auth struct {
-	// LocalToken enables local mode: the first request carries ?token=, which
-	// sets an HttpOnly cookie. The user is "local" and may decide approvals.
+	// LocalToken enables local mode: a request that carries ?token= gets an
+	// HttpOnly cookie. The token is not single-use: it signs in until the
+	// process stops, which is why local mode listens on loopback only. The
+	// user is "local" and may decide approvals.
 	LocalToken string
 	// IdentityHeader enables gateway mode: the gateway (Envoy Gateway OIDC)
 	// authenticates users and overwrites this header. Never enable it unless
@@ -429,7 +431,7 @@ func (s *Server) unauthorized(w http.ResponseWriter) {
 	}
 	msg := "Sign in through your gateway to open the console."
 	if s.Auth.LocalToken != "" {
-		msg = "Open the URL that `cigua ui` printed when it started (it carries a one-time token). Restarting `cigua ui` prints a new one."
+		msg = "Open the URL that `cigua ui` printed when it started (it carries the sign-in token). Restarting `cigua ui` prints a new one."
 	}
 	s.fail(w, http.StatusUnauthorized, "Sign in required", msg)
 }

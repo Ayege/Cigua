@@ -225,7 +225,7 @@ console for the CLI.
 
 ### W1. Sign in and first run
 
-1. **Local:** the user runs `cigua ui`; the terminal prints a one-time URL.
+1. **Local:** the user runs `cigua ui`; the terminal prints a sign-in URL, valid until `cigua ui` stops.
    Opening it swaps the token for a session cookie and redirects to Overview.
    **Cluster:** the gateway signs the user in with OIDC and forwards identity
    headers.
@@ -928,7 +928,7 @@ version. No sidebar.
 
 | Code | Title | Message |
 |---|---|---|
-| 401 | Sign in required | Local: "Open the URL that `cigua ui` printed when it started (it carries a one-time token). Restarting `cigua ui` prints a new one." Cluster: "Sign in through your gateway to open the console." |
+| 401 | Sign in required | Local: "Open the URL that `cigua ui` printed when it started (it carries the sign-in token). Restarting `cigua ui` prints a new one." Cluster: "Sign in through your gateway to open the console." |
 | 403 | Not an approver | "You are not in an approver group, so you can view approvals but not decide them." |
 | 403 | Request refused | "The form expired or came from another site (CSRF check). Reload the page and try again." |
 | 403 | Not allowed | "API tokens can read /api/v1/ only." |

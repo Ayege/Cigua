@@ -54,7 +54,7 @@ var rules = []rule{
 	{prefixes: []string{"go.mod", "deploy/helm/", "plugins/index.yaml", "hack/maturity-gate/"}, cmd: []string{"make", "maturity-gate"}},
 	{prefixes: []string{"cmd/", "api/", "catalog/", "contracts/", "deploy/helm/", "internal/wiring/", "adapters/inbound/", "hack/refgen/", "hack/sdkgen/", "docs/reference/", "sdk/"},
 		cmd: []string{"make", "reference-check", "sdk-check"}},
-	{prefixes: []string{"sdk/python/"}, cmd: []string{"uv", "run", "pytest", "-q", "tests"}, dir: "sdk/python"},
+	{prefixes: []string{"sdk/python/"}, cmd: []string{"uv", "run", "--extra", "dev", "pytest", "-q", "tests"}, dir: "sdk/python"},
 	{prefixes: []string{"plugins/pickle-scanner/"}, cmd: []string{"python3", "-m", "unittest", "plugins/pickle-scanner/test_scanner.py"}},
 	{prefixes: []string{"hack/bench/fetch-datasets.sh", "hack/bench/dataset_rows.py", "hack/bench/seen-payloads.txt", "hack/bench/test_dataset_rows.py", "hack/bench/nightly.sh"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_dataset_rows.py"}},
 	{prefixes: []string{"hack/bench/split_suite.py", "hack/bench/test_split_suite.py"}, cmd: []string{"python3", "-m", "unittest", "hack/bench/test_split_suite.py"}},
