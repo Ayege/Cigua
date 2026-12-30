@@ -84,3 +84,5 @@
 <dt>If approved</dt><dd>{{.Effect}}</dd>
 </dl>{{if .Cut}}<p class="quiet">The record is cut short: more is affected than is listed.</p>{{end}}
 {{else}}<p class="quiet">No detail recorded.</p>{{end}}</div>{{end}}
+{{/* A location or id with slashes: its last part stays whole and what is before it gives way first. */}}
+{{define "path"}}{{if .}}{{$pp := pathParts .}}{{with index $pp 0}}<span class="dir">{{.}}</span>{{end}}<span class="leaf">{{index $pp 1}}</span>{{else}}<span class="leaf muted">Not recorded</span>{{end}}{{end}}

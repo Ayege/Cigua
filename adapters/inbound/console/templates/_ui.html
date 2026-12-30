@@ -5,6 +5,8 @@
 {{define "sev"}}<span class="sev {{sevKey .}}">{{sevLabel .}}</span>{{end}}
 
 {{/* Status: one vocabulary and five tones (ok, bad, warn, off, neutral). Argument: a status word. */}}
+{{/* An empty measure: streaks, never a dash or a zero. */}}
+{{define "nm"}}<span class="nm" role="img" aria-label="Not measured" title="Not measured"></span>{{end}}
 {{define "status"}}<span class="status t-{{tone .}}">{{statusLabel .}}</span>{{end}}
 
 {{/* A detector Cigua does not admit (ADR-0079), labelled as cigua coverage labels it, with the reason on hover and for screen readers. Argument: the reason. */}}

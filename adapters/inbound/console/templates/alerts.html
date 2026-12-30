@@ -35,7 +35,7 @@
   {{if $v.Rules}}<div class="tw panel flush" tabindex="0" role="region" aria-label="Alert rules">
   <table class="table"><caption class="sr">{{if eq $v.Tab "firing"}}Firing rules, most recent first{{else}}Alert rules, firing first{{end}}</caption>
   <thead><tr><th scope="col" class="w-sev">Severity</th><th scope="col">Rule</th>{{if eq $v.Tab "rules"}}<th scope="col" class="w-verdict">State</th>{{end}}<th scope="col">Fires when</th><th scope="col">Notifies</th>
-  <th scope="col" class="w-time">{{if eq $v.Tab "firing"}}Fired{{else}}Last fired{{end}}</th>{{if eq $v.Tab "firing"}}<th scope="col" class="w-time">Can fire again</th>{{end}}</tr></thead><tbody>
+  <th scope="col" class="w-time">{{if eq $v.Tab "firing"}}Fired{{else}}Last fired{{end}}</th>{{if eq $v.Tab "firing"}}<th scope="col" class="w-again">Can fire again</th>{{end}}</tr></thead><tbody>
   {{range $v.Rules}}<tr>
     <td>{{if .Severity}}{{template "sev" .Severity}}{{end}}</td>
     <td><a class="trunc" href="/alerts{{qset $q "open" (print "rule:" .Name)}}" title="{{.Name}}">{{.Name}}</a></td>
