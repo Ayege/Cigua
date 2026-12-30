@@ -33,8 +33,9 @@ var codeFormRules = map[string]bool{"932130": true, "932140": true, "933160": tr
 // sqlRest returns the values to read in place of v for sqlFormRules. When v is
 // an ordinary SQL script, or in prose holds one, that is every value the
 // script carries (its string literals), its comments and the words around it;
-// otherwise it is v, without the program text these rules take for SQL.
-func sqlRest(v string, prose bool) []string {
+// otherwise it is v, without the program text these rules take for SQL and,
+// unless v is a program itself, without the verbs of a list of things to do.
+func sqlRest(v string, prose, program bool) []string {
 	if rest, ok := scriptRest(v, prose); ok {
 		return rest
 	}
@@ -45,7 +46,10 @@ func sqlRest(v string, prose bool) []string {
 			}
 		}
 	}
-	return []string{programSQL(v)}
+	if v = programSQL(v); !program {
+		v = listVerbs(v)
+	}
+	return []string{v}
 }
 
 // scriptStart finds SQL below words: the first statement that follows the end
@@ -85,7 +89,6 @@ var (
 func programSQL(v string) string {
 	v = arithmetic.ReplaceAllString(v, "_$1")
 	v = sentence.ReplaceAllString(v, "_$1")
-	v = listVerbs(v)
 	return rewriteIfs(v, func(rest string) bool {
 		rest = strings.TrimLeft(rest, " \t\r\n")
 		if !strings.HasPrefix(rest, "(") {

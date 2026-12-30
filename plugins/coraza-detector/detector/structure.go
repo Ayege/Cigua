@@ -14,6 +14,7 @@ import (
 // injection is not the character but what it does to the structure of the text
 // the value is put into (Su and Wassermann, POPL 2006; Ray and Ligatti, POPL
 // 2012), so these rules count only where the character can have that effect.
+// A whole program is left as it is (program.go).
 // As in ordinary.go it is decided by rewriting: a form that can add nothing is
 // taken out, and the rule has to match what is left.
 
@@ -46,8 +47,12 @@ var (
 	environment = regexp.MustCompile(`(?i)\$(?:cdpath|dirstack|home|hostname|oldpwd|ostype|path|pwd|shell)\w*`)
 	fieldName   = regexp.MustCompile(`(?i)^\$\{\s*ifs\b`)
 	standard    = regexp.MustCompile(`/dev/(?:null|stdin|stdout|stderr)\b`)
-	braceList   = regexp.MustCompile(`\{[\w-]*,[\w,-]*\}`)
-	charClass   = regexp.MustCompile(`/\w*\[[^\]]+\]`)
+	// count is how often a regular expression repeats what stands before it. A
+	// shell expands it too, to words that begin with a number, and those are no
+	// commands. `{,2}` is not one here: `;{,2}id` runs id.
+	count     = regexp.MustCompile(`\{\d+,\d*\}`)
+	braceList = regexp.MustCompile(`\{[\w-]*,[\w,-]*\}`)
+	charClass = regexp.MustCompile(`/\w*\[[^\]]+\]`)
 	// assignedPath sets a variable to the path of a program, as a line of a log
 	// does (COMMAND=/bin/ls). What runs the variable afterwards is read by the
 	// reader of shellform.go.
@@ -70,6 +75,7 @@ func shellRest(v string) string {
 		// A default is a text of the value's own: `;${x:-id}` runs it.
 		return !fieldName.MatchString(m[0]) && (m[1] == "" || !commandPlace(v, at))
 	})
+	v = count.ReplaceAllString(v, "_")
 	v = replaceAt(environment, v, func(at int, _ []string) bool { return !commandPlace(v, at) })
 	v = standard.ReplaceAllString(v, "_")
 	v = replaceAt(braceList, v, func(at int, _ []string) bool { return !commandPlace(v, at) })

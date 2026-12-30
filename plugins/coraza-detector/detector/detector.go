@@ -393,21 +393,33 @@ func (s *Server) matchedIDs(args [][2]string) (map[string]bool, error) {
 func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, dir pluginv1.Direction) (map[string]bool, error) {
 	out := map[string]bool{}
 	call := dir == pluginv1.Direction_DIRECTION_TOOL_CALL
+	whole := sync.OnceValue(func() map[string]bool {
+		if !call {
+			return nil
+		}
+		return programs(args)
+	})
 	for _, set := range []struct {
 		rules map[string]bool
 		rest  func(string) []string
 	}{
 		// Words around SQL are ordinary in a text and not in an argument.
-		{sqlFormRules, func(v string) []string { return sqlRest(v, !call) }},
-		{sqlDataRules, func(v string) []string { return []string{sqlDataRest(v)} }},
-		{codeFormRules, func(v string) []string {
-			if v = codeRest(v); call {
-				v = shellRest(v) // 932130 is in both sets
+		{sqlFormRules, func(v string) []string { return sqlRest(v, !call, whole()[v]) }},
+		{sqlDataRules, func(v string) []string {
+			if !whole()[v] {
+				v = sqlDataRest(v)
 			}
 			return []string{v}
 		}},
+		{codeFormRules, func(v string) []string {
+			rest := codeRest(v)
+			if call && !whole()[v] {
+				rest = shellRest(rest) // 932130 is in both sets
+			}
+			return []string{rest}
+		}},
 		{shellFormRules, func(v string) []string {
-			if call {
+			if call && !whole()[v] {
 				v = shellRest(v)
 			}
 			return []string{v}
@@ -459,12 +471,17 @@ func (s *Server) inspect(args [][2]string, dir pluginv1.Direction, text bool) (*
 	}
 	call := dir == pluginv1.Direction_DIRECTION_TOOL_CALL
 	added := sync.OnceValue(func() bool { return adds(args, call && !text) })
+	inProgram := func(mds []types.MatchData) bool {
+		return slices.ContainsFunc(mds, func(md types.MatchData) bool {
+			return !sinkArg(md.Key()) && slices.ContainsFunc(values[strings.ToLower(md.Key())], readsAsProgram)
+		})
+	}
 	hits := map[string][]string{}
 	sqlSeen := false              // a rule matched SQL that is ordinary
 	var libinjectionKeys []string // arguments matched by CRS 942100 (libinjection)
 	for _, mr := range matched {
 		id := fmt.Sprint(mr.Rule().ID())
-		if call && (toolCallSkipped[id] || commandArgSkipped[id] && inCommandArgs(mr.MatchedDatas()) || separatorRules[id] && !text && !inSinkArgs(mr.MatchedDatas()) && !added()) {
+		if call && (toolCallSkipped[id] || commandArgSkipped[id] && inCommandArgs(mr.MatchedDatas()) || separatorRules[id] && !text && !inSinkArgs(mr.MatchedDatas()) && !added() && !inProgram(mr.MatchedDatas())) {
 			continue
 		}
 		if alone != nil && lineRules[id] && !alone[id] {
