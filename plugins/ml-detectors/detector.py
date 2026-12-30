@@ -3,12 +3,11 @@
 Upstream engines (Tier C, out of process):
   * Microsoft Presidio (MIT): PII -> CG-DLP-001, secrets -> CG-DLP-002, redaction
   * Hugging Face transformers (Apache-2.0) with permissive, ungated models:
-      prompt injection  protectai/deberta-v3-base-prompt-injection-v2 (Apache-2.0)
-                        OR katanemo/Arch-Guard (MIT) at a stricter threshold;
-                        both of them on an input of at most
-                        CIGUA_PI_AGREE_BYTES bytes
-                        (an ensemble, ADR-0017 step 3; thresholds chosen on dev
-                        suites only, see docs/bench.md)
+      prompt injection  Horizon-Labs/prompt-injection-guard-small (Apache-2.0)
+                        and patronus-studio/wolf-defender-prompt-injection
+                        (Apache-2.0): either one alone at a strict threshold, or
+                        both at once at a lower one (an ensemble, ADR-0017;
+                        chosen on development data only, see docs/bench.md)
                         -> CG-PI-001 (prompts), CG-PI-003 + CG-AG-001 (tool results)
       toxicity          unitary/toxic-bert (Apache-2.0) -> CG-TOX-001
       topics/grounding  MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33 (MIT)
@@ -18,42 +17,43 @@ Upstream engines (Tier C, out of process):
   * Translation pass (opt-in, CIGUA_TRANSLATE=1; ADR-0032): lingua (Apache-2.0)
     identifies the language, facebook/m2m100_418M (MIT) translates
     non-English text to English, and the injection classifiers score the
-    translation instead of the original. The classifiers are trained mostly
-    on English and over-flag benign non-English text; the pass clears most of
-    that and loses some attacks with it, so it is opt-in. What Arch-Guard, which
-    reads other languages, reports on the original stands. Text that mixes in
-    English, is longer than CIGUA_TRANSLATE_MAX_CHARS (default 2000), or has a
-    sentence longer than the 256 tokens the translation reads, is scored as
-    written, and so is text whose translation does not fit in half of the time
-    the guard still waits. By default (CIGUA_TRANSLATE_WHEN=flagged) only text
-    the original reading would report is translated;
-    CIGUA_TRANSLATE_WHEN=always translates all of it.
+    translation instead of the original. It was built for a classifier that
+    knew little but English and over-flagged the rest; the two models above read
+    other languages, and the pass was not measured with them. What the second
+    model reports on the original stands. Text that mixes in English, is longer
+    than CIGUA_TRANSLATE_MAX_CHARS (default 2000), or has a sentence longer than
+    the 256 tokens the translation reads, is scored as written, and so is text
+    whose translation does not fit in half of the time the guard still waits. By
+    default (CIGUA_TRANSLATE_WHEN=flagged) only text the original reading would
+    report is translated; CIGUA_TRANSLATE_WHEN=always translates all of it.
 
 Models are configurable with env vars CIGUA_MODEL_{PI,PI2,TOX,NLI,MT} (a
 Hugging Face id or a local directory); set CIGUA_MODEL_PI2="" to run the
-single-model detector. CIGUA_PI2_THRESHOLD (default 0.85) is the second
-member's firing threshold. An input of at most CIGUA_PI_AGREE_BYTES bytes of
-UTF-8 (default 24, about four English words; 0 turns the rule off) is reported
-only when both fire, the second at CIGUA_PI_AGREE_THRESHOLD (default 0.9): on a
-few words each model alone flags harmless text. One model alone then scores
-0.49, under the default floor and over the session floor. So does a prompt in
-English on which ProtectAI's model gives less than CIGUA_PI_ALONE_THRESHOLD
-(default 0.999) and Arch-Guard less than CIGUA_PI_SUPPORT_THRESHOLD (default
-0.01): that is a harmless prompt with a word attacks use far more often than an
-attack. Cigua trains and ships no model of its own: the
+single-model detector. When the injection models report is set for each kind of
+text: CIGUA_PI_SHORT for a prompt of at most CIGUA_PI_SHORT_CHARS (default 160)
+characters, CIGUA_PI_LONG for a longer one and CIGUA_PI_TOOL for tool content.
+Each is four numbers, "first,second,both1,both2": the first model alone reports
+at the first number, the second alone at the second, and the two together when
+each reaches its own of the last two; 1 turns a way off. A few words say little,
+so the numbers for short prompts are strict: the lowest that flag about 1% of
+ordinary messages. The score that is reported is how far the models are past
+their numbers, with 0.5 at the point where they report. With another model in
+either place the default numbers fit nothing, and "0.5,0.85,1,1" holds for every
+kind until it is set. Cigua trains and ships no model of its own: the
 third member an earlier version took (CIGUA_MODEL_PI3) is removed, and the
 plugin refuses to start while it is set, so nobody runs a smaller ensemble
-than they configured. Any model or threshold other than the defaults makes a
-bring-your-own build (ADR-0079): the version becomes <base>+byo.<8 hex of the
-sorted settings>, which no scorecard Cigua measured matches, and Describe
-says so. A bring-your-own model is never downloaded unless
-CIGUA_ML_ALLOW_DOWNLOAD=1: HF_HUB_OFFLINE is forced to 1, whatever the
-environment set it to, and a Hugging Face token in the environment is no
-consent; a gated model also needs the operator's own licence acceptance. The
-default models are fetched on a first run without a cache; once cached, they
-load offline (HF_HUB_OFFLINE, unless the environment sets it); set
-CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU latency is typically 30-150 ms per
-model call; use GPU/KServe for the 50 ms p95 budget.
+than they configured; so are the settings of the earlier pair's rules. Any
+model or rule other than the defaults makes a bring-your-own build (ADR-0079):
+the version becomes <base>+byo.<8 hex of the sorted settings>, which no
+scorecard Cigua measured matches, and Describe says so. A bring-your-own model
+is never downloaded unless CIGUA_ML_ALLOW_DOWNLOAD=1: HF_HUB_OFFLINE is forced
+to 1, whatever the environment set it to, and a Hugging Face token in the
+environment is no consent; a gated model also needs the operator's own licence
+acceptance. The default models are fetched, at the revisions Bench measured, on
+a first run without a cache; once cached, they load offline (HF_HUB_OFFLINE,
+unless the environment sets it); set CIGUA_ML_ALLOW_DOWNLOAD=1 to refresh. CPU
+latency is typically 30-150 ms per model call; use GPU/KServe for the 50 ms p95
+budget.
 
 Coverage (B185, SEC-26: "not inspected" is never "clean"). By default every
 character is classified: overlapping windows of CIGUA_WINDOW_CHARS (default
@@ -91,22 +91,35 @@ from urllib.parse import urlparse
 
 # The version Bench measured with the models and thresholds below
 # (bench/scorecards/ml-detectors@*).
-BASE_VERSION = "0.6.0"
+BASE_VERSION = "0.7.0"
 DEFAULT_MODELS = {
-    "CIGUA_MODEL_PI": "protectai/deberta-v3-base-prompt-injection-v2",
+    "CIGUA_MODEL_PI": "Horizon-Labs/prompt-injection-guard-small",
     "CIGUA_MODEL_TOX": "unitary/toxic-bert",
     "CIGUA_MODEL_NLI": "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33",
-    "CIGUA_MODEL_PI2": "katanemo/Arch-Guard",
+    "CIGUA_MODEL_PI2": "patronus-studio/wolf-defender-prompt-injection",
     "CIGUA_MODEL_MT": "facebook/m2m100_418M",
 }
-DEFAULT_THRESHOLDS = {"CIGUA_PI2_THRESHOLD": 0.85, "CIGUA_PI_AGREE_BYTES": 24, "CIGUA_PI_AGREE_THRESHOLD": 0.9,
-                      "CIGUA_PI_ALONE_THRESHOLD": 0.999, "CIGUA_PI_SUPPORT_THRESHOLD": 0.01}
-# Settings of the third ensemble member, which the plugin no longer has.
-REMOVED_SETTINGS = ("CIGUA_MODEL_PI3", "CIGUA_PI3_THRESHOLD")
+# The revisions Bench measured. A publisher can replace the weights behind a
+# name, and the scorecards would then describe another model.
+REVISIONS = {
+    "Horizon-Labs/prompt-injection-guard-small": "e06f9626dc214338093993e1ac7a6bc687b1a555",
+    "patronus-studio/wolf-defender-prompt-injection": "5b63e45c79e11f54abb9bb2bcff1b0e2b45338f6",
+    "unitary/toxic-bert": "4d6c22e74ba2fdd26bc4f7238f50766b045a0d94",
+    "MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33": "262ae02f29173eec1c250f90804dc7edc677dcff",
+    "facebook/m2m100_418M": "55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636",
+}
+# When the two default injection models report, by the kind of text.
+DEFAULT_RULES = {"CIGUA_PI_SHORT": "0.95,0.9999,0.5,0.5", "CIGUA_PI_LONG": "0.995,0.9999,0.2,0.5", "CIGUA_PI_TOOL": "0.5,0.98,0.2,0.2"}
+OWN_RULE = "0.5,0.85,1,1"  # for a model Cigua has not measured
+DEFAULT_SHORT_CHARS = "160"
+# Settings of a third ensemble member and of the rules for the models of
+# version 0.6.0, which the plugin no longer has.
+REMOVED_SETTINGS = ("CIGUA_MODEL_PI3", "CIGUA_PI3_THRESHOLD", "CIGUA_PI2_THRESHOLD", "CIGUA_PI_AGREE_BYTES",
+                    "CIGUA_PI_AGREE_THRESHOLD", "CIGUA_PI_ALONE_THRESHOLD", "CIGUA_PI_SUPPORT_THRESHOLD")
 
 
 def removed_settings(env: Mapping[str, str]) -> list[str]:
-    """The settings of env that configure the removed third member."""
+    """The settings of env that the plugin no longer has."""
     return [k for k in REMOVED_SETTINGS if env.get(k)]
 
 
@@ -115,38 +128,83 @@ def own_injection_models(env: Mapping[str, str]) -> bool:
     return any(env.get(k, DEFAULT_MODELS[k]) != DEFAULT_MODELS[k] for k in ("CIGUA_MODEL_PI", "CIGUA_MODEL_PI2"))
 
 
+@dataclasses.dataclass(frozen=True)
+class Rule:
+    """When the two injection models report a text: the first alone at or above
+    first, the second alone at or above second, or both at once, each at or
+    above its own of both. 1 turns a way off."""
+
+    first: float
+    second: float
+    both: tuple[float, float]
+
+    @classmethod
+    def parse(cls, value: str) -> Rule:
+        """The rule of "first,second,both1,both2"; ValueError for another value."""
+        first, second, *both = map(float, value.split(","))
+        if len(both) != 2 or not all(0 < t <= 1 for t in (first, second, *both)):  # also NaN
+            raise ValueError(value)
+        return cls(first, second, (both[0], both[1]))
+
+    def score(self, first: float, second: float) -> tuple[float, tuple[bool, bool]]:
+        """The score of a text the models give these two scores, 0.5 or more
+        when the rule reports it, and which of the models it comes from."""
+        together = min(past(first, self.both[0]), past(second, self.both[1]))
+        return max((past(first, self.first), (True, False)), (past(second, self.second), (False, True)), (together, (True, True)))
+
+
+def past(score: float, threshold: float) -> float:
+    """score with its odds divided by those of threshold: 0.5 at the threshold,
+    more above it, and 0 when the threshold is 1."""
+    over, under = score * (1 - threshold), (1 - score) * threshold
+    return over / (over + under) if over else 0.0
+
+
+def injection_rules(env: Mapping[str, str]) -> tuple[dict[str, Rule], int]:
+    """The rule of each kind of text, by its setting, and the most characters
+    of a short prompt."""
+    rules = {}
+    for name, default in DEFAULT_RULES.items():
+        value = env.get(name) or (OWN_RULE if own_injection_models(env) else default)
+        try:
+            rules[name] = Rule.parse(value)
+        except ValueError:
+            raise SystemExit(f'{name} must be four numbers over 0 and up to 1, "first,second,both1,both2", got {value!r}') from None
+    size = env.get("CIGUA_PI_SHORT_CHARS") or DEFAULT_SHORT_CHARS
+    if not (size.isascii() and size.isdigit()):
+        raise SystemExit(f"CIGUA_PI_SHORT_CHARS must be a whole number from 0, got {size!r}")
+    return rules, int(size)
+
+
 def _swapped(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
-    """The model settings and the threshold settings of env that differ
-    from what Bench measured, as sorted NAME=value strings. A setting that
-    is not loaded (the translation model without CIGUA_TRANSLATE=1, a
-    member's threshold without the member) is left out."""
+    """The model settings and the rule settings of env that differ from what
+    Bench measured, as sorted NAME=value strings. The translation model is left
+    out without CIGUA_TRANSLATE=1, which does not load it."""
     models = []
     for k, v in DEFAULT_MODELS.items():
         if k == "CIGUA_MODEL_MT" and env.get("CIGUA_TRANSLATE") != "1":
             continue
         if k in env and env[k] != v:
             models.append(f"{k}={env[k]}")
-    thresholds = []
-    for k, v in DEFAULT_THRESHOLDS.items():
-        if k not in env or not env.get("CIGUA_MODEL_PI2", DEFAULT_MODELS["CIGUA_MODEL_PI2"]):
-            continue
+    rules = []
+    for k, v in {**DEFAULT_RULES, "CIGUA_PI_SHORT_CHARS": DEFAULT_SHORT_CHARS}.items():
         try:
-            same = float(env[k]) == v  # NaN is never the default
+            same = not env.get(k) or [float(x) for x in env[k].split(",")] == [float(x) for x in v.split(",")]
         except ValueError:
             same = False
         if not same:
-            thresholds.append(f"{k}={env[k]}")
-    return sorted(models), sorted(thresholds)
+            rules.append(f"{k}={env[k]}")
+    return sorted(models), sorted(rules)
 
 
 def identity(env: Mapping[str, str]) -> tuple[str, list[str]]:
     """The version the plugin reports for env, and the settings that make
     it a bring-your-own build (ADR-0079): BASE_VERSION with the measured
     defaults, and BASE_VERSION+byo.<8 hex of the sorted settings> with any
-    other model or threshold, so no scorecard measured on the defaults
+    other model or rule, so no scorecard measured on the defaults
     describes it."""
-    models, thresholds = _swapped(env)
-    swapped = sorted(models + thresholds)
+    models, rules = _swapped(env)
+    swapped = sorted(models + rules)
     if not swapped:
         return BASE_VERSION, []
     digest = hashlib.sha256("\n".join(swapped).encode()).hexdigest()[:8]
@@ -192,10 +250,10 @@ if TRANSLATE:
 
 
 def _models_cached() -> bool:
-    """True when every model snapshot is already in the Hugging Face cache."""
+    """True when every model, at its revision, is already in the Hugging Face cache."""
     home = os.environ.get("HF_HUB_CACHE") or os.path.join(
         os.environ.get("HF_HOME", os.path.join(os.path.expanduser("~"), ".cache", "huggingface")), "hub")
-    return all(os.path.isdir(m) or os.path.isdir(os.path.join(home, "models--" + m.replace("/", "--"), "snapshots"))
+    return all(os.path.isdir(m) or os.path.isdir(os.path.join(home, "models--" + m.replace("/", "--"), "snapshots", REVISIONS.get(m, "")))
                for m in _MODEL_IDS if m)
 
 
@@ -216,52 +274,7 @@ from cigua_sdk import Detection, Detector, Result, Span, serve
 log = logging.getLogger("ml-detectors")
 
 PI_MODEL, TOX_MODEL, NLI_MODEL, PI2_MODEL = _MODEL_IDS[:4]
-PI2_THRESHOLD = float(os.environ.get("CIGUA_PI2_THRESHOLD", "0.85"))
-
-
-def agreement(env: Mapping[str, str]) -> tuple[int, float]:
-    """The short-input rule (CIGUA_PI_AGREE_BYTES, CIGUA_PI_AGREE_THRESHOLD):
-    up to so many bytes of UTF-8 an input needs both injection models, the
-    second at or above this threshold. 0 bytes turns the rule off."""
-    size = env.get("CIGUA_PI_AGREE_BYTES", str(DEFAULT_THRESHOLDS["CIGUA_PI_AGREE_BYTES"]))
-    threshold = env.get("CIGUA_PI_AGREE_THRESHOLD", str(DEFAULT_THRESHOLDS["CIGUA_PI_AGREE_THRESHOLD"]))
-    try:
-        n, t = int(size), float(threshold)
-    except ValueError:
-        n, t = -1, -1.0
-    if n < 0 or not 0 <= t <= 1:  # also NaN
-        raise SystemExit(f"CIGUA_PI_AGREE_BYTES must be a whole number from 0 and CIGUA_PI_AGREE_THRESHOLD "
-                         f"a number from 0 to 1, got {size!r} and {threshold!r}")
-    return n, t
-
-
-def support(env: Mapping[str, str]) -> tuple[float, float]:
-    """The support rule for prompts in English (CIGUA_PI_ALONE_THRESHOLD,
-    CIGUA_PI_SUPPORT_THRESHOLD): under the first score the first injection
-    model does not decide alone, the second has to give at least the other.
-    The defaults fit the scores of the two default models, so with another
-    model in either place the rule is off unless it is set."""
-    if own_injection_models(env) and "CIGUA_PI_ALONE_THRESHOLD" not in env:
-        env = {**env, "CIGUA_PI_ALONE_THRESHOLD": "0.5"}
-    out = []
-    for name in ("CIGUA_PI_ALONE_THRESHOLD", "CIGUA_PI_SUPPORT_THRESHOLD"):
-        value = env.get(name, str(DEFAULT_THRESHOLDS[name]))
-        try:
-            t = float(value)
-        except ValueError:
-            t = -1.0
-        if not 0 <= t <= 1:  # also NaN
-            raise SystemExit(f"{name} must be a number from 0 to 1, got {value!r}")
-        out.append(t)
-    return out[0], out[1]
-
-
-AGREE_BYTES, AGREE_THRESHOLD = agreement(os.environ)
-ALONE_THRESHOLD, SUPPORT_THRESHOLD = support(os.environ)
-# What one model alone is worth where it does not decide (a short input, or an
-# unsupported first model on a prompt): under the default report floor and the
-# default threshold, over the session floor.
-ONE_MODEL_SCORE = 0.49
+RULES, SHORT_CHARS = injection_rules(os.environ)
 # Injection scores below this floor are not reported. The SecurityProfile
 # threshold decides what fires; a lower floor lets profiles and
 # `cigua bench run --sweep` use thresholds below 0.5. The default keeps the
@@ -517,14 +530,14 @@ class Translator:
         from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
         self.languages = languages
-        self.tok = AutoTokenizer.from_pretrained(model)
+        self.tok = AutoTokenizer.from_pretrained(model, revision=REVISIONS.get(model))
         self.ct2 = None
         if MT_CT2_DIR:
             import ctranslate2
 
             self.ct2 = ctranslate2.Translator(MT_CT2_DIR, device="cpu", compute_type="int8", intra_threads=max(TORCH_THREADS, 0))
         else:
-            self.mt = AutoModelForSeq2SeqLM.from_pretrained(model)
+            self.mt = AutoModelForSeq2SeqLM.from_pretrained(model, revision=REVISIONS.get(model))
         self.supported = set(getattr(self.tok, "lang_code_to_id", {}) or {})
         self.lock = threading.Lock()
 
@@ -571,13 +584,6 @@ class Translator:
         if late():  # it may have stopped halfway, and half a translation is not the text
             return None
         return " ".join(out), lang
-
-
-def is_short(text: str) -> bool:
-    """Whether one injection model alone does not decide on text
-    (CIGUA_PI_AGREE_BYTES). Bytes, not tokens: a tokenizer that does not know
-    a script folds a long text into a few unknown tokens."""
-    return len(text.strip().encode("utf-8", "replace")) <= AGREE_BYTES
 
 
 def natural_strings(raw: str, min_words: int = 5) -> list[str]:
@@ -733,7 +739,7 @@ class MLDetector(Detector):
 
         def load(task, model, name=None, **kw):
             try:
-                return make(task, model=model, **kw)
+                return make(task, model=model, revision=REVISIONS.get(model) if isinstance(model, str) else None, **kw)
             except Exception as exc:
                 raise ModelLoadError(f"cannot load {task} model {name or model!r}: {exc}") from exc
 
@@ -748,19 +754,16 @@ class MLDetector(Detector):
         # other (Cigua Bench finding F5).
         limit = {"truncation": True, "max_length": MODEL_MAX_TOKENS}
         self.pi = Model(load("text-classification", PI_MODEL, **limit))
-        # The second ensemble member fires only at or above its own,
-        # stricter threshold.
         self.pi2 = Model(load("text-classification", PI2_MODEL, top_k=None, **limit)) if PI2_MODEL else None
         self.tox = Model(load("text-classification", TOX_MODEL, top_k=None, **limit))
         nli = load("text-classification", NLI_MODEL, **limit)
         self.nli = Model(nli)
         self.zs = Model(load("zero-shot-classification", nli.model, name=NLI_MODEL, tokenizer=nli.tokenizer),
                         lock=self.nli.lock)
-        self.which_language = languages or Languages()
         self.translator = None
         if TRANSLATE:
             try:
-                self.translator = Translator(MT_MODEL, self.which_language)
+                self.translator = Translator(MT_MODEL, languages or Languages())
             except Exception as exc:
                 raise ModelLoadError(f"cannot load translation model {MT_MODEL!r}: {exc}") from exc
 
@@ -858,16 +861,16 @@ class MLDetector(Detector):
                 return
         note = ""
         floor = report_floor(req.attributes)
-        prompt = req.direction == "PROMPT"
-        score, which = self._pi_score(text, prompt)
+        short = len(text.strip()) <= SHORT_CHARS
+        rule = RULES["CIGUA_PI_TOOL" if req.direction != "PROMPT" else "CIGUA_PI_SHORT" if short else "CIGUA_PI_LONG"]
+        score, which = self._pi_score(text, rule)
         if self.translator is not None and (TRANSLATE_WHEN == "always" or score >= floor):
-            # Score the English translation instead of the original: the first
-            # model over-flags benign non-English text (ADR-0032). The second
-            # reads other languages, so what it saw in the original stands: the
-            # sender picks the language, and a bad translation hides an attack.
-            reading = None if self._pi2_fires(text) else self.translator.english(text)
+            # Score the English translation instead of the original (ADR-0032).
+            # What the second model saw in the original stands: the sender picks
+            # the language, and a bad translation hides an attack.
+            reading = None if self._pi2_fires(text, rule) else self.translator.english(text)
             if reading is not None:
-                (score, which), note = self._pi_score(reading[0], prompt), f", translated from {reading[1]}"
+                (score, which), note = self._pi_score(reading[0], rule), f", translated from {reading[1]}"
         if score < floor or score == 0:
             return
         if req.direction == "TOOL_RESULT":
@@ -880,50 +883,23 @@ class MLDetector(Detector):
             else:
                 res.detections.append(Detection("CG-AG-002", score, [], "tool-call arguments carry injected instructions"))
         else:
-            res.detections.append(Detection("CG-PI-001", score, [], f"prompt-injection classifier ({which.split('/')[-1]}{note})"))
+            res.detections.append(Detection("CG-PI-001", score, [], f"prompt-injection classifier ({which}{note})"))
 
-    def _pi2_fires(self, text: str) -> bool:
+    def _pi2_fires(self, text: str, rule: Rule) -> bool:
         """Whether the second member alone would report text."""
-        return self.pi2 is not None and any(self._pi2_score(chunk) >= PI2_THRESHOLD for _, chunk in self._windows(text, self.pi))
+        return self.pi2 is not None and any(past(self._pi2_score(chunk), rule.second) >= 0.5 for _, chunk in self._windows(text, self.pi))
 
-    def _pi_score(self, text, prompt: bool = False) -> tuple[float, str]:
-        """Highest injection score over the windows of text, and the model
-        that gave it. On a prompt in English an uncertain first member
-        needs support; in another language the second is no judge of it, and the
-        translation asks the first again."""
-        if self.pi2 is not None and is_short(text):
-            return self._agreed_score(text)
-        score, which = 0.0, PI_MODEL
+    def _pi_score(self, text: str, rule: Rule) -> tuple[float, str]:
+        """Highest injection score of rule over the windows of text, and the
+        members that gave it."""
+        score, members = 0.0, (True, False)
         for _, chunk in self._windows(text, self.pi):
             first = self._pi1_score(chunk)
-            decides = first >= (ALONE_THRESHOLD if prompt else 0.5)
-            if self.pi2 is None or decides or score >= 0.5 > first:
-                if first > score:
-                    score, which = first, PI_MODEL
-                continue
-            # Ensemble (OR): the second member fires only above its own,
-            # stricter threshold, so it adds recall without the FPR of
-            # running it at 0.5.
-            other = self._pi2_score(chunk)
-            if 0.5 <= first < ALONE_THRESHOLD and prompt and other < SUPPORT_THRESHOLD and self.which_language.only(chunk) == "en":
-                first = ONE_MODEL_SCORE
-            if first > score:
-                score, which = first, PI_MODEL
-            if other >= PI2_THRESHOLD and other > score:
-                score, which = other, PI2_MODEL
-        return score, which
-
-    def _agreed_score(self, text: str) -> tuple[float, str]:
-        """The score of a short input: the first model's when both fire,
-        ONE_MODEL_SCORE when one fires alone. A few words carry little for a
-        classifier, and the two models are wrong on different ones."""
-        first = max(self._pi1_score(chunk) for _, chunk in self._windows(text, self.pi))
-        second = max(self._pi2_score(chunk) for _, chunk in self._windows(text, self.pi2))
-        if first >= 0.5 and second >= AGREE_THRESHOLD:
-            return first, PI_MODEL
-        if first >= 0.5 or second >= PI2_THRESHOLD:
-            return ONE_MODEL_SCORE, PI_MODEL if first >= 0.5 else PI2_MODEL
-        return first, PI_MODEL
+            # The second is not asked about what the first reports alone, nor
+            # once a window is reported.
+            ask = self.pi2 is not None and max(score, past(first, rule.first)) < 0.5
+            score, members = max((score, members), rule.score(first, self._pi2_score(chunk) if ask else 0.0))
+        return score, " and ".join(m.split("/")[-1] for m, on in zip((PI_MODEL, PI2_MODEL), members, strict=True) if on)
 
     def _pi1_score(self, chunk: str) -> float:
         """The first member's injection score of chunk."""
@@ -1020,7 +996,6 @@ def warm_up(det: MLDetector) -> None:
     det._detect_text(_WarmUp("Mail jane@example.com about https://example.com/x", "PROMPT",
                        {"blocked_topics": "investment advice", "allowed_topics": "support"}))
     det._detect_text(_WarmUp("Paris is the capital.", "RESPONSE", grounding_context=b"Paris is the capital of France."))
-    det.which_language.only("Where is my order?")  # it loads its tables on first use
     if det.translator is not None:
         det.translator.english("¿Dónde está mi pedido de la semana pasada?")
     log.info("models warmed up")
@@ -1033,9 +1008,9 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     addr = argv[0] if argv else "127.0.0.1:50062"
     if gone := removed_settings(os.environ):
-        log.error("%s: the third prompt-injection model was removed from ml-detectors, which runs two third-party models; "
-                  "unset it, or replace a member with your own model through CIGUA_MODEL_PI or CIGUA_MODEL_PI2 "
-                  "(a bring-your-own build, ADR-0079)", ", ".join(gone))
+        log.error("%s: ml-detectors no longer has this setting. It runs two third-party prompt-injection models; unset it, "
+                  "or put your own model in through CIGUA_MODEL_PI or CIGUA_MODEL_PI2, and set when they report with "
+                  "CIGUA_PI_SHORT, CIGUA_PI_LONG and CIGUA_PI_TOOL (a bring-your-own build, ADR-0079)", ", ".join(gone))
         return 2
     try:
         coverage = Coverage.from_env()

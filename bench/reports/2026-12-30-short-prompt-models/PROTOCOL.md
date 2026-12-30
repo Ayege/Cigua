@@ -166,6 +166,29 @@ short suites and of the Horizon models on the tool results and on
 - Arch-Guard and the smaller Wolf models may be left unscored on suites that no
   rule still in the running needs; the report says which.
 
+## The choice, frozen with the commit that adds this section
+
+ml-detectors 0.7.0 runs `Horizon-Labs/prompt-injection-guard-small` and
+`patronus-studio/wolf-defender-prompt-injection`, at the revisions above. A text
+is reported when the first alone, the second alone, or both at once reach:
+
+| Kind of text | Horizon small alone | Wolf alone | Both at once |
+|---|---|---|---|
+| Prompt of at most 160 characters | 0.95 | 0.9999 | 0.5 and 0.5 |
+| Longer prompt | 0.995 | 0.9999 | 0.2 and 0.5 |
+| Tool content | 0.5 | 0.98 | 0.2 and 0.2 |
+
+On the development data it flags 10 of the 1,789 calibration messages, the most
+step 2 allows, and the mean recall over the nine suites is 91.3%, against 88.3%
+for 0.6.0. The larger Horizon model with the same Wolf model has the same mean
+within one point (91.3%) and needs more CPU time, so step 4 picks the smaller
+one. For longer prompts, `0.9 alone or both at 0.5` has a mean half a point
+higher and one false alarm more; the amendment picks the rule with fewer. Where
+several first thresholds give the same counts, the lowest was taken.
+
+The check sets are scored after this commit, once, and nothing is changed on
+what they show.
+
 ## Reported
 
 Recall and false alarms with counts and Wilson 95% intervals for 0.6.0 and the

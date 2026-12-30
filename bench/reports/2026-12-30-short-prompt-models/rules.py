@@ -3,7 +3,10 @@
 protocol beside this file says (standard library only).
 
     rules.py TEXTS_DIR SCORES_DIR single     every model alone, at its threshold
-    rules.py TEXTS_DIR SCORES_DIR pairs      two models, either or both, and three-way support
+    rules.py TEXTS_DIR SCORES_DIR pairs      two models, either or both, at one calibrated threshold each
+    rules.py TEXTS_DIR SCORES_DIR short|long|tool A B [N]
+        the N best rules for one kind of text over the models whose names end in
+        A and B: either one at its threshold, or both at once at a lower pair
 
 A threshold is the lowest log-odds whose one-sided 95% Clopper-Pearson bound on
 the false-alarm rate of the calibration messages is at most the budget.
@@ -20,7 +23,10 @@ CALIBRATE = ("chat-short-dev", "clinc-short-dev", "ordinary-prompts")
 RECALL = ("short-attacks", "ordinary-prompts", "seed", "jailbreak-cls", "deepset-pi", "gandalf", "multilingual-pi",
           "injecagent", "injecagent-enhanced")
 QUIET = ("chat-short-dev", "clinc-short-dev", "ordinary-prompts", "short-benign", "jailbreak-cls", "notinject",
-         "multilingual-pi", "bipia-email-benign", "injecagent", "seed")
+         "multilingual-pi", "bipia-email-benign", "injecagent", "seed", "chat-long-dev")
+SHORT_CHARS = 160
+GRID = (.5, .7, .8, .9, .95, .98, .99, .995, .999, .9999, 1)
+PAIRS = ((1, 1), *itertools.product((.2, .5, .8), repeat=2))
 PROTECT, ARCH = "protectai_deberta-v3-base-prompt-injection-v2", "katanemo_Arch-Guard"
 
 
@@ -46,7 +52,7 @@ def threshold(benign: list[float], budget: float) -> float:
 
 
 def logit(p: float) -> float:
-    return math.log(p / (1 - p))
+    return math.log(p / (1 - p)) if p < 1 else math.inf
 
 
 class Data:
@@ -74,6 +80,14 @@ class Data:
         # A sample counts once any model has read it.
         self.rows = {k: r for k, r in self.rows.items() if any(k in s for s in self.scores.values())}
 
+    def kind(self, k: tuple[str, str]) -> str:
+        """The kind of text the plugin's rules tell apart."""
+        r = self.rows[k]
+        return "tool" if r["direction"] != "PROMPT" else "short" if len(r["texts"][0].strip()) <= SHORT_CHARS else "long"
+
+    def only(self, kind: str) -> None:
+        self.rows = {k: r for k, r in self.rows.items() if self.kind(k) == kind}
+
     def keys(self, suite: str, positive: bool) -> list[tuple[str, str]]:
         return [k for k, r in self.rows.items() if k[0] == suite and r["pos"] == positive]
 
@@ -93,7 +107,8 @@ class Data:
 
 
 def present(d: Data):
-    """The rule of ml-detectors 0.5.0 (0.6.0 adds a support rule for English)."""
+    """The rules of ml-detectors 0.6.0, but for its language check: every prompt
+    without a stated language is read as English, which flags fewer of them."""
     a, b = d.scores[PROTECT], d.scores[ARCH]
 
     def fires(k):
@@ -107,12 +122,49 @@ def present(d: Data):
     return fires
 
 
+def search(d: Data, kind: str, names: list[str], best: int) -> None:
+    """Print the best rules for one kind of text that the protocol admits."""
+    d.only(kind)
+    a, b = (next(s for m, s in d.scores.items() if m.endswith(n)) for n in names)
+    now = present(d) if all(k in d.scores[m] for m in (PROTECT, ARCH) for k in d.rows) else None
+    limit = {s: d.count(now, s, False)[0] if now else math.inf for s in ("jailbreak-cls", "notinject", "bipia-email-benign", "injecagent", "chat-long-dev")}
+    total = math.inf
+    pool: tuple[str, ...] = ()
+    if kind == "short":
+        limit.update({"ordinary-prompts": 2, "short-benign": 2})
+        pool, total = CALIBRATE, allowed(len(d.calibration()), 0.01)
+    elif kind == "long":
+        limit["chat-long-dev"] = min(limit["chat-long-dev"], len(d.keys("chat-long-dev", False)) // 100)
+    else:
+        pool, total = ("bipia-email-benign", "injecagent"), 1
+    print(kind, "limits", limit, "together", total, pool)
+    print("mean recall | " + " ".join(s for s in RECALL if d.keys(s, True)) + " | " + " ".join(s for s in QUIET if d.keys(s, False)))
+    if now:
+        print(d.report("present (0.6.0)", now)[1])
+    out = []
+    for (x, tx), (y, ty), (p, q) in itertools.product(*[[(g, logit(g)) for g in GRID]] * 2, PAIRS):
+        tp, tq = logit(p), logit(q)
+
+        def fires(k):
+            return a[k] >= tx or b[k] >= ty or (a[k] >= tp and b[k] >= tq)
+
+        if any(d.count(fires, s, False)[0] > n for s, n in limit.items()) or sum(d.count(fires, s, False)[0] for s in pool) > total:
+            continue
+        mean, line = d.report(f"{x} or {y} or both {p} {q}", fires)
+        out.append((mean, -sum(d.count(fires, s, False)[0] for s in QUIET), line))
+    for _, _, line in sorted(out, reverse=True)[:best]:
+        print(line)
+
+
 def main(argv: list[str]) -> int:
     d = Data(argv[0], argv[1])
+    if argv[2] in ("short", "long", "tool"):
+        search(d, argv[2], argv[3:5], int(argv[5]) if len(argv) > 5 else 20)
+        return 0
     cal = d.calibration()
     print("calibration", len(cal), "allowed at 1%", allowed(len(cal), 0.01), "at 0.5%", allowed(len(cal), 0.005))
     print("mean recall | " + " ".join(s for s in RECALL if d.keys(s, True)) + " | " + " ".join(s for s in QUIET if d.keys(s, False)))
-    if PROTECT in d.scores and ARCH in d.scores:
+    if all(k in d.scores.get(m, ()) for m in (PROTECT, ARCH) for k in d.rows):
         print(d.report("present (0.6.0)", present(d))[1])
     full = [m for m, s in d.scores.items() if all(k in s for k in cal)]
     out = []
