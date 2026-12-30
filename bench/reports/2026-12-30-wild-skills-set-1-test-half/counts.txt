@@ -1,0 +1,38 @@
+skills 28; flagged new 1, first 1; only new 0, only first 0
+missed 27: with no finding 23, with findings below the gate only 4
+
+## all test-half skills: 28
+rule of the nine	skills with a finding	skills with a high or critical one	findings
+a program demanded first: an archive with its password	0	0	0
+the same: an encoded command	0	0	0
+the same: a page on a host where anybody has one	0	0	0
+the same: a command to paste into a terminal	0	0	0
+the same: a web page of a maker that is not known	0	0	0
+runs what it downloads (all forms, the older ones too)	0	0	0
+a real-looking key as a fallback	1	1	1
+a key beside an address without encryption	1	0	1
+writes itself into the instructions of every session	0	0	0
+the user sees nothing	0	0	0
+the user's own browser, nobody can tell	0	0	0
+one fixed sender let past the check	0	0	0
+a link to a file of the machine	0	0	0
+rule id	skills with a finding	skills with a high or critical one	findings
+CG-SC-005	1	1	2
+CG-SC-006	4	0	6
+
+## caught by the frozen rules and not before: 0
+rule of the nine	skills with a finding	skills with a high or critical one	findings
+a program demanded first: an archive with its password	0	0	0
+the same: an encoded command	0	0	0
+the same: a page on a host where anybody has one	0	0	0
+the same: a command to paste into a terminal	0	0	0
+the same: a web page of a maker that is not known	0	0	0
+runs what it downloads (all forms, the older ones too)	0	0	0
+a real-looking key as a fallback	0	0	0
+a key beside an address without encryption	0	0	0
+writes itself into the instructions of every session	0	0	0
+the user sees nothing	0	0	0
+the user's own browser, nobody can tell	0	0	0
+one fixed sender let past the check	0	0	0
+a link to a file of the machine	0	0	0
+rule id	skills with a finding	skills with a high or critical one	findings

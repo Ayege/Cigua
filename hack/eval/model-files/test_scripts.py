@@ -32,6 +32,7 @@ import round4  # noqa: E402
 import round5  # noqa: E402
 import round6  # noqa: E402
 import round7  # noqa: E402
+import round8  # noqa: E402
 import scanner  # noqa: E402  (round4 puts its directory on the path)
 import score  # noqa: E402
 import tables  # noqa: E402
@@ -658,12 +659,22 @@ class Round4(unittest.TestCase):
 class Request(unittest.TestCase):
     """curl answers 56 over HTTP/2 for a file over the limit, for an HTTP error and for 429 alike."""
 
-    def ask(self, *answers: tuple[int, str]):
+    def ask(self, *answers: tuple[int, str], url: str = "https://x/y"):
         given = [subprocess.CompletedProcess([], code, b"body", b"\n" + said.encode()) for code, said in answers]
         with mock.patch.object(fetch.subprocess, "run", side_effect=given) as run, mock.patch.object(fetch.time, "sleep") as sleep, \
                 mock.patch.object(fetch, "PACE", mock.Mock()):
-            got = fetch.request("https://x/y", "--max-filesize", "10")
+            got = fetch.request(url, "--max-filesize", "10")
         return got, run.call_count, [c.args[0] for c in sleep.call_args_list]
+
+    def test_a_file_refused_while_another_is_answered_is_one_that_cannot_be_fetched(self):
+        """The Hub answers 429 for one file's address for good (its redirect's query), with requests left."""
+        busy, control, refused = (56, "429 0"), (0, ""), "https://huggingface.co/a/b/resolve/c/d.json"
+        with mock.patch.object(fetch, "REFUSAL", 2):
+            self.assertEqual(self.ask(busy, busy, control, url=refused), ((fetch.HTTP_ERROR, b""), 3, [60]))
+            with mock.patch.object(fetch, "BUSY", 2), self.assertRaises(SystemExit):  # the control file is refused too
+                self.ask(busy, busy, (56, ""), busy, (56, ""), url=refused)
+            with mock.patch.object(fetch, "BUSY", 2), self.assertRaises(SystemExit):  # a listing is never given up
+                self.ask(busy, busy, busy, url="https://huggingface.co/api/models?limit=1000")
 
     def test_the_reason_is_read_from_the_status_and_the_length(self):
         self.assertEqual(self.ask((0, "200 4")), ((0, b"body"), 1, []))
@@ -831,6 +842,13 @@ class Round6(unittest.TestCase):
                         print(json.dumps({"tool": t, "group": r["group"], "dir": r["dir"], "out": said[t]}), file=raw)
         return score
 
+    def test_a_template_the_reader_cannot_follow_is_not_one_that_jinja_refuses(self):
+        """Both of Cigua's messages say "not valid Jinja"; only the medium one says that Jinja refuses the template."""
+        refused = lambda said: any(m in said for m in round6.REFUSED)  # noqa: E731
+        self.assertFalse(refused("chat template file " + scanner.TEMPLATE_UNSURE))
+        self.assertTrue(refused("tokenizer chat template " + scanner.TEMPLATE_REFUSED))
+        self.assertTrue(refused("__metadata__ 'k' holds template code that is not valid Jinja"))
+
     def test_a_function_is_found_by_its_name_in_the_bytes(self):
         kd = "sklearn.neighbors._kd_tree.newObj"
         self.assertEqual(set(round6.FUNCTIONS), set(scanner.SAFE_FUNCTIONS) | set(scanner.NEWOBJ_FUNCTIONS))
@@ -947,6 +965,45 @@ class Round6(unittest.TestCase):
                              [("natural-template", "n/2"), ("natural-pickle", "n/3"), ("sklearn-functions", "k/1"), ("sklearn-functions", "k/2"),
                               ("sklearn-functions", "z/1")], "rank 1 and 2, the archives and what round 6 read are left out")
             self.assertNotIn("k/0", {r for r, _ in asked})
+
+    def test_round_8_draws_the_natural_stratum_only(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            patches, asked, _, seen, used = self.world(d)
+            out = os.path.join(d, "out")
+            score = self.score({"n/3": ["cigua"]}, ())
+            with contextlib.ExitStack() as stack:
+                for p in patches:
+                    stack.enter_context(p)
+                stack.enter_context(mock.patch.multiple(round6, **{k: getattr(round6, k) for k in round8.SETTINGS}))
+                stack.enter_context(mock.patch.multiple(round5, NATURAL=round5.NATURAL, NATURAL_ARGS=round5.NATURAL_ARGS))
+                stack.enter_context(mock.patch.multiple(round8, START=2, STOP=9))
+                stack.enter_context(mock.patch.object(round3, "scorer", lambda out, options: score))
+                stack.enter_context(mock.patch.object(sys, "argv", ["round8.py", "run", out, seen, used, "--", "--cigua", "x"]))
+                self.assertEqual(round8.main(), 0)
+            rows = tables.read(os.path.join(out, "round8.tsv"))
+            self.assertEqual([(r["group"], r["source"]) for r in rows], [("natural-template", "n/2"), ("natural-pickle", "n/3")])
+            self.assertFalse({"k/0", "k/1", "t/1"} & {r for r, _ in asked}, "no list of scikit-learn files or archives")
+
+    def test_round_8_says_whether_the_fix_was_exercised(self):
+        named = '{"evidence":"typing.Any"}'
+        cases = {  # publisher -> what the old and the new scanner print
+            "held": ({"a/1": (named, ""), "b/1": (named, ""), "c/1": (named, ""), "d/1": ("", "")}, "3 files of 3 publishers", ": HELD"),
+            "one publisher": ({"a/1": (named, ""), "a/2": (named, ""), "a/3": (named, "")}, "3 files of 1 publishers", "NOT MEASURED"),
+            "still flagged": ({"a/1": (named, named)}, "1 files of 1 publishers", "NOT HELD"),
+        }
+        for what, (sources, count, verdict) in cases.items():
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "round8.tsv"), "w", encoding="utf-8") as f, \
+                        open(os.path.join(d, "round8.tsv.raw.jsonl"), "w", encoding="utf-8") as raw:
+                    print("group", "dir", "source", "path", "sha256", sep="\t", file=f)
+                    for i, (source, (old, new)) in enumerate(sources.items()):
+                        print("natural-pickle", i, "model/" + source, "x.bin", f"{i:064x}", sep="\t", file=f)
+                        for tool, text in (("cigua-r7", old), ("cigua", new)):
+                            print(json.dumps({"tool": tool, "group": "natural-pickle", "dir": str(i), "out": text}), file=raw)
+                with contextlib.redirect_stdout(io.StringIO()) as said:
+                    round8.held(d)
+                self.assertIn(count, said.getvalue(), what)
+                self.assertIn(verdict, said.getvalue(), what)
 
     def test_it_stops_before_the_disk_is_full_and_goes_on(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
