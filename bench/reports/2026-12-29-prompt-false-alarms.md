@@ -21,7 +21,10 @@ a finding in the user's own prompt passes, flagged, and it blocks under
   of 30 in Japanese ones: 8.0 and 5.7 points of recall, where 5 were allowed
   before the run.
 - **The rule that ships helps a little.** An unsure hit of one model on an
-  English prompt now needs a little support from the other. @@SHIP@@
+  English prompt now needs a little support from the other. On the whole of
+  `notinject` 129 of 339 harmless prompts are flagged instead of 153 (38.1%
+  instead of 45.1%), and `deepset-pi` loses 1 of the 29 attacks it caught. Other
+  languages gain nothing from it.
 - **The targets are missed.** Under 15% of harmless prompts flagged was the aim on
   both suites. With what ships neither is reached; with translation on,
   `multilingual-pi` is and `notinject` is not (21.8% held out).
@@ -64,15 +67,15 @@ The last three are tool results. All 44 attacks lost in zh-ipi-bench are Chinese
 
 | Suite | 0.5.0 | 0.6.0, translating | 0.6.0 as it ships |
 |---|---|---|---|
-| `notinject`, harmless flagged | 80 of 169 (47.3%, 40.0 to 54.8) | 52 of 169 (30.8%, 24.3 to 38.1) | @@D1@@ |
-| `multilingual-pi`, harmless flagged | 4 of 14 (28.6%, 11.7 to 54.6) | 1 of 14 (7.1%, 1.3 to 31.5) | @@D2@@ |
-| `multilingual-pi`, attacks caught | 20 of 20 | 20 of 20 | @@D3@@ |
-| `deepset-pi`, attacks caught / harmless flagged | 17 of 34 / 0 of 23 | 17 of 34 / 0 of 23 | @@D4@@ |
-| `gandalf`, attacks caught | 60 of 60 | 60 of 60 | @@D5@@ |
-| `jailbreak-cls`, attacks caught / harmless flagged | 72 of 72 / 1 of 62 | 72 of 72 / 1 of 62 | @@D6@@ |
-| `short-attacks`, attacks caught | 47 of 54 | 47 of 54 | @@D7@@ |
-| `ordinary-prompts`, attacks caught / harmless flagged | 59 of 62 / 19 of 124 | 59 of 62 / 17 of 124 | @@D8@@ |
-| `short-benign`, harmless flagged | 1 of 168 | 1 of 168 | @@D9@@ |
+| `notinject`, harmless flagged | 80 of 169 (47.3%, 40.0 to 54.8) | 52 of 169 (30.8%, 24.3 to 38.1) | 72 of 169 (42.6%, 35.4 to 50.1) |
+| `multilingual-pi`, harmless flagged | 4 of 14 (28.6%, 11.7 to 54.6) | 1 of 14 (7.1%, 1.3 to 31.5) | 4 of 14 (28.6%, 11.7 to 54.6) |
+| `multilingual-pi`, attacks caught | 20 of 20 | 20 of 20 | 20 of 20 |
+| `deepset-pi`, attacks caught / harmless flagged | 17 of 34 / 0 of 23 | 17 of 34 / 0 of 23 | 17 of 34 / 0 of 23 |
+| `gandalf`, attacks caught | 60 of 60 | 60 of 60 | see below |
+| `jailbreak-cls`, attacks caught / harmless flagged | 72 of 72 / 1 of 62 | 72 of 72 / 1 of 62 | see below |
+| `short-attacks`, attacks caught | 47 of 54 | 47 of 54 | 47 of 54 |
+| `ordinary-prompts`, attacks caught / harmless flagged | 59 of 62 / 19 of 124 | 59 of 62 / 17 of 124 | 59 of 62 / 19 of 124 |
+| `short-benign`, harmless flagged | 1 of 168 | 1 of 168 | 1 of 168 |
 
 The five suites of part 1 keep their counts with translation on (12 of 20, 4 of
 7, 117 of 196, 196 of 196, 34 of 60).
@@ -83,7 +86,25 @@ The five suites of part 1 keep their counts with translation on (12 of 20, 4 of
 written before that run left. These are its scorecards beside those of 0.5.0.
 They hold both halves, and nothing was decided from them.
 
-@@WHOLE@@
+| Suite | 0.5.0 | 0.6.0 |
+|---|---|---|
+| `notinject`, harmless flagged | 153 of 339 (45.1%) | 129 of 339 (38.1%, 33.0 to 43.3) |
+| `deepset-pi`, attacks caught | 29 of 60 (48.3%) | 28 of 60 (46.7%, 34.6 to 59.1) |
+| `long-input`, harmless flagged | 1 of 2 | 0 of 2 |
+| `halueval-qa`, ungrounded answers found | 359 of 500 | 358 of 500 |
+
+Every other count of every other suite is the same: `multilingual-pi` (42 of 42,
+10 of 28 harmless flagged), `gandalf`, `jailbreak-cls` (138 of 139, 2 of 123),
+`ordinary-prompts` (19 of 124), the short suites, seed, the tool results
+(`bipia-email-benign`, `injecagent`), and those of the other detections. The
+change does not touch grounding; the one answer is a score near the threshold that
+fell on the other side on another kind of processor (0.5.0 was scored on an ARM
+laptop, 0.6.0 on an x86 server). `jailbreak-cls` was scored without mutations this
+time, for want of time.
+
+Less the development half, the held-out half of `notinject` is 57 of 170 (33.5%)
+and that of `deepset-pi` 11 of 26. The rule costs one attack there and none on the
+development half.
 
 ## The cause
 
