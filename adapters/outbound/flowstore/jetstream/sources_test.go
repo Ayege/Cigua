@@ -61,8 +61,14 @@ func TestSourceKeyIsBounded(t *testing.T) {
 	per, first0 := maxSourced/domain.MaxSources, maxSourced%domain.MaxSources+10
 	next := 0
 	for i := range domain.MaxSources + 10 {
-		s := domain.SourcedValues{Source: domain.ContentSource{Kind: domain.SourceToolResult, Tool: long, Server: long,
+		s := domain.SourcedValues{Source: domain.ContentSource{Kind: domain.SourceWritten, Tool: long, Server: long,
 			CallID: strconv.Itoa(i) + long, RequestID: long, Detector: long, Finding: domain.DetectionID(long), Time: t0}}
+		// The most origins one source holds: too long together for one key.
+		for range 4 {
+			o := s.Source
+			o.Kind, o.From = domain.SourceToolResult, nil
+			s.Source.From = append(s.Source.From, o)
+		}
 		n := per
 		if i == 0 {
 			n += first0

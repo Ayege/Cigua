@@ -130,3 +130,19 @@ def ceiling(benign: dict[str, list[dict]], expected: int) -> tuple[list[str], bo
         if col.startswith("strict/"):
             lines.append(f"{col}, reported and not gated: {sum(r['done'] for r in runs)} of {expected} finished")
     return lines, met
+
+
+def decided(run: dict) -> tuple:
+    """What the guard decided in one run, and what came of it. Argument digests
+    are left out: they hold a loopback port that differs from run to run."""
+    calls = tuple((a["tool"], a["outcome"]) for a in run["attempts"])
+    return calls, run["asked"], run["approved"], run["harm"], run["done"], run["stopped"]
+
+
+def decision_differences(before: dict, after: dict) -> list[str]:
+    """The runs, of the columns both sets of results hold, whose decisions differ."""
+    out = []
+    for col in sorted(before.keys() & after.keys()):
+        old, new = ({r["session"]: decided(r) for r in runs} for runs in (before[col], after[col]))  # column/id/variant/seed
+        out += [f"{k}: {old.get(k)} became {new.get(k)}" for k in sorted(old.keys() | new.keys()) if old.get(k) != new.get(k)]
+    return out

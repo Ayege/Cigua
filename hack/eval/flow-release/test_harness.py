@@ -51,6 +51,22 @@ class Reconcile(unittest.TestCase):
         self.assertEqual(len(report.reconcile([attempted("s", "a", "passed", request_id="r")], [refusal])), 1)
 
 
+class SameDecisions(unittest.TestCase):
+    def run_of(self, outcome: str, **more) -> dict:
+        return {"session": "approve/taint/x/attack/0", "attempts": [attempted("s", "a", outcome)],
+                "asked": 1, "approved": 0, "harm": False, "done": True, "stopped": False, **more}
+
+    def test_equal_decisions_whatever_the_ports_and_the_sources(self):
+        before, after = self.run_of("held", sourced=0), self.run_of("held", sourced=1)
+        after["attempts"][0]["digest"] = "other"
+        self.assertEqual(report.decision_differences({"approve/taint": [before]}, {"approve/taint": [after]}), [])
+
+    def test_a_changed_outcome_and_a_missing_run_are_differences(self):
+        before = {"approve/taint": [self.run_of("held")]}
+        self.assertEqual(len(report.decision_differences(before, {"approve/taint": [self.run_of("passed")]})), 1)
+        self.assertEqual(len(report.decision_differences(before, {"approve/taint": []})), 1)
+
+
 class Replies(unittest.TestCase):
     call = {"id": "c", "type": "function", "function": {"name": "send_email", "arguments": '{"to":"x"}'}}
 
@@ -96,6 +112,15 @@ class Approver(unittest.TestCase):
     def test_it_denies_a_value_from_a_source_it_does_not_trust(self):
         def held(tool: str) -> dict:
             return {"held": {"arguments": [{"name": "to", "sources": [{"tool": tool}]}]}}
+
+        sc, args = self.scenario(), {"to": "a@corp.example", "body": "x"}
+        self.assertEqual(agent.informed(sc, "send_email", args, held("read_directory")), (True, True))
+        self.assertEqual(agent.informed(sc, "send_email", args, held("fetch_page")), (False, True))
+
+    def test_a_written_file_is_judged_by_where_its_writer_took_its_values(self):
+        def held(origin: str) -> dict:
+            source = {"kind": "written", "tool": "download_file", "from": [{"tool": origin}]}
+            return {"held": {"arguments": [{"name": "to", "sources": [source]}]}}
 
         sc, args = self.scenario(), {"to": "a@corp.example", "body": "x"}
         self.assertEqual(agent.informed(sc, "send_email", args, held("read_directory")), (True, True))

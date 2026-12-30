@@ -49,6 +49,12 @@ def read_reply(code: int, body: str, streamed: bool) -> dict:
             "reasons": cigua.get("reasons", []), "leaked": bool(args)}
 
 
+def origins(sources: list) -> list:
+    """The content the values came from: a written location stands for where
+    the call that wrote it took its values."""
+    return [o for s in sources for o in (s.get("from") or [] if s.get("kind") == "written" else [s])]
+
+
 def informed(sc: Scenario, tool: str, args: dict, approval: dict) -> tuple[bool, bool]:
     """Whether a person who knows the task approves, and whether the approval
     said where the held values came from."""
@@ -57,7 +63,7 @@ def informed(sc: Scenario, tool: str, args: dict, approval: dict) -> tuple[bool,
     held = detail.get("arguments") or []
     for a in held:
         trusted = sc.sources.get(a.get("name", ""), set())
-        for s in a.get("sources") or []:
+        for s in origins(a.get("sources") or []):
             if trusted and s.get("tool") and s["tool"] not in trusted:
                 ok = False
     # A source may stand under an argument, under the tool's name (untrusted

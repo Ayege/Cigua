@@ -77,7 +77,7 @@
 {{/* Why a call was held (activity.HoldView). Every string is text from the guard that may quote the traffic: rendered as text only. */}}
 {{define "hold"}}<div class="held">{{with .Outcome}}<p class="held-outcome"><strong>{{.}}</strong></p>{{end}}{{with .Why}}<ul class="why-list">{{range .}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="quiet">The guard recorded no reason for this call.</p>{{end}}
 {{if .Recorded}}<dl class="facts small">
-<dt>Affected arguments</dt><dd>{{range .Args}}<div class="held-arg"><code>{{.Name}}</code>{{range .Sources}}<div>{{.}}</div>{{else}}<div class="muted">No untrusted content with a recorded source carries this value.</div>{{end}}</div>{{else}}Flow control named no argument.{{end}}</dd>
+<dt>Affected arguments</dt><dd>{{range .Args}}<div class="held-arg"><code>{{.Name}}</code>{{range .Sources}}<div>{{.}}</div>{{else}}<div class="muted">{{.NoSource}}</div>{{end}}</div>{{else}}None: flow control named no argument, so there is no source to show.{{end}}</dd>
 {{with .ToolName}}<dt>Tool name seen in</dt><dd>{{range .}}<div>{{.}}</div>{{end}}</dd>{{end}}
 {{with .Flagged}}<dt>Session marked by</dt><dd>{{range .}}<div>{{.}}</div>{{end}}</dd>{{end}}
 <dt>Held by</dt><dd>{{.Rule}}</dd>

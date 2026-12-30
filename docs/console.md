@@ -299,15 +299,19 @@ The card and the confirm page say, for a held call:
 - **the affected arguments**, by name, each with the content a matching value
   was first seen in: a tool's result (tool name and call id), a file or media
   part, another agent's message or a tool definition, with the time and its
-  place among the session's sources;
+  place among the session's sources. A file or other location that an earlier
+  call was to write from untrusted content (a `writesTo` argument, or a
+  redirection or `tee` in a command line) is named as that: the card says which
+  call was to write it and where that call's values came from. An argument with
+  no source says why: the policy or the allow list holds it, nothing the user
+  said explains it, or no source was recorded for content that carries it;
 - **what marked the session**, when a detector flagged content (ADR-0088): the
   detection id, the detector and that content;
 - **what approving does**, from the tool's class alone.
 
 No value and no content is in the explanation, names from the traffic are shown
 as text and cut at 80 characters, and an argument a `sensitive_data` detector
-reported is masked in the exact arguments too. A value nothing recorded carries
-says so. An approval made before the guard kept this says "No detail recorded."
+reported is masked in the exact arguments too. An approval made before the guard kept this says "No detail recorded."
 So does one that an older guard wrote back during a rolling upgrade: it drops
 what it does not know, so the values the detail masked are then shown as they
 are stored. The approval still covers the held call only, because it is bound
