@@ -242,3 +242,48 @@ made on them either.
 python3 -I published.py third REPOS OUT --cisco CMD --seen-tsv published-third.tsv
 python3 -I published.py third REPOS OUT --audit CMD --seen-tsv published-third.tsv
 ```
+
+## Sixth measurement: a second look at the test split
+
+Written on 2026-12-30, before any file of the split was fetched again, and
+approved by the maintainer on that day. The README and the report still quote
+the rules of 2026-12-20 on this set (43 of 839 caught, 34 of 545 harmless
+flagged). The skill rules have changed a great deal since, and nobody has
+measured the current ones on it.
+
+**This is not a held-out result.** The split has been seen:
+
+- It was scored with `2fb76ede` on 2026-12-20, and again the same day with
+  `d1ae3f56`, marked as a known set (43 caught, 18 harmless flagged).
+- Rules were written from it. Rows B667 and B668 were filed from the first
+  report: B667 from the causes of its 34 false alarms (a `.env` match inside
+  `process.env`, sample values taken for secrets, a token in a header,
+  official installers), B668 from 15 packages of missed attacks (deep scripts
+  and documents were not read). The first fix round (`0bee1a31` to `95447970`)
+  fixed both. So the false alarms on the 545 are expected to flatter Cigua.
+- The notes of the later rounds (MalSkillBench, published skills, the wild
+  sets) name no use of this split's skills.
+
+Rules:
+
+1. The scanner is `main` at `8a675233` (tree
+   `85f8830170696e7cf303b3990aec161956955b31` of
+   `plugins/agent-config-scanner`), frozen for the run. No rule changes.
+2. Same dataset and repository revisions, same split, same `fetch.py`,
+   `score.py` and `report.py`, same counting. The seen-before comparison also
+   takes in the Markdown files of this repository as of today.
+3. Only Cigua is run. The figures of Cisco's skill-scanner 2.3.3 (rules only)
+   and agent-audit 0.20.0 are their severities of 2026-12-20 for the same
+   files, from `test.tsv` and `development.tsv`. No paid or model mode.
+4. `second.py` joins the new severities with those, so `report.py` gives the
+   exact McNemar tests against the first look (`cigua_first`) and the other
+   two tools, and counts by rule id which rules fire. Its output holds ids,
+   labels, rule ids and severities, and no text.
+5. The result is published whatever it shows.
+
+```sh
+python3 -I score.py FILES test RUN --cigua BIN
+python3 -I score.py FILES development RUN --cigua BIN
+python3 -I second.py FILES RUN FIRST OUT --cigua BIN
+python3 -I report.py OUT/development.tsv OUT/test.tsv
+```
