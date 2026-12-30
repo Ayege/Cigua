@@ -323,6 +323,22 @@ detector misses. [Flow control](#what-sets-cigua-apart) is the one described
 above. These parts are built and tested from source, and are not release
 artifacts yet.
 
+The runtime guard used to stop a great deal of ordinary input. Two changes of
+2026-12-30 were each scored once on sets nobody had read
+([Python programs in tool calls](bench/reports/2026-12-30-python-by-effect.md),
+[prompt injection models](bench/reports/2026-12-30-short-prompt-models.md)):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/guard-false-alarms-dark.svg">
+  <img src="docs/assets/charts/guard-false-alarms.svg" alt="Bar chart, lower is better. Ordinary Python files blocked as a tool call's argument, of 621: Cigua 20 (3.2%, 95% interval 2.1 to 4.9), before 108 (17.4%). Programs an agent wrote for its tool, blocked, of 752: Cigua 1 (0.1%), before 491 (65.3%). Ordinary questions to a bank flagged as injection, of 1,000: Cigua 3 (0.3%), with the models before 32 (3.2%). Harmless look-alikes of attacks flagged, of 316: Cigua 1 (0.3%), with the models before 179 (56.6%).">
+</picture>
+
+Both have a price, which the reports give in full: a plain act inside a
+function that a tool call only defines now passes, and an order placed at the
+head of a long harmless message is caught in 4 of 10 cases where the models
+before caught all 10. No other tool was run on these sets, so this is Cigua
+against its own earlier version.
+
 | Preview | What it is |
 |---|---|
 | [Runtime guard](docs/runtime-guard.md) | Inspects LLM and tool traffic as a proxy, behind Envoy Gateway or through an API. Detectors are plugins |

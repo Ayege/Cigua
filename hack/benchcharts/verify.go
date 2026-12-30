@@ -125,8 +125,9 @@ func either(v float64) string {
 }
 
 // quoted checks that the report holds the quote and that the quote shows
-// the value: as "N (P%" (N may be bold), where P must be N/Of to one
-// decimal unless it opens an interval ("N (P% to Q%)"); or else as a table
+// the value: as "N (P%" or "N of Of (P%" (N may be bold), where P must be
+// N/Of to one decimal unless it opens an interval ("N (P% to Q%)"); or else
+// as a table
 // cell "| N |"; or else as the count on its own before the end of the
 // quote, a bracket or a comma ("modelscan 28", "0 (0 to 0.3%)").
 func quoted(report string, v value) error {
@@ -137,7 +138,7 @@ func quoted(report string, v value) error {
 		return fmt.Errorf("quote %q is not in the report", v.Quote)
 	}
 	n := regexp.QuoteMeta(thousands(v.N))
-	withPct := regexp.MustCompile(`(?:^|[^\d.,*])(?:\*\*)?` + n + `(?:\*\*)? \((\d+(?:\.\d+)?)%( to )?`)
+	withPct := regexp.MustCompile(`(?:^|[^\d.,*])(?:\*\*)?` + n + `(?:\*\*)?(?: of ` + regexp.QuoteMeta(thousands(v.Of)) + `)? \((\d+(?:\.\d+)?)%( to )?`)
 	if m := withPct.FindStringSubmatch(v.Quote); m != nil && m[2] == "" {
 		if want := strconv.FormatFloat(v.pct(), 'f', 1, 64); m[1] != want {
 			return fmt.Errorf("quote %q shows %s%%, but %d of %d is %s%%", v.Quote, m[1], v.N, v.Of, want)
