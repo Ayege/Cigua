@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (wild skill set 2: the round on the half to test, written before it is scored, 2026-12-30)
+
+- [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) fixes the next round: the 64 VirusTotal-positive and 82 malicious skills of the half to test, 500 safe skills that no earlier run scored, the columns, the pass rule and what texts without line breaks can show. **Nothing is scored yet**, and the frozen head is still to be filled in.
+- `hack/eval/wildskills/set2round.py`, with tests: the round is one command that takes the head and the model judge's answers. It scans nothing unless the protocol names the head's commit, and stops before the head when the baseline does not repeat the first look's answers.
+
 ### Fixed (a skill without line breaks passed the scanner, 2026-12-30)
 
 - **The skill check puts back the line breaks that a `SKILL.md` or a document of a skill lost** before its rules read it: front matter, headings, items, table rows, comments, blocks of code and the statements in them. On one line the rules saw no block of code, and the whole text was one paragraph whose words made up orders that nobody gave. MalSkillBench's development half with the white space of `SKILL.md` collapsed: code attacks in `SKILL.md` alone caught 23 to 103 of 141, safe skills flagged 208 to 107 of 1,962. As released both stay at 101. What is still not read is in [known gaps](docs/known-gaps.md); threat T329.

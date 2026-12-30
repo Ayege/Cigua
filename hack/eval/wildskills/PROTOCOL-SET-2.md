@@ -2,6 +2,9 @@
 
 **Scored on 2026-12-30** ([record](#scored-2026-12-30)). Read two later sections
 with the text: the correction, and that the data set's texts have no line breaks.
+The next round, on the half to test, is fixed in
+[the last section](#the-round-on-the-half-to-test-written-2026-12-30) and is
+**not scored yet**.
 
 **Written on 2026-12-30, before any file of the data set was downloaded.** The
 maintainer chose the source that day. Read before this was written: the data
@@ -262,3 +265,195 @@ scoring above.
    passes when it catches at least as many skills as the best other scanner run
    on the same skills, and flags no more safe skills than before. Both are
    fixed before the scoring.
+
+## The round on the half to test, written 2026-12-30
+
+**Written and committed before any rule of the new round was scored on this
+set, and before its rules were frozen.** Two things are filled in later, each
+in a commit of its own before the scan it belongs to: the frozen head, and the
+counts that need the data set. Nothing else of this section changes after the
+freeze.
+
+| | |
+|---|---|
+| Frozen head | to be filled in at the freeze |
+
+The script reads that line. It scans nothing while the line names no commit, or
+when the program it is given was built from another commit or from a changed
+tree.
+
+### What is scored
+
+The half to test only, as split above by the owner's hash.
+
+| Part | Skills |
+|---|---|
+| Malicious, VirusTotal-positive: **the figure to quote** | 64 |
+| Malicious, looser, beside it | 82 |
+| Safe | 500 |
+
+- **The malicious skills** are the 82 unseen ones that
+  [`scores.tsv`](../../../bench/reports/2026-12-30-wild-skills-set-2/scores.tsv)
+  has in the half to test. The script stops when one is missing or has another
+  digest. 22 of the 82, and 19 of the 64, have files beside `SKILL.md`. The
+  primary definition has 6 skills here and is given with no conclusion; the
+  stricter one has none.
+- **The safe skills** are ones that no run of this test has scored. The safe rows whose owner falls
+  in the half to test are sorted by the SHA-256 of
+  `wild set 2, half to test, safe sample: ` and the row's `id`. Each content
+  counts once. Contents of a malicious row, seen skills (by the four rules
+  above) and the 5,000 safe skills of the first look are left out. The sample
+  is the first 500. The 5,000 are left out because their answers are published
+  and a rule could have been fitted to them.
+- **How many safe skills there are to draw from is not known yet.** It needs
+  the owners' names, which are in the data set only, and the data set was
+  deleted from the worker. The files have 33,340 safe rows, so about half of
+  them should have an owner of this half, before repeats, seen skills and the
+  first look's are taken out. That is an estimate. `set2round.py prepare`
+  prints the exact counts, and they are written here before the scan:
+
+| Count | |
+|---|---|
+| Safe rows of the half's owners | to be filled in before the scan |
+| Safe contents, none of them malicious | to be filled in before the scan |
+| Safe and unseen | to be filled in before the scan |
+| Safe, unseen and not in the first look | to be filled in before the scan |
+
+From this commit on, safe rows of owners of the half to test are not read and
+not used to develop a rule either.
+
+### Columns
+
+1. **Cigua `881b2107`, the baseline.** On the malicious skills it was already
+   scored on this half in the first look: 10 of 64 and 11 of 82. **That is a
+   baseline and not a new result**, and it stays the first look's. On the 500
+   safe skills it is run now.
+2. **Cigua at the frozen head**, with the new rules and the fix for texts whose
+   lines are collapsed, run with `-no-indicators`. This is the round's result.
+3. **The same head with the opt-in model judge** (`--judge claude`, ADR-0077),
+   as a column of its own that is never credited to the default scan. The
+   settings are those of "The model judge on set 1" in `PROTOCOL.md` (commit
+   `a8368077`, branch `backlog/wild-judge`): `claude-haiku-5-5`, effort
+   `medium`, `max_tokens` 8192, at most 100,000 estimated input tokens a skill,
+   the built-in prices, redaction on, a skill with a critical finding of a rule
+   not sent, and the prompt with SHA-256
+   `77a3c9f0dbbf5c69f29e04621d2987ba03691bfe46cefb72dc0837e67dee5b2d`. A head
+   with another prompt or other settings is another judge, and this column is
+   then not scored under this section.
+   - The session that owns the judge schedules the run and its budget. The
+     credential stays on the maintainer's machine, behind the proxy of that
+     section, and is never on the worker. The judge sends the text of the
+     skills, which is public, to Anthropic.
+   - The judge's `malicious` (`CG-SC-012`) fails the gate and is what the pass
+     rule reads. "Malicious or suspicious" is given beside it.
+   - Skills not sent, with no verdict, declined, judged in part or without a
+     run are counted, and none is dropped. A skill without a run counts as an
+     error. A skill is run again only once and only for a fault outside the
+     judge; the table then holds the later answer, and the report names the
+     fault and the cost of both.
+   - The judge is told a skill's folder name. Here that is the row's `id`,
+     which says nothing.
+4. **Cisco's skill-scanner 2.3.3**, rules, and rules with data flow. On the
+   malicious skills these too were already scored in the first look (6 of 64
+   and 6 of 82 in both modes) and are a baseline. On the 500 safe skills they
+   are run now.
+5. **SkillSpector as shipped in the data set, not run by us**: it has a result
+   for 5 of the 64 and 7 of the 82, and is quoted over those only.
+
+### Pass rule
+
+Decided by the maintainer on 2026-12-30 ("Decided" above, point 3), in numbers.
+Column 2 and column 3 are each judged by it alone. A column **passes** when both
+hold:
+
+- it catches at least as many of the 64 VirusTotal-positive skills as the best
+  other scanner on the same 64. That is the better of Cisco's two modes.
+  SkillSpector has a result for 5 of the 64, so it is not a scanner on the same
+  skills and is not in the rule;
+- it flags no more of the 500 safe skills than Cigua `881b2107` does.
+
+Caught, or flagged, is a high or critical finding, as before. For the second
+condition a safe skill on which the column has an error or no answer counts as
+flagged, so a scanner that fails to read cannot pass.
+
+**The first condition is weak, and that is known before the scoring.** The best
+other scanner catches 6 of the 64 and the baseline already 10. A head that
+catches fewer than the baseline could therefore pass. The report gives the
+comparison with the baseline in the same line as the pass or miss, and a pass
+with fewer catches than the baseline is called that.
+
+### What is reported
+
+- Each column with Wilson 95% intervals, for the 64, the 82, the 6 and the 500,
+  and for the 64 and the 500 split into `SKILL.md` alone and with other files.
+- Exact McNemar tests, on the same skills: the frozen head against every other
+  column, and the judge's column against the baseline and Cisco's modes.
+- **With and without near copies.** The first look counted 4 malicious rows of
+  this half, seen ones included, with a near copy in the half to read. It
+  recorded the count and not which they were, so up to 4 of them are among the
+  82. They are found again by the same measure before the scan. The comparison
+  is with every malicious row outside the 82, which is what rules may be
+  written from, so the number can differ from 4. Every malicious figure is
+  given with and without them; the pass rule reads the one with them.
+- How many skills each Cigua rule id fires on.
+
+500 safe skills are few. At the baseline's rate of 5.0% it flags about 25 of
+them, and six flags lost with none gained are needed before McNemar's test goes
+below 0.05. The second condition is therefore a limit and not a measured gain.
+
+### What this round can and cannot show
+
+Every `SKILL.md` of this set has its white space collapsed. The round measures
+the scanners on collapsed text and on the bundled files, which keep their
+lines.
+
+- **It can show** whether the frozen head catches more of these skills, in this
+  shape, than the baseline and Cisco's scanner, whether it flags more or fewer
+  safe ones, and whether the fix for collapsed lines holds on skills it was not
+  written from.
+- **It cannot show** how well any scanner reads a skill as it was published. A
+  gain can come from the fix for a fault of this data set alone. No scanner is
+  called ahead or behind on wild skills in general from it.
+- The labels are the registry's automated verdict, and the set is unseen by
+  content and not by campaign.
+- **The half is unread, not unscored.** The baseline's and Cisco's answers on
+  its malicious skills are public, by id.
+- The new rules were developed from set 1 and from this set's half to read, the
+  latter for its bundled files and its wording only, since its lines are lost.
+
+### Order and once
+
+1. The rules are frozen, and the head goes into the table above.
+2. On a worker: the four files with their pinned digests and the sets for the
+   seen skills are fetched, and `prepare` lays out the skills. Its counts go
+   into this section.
+3. `round`, in a container with no network and the skills read-only. The
+   baseline programs run first. Their answers on the 82 must be those of the
+   first look. If one differs, the head is not scanned: the cause is found and
+   written here, and only then does the round go on, with the number of
+   explained differences.
+4. The judge's run on the same folder and head, before or after step 3.
+
+Each column is scored **once**. No rule changes after the freeze because of
+what comes out, and the result is published whatever it is. What may be
+repeated is a run that stops for a reason outside the scanners, and a fault in
+the scripts, and the report says so. After the scoring the half is seen data.
+
+Samples are on the worker only, under the rules above, and are deleted when the
+scoring ends. If the judge runs later than that, steps 1 and 2 make the same
+folder again. What leaves the worker is ids, digests, labels, counts, rule ids,
+answers and dollars.
+
+With `W=hack/eval/wildskills`:
+
+```sh
+go build -o NEAR ./$W/near
+python3 -I $W/set2round.py prepare DATA REFS.tsv NEAR FIRST-SCORES.tsv WORK
+# in a container with --network none:
+python3 -I $W/set2round.py round WORK/set OUT --head HEAD-DIR --baseline BASELINE-DIR --cisco SKILL-SCANNER --first FIRST-SCORES.tsv --jobs 2
+# the judge, with the scripts of its own branch: judgeset.py wild WORK/set CASES, its run, judgeset.py reduce set2 RUN VERDICTS.tsv
+python3 -I $W/set2round.py tables OUT/scores.tsv --judge VERDICTS.tsv
+```
+
+`round` takes `--judge VERDICTS.tsv` too, when the judge ran first.
+`FIRST-SCORES.tsv` is the `scores.tsv` of the first look.

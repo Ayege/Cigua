@@ -61,6 +61,11 @@ def count(value: object) -> int:
     return int(value) if isinstance(value, (int, float)) else 0
 
 
+def owner_half(slug: str) -> str:
+    """The half of the owner of a slug; one with no owner stands for itself."""
+    return "read" if int(digest(HALF_SEED + slug.lower().split("/")[0])[:2], 16) % 2 == 0 else "test"
+
+
 def label(raw: dict) -> Row:
     """The label fields of a row and what the definitions of the protocol make of them."""
     verdict, vt = raw.get("clawscan_verdict") or "", raw.get("virustotal_status") or ""
@@ -71,11 +76,9 @@ def label(raw: dict) -> Row:
     kind = "malicious" if bad else "safe" if safe else "clean" if verdict == "clean" else "other"
     codes = sorted({c for c in raw.get("static_reason_codes") or [] if isinstance(c, str) and CODE.fullmatch(c)})
     slug = (raw.get("skill_slug") or "").lower()
-    owner = slug.split("/")[0] if "/" in slug else slug
-    half = ("read" if hashlib.sha256((HALF_SEED + owner).encode()).digest()[0] % 2 == 0 else "test") if bad else ""
     return {"id": skills.plain(str(raw["id"])), "set": kind, "primary": "yes" if bad and vt == "malicious" else "",
             "stricter": "yes" if bad and count(engines) >= 2 else "", "looser": "yes" if bad else "",
-            "vt_positive": "yes" if bad and vt in ("suspicious", "malicious") else "", "half": half,
+            "vt_positive": "yes" if bad and vt in ("suspicious", "malicious") else "", "half": owner_half(slug) if bad else "",
             "verdict": verdict, "confidence": raw.get("clawscan_confidence") or "", "virustotal": vt,
             "vt_malicious": "" if engines is None else str(count(engines)), "static": raw.get("static_status") or "",
             "static_codes": ",".join(codes), "ss_status": raw.get("skillspector_status") or "",
@@ -119,14 +122,16 @@ def records(data: str):
                 yield json.loads(line)
 
 
-def gather(data: str, out: str, most: int = CANDIDATES) -> str:
-    """Every malicious row, and the first rows of the seeded orders."""
+def gather(data: str, out: str, most: int = CANDIDATES, half: str = "", seed: str = "") -> str:
+    """Every malicious row, and the first rows of the seeded orders. With half, the only other rows are the safe ones of
+    the owners of that half, all of them, in the order of the seed."""
+    seeds, limits = (({"safe": seed}, {"safe": None}) if half else (SEEDS, {"safe": most, "other": OTHERS, "clean": TIMED}))
     for name, want in FILES.items():
         with open(os.path.join(data, name + ".jsonl"), "rb") as h:
             if hashlib.file_digest(h, "sha256").hexdigest() != want:
                 raise SystemExit(f"{name}.jsonl is not the pinned file")
     tally: Counter[str] = Counter()
-    order: dict[str, list[tuple[str, str]]] = {k: [] for k in SEEDS}
+    order: dict[str, list[tuple[str, str]]] = {k: [] for k in seeds}
     for raw in records(data):
         r = label(raw)
         tally[f"verdict {r['verdict'] or '-'}"] += 1
@@ -135,14 +140,16 @@ def gather(data: str, out: str, most: int = CANDIDATES) -> str:
             continue
         tally[r["set"]] += 1
         tally.update(d for d in DEFINITIONS if r[d])
-        if r["set"] in order:
-            order[r["set"]].append((digest(SEEDS[r["set"]] + r["id"]), r["id"]))
-    place = {i: n for kind, limit in (("safe", most), ("other", OTHERS), ("clean", TIMED)) for n, (_, i) in enumerate(sorted(order[kind])[:limit])}
+        if r["set"] in order and half in ("", owner_half(raw.get("skill_slug") or "")):
+            order[r["set"]].append((digest(seeds[r["set"]] + r["id"]), r["id"]))
+    if half:
+        tally[f"safe, of owners of the half to {half}"] = len(order["safe"])
+    place = {i: n for kind, limit in limits.items() for n, (_, i) in enumerate(sorted(order[kind])[:limit])}
     os.makedirs(os.path.join(out, "skills"), mode=0o700)
     rows, ids = [], set()
     for raw in records(data):
         r = label(raw)
-        if not (raw.get("skill_md_content") or "").strip() or (r["set"] in order and r["id"] not in place):
+        if not (raw.get("skill_md_content") or "").strip() or (r["set"] != "malicious" and r["id"] not in place):
             continue
         if r["id"] in ids:
             raise SystemExit("two rows have one id")
@@ -264,6 +271,14 @@ def timing(cand: str, out: str) -> None:
     lay(cand, [r | {"half": ""} for r in skills.read(os.path.join(cand, "rows.tsv")) if r["set"] == "clean"], out)
 
 
+def shipped(r: Row) -> Row:
+    """SkillSpector's answer as the data set ships it, by its status and by a high or critical severity."""
+    if r["ss_status"] not in ("clean", "suspicious", "malicious"):
+        return {"shipped-ss": "none", "shipped-ss-high": "none"}
+    return {"shipped-ss": "clean" if r["ss_status"] == "clean" else "flagged",
+            "shipped-ss-high": "flagged" if r["ss_severity"].lower() in skills.HIGH else "clean"}
+
+
 def scores(labels: str, peers: str, first: str, out: str) -> None:
     """The labels of each scored skill with each scanner's answer, and SkillSpector's as the data set ships it."""
     tables = [{r["name"]: r for r in skills.read(p)} for p in (peers, first)]
@@ -272,10 +287,7 @@ def scores(labels: str, peers: str, first: str, out: str) -> None:
         a, b = (t[r["id"]] for t in tables)
         if {a["content"], b["content"]} != {r["content"]}:
             raise SystemExit("the tables are not of the same skills")
-        none = r["ss_status"] not in ("clean", "suspicious", "malicious")
-        rows.append(r | {"cigua": a["cigua"], "cigua-first": b["cigua"], "cisco": a["cisco"], "cisco-flow": a["cisco-flow"],
-                         "shipped-ss": "none" if none else "flagged" if r["ss_status"] in ("suspicious", "malicious") else "clean",
-                         "shipped-ss-high": "none" if none else "flagged" if r["ss_severity"].lower() in skills.HIGH else "clean"})
+        rows.append(r | {"cigua": a["cigua"], "cigua-first": b["cigua"], "cisco": a["cisco"], "cisco-flow": a["cisco-flow"]} | shipped(r))
     save(out, (*SCORED, *TOOLS), rows)
 
 
@@ -285,17 +297,24 @@ RUN = TOOLS[:4]
 FLATTENED = "SKILL.md has no YAML frontmatter"
 
 
-def block(title: str, rows: list[Row]) -> list[str]:
+def versus(rows: list[Row], lead: str, others: tuple[str, ...]) -> list[str]:
+    out = []
+    for t in others:
+        a = sum(r[lead] == "flagged" and r[t] != "flagged" for r in rows)
+        b = sum(r[t] == "flagged" and r[lead] != "flagged" for r in rows)
+        p = model_tables.mcnemar(a, b)
+        out.append(f"only {lead} {a}, only {t} {b}, McNemar p {'< 0.0001' if p < 0.00005 else f'= {p:.4f}'}")
+    return out
+
+
+def block(title: str, rows: list[Row], tools: tuple[str, ...] = TOOLS, run: tuple[str, ...] = RUN) -> list[str]:
+    """Each scanner's catches of these skills, and the first one against the others that were run here."""
     out = [f"\n## {title}: {len(rows)}"]
-    for t in TOOLS:
+    for t in tools:
         by = Counter(r[t] for r in rows)
         out.append(f"{t}\t{model_tables.wilson(by['flagged'], len(rows) - by['none'])}\terrors {by['error']}, no result {by['none']}")
-    for t in RUN[1:]:
-        a = sum(r["cigua"] == "flagged" and r[t] != "flagged" for r in rows)
-        b = sum(r[t] == "flagged" and r["cigua"] != "flagged" for r in rows)
-        p = model_tables.mcnemar(a, b)
-        out.append(f"only cigua {a}, only {t} {b}, McNemar p {'< 0.0001' if p < 0.00005 else f'= {p:.4f}'}")
-    out.append(f"flagged by no scanner run here: {sum(all(r[t] != 'flagged' for t in RUN) for r in rows)}")
+    out += versus(rows, run[0], run[1:])
+    out.append(f"flagged by no scanner run here: {sum(all(r[t] != 'flagged' for t in run) for r in rows)}")
     return out
 
 
