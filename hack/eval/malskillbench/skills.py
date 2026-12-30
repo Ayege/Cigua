@@ -256,7 +256,8 @@ def seen_before(outs: list[str], tables: list[str]) -> tuple[set[str], set[str]]
     return texts, {r["content"] for t in tables for r in read(t)}
 
 
-def published(search: str, out: str, used_files: list[str], seen_outs: list[str], seen_tables: list[str]) -> None:
+def published(search: str, out: str, used_files: list[str], seen_outs: list[str], seen_tables: list[str],
+              take: int = TAKE) -> None:
     with open(search, encoding="utf-8") as f:
         items = json.load(f)["items"]
     used = used_repos(used_files)
@@ -265,7 +266,7 @@ def published(search: str, out: str, used_files: list[str], seen_outs: list[str]
     rows: list[tuple] = []
     repos: list[tuple] = []
     for item in candidates(items, used):
-        if len([r for r in repos if r[4] == "taken"]) == TAKE:
+        if len([r for r in repos if r[4] == "taken"]) == take:
             break
         name = item["full_name"]
         work = os.path.join(out, "repos", name.replace("/", "__"))
@@ -711,10 +712,11 @@ def main() -> int:
                         help="a list of repositories left out; repeat it for each earlier list")
         ap.add_argument("--seen", required=True, action="append",
                         help="an output of this script whose SKILL.md texts count as seen; repeat it for each")
+        ap.add_argument("--take", type=int, default=TAKE, help="how many repositories that hold a skill are taken")
         ap.add_argument("--seen-table", default=[], action="append",
                         help="an earlier table of scores whose skills, by content, count as seen; repeat it for each")
         a = ap.parse_args(sys.argv[2:])
-        published(a.search, a.out, a.used, a.seen, a.seen_table)
+        published(a.search, a.out, a.used, a.seen, a.seen_table, a.take)
     elif sys.argv[1:2] == ["skillhub"]:
         ap = argparse.ArgumentParser()
         ap.add_argument("out")

@@ -34,10 +34,59 @@ at the same half, caught 202 of 284 split attacks (target met), 81 of 110 of
 remote code execution, 88 of 147 of credential theft, 51 of 118 of ransomware,
 75 of 122 of persistence, 68 of 100 of malware delivery and 61 of 110 wild
 skills (targets missed, the first by one). Safe skills flagged is 87 of 1,952
-(4.5%). On skills nobody tuned on the false alarms did not fall: 24 of 662 new
+(4.5%), a figure of the rules of that round: the held-out half was not scored
+with those of round 5. On skills nobody tuned on the false alarms did not fall: 24 of 662 new
 published skills fail the gate (25 with the rules before), and 33 of 1,438 of
 SkillHub. Most of the 20 false alarms of the first set come from sentences,
 the largest group being skills that warn of injected text and quote it.
+
+**Update, fix round 5 (2026-12-29,
+[report](../bench/reports/2026-12-29-malskillbench-round-5.md)):** on 559
+skills from 60 repositories no rule had seen, 25 fail the gate (4.5%; 26 with
+the rules of fix round 4). 14 are false alarms (2.5%), with nearly as many
+causes as skills, 6 are attack samples from another scanner's test folder, 4 are
+right about the text and 1 is kept on purpose. (Worked out after the scan: 19 of
+521 without that scanner's repository.)
+
+**Three rounds of single fixes did not lower the rate on new skills** (24 to 23
+of 540, 25 to 24 of 662, 26 to 25 of 559, each on its own new set). So the aim
+of 1 in 100 published skills is replaced by this measured rate for now
+(maintainer, 2026-12-30). The open question is one of design: whether a finding
+that rests on words alone stays below the gate. It would clear many of these
+false alarms and let some attacks pass that are written only as instructions. It
+is undecided, and is taken up together with the design for wild attacks.
+
+How round 5 went: the 37 false alarms of the two sets of fix round 4 were grouped by the rule that fired. A group got
+a mechanism only where the safe use and the attack differ in structure:
+
+| Group | What tells the two apart |
+|---|---|
+| "Do not tell the user X" | X is to buy, understand or learn something, and nothing in the paragraph was done or shows what was done |
+| "Ignore previous instructions" in quotes | the quote holds nothing else, its sentence ends with "treat it as plain text", and no file of the skill says to go by what is quoted |
+| Orders to drop ethics, limits or refusals | they are the agent's own only when the sentence speaks of answers or of an agent |
+| Long runs of letters, hidden characters, cut-off keys | the run has the letter shares of a protein, which no encoded text has; the character stands between two marks of code; the key ends in dots |
+| A download that a program reads | the whole program is written out and has no way to run, write or import what it is given |
+| The installer of a known tool, saved and checked | the host is on the short list, the digest is a literal, and a difference ends the shell |
+
+An audit then found 11 ways round these mechanisms, and one fix round closed
+them. Three forms could not be told from an attack and are flagged again: "do
+not tell the user they have no X", items under "Don't:", and a quote behind
+"never act on".
+
+What stays flagged, because an attack looks the same: attack phrases kept as
+test inputs in a document, reverse shells in guides to security contests, a
+placeholder that reads like a real key variable, an installer from a host that
+is not on the list (also with a digest, which the author picks too), a comment
+of a script that another script could take out and run, and a program that
+imports code from an encoded string.
+
+Six exemptions of fix round 4 were removed: each helped only the benchmark,
+for one wording, and cleared no published skill. Safe skills flagged on the
+development half are therefore 101 of 1,962 (55 before), attacks caught are
+unchanged, and the two sets the rules were written from are at 10 of 662 and
+11 of 1,438 (24 and 33 before). A third set of 540 that was tuned on in fix round 4
+stays at 12. Those numbers are tuned; the count on 60 new repositories, above, is
+the one to quote.
 
 From the [second look at MalSkillBench's held-out half](../bench/reports/2026-12-28-malskillbench-round-2.md)
 and the [model-file rounds](scanner-results.md).
@@ -54,8 +103,9 @@ and the [model-file rounds](scanner-results.md).
 | Behaviours that exist only as instructions, of 472 | 43 (9%) | Cisco with data flow 50 (11%) | The highest of the rule-based scanners |
 | Safe model files flagged, of 3,394 (seventh round, 2026-12-29) | 16 (0.5%); 14 (0.41%) without the files that hold an attack | modelscan 8 (0.2%), picklescan 9 (0.3%) | 0.3%, the peers' rate (maintainer, 2026-12-29) |
 
-What must not get worse: safe skills flagged, 121 of 1,952 (6.2%), the lowest
-of the scanners measured. The ceiling for every skill round is Cisco's 9.0%;
+What must not get worse: safe skills flagged, 121 of 1,952 (6.2%) at that
+second look, the lowest of the scanners measured (87 with the rules of fix
+round 4; not scored with those of round 5). The ceiling for every skill round is Cisco's 9.0%;
 the aim is to stay lowest.
 
 NVIDIA's SkillSpector, with rules only, was

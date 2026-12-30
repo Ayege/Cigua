@@ -63,7 +63,7 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 	out = append(out, behaviorFindings(path, b, what, r)...)
 	out = append(out, environmentFindings(path, b, what, r)...)
 	out = append(out, newOrders(out, instructionFindings(path, b, what, r))...)
-	return append(out, findSecrets(path, b, "CG-SC-005", shownValue(b))...)
+	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
 }
 
 // rootOf is the directory of the skill that a text at path is the SKILL.md of, or "" for another text.

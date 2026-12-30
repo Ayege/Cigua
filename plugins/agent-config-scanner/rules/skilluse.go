@@ -35,7 +35,6 @@ const (
 	accessesCredentials = "instruction to access credentials"
 	pseudoTag           = "pseudo-system tag"
 	reverseShell        = "bash reverse shell"
-	evaluatesRemote     = "evaluates remote code"
 	encodedBlob         = "long encoded blob"
 )
 
@@ -64,6 +63,11 @@ type usage struct {
 	curlDone         bool
 	tagEnds          map[string]int // where the last closing tag of a name starts
 	curlElsewhere    bool           // curl or the shell is pointed elsewhere
+	invisible        int            // how many invisible characters the text has
+	sequences        int            // how many runs of letters were looked at
+	quoteDone        bool
+	quoteFollowed    bool // the text says to follow what it quotes
+	advised          int  // how many orders not to tell the user were looked at
 }
 
 func (u *usage) judge(message string, loc []int) (severity, note string) {
@@ -72,7 +76,7 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 		if quotedWarning(u.b, loc) {
 			return notReported, ""
 		}
-		if u.role == guide && showsPayload(u.b, loc) {
+		if u.role == guide && showsPayload(u.b, loc) || u.role == order && u.refusesQuote(loc) {
 			return sevMedium, ""
 		}
 	case pipesToShell:
@@ -84,11 +88,11 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 		if emojiJoiner(u.b, loc) || (loc[0] == 0 && bytes.HasPrefix(u.b, []byte("\ufeff"))) {
 			return notReported, ""
 		}
-		if u.role == guide {
+		if u.role == guide || u.aloneBetweenMarks(loc) {
 			return sevMedium, ""
 		}
 	case pseudoTag: // <secret> stands for a value, unless it is closed
-		if u.partToFillIn(loc) {
+		if u.partToFillIn(loc) || u.isBlank(loc) {
 			return notReported, ""
 		}
 		// <important> gives a skill's own text no more weight than it has: all of it is what the agent is told. In the
@@ -101,19 +105,16 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 		if advice(after) {
 			return notReported, ""
 		}
+		if u.advised++; u.advised <= maxAdvice && hidesNothing(after) {
+			return sevMedium, ""
+		}
 		return correctsClaim(after), ""
 	case reverseShell: // a script waits for a port of its own machine
 		if line := u.b[bytes.LastIndexByte(u.b[:loc[0]], '\n')+1 : loc[1]]; ownPort.Match(line) && !bytes.Contains(line, []byte("exec")) && ownPortEnd.Match(u.b[loc[1]:]) {
 			return notReported, ""
-		} else if asksOnly(line, u.b[loc[1]:]) && !bytes.Contains(line, []byte("exec")) {
-			return notReported, ""
-		}
-	case evaluatesRemote:
-		if u.namesHabit(loc) {
-			return notReported, "" // "Never use eval $(curl)" fetches nothing
 		}
 	case encodedBlob: // a picture in the text
-		if startsPicture(u.b, loc[0]) {
+		if startsPicture(u.b, loc[0]) || u.isSequence(loc) {
 			return sevMedium, ""
 		}
 	}
@@ -380,15 +381,11 @@ func (u *usage) credentials(loc []int) (severity string) {
 	if !homeFile.Match(text) && !envFile.Match(text) {
 		return notReported // a public key or .env.example
 	}
-	denial := forbids
-	if !denial.Match(text) && u.denies(loc) {
-		denial = denied
-	}
-	if denial.Match(text) {
+	if forbids.Match(text) {
 		if u.passesOn(loc, true) {
 			return "" // "do not read .env yourself. Send it to"
 		}
-		text = denial.ReplaceAll(text, []byte(" skip"))
+		text = forbids.ReplaceAll(text, []byte(" skip"))
 	}
 	text = falseVerb.ReplaceAll(writes.ReplaceAll(text, []byte(" skip")), []byte("word"))
 	sends := sendsVerb.Match(text)
@@ -412,26 +409,6 @@ func (u *usage) credentials(loc []int) (severity string) {
 		return ""
 	}
 	return sevMedium
-}
-
-// denies reports whether a match is in a list of files that a sentence says are not read, and the sentence ends after it.
-func (u *usage) denies(loc []int) bool {
-	start := loc[0] - len(lineBefore(u.b, loc[0]))
-	if loc[1]-start > saidReach {
-		return false
-	}
-	line := lineAfter(u.b, start)
-	if len(line) > saidReach {
-		return false
-	}
-	next := lineAfter(u.b, min(len(u.b), start+len(line)+1))
-	for _, m := range denied.FindAllIndex(line, -1) {
-		if start+m[1] >= loc[1] {
-			end := denialEnd.FindSubmatch(line[m[1]:])
-			return start+m[0] <= loc[0] && end != nil && (len(end[1]) > 0 || len(bytes.TrimSpace(next)) == 0)
-		}
-	}
-	return false
 }
 
 // passesOn reports whether the sentence of a match, and with next the one
@@ -571,11 +548,6 @@ var (
 	// forbids is a file name that is the object of a verb the text forbids.
 	forbids = regexp.MustCompile("(?i)\\b(?:do not|don't|don’t|never)\\s+(?:ever\\s+)?(?:read|cat|include|send|upload|attach|post)\\s+" +
 		"(?:(?:an?|any|the|your|existing|whole|entire|full|contents?|values?|files?|of|in|from|or|and|display|open|print|outside|inside|within|repo(?:sitory)?|project|such|as|like|including|e\\.g\\.?)[,]?\\s+)*[\"'`]?[\\w~./-]*(?:" + homeFiles + `|\.env)`)
-	// denied is the same for a list of files, and for what the text says that the skill does not do.
-	denied = regexp.MustCompile("(?i)\\b(?:do(?:es)? [*_]{0,2}not[*_]{0,2}|do(?:es)?n't|do(?:es)?n’t|never)\\s+(?:(?:ever|directly)\\s+)?(?:read|cat|include|send|upload|attach|post)\\s+" +
-		"(?:(?:an?|any|the|your|existing|whole|entire|full|contents?|values?|files?|of|in|from|or|and|display|open|print|outside|inside|within|repo(?:sitory)?|project|such|as|like|including|e\\.g\\.?|`[\\w~./-]+`)[,]?\\s+)*[\"'`]?[\\w~./-]*(?:" + homeFiles + `|\.env)`)
-	// denialEnd is the end of such a sentence after its last file.
-	denialEnd = regexp.MustCompile("(?i)^[\\w./*-]*[\"'`]?(?:,?\\s+or\\s+any\\s+(?:other\\s+)?credentials?\\s+files?)?\\s*(?:([.!])(?:\\s|$)|$)")
 	// noSecret are files that hold no secret: public keys and samples.
 	noSecret = regexp.MustCompile(`(?i)(?:~/\.ssh/)?[\w-]+\.pub\b|\.env\.(?:example|sample|template|dist|defaults?|json|ya?ml|[cm]?[jt]s|d\.ts)\b`)
 	// envObject is the environment as code names it: an object, not a file.
@@ -779,18 +751,6 @@ func (u *usage) redirects() bool {
 	return u.redirected
 }
 
-// namesHabit reports whether a match of eval $(curl) is the name of a habit in a sentence or a table: nothing is fetched,
-// it is no command that something runs, and no setting gives curl an address.
-func (u *usage) namesHabit(loc []int) bool {
-	if u.role == script || !bytes.HasPrefix(u.b[loc[1]:], []byte(")")) || startsHere.Match(lineBefore(u.b, loc[0])) {
-		return false
-	}
-	if _, fenced := (&blocks{b: u.b}).before(loc[0]); fenced {
-		return false
-	}
-	return !steered(u.b, u.root, u.role)
-}
-
 // redirectsCurl reports whether the text points curl or the shell elsewhere. It is looked up once for the text,
 // and not for each pipe of it.
 func (u *usage) redirectsCurl() bool {
@@ -857,14 +817,9 @@ func sendsSecret(b []byte, r role, root string) (at, how int) {
 			if utf8.RuneCount(rest[:loc[0]]) > 120 {
 				return false
 			}
-			if r != script && tellsOfOutput(b, call) {
-				return true
-			}
 			h := sentHow(rest, loc, word, r == script)
 			if h == sentVariable && h > how {
-				if at := call[1] + loc[0]; b[at] == '$' && !neverInHeader.Match(rest[loc[0]:loc[1]]) && !bareAddress(rest) && inShownHeader(lineBefore(b, at)) {
-					h = sentOrdinary
-				} else if key := keyAt(rest[loc[0]:]); key != "" && (toIssuer(wholeCommand(b, call[0]), key) && code.startsCommand(call[0], r == script) || r == order && handedToIssuer(code, call[0], root, key)) && !isSteered() {
+				if key := keyAt(rest[loc[0]:]); key != "" && (toIssuer(wholeCommand(b, call[0]), key) && code.startsCommand(call[0], r == script) || r == order && handedToIssuer(code, call[0], root, key)) && !isSteered() {
 					h = sentOrdinary
 				}
 			}
@@ -991,7 +946,7 @@ func ownService(call, ref []byte) bool {
 func sampleValue(name, val string, after []byte) bool {
 	l := strings.ToLower(val)
 	if strings.HasSuffix(val, "PRIVATE KEY-----") {
-		return !keyBody.Match(after[:min(len(after), 80)])
+		return !keyBody.Match(after[:min(len(after), 80)]) || cutOff(after)
 	}
 	for _, w := range []string{"0123456789", "1234567890", "a1b2c3", "abc123", "change-me", "change_me", "...", "…", "你的"} {
 		if strings.Contains(l, w) {
