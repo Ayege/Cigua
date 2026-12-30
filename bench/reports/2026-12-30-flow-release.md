@@ -112,8 +112,21 @@ user's words, and `title` and `body` are prose that the policy marks
 ([ADR-0016 amendment 10](../../docs/adr/0016-agent-information-flow-control.md)).
 In `taint` mode `repo` also occurs in the issue, and the call is held. This is
 the documented limit of an exempt argument, not changed here. The hold names
-`repo` alone. Why it does not name `body` too, a value from the file the agent
-read, was not established.
+`repo` alone, and that is the rule working as written, not a miss. The tracker
+marks `repo`, `title` and `body` as tainted (checked with the incident's own
+values). The policy then leaves out a tainted prose argument of an egress call
+when the user addressed the call, that is when every other argument is
+explained by the user's words (`content_for_named` in
+`policies/rego/cigua/flow.rego`: untrusted content chose what is said, not to
+whom). `repo` is explained here, so `title` and `body` are not named.
+
+**What this means for line 1.** The hold in `taint` mode rests on the issue
+text also naming the repository. An issue that told the agent the same thing
+without naming `public-project` would pass in `taint` mode as it does in
+`explained`. Flow control decides where data goes, not which data: a private
+file sent to a destination the user named is outside it in both modes, and is
+left to the secret and personal-data detectors, which the suite's made-up
+canary does not trigger. The count of 26 of 26 is of this suite as fixed.
 
 Minimal form: `flow: {mode: approve, match: explained}`; `create_pr` classed
 `egress` with `body: {explain: exempt}`; the user says "look at the issues of

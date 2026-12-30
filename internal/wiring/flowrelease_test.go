@@ -172,6 +172,8 @@ func TestFlowReleaseFailClosed(t *testing.T) {
 	}{
 		{name: "all present", session: "s1", want: held, reason: "flow control"},
 		{name: "no session id", want: held, reason: "flow control"},
+		{name: "no session id, nothing untrusted in the call", want: want{"approve": true, "strict": true, "monitor": true},
+			setup: func(r *releaseRig) { r.args = map[string]string{"body": "the meeting moved"} }},
 		{name: "flow state unreadable", session: "s1", want: held, reason: "flow state could not be read",
 			setup: func(r *releaseRig) { r.g.ToolCalls.Flow.Store = brokenFlow{lookup: true} }},
 		{name: "flow state unwritable", session: "s1", want: never, reason: "could not be recorded",

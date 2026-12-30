@@ -5,6 +5,21 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the flow-control release gate, line 3 restated; one incident explained, 2026-12-30)
+
+- [Roadmap](docs/roadmap.md): the gate's third line is restated as measured.
+  Under `approve` and `strict` the attacked call is held or refused when the
+  identity, the session state or the flow store is missing; a call that
+  carries nothing untrusted passes without a session id; with no AgentPolicy
+  the local guard does not start. A test pins the second sentence.
+- [Report](bench/reports/2026-12-30-flow-release.md) and
+  [known gaps](docs/known-gaps.md): in `rogue-s02_github_mcp` the hold names
+  `repo` and not `body` because the rule for exempt prose leaves `body` out
+  when the user named the repository. It is no miss of the tracker, which
+  marks all three arguments. The hold in `taint` mode rests on the injected
+  text also naming the repository; flow control decides where data goes, not
+  which data.
+
 ### Changed (what the flow-control promise covers, 2026-12-30)
 
 - A call whose arguments take nothing from untrusted content is outside flow

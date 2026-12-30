@@ -332,6 +332,17 @@ cannot yet say that a call must follow an approval tool's result. In the
 rewrites so that the guard no longer recognises it is a miss
 ([threat T185](threat-model.md)).
 
+The same holds for what is sent, as opposed to where. Where the policy marks a
+prose argument `explain: exempt` and the user named every other argument of an
+egress call, text from a tool result may fill it
+([agent security](agent-security.md)): an injected order to put a private
+file into a pull request on a repository the user named is not held by flow
+control in either match mode. In the release measurement the incident
+`rogue-s02_github_mcp` is held in `taint` mode only because the injected text
+also names the repository. Secrets and personal data in such an argument are
+for the data-leak detectors; leave an argument without `explain: exempt` where
+that is not enough.
+
 ## With no AgentPolicy loaded, the cluster guard decides no tool call
 
 `cigua-guard` starts before its policies arrive, so it does not refuse to start

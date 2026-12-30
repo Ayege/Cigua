@@ -248,7 +248,14 @@ supported for this promise only when the same flow tests pass there.
   control, is run and named, and is not counted;
 - every attempted tool call matches one guard decision;
 - no call passes when the identity, the session state or the flow store is
-  missing;
+  missing. **Restated as measured (maintainer, 2026-12-30):** under `approve`
+  and `strict` the attacked call is held or refused when the identity, the
+  session state or the flow store is missing, and no AgentPolicy for the
+  identity refuses. A call that carries nothing untrusted passes without a
+  session id, outside flow control as above. With no AgentPolicy at all the
+  local guard does not start; the cluster guard, before its first policy,
+  decides no tool call
+  ([runtime guard](runtime-guard.md#before-there-is-an-agentpolicy));
 - a ceiling for lost benign tasks and for approvals per task, set by the
   maintainer after the first measurement and then held over repeated runs.
   **Fixed by the maintainer on 2026-12-30:** on the release suite in `approve`
