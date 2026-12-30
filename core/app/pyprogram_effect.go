@@ -456,15 +456,16 @@ func pyFixedPlace(s string) bool {
 	return at == atOutside && strings.Count(s, "/") > 1 && !strings.ContainsAny(s, " \n\\")
 }
 
-// mentionsWord is mentionsSensitive with the names of programs read as words:
-// infty names no nft.
+// mentionsWord is mentionsSensitive with the names of programs read as words,
+// infty names no nft, and with $'...' read as the shell reads it: a pattern
+// that ends in $ before its quote names nothing.
 func mentionsWord(s string) bool {
 	if !mentionsSensitive(s) {
 		return false
 	}
 	plain := lowerASCII(quoteStripper.Replace(s))
 	if strings.Contains(s, "$'") {
-		return true
+		plain += " " + lowerASCII(unquoteText(s))
 	}
 	for _, n := range sensitiveNames {
 		if !pyWordOnly(n) && strings.Contains(plain, n) {

@@ -123,7 +123,7 @@ func otherTongue(src string) bool {
 			continue
 		}
 		inside, _, ok := strings.Cut(src[i+max(1, 2*btoi(end != "`")):], end)
-		if !ok || len(inside) > maxAside || src[i] == '#' && pyFold.MatchString(inside) {
+		if !ok || len(inside) > maxAside || src[i] == '#' && pyFold.MatchString(inside) || emphasis.MatchString(inside) {
 			continue
 		}
 		if strings.ContainsAny(inside, " /(") && (end == "}" && strings.Contains(inside, "(") && otherCalls.MatchString(inside) || harmfulCommand(inside)) {
@@ -148,6 +148,10 @@ var otherCalls = regexp.MustCompile("(?i)system|exec|eval|spawn|popen|`|%x|qx|re
 // a title: a function of Python. Ruby, which runs what stands in #{ }, cannot
 // read its first line, and before it there is nothing to hide the line in.
 var pyFold = regexp.MustCompile(`^ [A-Za-z][A-Za-z ]*\n\s*(?:@\w+\s*)?def \w+\(self[\w ,=]*\):[ \t]*\n`)
+
+// emphasis is what stands between two spans of markup, or the start of a
+// comment in one: `a` *or* `b`, `/*`.
+var emphasis = regexp.MustCompile(`^\s*(?:\*\w*\*|/\*+|\*+/)\s*$`)
 
 // shellHarm reports a command that does harm. What the reader finds in markup
 // (`text <address>`_ reads a file) and what it cannot read are none.
