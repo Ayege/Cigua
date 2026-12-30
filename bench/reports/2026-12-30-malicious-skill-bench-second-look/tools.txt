@@ -7,3 +7,4 @@ f4ddf75c5d3ecdc7e5fef53f117807717c410a6a556f537aed0cc11446595949  old-bin/cigua-
 primary.parquet  1d6382017f259bde0b699d402318f3c03f16b2e8ed2363a346b77a5465f06a06
 go 1.27.5 darwin/arm64, built with CGO_ENABLED=0; python 3.13.1 for the scripts
 Cisco skill-scanner and agent-audit: not run again; their severities are those of ../2026-12-20-malicious-skill-bench/
+Cisco again for packages.txt (PROTOCOL.md, seventh): skill-scanner 2.3.3 on Python 3.12.13 with the 104 pins of the first run, rules only, env -i, network denied by sandbox-exec

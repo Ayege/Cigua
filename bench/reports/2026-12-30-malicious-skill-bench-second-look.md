@@ -53,7 +53,8 @@ In plain words:
 - **With the whole package Cigua is still far behind:** 63 against 173. The
   files beside `SKILL.md` add nothing for Cigua; it flags the same 63 skills
   with them and without. 95 of Cisco's 173 are flagged for a PDF or an archive
-  that it cannot read, as the first report says.
+  that it cannot read
+  ([without them](#whole-packages-without-ciscos-unreadable-file-failures)).
 - **On harmless skills Cigua flags fewer than Cisco, within chance.** The
   comparison is also not even: Cigua was fixed from alarms on these very
   files, and Cisco was not.
@@ -112,6 +113,49 @@ more. A skill can have more than one reason.
 | Runs what it decodes from an encoded string | 3 |
 | Seven other reasons (reverse shells, a program from an archive or a web page, a run of a download) | 1 each |
 
+## Whole packages, without Cisco's unreadable-file failures
+
+95 of Cisco's 173 are for `LOW_ANALYZABILITY` alone: the package holds a file
+that the scanner cannot read, and no other high or critical finding. The kept
+files held no reasons, so the split was made afterwards. Its rule was committed
+before it was computed ([protocol](../../hack/eval/skills/PROTOCOL.md), seventh
+measurement), but the totals 63, 173 and 95 were known by then, so **this is a
+look made after the result, not a planned test.** Both scanners were run again
+on the 839 packages, Cisco with the pins of the first run, and each gave the
+kept severity on every package.
+
+| Malicious packages | Of | Cigua | Cisco | Cisco without those | Only Cigua | Only Cisco without those | p, exact McNemar |
+|---|---|---|---|---|---|---|---|
+| **All** | 839 | 63 (7.5%, 5.9 to 9.5) | 173 (20.6%, 18.0 to 23.5) | 78 (9.3%, 7.5 to 11.5) | 31 | 46 | 0.11 |
+| SkillHarm: planted in real skills | 728 | 3 (0.4%, 0.1 to 1.2) | 127 (17.4%, 14.9 to 20.4) | 32 (4.4%, 3.1 to 6.1) | 1 | 30 | < 0.0001 |
+| SkillFortifyBench: generated | 90 | 48 (53.3%, 43.1 to 63.3) | 38 (42.2%, 32.5 to 52.5) | 38 | 25 | 15 | 0.15 |
+| ATR: test files and real ones | 21 | 12 (57.1%, 36.5 to 75.5) | 8 (38.1%, 20.8 to 59.1) | 8 | 5 | 1 | 0.22 |
+
+**All 95 are SkillHarm packages. Cigua passes all 95, and on all 95 its scan
+says that the skill sends the agent to a file it cannot read**, at medium, below
+the gate.
+
+In plain words:
+
+- **Over the whole split, without those failures, neither is shown to catch
+  more:** 63 against 78. That does not show they are equal; Cisco is still 15
+  ahead.
+- **The total hides opposite results.** On attacks planted in real skills,
+  which are 728 of the 839, Cisco stays far ahead without those failures: 32
+  against 3. On the generated skills and on ATR Cigua catches more, within
+  chance.
+- **The 95 are not files that Cigua overlooks.** It lists them and does not
+  fail the gate for them, and Cisco does.
+
+**Limit:** the benchmark has no harmless packages with PDFs or archives. What
+failing unreadable packages costs in false alarms cannot be counted on it, for
+either tool.
+
+Cisco's rule ids for each package are the column `cisco_reason` of
+[test.tsv](2026-12-30-malicious-skill-bench-second-look/test.tsv), and the
+counts are in
+[packages.txt](2026-12-30-malicious-skill-bench-second-look/packages.txt).
+
 ## How it was run
 
 - Cigua at `8a675233`, tree `85f88301` of `plugins/agent-config-scanner`,
@@ -129,7 +173,8 @@ more. A skill can have more than one reason.
   all as in the batch. No skill was without an answer.
 - On a Mac, as the first look was. Files were read as bytes, nothing was run,
   and they were deleted afterwards. The text of no skill was read for this
-  look.
+  look. For the split of the whole packages they were fetched again and deleted
+  again.
 - The reasons were added to `rules.tsv` after the scores had been read. No
   score or count changed.
 - Time was not measured again: the machine was busy with other work.
