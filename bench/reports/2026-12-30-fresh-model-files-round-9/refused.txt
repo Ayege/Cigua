@@ -1,0 +1,4 @@
+refused by Jinja	syntropy-ai/Soren-1-Small	chat_template.jinja	["line 2: expected token ',', got 's'"]
+refused by Jinja	mann-e/Hormoz-8B	tokenizer_config.json	["line 3: expected token 'end of print statement', got 't'"]
+refused by Jinja	mradermacher/Cygnis-Alpha-2-8B-v0.3-GGUF	Cygnis-Alpha-2-8B-v0.3.IQ4_XS.gguf	["line 1: expected token 'end of statement block', got 'une'"]
+3 files, 3 refused by Jinja 3.1.6, 0 not

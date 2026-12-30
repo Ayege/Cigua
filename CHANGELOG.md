@@ -5,6 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (model files, round 9: scored, 9 of 3,263 safe files flagged, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-fresh-model-files-round-9.md): **9 of 3,263 new safe files fail the gate (0.28%, 0.15 to 0.52)**, 7 of 3,261 (0.21%) without two attacks, both caught; modelscan flags 19 of the same files (within chance, p = 0.08) and picklescan 24 (p = 0.0015). The point estimate meets the bar of 0.3% by one file, as in round 8; the upper limit does not and is no lower.
+- The change to the reader of chat templates: of 3 new templates that the scanner of round 8 could not follow, 2 pass and 1 stays high. That scanner flags 11 of the same files, which may be chance (p = 0.50). Still flagged on safe files are five pickles with `functools.partial` on a known function, two all-capitals enumerations and one template.
+- All 56 malicious repositories of round 1 and all 28 of round 6 are caught again.
+- **B682 is closed.** What is left of it is a documented limit: a template whose key holds text that the reader does not compute stays high ([known gaps](docs/known-gaps.md)).
+- The model-file numbers of the README, the site's home page and `docs/scanner-results.md`, and the chart (`model-files-round-9`, which replaces `model-files-round-8`), are of this round. The count of comparisons is fourteen: ahead on 4, level on 5, behind on 5. The repositories and templates used are added to `seen-repositories.txt` and `seen-templates.sha256`.
+
+### Fixed (chat templates that walk a tool's own schema, 2026-12-30)
+
+- **A safe template that follows a `$ref` through a tool's JSON schema, orders arguments by it, or looks up a table by the role of the message before no longer fails the gate** (B682, [ADR-0098](docs/adr/0098-a-template-key-is-followed-by-value.md)). The rule is the old one: a lookup passes only when the reader shows that no text of the template that it does not compute can be the key. No table is trusted for being the conversation's. What changed is that the reader keeps apart what Jinja keeps apart: a loop's variable and the same name outside, a dict's keys and a namespace's attributes, a schema field and a method of the same name; and that it follows `dict(pairs)`, `dict.fromkeys`, a `replace` by a mark, lists of any depth and 256 strings (32 before).
+- 60 abuse templates of the same shape, 45 of them committed before the change, each shown to read `__class__` in the real Jinja, all stay high, and a random test compares the reader with Jinja. Of the 2,228 templates of rounds 1 to 8, 5 of 8 false alarms are gone and none is new.
+- A saved `datasets.arrow_dataset.Dataset` stays reported: loading one opens the files it names and, in versions 1.2.1 and 1.5.0, calls the methods it names on them ([known gaps](docs/known-gaps.md)).
+
 ### Added (wild skill set 2: the round on the half to test, written before it is scored, 2026-12-30)
 
 - [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) fixes the next round: the 64 VirusTotal-positive and 82 malicious skills of the half to test, 500 safe skills that no earlier run scored, the columns, the pass rule (no fewer catches than the best other scanner and than the rules of `881b2107`, no more safe skills flagged) and what texts without line breaks can show. **Nothing is scored yet**, and the frozen head is still to be filled in.

@@ -25,8 +25,9 @@ the comparisons behind it, by area, with the caveats of each.
 |---|---|---|---|
 | Malicious model repositories caught, of 56 new ones ([report](../bench/reports/2026-12-20-fresh-model-files.md)) | 52 | modelscan 55 (picklescan 44) | Behind |
 | The same, 28 further ones ([round 6](../bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 28 | modelscan 28 (picklescan 25) | Level |
-| Safe model files flagged, of 3,287 new ones, the newest round ([round 8](../bench/reports/2026-12-30-fresh-model-files-round-8.md)) | 9 (0.3%; 2 of them hold an attack, without them 7, 0.2%) | modelscan 9 and picklescan 9 (0.3%), each with a verdict on about half of the files | Level |
-| The same in the round before, of 3,394 ([round 7](../bench/reports/2026-12-29-fresh-model-files-round-7.md)) | 16 (0.5%) | modelscan 8 (0.2%), picklescan 9 (0.3%) | Behind |
+| Safe model files flagged, of 3,263 new ones, the newest round ([round 9](../bench/reports/2026-12-30-fresh-model-files-round-9.md)) | 9 (0.3%; 2 of them hold an attack, without them 7, 0.2%) | modelscan 19 (0.6%), picklescan 24 (0.7%), each with a verdict on about half of the files | Level with modelscan, within chance (p = 0.08); ahead of picklescan (p = 0.0015) |
+| The same in the round before, of 3,287 ([round 8](../bench/reports/2026-12-30-fresh-model-files-round-8.md)) | 9 (0.3%; 2 of them hold an attack, without them 7, 0.2%) | modelscan 9 and picklescan 9 (0.3%), each with a verdict on about half of the files | Level |
+| The same in the round before that, of 3,394 ([round 7](../bench/reports/2026-12-29-fresh-model-files-round-7.md)) | 16 (0.5%) | modelscan 8 (0.2%), picklescan 9 (0.3%) | Behind |
 | The same in the four rounds before that, of 4,312 ([round 2](../bench/reports/2026-12-20-fresh-model-files-round-2.md), [round 3](../bench/reports/2026-12-21-fresh-model-files-round-3.md), [round 5](../bench/reports/2026-12-28-fresh-model-files-round-5.md), [round 6](../bench/reports/2026-12-29-fresh-model-files-round-6.md)) | 42 (1.0%) | modelscan 11 (0.3%), picklescan 11 (0.3%) | Behind |
 
 ### MCP servers: every comparison
@@ -132,11 +133,11 @@ and its report disagree.
   ([fix round 5](../bench/reports/2026-12-29-malskillbench-round-5.md)); the
   aim of at most 1 in 100 was missed and is replaced, for now, by this
   measured rate.
-- **Model files:** 9 of 3,287 new safe files flagged (0.3%, 0.1 to 0.5), as
-  many as picklescan and modelscan; 2 of the 9 hold an attack. The aim of 3
+- **Model files:** 9 of 3,263 new safe files flagged (0.3%, 0.1 to 0.5),
+  modelscan 19 and picklescan 24; 2 of the 9 hold an attack. The aim of 3
   in 1,000 is met by the point estimate, by one file, and not by the upper
   limit of 0.52%
-  ([round 8](../bench/reports/2026-12-30-fresh-model-files-round-8.md)).
+  ([round 9](../bench/reports/2026-12-30-fresh-model-files-round-9.md)).
   All 28 new malicious repositories of round 6 were caught, level with
   modelscan
   ([round 6](../bench/reports/2026-12-29-fresh-model-files-round-6.md)).
@@ -158,8 +159,8 @@ before).
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/charts/model-files-round-8-dark.svg">
-  <img src="assets/charts/model-files-round-8.svg" alt="Bar chart. Safe model files flagged in round 8, of 3,287: Cigua 9 (0.3%, 95% interval 0.1 to 0.5), Cigua's scanner of round 7 16 (0.5%), picklescan 9 (0.3%), modelscan 9 (0.3%). Malicious repositories caught in round 6, of 28: Cigua 28, modelscan 28, ModelAudit 27, picklescan 25, fickling 6." width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/charts/model-files-round-9-dark.svg">
+  <img src="assets/charts/model-files-round-9.svg" alt="Bar chart. Safe model files flagged in round 9, of 3,263: Cigua 9 (0.3%, 95% interval 0.1 to 0.5), Cigua's scanner of round 8 11 (0.3%), picklescan 24 (0.7%, 0.5 to 1.1), modelscan 19 (0.6%, 0.4 to 0.9). Malicious repositories caught in round 6, of 28: Cigua 28, modelscan 28, ModelAudit 27, picklescan 25, fickling 6." width="800">
 </picture>
 
 ### Progress on the practice data
@@ -514,11 +515,34 @@ An [eighth round](../bench/reports/2026-12-30-fresh-model-files-round-8.md) scor
 - **Lower than the scanner of round 7 on the same files**, which flags 16 (p = 0.016),
   and lower than rounds 2, 3 and 5 (each p = 0.002 or less) and than the five earlier
   rounds together (p = 0.003). Against rounds 6 and 7 it may be chance.
-- The other 7: four chat templates the reader cannot follow (B682), two saved
+- The other 7: four chat templates the reader could not follow, two saved
   `datasets` objects and one part of a split file.
 - **The fix for `typing.Any` holds:** 6 files of 4 publishers name it, none is flagged.
 - **No attack is lost:** all 56 malicious repositories of the first round are caught.
   No attack among the new files is known to be missed.
+
+A [ninth round](../bench/reports/2026-12-30-fresh-model-files-round-9.md) scored new files once on
+2026-12-30, after the reader of chat templates was changed
+([ADR-0098](adr/0098-a-template-key-is-followed-by-value.md)), on the next ranks
+([ROUND-9.md](../hack/eval/model-files/ROUND-9.md)):
+
+- **The same answer as the eighth: the point estimate meets the aim, by one file; the
+  upper limit does not.** Of 3,263 files Cigua flags **9 (0.28%, 0.15 to 0.52)**,
+  modelscan 19 (0.58%), picklescan 24 (0.74%). Two of the 9 hold an attack; without them
+  it is 7 (0.21%).
+- **Fewer than picklescan** (p = 0.0015); against modelscan it may be chance (p = 0.08).
+  9 false alarms of each of the two are files of one publisher, and 4 of Cigua's 7 of
+  another.
+- **The change to the reader works on new files, on few of them:** of 3 templates that the
+  scanner of round 8 could not follow, 2 pass and 1 is still reported. That scanner flags 11 of the
+  same files, which may be chance (p = 0.50).
+- The other 6: five pickles with `functools.partial` on a known function (four of them
+  saved pandas tables of one publisher) and two enumerations with all-capitals names.
+- **Lower** than rounds 2, 3 and 5 (each p = 0.002 or less) and than the six earlier rounds
+  together (p = 0.02). Against rounds 6, 7 and 8 it may be chance.
+- **No attack is lost:** all 56 malicious repositories of the first round and all 28 of the
+  sixth are caught. One of the two attacks among the new files, a command in the chat template of a
+  GGUF file, is flagged by Cigua alone of the three.
 
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
@@ -530,7 +554,9 @@ fixtures. In the sixth it
 flags 24 of 939 (Cigua 4, modelscan 1, picklescan 0), none an attack. In the seventh it
 flags 31 of 2,875 (Cigua 14, picklescan 9, modelscan 8), 2 of them attacks, of which
 Cigua catches one. In the eighth it
-flags 18 of 2,849 (Cigua 6, picklescan 7, modelscan 7), none of them an attack.
+flags 18 of 2,849 (Cigua 6, picklescan 7, modelscan 7), none of them an attack. In the
+ninth it flags 18 of 2,516 (Cigua 8, picklescan 22, modelscan 17), one of them an attack,
+which Cigua flags too.
 
 Second, files that Cigua was improved on, so this table says what it covers
 now and not how it does on new ones. On attacks made to get past a scanner

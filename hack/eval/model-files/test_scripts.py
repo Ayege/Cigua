@@ -33,6 +33,7 @@ import round5  # noqa: E402
 import round6  # noqa: E402
 import round7  # noqa: E402
 import round8  # noqa: E402
+import round9  # noqa: E402
 import scanner  # noqa: E402  (round4 puts its directory on the path)
 import score  # noqa: E402
 import tables  # noqa: E402
@@ -1004,6 +1005,50 @@ class Round6(unittest.TestCase):
                     round8.held(d)
                 self.assertIn(count, said.getvalue(), what)
                 self.assertIn(verdict, said.getvalue(), what)
+
+    def test_round_9_draws_the_natural_stratum_from_its_own_ranks(self):
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            patches, asked, _, seen, used = self.world(d)
+            out = os.path.join(d, "out")
+            score = self.score({"n/3": ["cigua"]}, ())
+            with contextlib.ExitStack() as stack:
+                for p in patches:
+                    stack.enter_context(p)
+                stack.enter_context(mock.patch.multiple(round6, **{k: getattr(round6, k) for k in round9.SETTINGS}))
+                stack.enter_context(mock.patch.multiple(round5, NATURAL=round5.NATURAL, NATURAL_ARGS=round5.NATURAL_ARGS))
+                stack.enter_context(mock.patch.multiple(round8, **{k: getattr(round8, k) for k in ("START", "STOP", "GGUF_START", "GGUF_STOP")}))
+                stack.enter_context(mock.patch.multiple(round9, START=2, STOP=9))
+                stack.enter_context(mock.patch.object(round3, "scorer", lambda out, options: score))
+                stack.enter_context(mock.patch.object(sys, "argv", ["round9.py", "run", out, seen, used, "--", "--cigua", "x"]))
+                self.assertEqual(round9.main(), 0)
+            rows = tables.read(os.path.join(out, "round9.tsv"))
+            self.assertEqual([(r["group"], r["source"]) for r in rows], [("natural-template", "n/2"), ("natural-pickle", "n/3")])
+        self.assertEqual((round9.START, round9.GGUF_START), (308_885, round8.GGUF_STOP), "it begins where round 8 ended")
+
+    def test_round_9_lists_the_templates_the_change_is_about(self):
+        cannot = '{"evidence":"builds an attribute name from its own text ' + round9.MARK + '"}'
+        scanner = os.path.join(os.path.dirname(os.path.abspath(round9.__file__)), "../../../plugins/pickle-scanner/scanner.py")
+        with open(scanner, encoding="utf-8") as f:
+            self.assertIn(round9.MARK, f.read())
+        cases = {  # source -> what the old and the new scanner print
+            "three": ({"a/1": (cannot, ""), "b/1": (cannot, ""), "c/1": (cannot, cannot), "d/1": ("", "")},
+                      ["not followed by cigua-r8: 3 files of 3 publishers\n", "passes: model/a/1", "still reported: model/c/1"]),
+            "one publisher": ({"a/1": (cannot, ""), "a/2": (cannot, ""), "a/3": (cannot, "")}, ["3 files of 1 publishers: NOT MEASURED"]),
+            "a new one": ({"a/1": ("", cannot)}, ["not followed by this scanner alone: 1 files of 1 publishers\n  still reported: model/a/1"]),
+        }
+        for what, (sources, wanted) in cases.items():
+            with self.subTest(what), tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "round9.tsv"), "w", encoding="utf-8") as f, \
+                        open(os.path.join(d, "round9.tsv.raw.jsonl"), "w", encoding="utf-8") as raw:
+                    print("group", "dir", "source", "path", "sha256", sep="\t", file=f)
+                    for i, (source, (old, new)) in enumerate(sources.items()):
+                        print("natural-template", i, "model/" + source, "chat_template.jinja", f"{i:064x}", sep="\t", file=f)
+                        for tool, text in (("cigua-r8", old), ("cigua", new)):
+                            print(json.dumps({"tool": tool, "group": "natural-template", "dir": str(i), "out": text}), file=raw)
+                with contextlib.redirect_stdout(io.StringIO()) as said:
+                    round9.held(d)
+                for text in wanted:
+                    self.assertIn(text, said.getvalue())
 
     def test_it_stops_before_the_disk_is_full_and_goes_on(self):
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
