@@ -91,8 +91,9 @@ agents at run time: other tools do both. The differences are specific.
   cannot approve itself.
 
 **Where the scanner is behind today:** new malicious skills from the wild
-(16% caught, against 32%), false alarms on safe model files (0.5%, against
-0.2%) and skills whose harm is in code (71%, against 79%).
+(16% caught, against 32%) and skills whose harm is in code (71%, against
+79%). False alarms on safe model files are now level with the other scanners
+(0.3%).
 [Results](#results) and [known gaps](#known-gaps) have the rest.
 
 **At run time, which is a [preview](#beyond-the-scanner-previews):**
@@ -262,7 +263,7 @@ open-source scanner on the same files.
 |---|---|---|---|
 | **Model files** | | | |
 | How many dangerous model repositories does it catch? | 100% (28 of 28) | 100% (modelscan) | 🟡 Level |
-| How often does it flag a safe model file? | 0.5% (16 of 3,394) | 0.2% (modelscan) | 🔴 Behind |
+| How often does it flag a safe model file? | 0.3% (9 of 3,287) | 0.3% (modelscan and picklescan, 9 each) | 🟡 Level |
 | **MCP servers** | | | |
 | How many poisoned tool descriptions does it catch? | 65% (51 of 78) | 59% (Cisco mcp-scanner) | 🟡 Level |
 | How often does it flag a genuine server? | 0.3% (3 of 1,058) | 2.9% (Cisco mcp-scanner) | 🟢 Ahead |
@@ -275,8 +276,8 @@ open-source scanner on the same files.
 - **Catching more is better; flagging safe files less is better.**
 - **This table is the short version.** The
   [detailed results](docs/scanner-results.md#the-scoreboard-every-row) hold
-  thirteen comparisons in all: Cigua is ahead on 4, level on 3 and behind on
-  6. The ones left out here are older rounds and parts of the rows above,
+  thirteen comparisons in all: Cigua is ahead on 4, level on 4 and behind on
+  5. The ones left out here are older rounds and parts of the rows above,
   and most of them are losses.
 - **The skill check is not enough alone yet.** It misses most new attacks
   from the wild, and its benchmark rows are a repeated look at one benchmark
@@ -304,7 +305,7 @@ The limits that matter most for the scanner today:
 - **New skill attacks from the wild are mostly missed.** Of 69 skills from
   campaigns no rule was written from, the gate fails on 11. The skill check
   is not enough alone.
-- **Safe files are sometimes flagged.** About 1 in 200 new safe model files
+- **Safe files are sometimes flagged.** About 1 in 370 new safe model files
   and about 1 in 22 published skills fail the gate; roughly half of those
   skills are false alarms.
 - **Tool-description checks know wordings, not intent.** Of 49 freely worded
