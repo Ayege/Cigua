@@ -69,6 +69,10 @@ backslash is a letter of a name, not a folder.
   in an argument whose name does not say so, which 932370 caught by the word
   `import`. The [known gaps](../known-gaps.md#command-injection-the-form-does-not-show)
   list them.
+- It carries over to other sources only in part: ordinary values blocked went from
+  221 to 64 of 738 on the held-out half of the set it was made with, and from 302 to
+  258 of 819 on eight other sources. There a count of blanks behind a separator
+  (`; {0,2}`) is still taken for a list. No recall was gained on fresh exploits.
 - The time stays linear in the length of the value (`TestStructureIsLinear`).
 - Figures: [report](../../bench/reports/2026-12-30-cmdi-round-4.md).
 

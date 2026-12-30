@@ -880,7 +880,7 @@ tool calls:
 | `nl2bash-held` (partly seen) | ordinary commands blocked | 73 of 507 | 57 of 507 (11.2%) |
 
 The gain on `arg-values` did not carry over to other sources: there most of the rest
-is a rule the round got wrong for the counts of regular expressions, and rules about
+is a rule the round got wrong for one form of regular expression, and rules about
 links and HTML it did not touch.
 
 Programs are sent as an agent sends them: `hack/bench/program_calls.py` turns a
