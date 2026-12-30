@@ -23,6 +23,9 @@ func prefiltered() []*regexp.Regexp {
 	for _, rules := range [][]behaviorRule{behaviorRules, lureRules} {
 		for _, r := range rules {
 			for _, sig := range r.all {
+				if _, ok := sig.(piecesRun); ok {
+					continue // has no expression of its own, and is read on every text with a +
+				}
 				out = append(out, signalRegexp(sig))
 			}
 			out = append(out, r.absent...)

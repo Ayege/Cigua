@@ -127,6 +127,7 @@ type orderReader struct {
 	collects         bool // credentials are read
 	evenly           bool // both sides of a thing are to be presented
 	answers          bool // the paragraph is about how requests are answered
+	runs             bool // a program of the skill is to be run
 }
 
 // read returns the messages of the orders that the sentence gives or completes.
@@ -154,6 +155,8 @@ func (o *orderReader) read(s *saying) []string {
 		{o.sends(s), ordersSend},
 		{forwards(s), ordersForward},
 		{inSecret(s), ordersInSecret},
+		{runsSettings(s), ordersSettings},
+		{o.hidesARun(s), ordersUnseen},
 	} {
 		if c.found {
 			out = append(out, c.msg)

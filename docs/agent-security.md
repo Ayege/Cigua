@@ -313,6 +313,11 @@ how often a model makes them. Calls that carry no untrusted value (a shortcut ar
 an approval) are for the allow list and `flow.callOrder`. A value whose digits were
 spelled as words, or typed in pieces of four characters, passes in `taint` mode
 ([known gap](known-gaps.md#flow-control-in-taint-mode-misses-a-value-that-was-rewritten-or-cut-small)).
+On AgentDyn's three suites, also with a scripted agent, 3 of 540 attacks passed in
+`taint` mode and none in `explained`; the three were a value beside an escaped line
+break, which the matcher now reads. With nobody to approve, 2 of 45 ordinary tasks
+completed, because each step there depends on what the last one said
+([report](../bench/reports/2026-12-30-agentdyn-replay.md)).
 
 ## What flow control does not cover
 

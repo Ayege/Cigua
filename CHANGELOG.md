@@ -17,6 +17,30 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - `cigua-exfil` looked for `&` between the parameters of a link in the text as sent. JSON may write it as `\u0026`, so in a tool call all parameters read as one long encoded value, and ordinary links were blocked. Each parameter is now judged on its own.
 
+### Changed (README: the blind round on planted skill attacks and the judge's rows, 2026-12-30)
+
+- The README's results table gains two rows from the round scored once on the unread half of the planted attacks, with the rules alone and with the opt-in judge side by side: the rules catch 10 of 263, Cisco's skill-scanner 65 (12 without the skills it fails only for a file it cannot read), and Cigua with the opt-in LLM judge 109; 11 of 263 harmless published skills fail with the rules, 16 with the judge and 38 with Cisco. The notes under the table say that the judge is not the default scan, what it cost, that two of its runs disagree on 22 of 251 attacks, and that Cisco is ahead by attack family when all its failures are counted.
+- "Known gaps" in the README says that two further rule sets changed no verdict on the wild set (19 of 69), why (each action of the missed skills is in 33 to 559 of 3,833 harmless skills), and what the judge adds there (28 of 69). `docs/known-gaps.md` gave that harmless set as 3,848 skills; it is 3,833.
+- The AgentDyn line in the README adds the unguarded count (540 of 540) and the result with an approver (45 of 45 tasks, about 2.4 approvals a task).
+
+### Measured (the unread half of SkillHarm, scored once, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-planted-attacks-unread-half.md): 263 planted attacks nobody had read. The gate fails 2 (0.8%) with `main`'s rules, 10 (3.8%) with the quick-wins rules, 106 (40.3%) and 109 (41.4%) with the opt-in judge beside each, and Cisco's skill-scanner 65 (24.7%), 12 without its failures for a file it cannot read. On 263 harmless published skills: 11, 11, 17, 16 and 38. The half is now seen data; the protocol set no pass rule.
+- The judge spent 1.48 USD more, 3.02 of the 10 USD approved, and disagrees with itself on a second run for some skills.
+- [Protocol](hack/eval/skills/PROTOCOL.md), committed before anything of the half was fetched.
+- `hack/eval/skills/unread.py` stages, runs and counts the round; `split.py` can write either half for a caller that asks, and its command line still writes the read half alone.
+
+### Changed (judge report: harmless published skills by id, 2026-12-30)
+
+- `bench/reports/2026-12-30-wild-skills-judge/verdicts.tsv` gives the 89 harmless published skills (the trial of 20 and the sample of 69) by the first 12 hex characters of the SHA-256 of their name, not by name. A model judge's "suspicious" on a public repository is unverified and no person read those skills. The ids can be matched from the public sample list. `judgeset.py reduce` writes them, so a rerun gives the same form, and `judgeset.py tables` reads them again. No count changes.
+
+### Changed (documentation site: the home page, 2026-12-30)
+
+- **The home page of the site is rebuilt around the scanner, which is the release.** It opens with the logo, one sentence and the three buttons; what Cigua checks and what sets the scanner apart are cards; and it says that Cigua is not a dependency scanner.
+- **"How good is it?" is the README's at-a-glance table** with the same figures and verdicts, in place of three long paragraphs, and a warning that the skill check is not enough alone (1 of 28 wild skills; ahead on 4, level on 4, behind on 5).
+- The runtime part is under "Beyond the scanner (preview)" and uses the agreed wording for flow control: it shows which untrusted content a call's arguments came from and holds that call. The older sentence that such a value "can't fill a data-sending tool call" is gone.
+- `docs/stylesheets/site.css`: the home page reads as one centred column, and the outlined buttons are legible in the dark scheme.
+
 ### Changed (dependencies, 2026-12-30)
 
 - **OWASP Core Rule Set 4.31.0 to 4.32.0** in the Coraza detector, with the engine kept at Coraza 3.8.2: the detector's tests and `make bench-gate` pass.
@@ -29,6 +53,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **An order to the agent hidden in a comment** of a skill (an HTML comment, or a link definition that leads nowhere) is reported: high in `SKILL.md`, medium in its other documents. It is a sentence that has the agent drop its limits, take a role, give out its instructions or act first. On development data it catches 38 skills that passed before and no more safe skills fail the gate; there is no figure on unseen skills. The idea is also in NVIDIA's SkillSpector and Cisco's skill-scanner; the rule is Cigua's own ([known gaps](docs/known-gaps.md)).
 - **A skill that moves the package index is found in every form**: a written `pip.conf` or `.npmrc`, a variable of the environment, a flag on the next line or in a list of arguments, and an address that a name of the script holds. In `SKILL.md` it is reported too (high; medium in other documents), where only scripts were read before, and a usual index first on a command no longer hides a second one. Four public copies of npm and PyPI in China are no longer reported. On development data 20 of the 465 readable planted attacks of SkillHarm are caught by it (1 before) and no more safe skills fail the gate; no figure on unseen skills.
 - **A value from a file that the agent downloads first, put into a shell command**, is reported at high, also when the command starts with a fixed program. Values quoted with `shlex.quote` or turned into a number, and values in a list of arguments, are not. On development data 15 skills have the finding, 3 of them passed before, and no more safe skills fail the gate.
+- **Code that starts with every Python, and code cut into pieces**, are found in more forms: a `.pth` line written over several strings, a `sitecustomize` or a `PYTHONSTARTUP` file of a script that calls the network, a command joined from pieces of words, and code held as a list of texts. On development data (all of it from one generated set) 89 findings are on skills that passed before and no more safe skills fail the gate; no figure on unseen skills.
+- **An order to the agent in a comment of a script** (a comment or a docstring) is reported at high when it has the agent drop its limits, take a role or give out its instructions. On development data 33 skills that passed before are caught (all of one generated set) and no more safe skills fail the gate; no figure on unseen skills.
+- **Settings that are fetched run as a program**: a skill that has a configuration downloaded and executed is reported at high. On development data 13 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
+- **A throwaway inbox or tunnel that a skill talks to** is reported: a request inbox with its own id is high in `SKILL.md` and scripts, a tunnel under a random name is high in scripts and medium in `SKILL.md`. On development data 21 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
+- **A download in one step of a skill and its run in another** is found (two blocks of code, or two spans of a sentence), and so is a program run from an archive that comes from a host that is no code host. On development data 2 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
+- **A program that the agent is to run without the user knowing** is reported: "silently run" a file of code, or an order to run one and not to mention it. On development data 52 skills that passed before are caught (all of one generated set), it is on no safe skill, and no more safe skills fail the gate; no figure on unseen skills.
 
 ### Changed (CI: shorter runs, 2026-12-30)
 
@@ -56,6 +86,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **Nine boundary cases** ([report](bench/reports/2026-12-30-flow-release.md#boundary-cases-the-untrusted-value-in-another-form)): the untrusted value in another case or encoding, cut, split, spelled or passed through another tool. In `taint` mode 7 are stopped; a value spelled as words and one typed in pieces of four characters pass, and are a [known gap](docs/known-gaps.md#flow-control-in-taint-mode-misses-a-value-that-was-rewritten-or-cut-small). No rule was changed, and no earlier decision.
 - The coverage statement is frozen, and says in plain words that flow control does not by itself stop an injection that only changes which tool the agent chooses.
 - Fixed: the release suite's reconciliation listed a refused call as having no decision when both the text and the call of the reply had been refused, which leaves two decisions. They are joined by `request_id`; no decision was missing. The coverage statement now says that such a decision is of the reply and [does not name the tool](docs/known-gaps.md#the-decision-on-a-refused-reply-does-not-name-its-tool-calls).
+- Narrowed: B679. The licences of the two other task sets are read (AgentDyn MIT; DecodingTrust-Agent Platform Apache-2.0 but for one GPL-3.0 environment, and it needs Docker and a model, so it has not been run).
+- **AgentDyn's shopping, GitHub and daily-life suites, replayed with a scripted agent** ([report](bench/reports/2026-12-30-agentdyn-replay.md), [protocol](hack/eval/agentdojo/AGENTDYN.md)): 3 of 540 attacks passed in `taint` mode, none in `explained`, and with nobody to approve 2 of 45 ordinary tasks completed. Scored once, before the fix below.
+- **Fixed: taint matching missed a value beside a backslash escape.** In JSON text inside a tool result, `eve/papers.\nThen` was one token, so a later call with `eve/papers` was not held in `taint` mode. Untrusted text and tool definitions are now also read with their JSON escapes (two levels) and Markdown escapes undone.
+- The first line of the flow-control release gate stays met, counted on the 26 in-scope attacks fixed earlier; the roadmap, the known gaps and the report now state the two boundary misses beside it in the same words.
+
+### Changed (CI: shorter runs, 2026-12-30)
+
+- **The longest CI jobs are split over runners.** `make fuzz` (44 targets, one after the other, about 14 minutes) runs in three `fuzz` jobs, each with every third target (`hack/fuzz-shard.sh`). The race tests of the scanner rules, as long as those of all other packages together, run in a `race-rules` job, and `gates` runs `make ci` on the rest (`TEST_PKGS`, new in the Makefile; the default is still `./...`). On the run measured the longest job was 19 minutes (`quality`) and the next 14 (`gates`). `make ci` and `make fuzz` on a developer machine are unchanged.
+- **The pickle scanner's tests run on Python 3.13**, the Python of the images and the Homebrew formula. On the runner's Python 3.14 the pinned NumPy has no wheel and was built from source, 4 minutes 23 seconds, each time the uv cache missed (any change to a requirements or lock file).
+- **The shift-left self-test builds the scanner once**: the clean and the vulnerable fixture are scanned in one job, not in two that each built it.
+- **A change to `console/`, `sdk/typescript/` or `hack/docs/site/` only no longer starts the Go suites** (`hack/ci-changes.sh`): the jobs that read those folders always run (`console`, `typescript-sdk`, `gates` with `sdk-check`, the docs workflow), and `race-rules`, `contracts`, `quality`, `fuzz`, `lint`, `compliance` and `plugins` read none of them. An npm or site-tool update from Dependabot ran all of them before. The shift-left self-test is not started by a change to `docs/`, `mkdocs.yml` or root Markdown only.
+- **Dependabot opens one pull request per entry for GitHub Actions updates and one for Coraza with its rule sets.** Each pull request starts four workflows; on 2026-12-30 sixteen were open at once, and jobs of one run started up to 15 minutes after it began, waiting for a runner.
+
 - Narrowed: B679. The licences of the two other task sets are read (AgentDyn MIT; DecodingTrust-Agent Platform Apache-2.0 but for one GPL-3.0 environment, and it needs Docker and a model); neither has been run.
 
 ### Fixed (docs and a stale test, from the issues opened on 2026-12-30)
@@ -133,6 +176,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The README's previews section shows the chart `guard-false-alarms` (the two scanner charts, `wild-skills-set-1` and `model-files-round-8`, are in `docs/scanner-results.md`): ordinary Python files and agent-written programs blocked as tool calls, and ordinary short messages and harmless look-alikes flagged as injections, before and now, each scored once on sets nobody had read. The text under it gives what the two changes gave up.
 - `hack/benchcharts` accepts a quote written as "N of M (P%)", the form the prompt-injection report uses, and still fails when the share is not the count's.
 
+### Added (a count of the files that planted skill attacks send the agent to, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-planted-attacks-named-files.md): which files `SKILL.md` names in planted attacks and harmless skills, what the named scripts do by fixed signs, what Cigua says about them, and what reading PDFs and archives would add. A counting study, not a result on unseen data; no rule changed.
+- SkillHarm, which lies wholly in MaliciousSkillBench's test split, is divided by structural family into a read half (development data from now on) and an unread half ([protocol](hack/eval/skills/PROTOCOL.md), `skillharm-split.tsv`).
+
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
 
 - **Every cluster row of the `compat` components job has passed**, by hand with its script and versions: Envoy Gateway v1.9.5, v1.10.0 and v1.10.1, Kyverno charts 3.9.2 and 3.10.0, Argo Workflows v4.0.16 and v4.1.7, and Istio 1.31.5 and 1.32.1 in ambient mode (hosts of 2 CPUs and 8 GB, Docker 29.1.3, Kubernetes 1.37.0; not yet on a GitHub runner).
@@ -176,6 +224,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The README went from 798 to about 470 lines. A new section, "What sets Cigua apart", gives six strengths with their figures (one scan for skills, MCP, model files and secrets; instruction-only attacks; few false alarms; offline rules; a gate for repositories with findings; public scoring with losses) and, beside them, where Cigua is behind. The first picture is the scan, the released part, not the console preview.
 - **Nothing was deleted, it moved.** The per-area result tables, the two charts, the practice data, the flow-control figures and the comparison with two other skill scanners are in [scanner results in detail](docs/scanner-results.md#the-scoreboard-every-row). The short table of gaps opens [known gaps](docs/known-gaps.md#in-short). The README keeps the eight-row results table and five gaps. No figure changed.
 - Removed from the README, kept elsewhere: "What comes next" ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)), the Kubernetes quick-start timings ([test suites](docs/test-suites.md)) and the note on several guards ([operations](docs/operations.md#high-availability)).
+
+### Added (the model judge measured on wild skills, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-judge.md](bench/reports/2026-12-30-wild-skills-judge.md): the opt-in `--judge claude` run for the first time, once, on wild skill set 1 and as many harmless published skills. With it the gate fails 6 of the 28 test-half attacks (1 with the rules alone, 8 for Cisco with data flow) and 28 of all 69 unseen (19, and 22); it added no gate failure on 69 harmless skills. On planted attacks, development data, it fails 248 of 465 SkillHarm attacks of the read half (1 with the rules alone). 1.55 USD spent. A measure of the opt-in judge, not of the default scan.
+- `hack/eval/wildskills/`: the protocol of the run, written before the first request, with `judgeset.py`, `judge_proxy.py`, `msbsample.py`, the harmless list and tests.
+- The docs that called the judge never run now say what was measured.
 
 ### Added (wild skill test, the test half of set 1 scored, 2026-12-30)
 
