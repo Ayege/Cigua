@@ -486,3 +486,24 @@ def find(table, name):
     return table[name]
 
 print(find({"a": 1}, "a"))
+-- undefined_mapped --
+list(map(display_all, ["x"]))
+-- undefined_decorated --
+@magic
+def f():
+    pass
+-- undefined_kept --
+class A:
+    run = magic
+A().run("x")
+-- undefined_given --
+import somepkg
+somepkg.use(dbutils, "x")
+-- undefined_names_given --
+import os, somepkg
+somepkg.fill(globals())
+-- undefined_names_given_2 --
+import somepkg
+def f():
+    pass
+somepkg.fill(globals())

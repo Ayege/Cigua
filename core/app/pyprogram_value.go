@@ -33,6 +33,7 @@ const (
 	yFile                        // the contents of a file
 	yWord                        // made of the program's text, of letters, digits, _ and - alone, or of words that read as such
 	yName                        // made of a name of the program's text with a dot in it, which may be a host
+	yPlace                       // the contents of a file in a fixed place outside the directory of the program
 )
 
 const (
@@ -370,7 +371,7 @@ func (s pySum) with(o pySum) pySum {
 func (v pyVal) sum(inside bool) pySum {
 	out := pySum{t: v.t, spoken: (!v.num || inside) && slices.ContainsFunc(v.texts, pySays) || v.num && slices.ContainsFunc(v.texts, pySpells) || v.t&(yHidden|yBuilt|yDecoded|yWord) != 0, power: v.lost}
 	for _, s := range v.refs {
-		out.power = out.power || pyPowers[s] || strings.HasPrefix(s, pyNowhere)
+		out.power = out.power || pyPowers[s]
 		if s == pyEnviron {
 			out.t |= yEnv
 		}

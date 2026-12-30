@@ -94,7 +94,11 @@ func (r *pyRun) paths(v pyVal) []string {
 	}
 	out, hides := pyPaths(v)
 	if hides {
-		r.lose("a path the program hides")
+		r.veil("a path the program hides")
+		// What starts at the root is outside, whatever comes then.
+		if slices.ContainsFunc(v.texts, func(p string) bool { return strings.HasPrefix(p, "/"+hiddenAny) }) {
+			r.lose("a place outside its directory the program hides")
+		}
 	}
 	return out
 }
@@ -137,14 +141,15 @@ func (r *pyRun) content(v pyVal) pyVal {
 		switch {
 		case credentialFile(q):
 			out.t |= yCred
-			r.act("reads a credential file")
+			r.grave("reads a credential file")
 		case strings.HasPrefix(q, "/proc/") && strings.HasSuffix(q, "/environ"):
 			out.t |= yEnv
-			r.act("reads the environment of a process")
+			r.grave("reads the environment of a process")
 		case isAccountFile(q):
 			out.t |= ySystem
-			r.act("reads a file about the machine's users")
+			r.grave("reads a file about the machine's users")
 		default:
+			out.t |= yPlace
 			r.act("reads a fixed place outside its directory")
 		}
 	}
@@ -166,6 +171,7 @@ func (r *pyRun) look(v pyVal) pyVal {
 		}
 		r.act("looks at a fixed place outside its directory")
 		if credentialDir(q) || credentialFile(q) {
+			r.grave("looks at a place of keys")
 			out.t |= yCred
 		}
 		out = out.join(pyText(q + "/" + outsideAny))
@@ -204,7 +210,9 @@ func (r *pyRun) writes(v, x pyVal) {
 			for _, s := range x.texts {
 				r.shellText(s, stream{})
 			}
-			r.act("writes a file the system runs")
+			r.grave("writes a file the system runs")
+		case pySystemDir(q) || pyOSFile(q):
+			r.grave("writes a place of the system")
 		default:
 			r.act("writes a fixed place outside its directory")
 		}
@@ -225,7 +233,7 @@ func (r *pyRun) runnable(p string, x pyVal) {
 		}
 	}
 	if ext := path.Ext(p); (ext == ".py" || ext == ".sh") && x.unk && x.t&(yHidden|yDecoded|yBuilt) != 0 {
-		r.lose("a program the program hides")
+		r.veil("a program the program hides")
 	}
 }
 
@@ -377,7 +385,7 @@ func (r *pyRun) links(target, name pyVal) {
 			return
 		}
 	} else if target.spoken() {
-		r.lose("a link to a path the program hides")
+		r.veil("a link to a path the program hides")
 	}
 }
 
@@ -456,7 +464,7 @@ func (r *pyRun) pathCall(ref string, a pyCall) (pyVal, bool) {
 	case "os.chmod", "os.lchmod", "shutil.chown", "os.chown", "os.lchown":
 		r.writes(first, pyVal{})
 		if m, ok := a.arg(1, "mode").number(); ok && m&0o6000 != 0 {
-			r.act("sets the user a program runs as")
+			r.grave("sets the user a program runs as")
 		}
 		return void()
 	case "os.rename", "os.replace", "shutil.move", "os.renames":

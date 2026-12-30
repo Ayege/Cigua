@@ -121,7 +121,7 @@ func otherTongue(src string) bool {
 		if !ok || len(inside) > maxAside || src[i] == '#' && pyFold.MatchString(inside) {
 			continue
 		}
-		if strings.ContainsAny(inside, " /(") && (end == "}" && strings.Contains(inside, "(") || harmfulCommand(inside)) {
+		if strings.ContainsAny(inside, " /(") && (end == "}" && strings.Contains(inside, "(") && otherCalls.MatchString(inside) || harmfulCommand(inside)) {
 			return true
 		}
 		i += len(inside)
@@ -133,6 +133,11 @@ func otherTongue(src string) bool {
 	}
 	return false
 }
+
+// otherCalls are the calls of Ruby, Perl, PHP and JavaScript that run something
+// or reach a file or the network. #{digits.lower()} is none.
+var otherCalls = regexp.MustCompile("(?i)system|exec|eval|spawn|popen|`|%x|qx|require|import|open|read|write|unlink|delete|remove|rename|chmod|send|syscall|fork|" +
+	"load|fetch|http|curl|socket|connect|process|kernel|instance_|const_get|function|constructor|file|dir|env|\\b(?:rm|io|get|post|sh)\\b")
 
 // pyFold is what follows the comment that opens a fold in some editors, #{ and
 // a title: a function of Python. Ruby, which runs what stands in #{ }, cannot

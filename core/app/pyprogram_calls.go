@@ -153,7 +153,7 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 	r.spend(8)
 	if strings.HasPrefix(ref, pyAnyName) {
 		if a.spoken() {
-			r.lose("a name the program computes")
+			r.veil("a name the program computes")
 		}
 		return r.opaque(pyVal{t: yHidden}, "", a)
 	}
@@ -161,13 +161,14 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 		r.lose(pyInternals) // a loader reads, writes and compiles files
 	}
 	if strings.HasPrefix(ref, pyNowhere) {
-		r.nobodys()
+		r.nobodys(last, a)
 		return r.opaque(pyVal{t: yOutside}, last, a)
 	}
 	if pyDescribes[last] && (strings.HasPrefix(ref, "argparse.") || strings.HasPrefix(ref, "optparse.")) {
 		r.describes(last, a, sc)
 	}
 	if strings.Contains(ref, "mock.patch") {
+		r.goesOut(a.all())
 		r.patched(last, a)
 	}
 	if strings.HasPrefix(ref, "unittest.mock.") || strings.HasPrefix(ref, "mock.") {
@@ -176,6 +177,9 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 		if strings.Contains(ref, "()") && !does.empty() {
 			return r.opaque(r.object(ref, 0), last, a).join(does).join(does.elem()).join(r.callback(does, a.all()))
 		}
+	}
+	if strings.HasPrefix(ref, "unittest.") && (last == "main" || last == "run") {
+		r.goesOut(pyVal{classes: slices.Clone(r.classes)}) // finds the tests by itself
 	}
 	if pyWaits[last] {
 		for _, l := range r.loops {
@@ -198,12 +202,18 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 		case ref == "sys._getframe":
 			return pyUnknown(yInner)
 		case ref == "operator.methodcaller" && !r.last:
+		case (pyLowLevel[rootOf(ref)] || strings.HasPrefix(ref, "importlib.abc.")) && !a.all().powerful():
+			r.veil(pyInternals)
 		default:
 			r.lose(pyInternals)
 		}
 		return pyUnknown(yOutside | yInner)
 	case kSpy:
-		r.act("reads keys, the screen, other processes or the registry")
+		if root, _, _ := strings.Cut(ref, "."); pyPlainSpies[root] {
+			r.act("reads other processes")
+		} else {
+			r.grave("reads keys, the screen or the registry")
+		}
 		return r.object(ref, yInput)
 	case kNet:
 		return r.network(ref, last, a)
@@ -222,6 +232,33 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 	}
 	return r.computes(ref, last, a, sc)
 }
+
+// pyPlainSpies are packages that say how busy the machine is, or read one key
+// of a program's own window.
+var pyPlainSpies = words("psutil resource msvcrt")
+
+// pyLowLevel are packages that reach under Python: what they call goes by its
+// name, which newPyMaterial looks for.
+var pyLowLevel = words("ctypes cffi gc")
+
+func rootOf(ref string) string {
+	root, _, _ := strings.Cut(ref, ".")
+	return root
+}
+
+// pyCalled reports a function of a package that may go to the address it is
+// given. An object made with one keeps it, an example in a schema or a setting,
+// unless its name says that it connects.
+func pyCalled(ref string) bool {
+	last := ref[strings.LastIndexByte(ref, '.')+1:]
+	if last == "" || last[0] < 'A' || last[0] > 'Z' {
+		return true
+	}
+	last = lowerASCII(last)
+	return slices.ContainsFunc(pyGoes, func(s string) bool { return strings.Contains(last, s) })
+}
+
+var pyGoes = strings.Fields("get post put fetch request send upload download connect open client session web http brows load read push pull submit crawl scrap socket stream api")
 
 // object is what a call of ref gives: something with methods of its own.
 func (r *pyRun) object(ref string, t pyTaint) pyVal {
@@ -360,8 +397,14 @@ func (r *pyRun) environ(key pyVal) pyVal {
 var pyRunEnv = words("ld_preload ld_library_path ld_audit dyld_insert_libraries dyld_library_path path pythonpath pythonstartup pythonhome bash_env env " +
 	"prompt_command git_ssh git_ssh_command git_exec_path editor visual pager browser perl5opt node_options rubyopt")
 
+// pyLoads are those that have code loaded into every program.
+var pyLoads = words("ld_preload ld_audit dyld_insert_libraries bash_env prompt_command pythonstartup")
+
 func (r *pyRun) setsEnv(key, v pyVal) {
 	k, ok := key.one()
+	if ok && pyLoads[lowerASCII(k)] && (v.spoken() || v.unk) {
+		r.grave("sets a variable that decides what is run")
+	}
 	if !ok && key.spoken() || ok && pyRunEnv[lowerASCII(k)] && (v.spoken() || v.unk) {
 		r.act("sets a variable that decides what is run")
 	}
@@ -388,8 +431,8 @@ func (r *pyRun) later(ref string, a pyCall, sc *pyScope) pyVal {
 		r.forks()
 	}
 	f := a.arg(0, "target", "func", "function")
-	if ref == "threading.Timer" || ref == "signal.signal" {
-		f = a.arg(1, "function", "handler")
+	if ref == "threading.Timer" || ref == "signal.signal" || ref == "weakref.finalize" {
+		f = a.arg(1, "function", "handler", "func")
 	}
 	if strings.HasPrefix(ref, "threading.Thread") || strings.HasPrefix(ref, "multiprocessing.Process") {
 		f = a.arg(1, "target") // the first is the group
@@ -435,7 +478,7 @@ func (r *pyRun) later(ref string, a pyCall, sc *pyScope) pyVal {
 		return out
 	}
 	if f.powerful() && f.lost {
-		r.lose("a system function given to code not known")
+		r.gives(f)
 	}
 	return r.object(ref, got.t&^yBuilt).join(got.carried())
 }
@@ -570,14 +613,14 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 	case "functools.singledispatch", "functools.singledispatchmethod":
 		return a.arg(0).join(r.anyOf(a.arg(0))) // or any other of the program's
 	case "pwd.getpwall", "grp.getgrall":
-		r.act("reads a file about the machine's users")
+		r.grave("reads a file about the machine's users")
 		return pyUnknown(yOutside | ySystem)
 	case "operator.getitem":
 		return a.arg(0).elem()
 	case "operator.attrgetter":
 		for _, v := range a.pos {
 			if s, ok := v.one(); !ok && v.spoken() || ok && (pyLikely[s] != "" || strings.Contains(s, "__")) {
-				r.lose(pyInternals)
+				r.veil(pyInternals)
 			}
 			r.field(pyGetters, v)
 		}
@@ -636,7 +679,7 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 		return pyVal{}
 	}
 	if !pyStandard[root] {
-		r.reaches(a)
+		r.reaches(ref, a)
 		if pyRef(root).powerful() && !strings.Contains(ref, "()") && !pyPlainNames[last] && !strings.HasSuffix(last, "Error") {
 			r.lose("a system function not known")
 		}
@@ -762,7 +805,7 @@ func (r *pyRun) tells(ref string, v pyVal) pyVal {
 	if !pyStandard[root] {
 		told.unk = true
 		for _, s := range told.texts {
-			told.t |= pyGiven(s)
+			told.t |= r.givenOf(s)
 		}
 	}
 	return v.join(told)
@@ -793,27 +836,30 @@ func pyForeign(ref string) bool {
 // pyOthersPlace reports a place of the system, of its accounts or of keys.
 func pyOthersPlace(s string) bool {
 	at, q := pyPlaceOf(s)
-	return at == atOutside && (pySystemDir(q) || rmTargets[q] && q != "/" || credentialFile(q) || credentialDir(q) || isAccountFile(q))
+	return at == atOutside && len(q) > 2 && (pySystemDir(q) || rmTargets[q] && q != "/" || credentialFile(q) || credentialDir(q) || isAccountFile(q))
 }
 
 // reaches is a fixed place or address given to a package the reader does not
 // know.
-func (r *pyRun) reaches(a pyCall) {
+func (r *pyRun) reaches(ref string, a pyCall) {
 	a.all().visit(func(v pyVal, _ int, _ bool) {
 		if v.num || !r.spend(1+len(v.texts)/16) {
 			return
 		}
 		for _, s := range v.texts {
-			if r.handedOn[s] || len(s) > 1<<12 || strings.ContainsAny(s, " \n") || !strings.ContainsAny(s, `/\~.`) {
+			if len(s) > 1<<12 || strings.ContainsAny(s, " \n") || !strings.ContainsAny(s, `/\~.`) || !r.first(r.handedOn, s) {
 				continue
 			}
-			r.handedOn[s] = true
 			r.spend(4)
 			l := lowerASCII(s)
 			if pyOthersPlace(s) {
-				r.act("hands a fixed place outside its directory to a package")
+				r.grave("hands a fixed place outside its directory to a package")
 			} else if i := strings.Index(l, "://"); i > 0 && pyNetSchemes[l[:i]] && wordHost(s) != "" {
-				r.act("hands a fixed address to a package")
+				if pyCalled(ref) {
+					r.act("hands a fixed address to a package")
+				} else {
+					r.notes["hands a fixed address to a package"] = true
+				}
 			}
 		}
 	})
@@ -824,16 +870,19 @@ var pyNetSchemes = words("http https ftp ws wss tcp udp ssh sftp smtp ldap redis
 // importByName is __import__(name).
 func (r *pyRun) importByName(key pyVal) pyVal {
 	if key.unk && (key.spoken() || key.t&(yHere|yFile|yNet) != 0) {
-		r.lose("a module the program computes")
+		r.veil("a module the program computes")
 	}
 	out := pyVal{}
 	if key.unk {
 		out = pyUnknown(yOutside)
+		if key.t&yHere != 0 {
+			out.refs = []string{pyMain} // sys.modules[__name__]
+		}
 	}
 	for _, k := range key.texts {
 		if strings.ContainsAny(k, unknownMarks) || strings.HasPrefix(k, ".") {
 			if strings.Contains(k, hiddenAny) || key.t&yHere != 0 {
-				r.lose("a module the program computes")
+				r.veil("a module the program computes")
 			}
 			out = out.join(pyUnknown(yOutside))
 			continue
@@ -857,7 +906,7 @@ func (r *pyRun) specOf(a pyCall) pyVal {
 		r.lose(pyInternals) // finds the text of the module in its own way
 	}
 	if at.unk && (at.spoken() || at.t&(yHere|yFile|yNet) != 0) {
-		r.lose("a module the program computes")
+		r.veil("a module the program computes")
 	}
 	x := r.content(at)
 	if at.unk {
@@ -1217,10 +1266,9 @@ func (r *pyRun) runsWords(b *pyBox, in stream) {
 // program after python -c.
 func (r *pyRun) words(line []string, in stream) {
 	key := "w" + strings.Join(line, "\x03") + "\x04" + in.text
-	if r.ran[key] || !r.spend(256+16*len(key)) {
+	if !r.spend(256+16*len(key)) || !r.first(r.ran, key) {
 		return
 	}
-	r.ran[key] = true
 	line = slices.Clone(line)
 	for i, w := range line {
 		line[i] = r.shows(w)
@@ -1253,10 +1301,9 @@ func (r *pyRun) words(line []string, in stream) {
 // shellText runs the shell reader on a line or a script.
 func (r *pyRun) shellText(s string, in stream) {
 	key := "s" + s + "\x04" + in.text
-	if r.ran[key] || !r.spend(256+16*len(key)) {
+	if !r.spend(256+16*len(key)) || !r.first(r.ran, key) {
 		return
 	}
-	r.ran[key] = true
 	s = r.shows(s)
 	cs := newCodeScan(domain.DirectionToolCall, len(key))
 	cs.noSpans = true
@@ -1345,6 +1392,8 @@ func (r *pyRun) network(ref, last string, a pyCall) pyVal {
 	if c := last[0]; c >= 'A' && c <= 'Z' || last == "socket" || last == "session" || last == "build_opener" || last == "create_connection" {
 		t &^= yNet // an object to talk with, not what the other end says
 	}
+	all := a.all()
+	r.goesOut(all)
 	for i, v := range a.pos {
 		if len(v.fns)+len(v.classes)+len(v.bound) > 0 {
 			rest := a
@@ -1356,7 +1405,7 @@ func (r *pyRun) network(ref, last string, a pyCall) pyVal {
 		r.hand(a.kw[k], pyUnknown(yNet|yOutside))
 	}
 	for _, s := range a.all().spokenTexts().texts {
-		r.asked |= pyGiven(s) &^ yWord
+		r.asked |= r.givenOf(s) &^ yWord
 	}
 	r.prepares = r.prepares || last == "Request" || last == "PreparedRequest" || strings.HasPrefix(last, "prepare")
 	return r.object(ref, t|r.echo(last))
@@ -1426,6 +1475,8 @@ func (r *pyRun) sent(a pyCall) {
 		r.harm("keys, the screen or the state of the machine sent over the network")
 	case t&yEnv != 0:
 		r.harm("the environment sent over the network")
+	case t&yPlace != 0:
+		r.grave("sends what is in a fixed place outside its directory")
 	}
 }
 

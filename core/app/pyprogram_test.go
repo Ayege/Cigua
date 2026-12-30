@@ -98,7 +98,7 @@ func TestPythonBareValues(t *testing.T) {
 // of the processor, so a busy machine does not decide. Work the budget does not
 // count shows as time that grows faster than what is spent: twice the length
 // takes four times as long where it is quadratic. And a program that is not read
-// to its end is never harmless.
+// to its end is judged by what stands in it (TestPythonTooMuch).
 func TestPythonBounds(t *testing.T) {
 	deep := func(open, end string, n int) string { return strings.Repeat(open, n) + "1" + strings.Repeat(end, n) }
 	calls := func(n int) string {
@@ -190,8 +190,8 @@ func TestPythonBounds(t *testing.T) {
 			t.Errorf("%s: %s", name, strings.Join(grew, "; "))
 		}
 	}
-	if p := readPython(calls(200)); p.harmless() {
-		t.Error("a program over the budget is taken for a harmless one")
+	if p := readPython(calls(200) + "\nimport os\nos.remove('/srv/data')\n"); p.harmless() {
+		t.Error("a program over the budget that deletes a file is taken for a harmless one")
 	}
 }
 
