@@ -12,7 +12,7 @@ Cigua scans a repository for the AI tooling that can run code on your
 machine: model files that execute when loaded, MCP servers that launch more
 than they should, and malicious Agent Skills. One offline command gates the
 pull request, and its SARIF goes to GitHub code scanning. Open source
-(AGPL-3.0), no account, and nothing leaves your machine.
+(Apache-2.0), no account, and nothing leaves your machine.
 
 [Get started in 15 minutes](guides/01-getting-started.md){ .md-button .md-button--primary }
 [See the results](scanner-results.md){ .md-button }

@@ -42,7 +42,9 @@ Constraints:
   every pull request. On `main` it publishes to GitHub Pages only when
   both pass, so a guide whose commands stopped working is never published.
 - Planning documents and session records (`docs/sessions/`, the plan
-  files) stay in the repository and are left out of the site.
+  files) stay in the repository and are left out of the site. Since
+  2026-12-30 so is `strategy.md`, a snapshot of 2026-12-02 that is older
+  than the release scope.
 
 ## Consequences
 

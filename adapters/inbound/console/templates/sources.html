@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">Which data sources is the console connected to, and how do you connect the rest? Every page reads one or more of them. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown.</p>{{end}}
+{{define "lead"}}<p class="lead">Which data sources is the console connected to, and how do you connect the rest? Every page reads one or more of them. Each is optional: a page whose source is missing says so and shows how to connect it. Connecting a source is not done in the browser: set the flag or Helm value shown on its card, then restart the console. Keys and credentials are never shown.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 <p class="muted small">{{$v.Configured}} of {{len $v.Sources}} sources connected.</p>
 <div class="cards sources">

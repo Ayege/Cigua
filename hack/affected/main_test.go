@@ -102,7 +102,7 @@ func TestBuildRules(t *testing.T) {
 		{"deploy/helm/cigua/values.yaml", "hack/chart-a-test.sh"},
 		{"deploy/helm/cigua/values.yaml", "make reference-check sdk-check"},
 		{"deploy/helm/cigua/Chart.yaml", "make maturity-gate"},
-		{"sdk/python/src/cigua_sdk/x.py", "uv run pytest -q tests"},
+		{"sdk/python/src/cigua_sdk/x.py", "uv run --extra dev pytest -q tests"},
 		{"plugins/pickle-scanner/scanner.py", "python3 -m unittest plugins/pickle-scanner/test_scanner.py"},
 		{"hack/bench/fetch-datasets.sh", "python3 -m unittest hack/bench/test_dataset_rows.py"},
 		{"hack/bench/dataset_rows.py", "python3 -m unittest hack/bench/test_dataset_rows.py"},
