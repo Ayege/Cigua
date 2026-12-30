@@ -70,6 +70,7 @@ def time_left() -> float | None:
 
     For optional work that takes long: a detector that skips it when it does
     not fit still answers in time. None outside a ``detect`` call too.
+    gRPC rounds the time up by at most 1%, so do not plan to use the last of it.
     """
     call = _call.get()
     left = None if call is None else call.time_remaining()

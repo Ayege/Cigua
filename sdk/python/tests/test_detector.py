@@ -277,7 +277,7 @@ def test_time_left_is_what_the_caller_still_waits():
         with grpc.insecure_channel(f"127.0.0.1:{port}") as ch:
             stub = pbg.DetectorStub(ch)
             stub.Detect(pb.DetectRequest(content=b"x"), timeout=10)
-            assert 0 < det.left <= 10
+            assert 9 < det.left <= 10 * 1.01  # gRPC rounds a timeout up by at most 1% on the wire
             stub.Detect(pb.DetectRequest(content=b"x"))
             assert det.left is None  # no deadline
     finally:
