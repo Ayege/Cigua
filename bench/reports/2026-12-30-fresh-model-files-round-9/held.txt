@@ -1,0 +1,5 @@
+not followed by cigua-r8: 3 files of 3 publishers
+  still reported: CodeMan62/interfaze-extract-9b chat_template.jinja
+  passes: humorvitalegm33/GigaChat3.5-Omni-432B-A28B chat_template.jinja
+  passes: saurabh4269/Prism-4B-Slate-1213 chat_template.jinja
+not followed by this scanner alone: 0 files of 0 publishers

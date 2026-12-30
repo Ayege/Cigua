@@ -80,8 +80,11 @@ flags as picklescan and modelscan on the same files. Two facts are said beside
 it wherever it is quoted: it is met by one file (a tenth flagged one would have
 been 0.304%), and the upper limit of the interval, 0.52%, is above the bar. The
 report itself is not changed. The limit is still to be lowered where a sound
-change allows it: a ninth round follows a change to the reader of chat
-templates ([ADR-0098](adr/0098-a-template-key-is-followed-by-value.md)).
+change allows it. The [ninth round](../bench/reports/2026-12-30-fresh-model-files-round-9.md),
+after a change to the reader of chat templates
+([ADR-0098](adr/0098-a-template-key-is-followed-by-value.md)), gives the same: 9 of
+3,263 (0.28%, 0.15 to 0.52), met by one file, with the upper limit above the bar;
+modelscan flags 19 of the same files and picklescan 24. The limit was not lowered.
 
 After these: the
 release itself (a tag needs working CI on GitHub), then the features of the

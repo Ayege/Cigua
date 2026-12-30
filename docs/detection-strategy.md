@@ -12,7 +12,8 @@ All three must be true:
 1. `go run ./hack/backlog stats` shows no open high or medium row.
 2. The rounds in flight are merged and scored: the skill rounds of the
    [roadmap priorities](roadmap.md#priorities-maintainer-2026-12-28) (B688,
-   B683, B684, B687, B667) and the model-file rounds (B682).
+   B683, B684, B687, B667) and the model-file rounds (done: the ninth was
+   scored on 2026-12-30).
 3. Their reports are published, so the numbers below can be replaced by the
    new ones.
 
@@ -120,7 +121,7 @@ and the [model-file rounds](scanner-results.md).
 | Ransomware, of 118 | 35 (30%) | agent-audit 60 (51%); Cisco with data flow 53 (45%) | At least Cisco with data flow |
 | Wild malicious skills, of 110 | 56 (51%) | Cisco with data flow 69 (63%) | At least Cisco |
 | Behaviours that exist only as instructions, of 472 | 43 (9%) | Cisco with data flow 50 (11%) | The highest of the rule-based scanners |
-| Safe model files flagged, of 3,287 (eighth round, 2026-12-30) | 9 (0.27%, upper limit 0.52%); 7 (0.21%) without the files that hold an attack | modelscan 9, picklescan 9 (0.27%) | 0.3%, the peers' rate (maintainer, 2026-12-29) |
+| Safe model files flagged, of 3,263 (ninth round, 2026-12-30) | 9 (0.28%, upper limit 0.52%); 7 (0.21%) without the files that hold an attack | modelscan 19 (0.58%), picklescan 24 (0.74%) | 0.3%, the peers' rate (maintainer, 2026-12-29) |
 
 What must not get worse: safe skills flagged, 121 of 1,952 (6.2%) at that
 second look, the lowest of the scanners measured (87 with the rules of fix

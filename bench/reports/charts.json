@@ -107,13 +107,13 @@
       ]
     },
     {
-      "name": "model-files-round-8",
+      "name": "model-files-round-9",
       "title": "Model-file scanning: new safe files and new malicious repositories",
       "subtitle": [
         "Each round the scanner was frozen before any file was fetched, then scored one time beside the others on the same files.",
         "The line on a bar is its 95% interval, where the report gives one."
       ],
-      "source": "bench/reports/2026-12-30-fresh-model-files-round-8.md",
+      "source": "bench/reports/2026-12-30-fresh-model-files-round-9.md",
       "series": [
         "",
         ""
@@ -125,39 +125,39 @@
       "labelWidth": 170,
       "groups": [
         {
-          "title": "Safe files flagged, of 3,287",
+          "title": "Safe files flagged, of 3,263",
           "better": "lower",
           "bars": [
             {
               "name": "Cigua",
               "n": 9,
-              "of": 3287,
+              "of": 3263,
               "quote": "**9** (0.3%, 0.1 to 0.5)",
               "lo": 0.1,
               "hi": 0.5,
               "own": true
             },
             {
-              "name": "Cigua, scanner of round 7",
-              "n": 16,
-              "of": 3287,
-              "quote": "| 16 (0.5%) |"
+              "name": "Cigua, scanner of round 8",
+              "n": 11,
+              "of": 3263,
+              "quote": "| 11 (0.3%) |"
             },
             {
               "name": "picklescan",
-              "n": 9,
-              "of": 3287,
-              "quote": "| 9 (0.3%, 0.1 to 0.5) |",
-              "lo": 0.1,
-              "hi": 0.5
+              "n": 24,
+              "of": 3263,
+              "quote": "| 24 (0.7%, 0.5 to 1.1) |",
+              "lo": 0.5,
+              "hi": 1.1
             },
             {
               "name": "modelscan",
-              "n": 9,
-              "of": 3287,
-              "quote": "| 9 (0.3%, 0.1 to 0.5) |",
-              "lo": 0.1,
-              "hi": 0.5
+              "n": 19,
+              "of": 3263,
+              "quote": "| 19 (0.6%, 0.4 to 0.9) |",
+              "lo": 0.4,
+              "hi": 0.9
             }
           ]
         },
@@ -203,8 +203,9 @@
         }
       ],
       "notes": [
-        "Safe files (round 8): 9 flagged meets the aim of 3 in 1,000 with no file to spare; the upper limit, 0.52%, does not.",
-        "2 of the files drawn as safe hold an attack, counted in each scanner's number: without them each of the three flags 7.",
+        "Safe files (round 9): 9 flagged meets the aim of 3 in 1,000 with no file to spare; the upper limit, 0.52%, does not.",
+        "2 of the files drawn as safe hold an attack. Cigua flags both, the others one: without them it is 7, picklescan 23, modelscan 18.",
+        "9 of the flags of each of the two others are files of one publisher. The difference to modelscan may be chance (p = 0.08).",
         "picklescan and modelscan gave a verdict on about half of the files. Malicious repositories (round 6): a tie with modelscan."
       ]
     },

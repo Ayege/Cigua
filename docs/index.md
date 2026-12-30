@@ -116,7 +116,7 @@ other scanner on the same files, as of 2026-12-30:
 |---|---|---|---|
 | **Model files** | | | |
 | Dangerous model repositories caught | 100% (28 of 28) | 100% (modelscan) | 🟡 Level |
-| Safe model files flagged | 0.3% (9 of 3,287) | 0.3% (modelscan and picklescan) | 🟡 Level |
+| Safe model files flagged | 0.3% (9 of 3,263) | 0.6% (modelscan, 19 of 3,263) | 🟡 Level |
 | **MCP servers** | | | |
 | Poisoned tool descriptions caught | 65% (51 of 78) | 59% (Cisco mcp-scanner) | 🟡 Level |
 | Genuine servers flagged | 0.3% (3 of 1,058) | 2.9% (Cisco mcp-scanner) | 🟢 Ahead |
@@ -131,8 +131,8 @@ scored on that held-out split.
 !!! warning "Do not rely on the skill check alone yet"
 
     The latest frozen rules caught 1 of 28 wild malicious skills that no
-    rule was written from. Over all thirteen published comparisons Cigua is
-    ahead on 4, level on 4 and behind on 5.
+    rule was written from. Over all fourteen published comparisons Cigua is
+    ahead on 4, level on 5 and behind on 5.
 
 Every run, with versions, settings and intervals, is in
 [scanner results](scanner-results.md).
