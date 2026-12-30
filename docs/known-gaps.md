@@ -148,7 +148,10 @@ published:** the data set's `SKILL.md` texts lost their line breaks
 before them, with 2 skills gained and 2 lost, against 6 for Cisco's skill-scanner. 51 of the 64 pass every
 scanner run, and 29 of the 54 missed have no finding at all. Of 500 safe skills that no run had scored 12
 fail (2.4%), against 24 before and 13 to 14 for Cisco. The round's pass rule is met, level on catches
-([report](../bench/reports/2026-12-30-wild-skills-set-2-test-half.md)).
+([report](../bench/reports/2026-12-30-wild-skills-set-2-test-half.md)). The opt-in judge (`--judge
+claude`), run once on the same skills, raises 10 of 64 to 20 and fails no further safe skill. That is
+still 44 of 64 passed; "malicious or suspicious" reaches 52, with 76 of the 500 safe skills, so it is
+no gate. The judge sends skill text to the Anthropic API.
 
 **A `SKILL.md` that lost its line breaks is read with them put back.** Such a text used to hide its code: on
 MalSkillBench's development half, collapsing the white space of `SKILL.md` to single spaces took the catches of code

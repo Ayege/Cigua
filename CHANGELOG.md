@@ -5,10 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (wild skill set 2: the judge's column on the half to test, scored, 2026-12-30)
+
+- **With the opt-in judge (`--judge claude`) the frozen head fails 20 of the 64 VirusTotal-positive skills (31.2%), against 10 with rules alone and 6 for Cisco's skill-scanner (p = 0.0001), and the same 12 of 500 safe skills (2.4%).** One run, 0.327 USD; the pass rule is met by this column too. Cisco's scanner was run without its model analyzer, the texts have no line breaks, and 44 of the 64 still pass. "Malicious or suspicious", which is not the gate: 52 of 64 and 76 of 500 safe ([report](bench/reports/2026-12-30-wild-skills-set-2-test-half.md#the-model-judges-column)).
+- **One departure, written before the first request:** the judge was told the first 16 hexadecimal digits of each row id as the folder name, since the frozen judge redacts a 64-digit name as a secret ([`PROTOCOL-SET-2-JUDGE.md`](hack/eval/wildskills/PROTOCOL-SET-2-JUDGE.md)). `judgeset.py wild` and `reduce` take the number of digits, with tests.
+
 ### Added (wild skill set 2: the round on the half to test, scored, 2026-12-30)
 
 - [bench/reports/2026-12-30-wild-skills-set-2-test-half.md](bench/reports/2026-12-30-wild-skills-set-2-test-half.md): the skill check of `e5b6ca16` scored one time on the half of set 2 kept for it, by the round written down before. **It catches 10 of the 64 VirusTotal-positive skills (15.6%), the count of the rules of `881b2107` (2 skills gained, 2 lost), against 6 for Cisco's skill-scanner; it flags 12 of 500 safe skills (2.4%) against 24 before and 13 to 14 for Cisco.** The pass rule is met, each condition, level on catches. The texts of this set have no line breaks, so it is no rate for skills as published and ranks no scanner. No rule changed.
-- The model judge's column of that round is not scored yet. [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) has the counts of safe skills and the frozen head, each committed before the scan, and the record of the scoring. The half is seen data now.
+- The model judge's column of that round was run afterwards, above. [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) has the counts of safe skills and the frozen head, each committed before the scan, and the record of the scoring. The half is seen data now.
 
 ### Added (wild skill set 2: the round on the half to test, written before it is scored, 2026-12-30)
 

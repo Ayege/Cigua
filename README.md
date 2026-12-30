@@ -351,6 +351,8 @@ have not been rescored on that held-out split.
 | How many of those that are only written instructions, with no code? | 50% (237 of 472)† | 11% (Cisco skill-scanner)† | 🟢 Ahead |
 | How many wild malicious skills does the latest frozen rules catch in the held-out test half? | 3.6% (1 of 28) | 28.6% (Cisco skill-scanner with data flow, 8 of 28) | 🔴 Behind |
 | How many malicious skills of a second wild set, whose texts lost their line breaks? | 14% (18 of 129); safe skills flagged 5.0% (249 of 5,000) | 8% (Cisco skill-scanner, 10 of 129); safe skills flagged 1.9% (94) | ⚪ No conclusion |
+| How many malicious skills of the half of that set kept for a round does it catch? The same damaged texts | Rules alone 15.6% (10 of 64); with the opt-in judge (`--judge claude`) 31.2% (20 of 64) | 9.4% (Cisco skill-scanner, 6 of 64, without its model analyzer) | 🟢 Ahead with the judge, 🟡 level without it, on these texts |
+| How many of 500 safe skills of that half fail? | 2.4% (12), with the judge or without | 2.6% (Cisco skill-scanner, 13; 14 with data flow) | 🟡 Level |
 | How many attacks planted in real skills does it catch, on a half nobody had read? | Rules alone 3.8% (10 of 263); with the opt-in judge (`--judge claude`) 41.4% (109 of 263) | 24.7% (Cisco skill-scanner, 65 of 263; 12 without the skills it fails only for a file it cannot read) | 🟢 Ahead with the judge, 🔴 behind without it |
 | How many harmless published skills fail beside those attacks? | 4.2% (11 of 263); 6.1% (16 of 263) with the judge | 14.4% (Cisco skill-scanner, 38 of 263) | 🟢 Ahead |
 | What happened on a published-skill set later used during tuning? | 25 of 559 failed the gate; 14 were reviewed false alarms | Not run | Seen-set result only |
@@ -364,17 +366,21 @@ have not been rescored on that held-out split.
   [detailed results](docs/scanner-results.md#the-scoreboard-every-row) hold
   thirteen comparisons in all: Cigua is ahead on 4, level on 4 and behind on
   5. The ones left out here are older rounds and parts of the rows above,
-  and most of them are losses. The two planted-attack rows above are newer
-  than that count and are not in it.
+  and most of them are losses. The two planted-attack rows and the two rows on
+  the kept half of the second wild set are newer than that count and are not
+  in it.
 - **The skill rules are not enough alone yet.** The frozen rules caught 1 of
   28 skills in the wild-skill test half and 10 of 263 attacks planted in real
   skills, and the comparable MalSkillBench rows use rules one round old
   ([details](docs/scanner-results.md#agent-skills-every-comparison)).
-- **Without the judge Cigua is behind on planted and wild skill attacks.**
+- **Without the judge Cigua is behind on planted attacks and on the first wild
+  set.**
   The [LLM judge](docs/guides/02-scan-in-ci.md#an-opt-in-llm-judge-for-skills)
   is opt-in and is not the default scan: it sends skill text to the Anthropic
-  API and costs about 0.002 to 0.006 USD a skill (1.48 USD for that round). Two runs of it disagreed on 22 of 251 attacks, so small
-  differences between its figures are noise. By attack family, with every
+  API and costs about 0.002 to 0.006 USD a skill (1.48 USD for the planted
+  round; about 0.0006 on the short texts of the second wild set). Two runs of
+  it disagreed on 22 of 251 attacks, so small differences between its figures
+  are noise. By attack family, with every
   Cisco failure counted, Cisco is ahead (59 of 131 against 44)
   ([report](bench/reports/2026-12-30-planted-attacks-unread-half.md)).
 
@@ -413,7 +419,10 @@ The limits that matter most for the scanner today:
   On a second set, from the ClawHub registry, 18 of 129 are caught; its labels
   are automated and its texts lost their line breaks, which alone changes what
   the scanners report
-  ([report](bench/reports/2026-12-30-wild-skills-set-2.md)).
+  ([report](bench/reports/2026-12-30-wild-skills-set-2.md)). On the half of it
+  kept for a later round 10 of 64 are caught, and 20 with the opt-in judge,
+  against 6 for Cisco's scanner without its model analyzer; 44 of the 64 still
+  pass ([report](bench/reports/2026-12-30-wild-skills-set-2-test-half.md)).
 - **Some safe files still fail the gate.** In the latest model-file round, 9
   of 3,287 files drawn as safe were flagged (0.27%; 95% interval 0.14–0.52%);
   2 contained attacks, leaving 7 apparent false alarms (0.21%; 0.10–0.44%).

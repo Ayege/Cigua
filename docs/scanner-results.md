@@ -50,6 +50,8 @@ the comparisons behind it, by area, with the caveats of each.
 | Safe skills of the same set flagged, of 5,000 | 249 (5.0%) | Cisco skill-scanner 94 (1.9%) | No conclusion, for the same reason |
 | The half of that set kept for a later round, of 64, with the rules of `e5b6ca16`, which put line breaks back ([report](../bench/reports/2026-12-30-wild-skills-set-2-test-half.md)) | 10 (15.6%); the rules before, 10 | Cisco skill-scanner 6 (9.4%) | The round's pass rule is met, level with the rules before; within chance, and no conclusion on the scanners, for the same reason |
 | Safe skills of the same half flagged, of 500 that no run had scored | 12 (2.4%); the rules before, 24 (4.8%) | Cisco skill-scanner 13 (2.6%), with data flow 14 | Fewer than the rules before on these texts; no conclusion on the scanners |
+| The same 64 with the opt-in judge (`--judge claude`), one run | 20 (31.2%) | Cisco skill-scanner 6 (9.4%), without its model analyzer | Ahead on these texts (p = 0.0001), a model against no model; not a rate for skills as published |
+| Safe skills of the same half with the judge, of 500 | 12 (2.4%); "malicious or suspicious", which is not the gate, 76 (15.2%) | Cisco skill-scanner 13 (2.6%), with data flow 14 | Level |
 | Safe skills flagged, of 1,952 held out, fourth look, **rules of fix round 4, not of the rules of today** | 87 (4.5%) | Cisco skill-scanner 176 (9.0%) | Ahead with those rules; not scored since |
 | Published skills flagged, of 559 from 60 repositories no rule had seen, rules of today ([report](../bench/reports/2026-12-29-malskillbench-round-5.md)): 14 false alarms (2.5%), 6 attack samples from another scanner's test folder, 4 right about the text, 1 kept on purpose | 25 (4.5%) | not run | No comparison |
 | Published skills flagged, of 662 from 40 other repositories, no attack among them, rules of fix round 4 ([report](../bench/reports/2026-12-29-malskillbench-round-4.md)) | 24 (3.6%) | not run | No comparison |
@@ -597,7 +599,9 @@ On a second set, from the ClawHub registry, 18 of 129 malicious skills fail (Cis
 for it, scored once with the rules of `e5b6ca16`: 10 of 64 malicious skills fail, the count of the
 rules before (2 gained, 2 lost; Cisco 6), and 12 of 500 safe ones against 24 before (Cisco 13 and
 14). Its pass rule is met, with no gain in catches
-([report](../bench/reports/2026-12-30-wild-skills-set-2-test-half.md)).
+([report](../bench/reports/2026-12-30-wild-skills-set-2-test-half.md)). With the opt-in judge, run
+once on the same skills, 20 of the 64 fail against Cisco's 6 and the same 12 safe skills, on these
+damaged texts and against Cisco without its model analyzer.
 
 **The check of agent skills is not good enough to rely on.** On a
 [public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md), at

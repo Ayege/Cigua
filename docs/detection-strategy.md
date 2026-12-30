@@ -264,8 +264,9 @@ nothing is measured; the third is proposed.
    10 of 64 with the rules of `e5b6ca16`, the count of the rules before them
    (2 gained, 2 lost), against 6 for Cisco's scanner, and 12 of 500 safe
    skills flagged against 24 before. The pass rule is met with no gain in
-   catches; the model judge's column is not scored yet. The half is seen data
-   now.
+   catches by rules. With the model judge the same head fails 20 of the 64 and
+   the same 12 safe skills, scored once; the pass rule is met by that column
+   too. The half is seen data now.
 2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
    accepted 2026-12-29): content digests, near copies and addresses of known
    campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).
