@@ -297,7 +297,9 @@ also allows one worker machine of the project's own AWS sandbox:
   half's archives are never downloaded there;
 - the machine holds no cloud credential and no instance role;
 - the samples are read as text in a folder of their own, without an execute
-  bit, and never run; nothing is copied to a developer's machine;
+  bit, and never run; no sample file is copied to a developer's machine. The
+  text that was read, with its web addresses defanged, is in the log of the
+  session that read it, which is on the maintainer's machine;
 - the folder is deleted when the reading ends, before the machine's own
   shutdown at the latest.
 
