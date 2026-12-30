@@ -14,7 +14,9 @@ import (
 // an ordinal pair against the chart surface; the other tools are dashed
 // lines in the secondary ink, so no third colour has to be told apart.
 // onBefore and onAfter are the label inks inside each bar (contrast above
-// 5.8:1 on its fill in both themes).
+// 5.8:1 on its fill in both themes). In a group of one bar for each tool,
+// Cigua's bar takes the after colour and a bold label, the others the
+// before colour.
 type theme struct {
 	suffix                                 string
 	surface, border, text, text2           string
@@ -43,9 +45,32 @@ const (
 	font      = "system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
 )
 
-func x(c chart, pct float64) float64 {
-	return plotLeft + pct/float64(c.Axis.Max)*(plotRight-plotLeft)
+// left is where the plot starts: after the room for the bar labels.
+func left(c chart) float64 {
+	if c.LabelWidth > 0 {
+		return padX + float64(c.LabelWidth)
+	}
+	return plotLeft
 }
+
+// right is where the plot ends. A chart with a bar for each tool writes the
+// count beside the share, so it leaves more room past the axis maximum.
+func right(c chart) float64 {
+	for _, g := range c.Groups {
+		if len(g.Bars) > 0 {
+			return plotRight - 34
+		}
+	}
+	return plotRight
+}
+
+func x(c chart, pct float64) float64 {
+	return left(c) + pct/float64(c.Axis.Max)*(right(c)-left(c))
+}
+
+// countLabel is a bar's value in a group of one bar for each tool: the
+// count, then its share.
+func countLabel(v value) string { return thousands(v.N) + " (" + pctLabel(v) + ")" }
 
 func f(v float64) string { return strconv.FormatFloat(v, 'f', 1, 64) }
 
@@ -84,8 +109,14 @@ func draw(c chart, t theme) []byte {
 		y += 10
 	}
 
+	plotLeft := left(c)
 	var groupEnd float64
 	for _, g := range c.Groups {
+		if len(g.Bars) > 0 {
+			groupEnd = drawBars(&body, c, t, g, y)
+			y = groupEnd + 16
+			continue
+		}
 		titleY := y + 13
 		fmt.Fprintf(&body, `<text x="%s" y="%s" font-size="13.5" fill="%s" font-weight="600">%s<tspan font-weight="400" fill="%s"> (%s is better)</tspan></text>`+"\n",
 			f(padX), f(titleY), t.text, esc(g.Title), t.text2, g.Better)
@@ -163,7 +194,11 @@ func draw(c chart, t theme) []byte {
 		y += 17
 	}
 	y += 6
-	text(padX, y, 11.5, t.text2, "", "", "Source: "+c.Source+". Drawn by hack/benchcharts from bench/reports/charts.json.")
+	for _, s := range sources(c) {
+		text(padX, y, 11.5, t.text2, "", "", s)
+		y += 16
+	}
+	y -= 16
 	height := y + 18
 
 	var out bytes.Buffer
@@ -176,6 +211,54 @@ func draw(c chart, t theme) []byte {
 	out.Write(body.Bytes())
 	out.WriteString("</svg>\n")
 	return out.Bytes()
+}
+
+// drawBars draws a group of one bar for each tool from y down and returns
+// where the group ends. An interval is a line with end caps over the bar's
+// data end, on a halo of the surface colour so it shows on the bar and
+// beside it; the value label follows the bar or the interval, whichever
+// ends later.
+func drawBars(body *bytes.Buffer, c chart, t theme, g group, y float64) float64 {
+	plotLeft := left(c)
+	titleY := y + 13
+	fmt.Fprintf(body, `<text x="%s" y="%s" font-size="13.5" fill="%s" font-weight="600">%s<tspan font-weight="400" fill="%s"> (%s is better)</tspan></text>`+"\n",
+		f(padX), f(titleY), t.text, esc(g.Title), t.text2, g.Better)
+	barsTop := titleY + 10
+	barsBottom := barsTop + float64(len(g.Bars))*(barH+barGap) - barGap
+	bandTop, bandBottom := barsTop-5, barsBottom+5
+	for tick := c.Axis.Step; tick <= c.Axis.Max; tick += c.Axis.Step {
+		xt := x(c, float64(tick))
+		fmt.Fprintf(body, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="1"/>`+"\n", f(xt), f(bandTop), f(xt), f(bandBottom), t.grid)
+	}
+	fmt.Fprintf(body, `<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-width="1"/>`+"\n", f(plotLeft), f(bandTop), f(plotLeft), f(bandBottom), t.baseline)
+	for i, b := range g.Bars {
+		by := barsTop + float64(i)*(barH+barGap)
+		fill, ink, weight := t.before, t.text2, ""
+		if b.Own {
+			fill, ink, weight = t.after, t.text, "600"
+		}
+		fmt.Fprintf(body, `<text x="%s" y="%s" font-size="12.5" fill="%s"%s>%s</text>`+"\n", f(padX), f(by+12.5), ink, weightAttr(weight), esc(b.Name))
+		w := x(c, b.pct()) - plotLeft
+		tip := fmt.Sprintf("%s: %s of %s, %s", b.Name, thousands(b.N), thousands(b.Of), pctLabel(b.value))
+		end := plotLeft + w
+		if b.Lo != nil {
+			tip += fmt.Sprintf(" (95%% interval %s to %s)", num(*b.Lo), num(*b.Hi))
+		}
+		if p := barPath(plotLeft, by, w, barH); p != "" {
+			fmt.Fprintf(body, `<path d="%s" fill="%s"><title>%s</title></path>`+"\n", p, fill, esc(tip))
+		}
+		if b.Lo != nil {
+			x1, x2, mid := x(c, *b.Lo), x(c, *b.Hi), by+barH/2
+			d := fmt.Sprintf("M%s %sH%sM%s %sV%sM%s %sV%s", f(x1), f(mid), f(x2), f(x1), f(mid-4), f(mid+4), f(x2), f(mid-4), f(mid+4))
+			fmt.Fprintf(body, `<path d="%s" fill="none" stroke="%s" stroke-width="4" stroke-linecap="round"/>`+"\n", d, t.surface)
+			fmt.Fprintf(body, `<path d="%s" fill="none" stroke="%s" stroke-width="1.5"><title>%s</title></path>`+"\n", d, t.text, esc(tip))
+			if x2 > end {
+				end = x2
+			}
+		}
+		fmt.Fprintf(body, `<text x="%s" y="%s" font-size="12.5" fill="%s"%s>%s</text>`+"\n", f(end+7), f(by+12.5), t.text, weightAttr(weight), countLabel(b.value))
+	}
+	return bandBottom
 }
 
 // labelWidth is a little more than a value label of s is wide at 12.5px in
@@ -215,11 +298,34 @@ func labelsInside(c chart, pair []value, refs []ref) bool {
 		return false
 	}
 	for _, v := range pair {
-		if x(c, v.pct())-plotLeft < labelWidth(pctLabel(v))+12 {
+		if x(c, v.pct())-left(c) < labelWidth(pctLabel(v))+12 {
 			return false
 		}
 	}
 	return true
+}
+
+// sources are the last lines of a chart: its reports, one to a line when
+// its groups come from more than one, then how it was drawn.
+func sources(c chart) []string {
+	const drawn = "Drawn by hack/benchcharts from bench/reports/charts.json."
+	list := []string{c.Source}
+	for _, g := range c.Groups {
+		if g.Source != "" && g.Source != c.Source {
+			list = append(list, g.Source)
+		}
+	}
+	if len(list) == 1 {
+		return []string{"Source: " + c.Source + ". " + drawn}
+	}
+	out := make([]string, 0, len(list)+1)
+	for i, s := range list {
+		if i == 0 {
+			s = "Sources: " + s
+		}
+		out = append(out, s)
+	}
+	return append(out, drawn)
 }
 
 func weightAttr(w string) string {
@@ -258,6 +364,21 @@ func barPath(x0, y, w, h float64) string {
 func describe(c chart) string {
 	var parts []string
 	for _, g := range c.Groups {
+		if len(g.Bars) > 0 {
+			s := fmt.Sprintf("%s (%s is better):", g.Title, g.Better)
+			for i, b := range g.Bars {
+				if i > 0 {
+					s += ","
+				}
+				s += fmt.Sprintf(" %s %s (%s", b.Name, thousands(b.N), pctLabel(b.value))
+				if b.Lo != nil {
+					s += fmt.Sprintf(", %s to %s", num(*b.Lo), num(*b.Hi))
+				}
+				s += ")"
+			}
+			parts = append(parts, s)
+			continue
+		}
 		s := fmt.Sprintf("%s (%s is better): %s %s of %s (%s), %s %s (%s)", g.Title, g.Better,
 			strings.ToLower(c.Series[0]), thousands(g.Before.N), thousands(g.Before.Of), pctLabel(g.Before),
 			strings.ToLower(c.Series[1]), thousands(g.After.N), pctLabel(g.After))

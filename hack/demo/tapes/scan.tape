@@ -20,6 +20,8 @@ Enter
 Wait+Screen@120s /RESULT: /
 Sleep 1s
 Screenshot docs/assets/scan.png
+Sleep 1s
 Hide
 Type "cd - >/dev/null && rm -rf $R"
 Enter
+Sleep 1s

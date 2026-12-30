@@ -18,7 +18,7 @@ pull request, and its SARIF goes to GitHub code scanning. Open source
 [See the results](scanner-results.md){ .md-button }
 [Read the FAQ](faq.md){ .md-button }
 
-![cigua ci on examples/vulnerable-agent-repo: 23 findings and RESULT: FAIL](assets/scan.png)
+![cigua ci on examples/vulnerable-agent-repo: 22 findings and RESULT: FAIL](assets/scan.png)
 
 <sub>Real output: `cigua ci` on [examples/vulnerable-agent-repo](../examples/vulnerable-agent-repo/).</sub>
 

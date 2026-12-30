@@ -24,12 +24,19 @@ How the tapes record:
   detector runs on the CPU and the demo profile lets a prompt through when a
   detector takes longer than 3 seconds, so parallel probes on a busy laptop
   show breaches that are only timeouts.
-- vhs also writes a GIF for each tape; the README uses `guard.gif` and
-  `agents.gif`. Delete the others (`scan.gif`, `redteam.gif`, `posture.gif`)
-  before you commit.
+- `scan.tape` and `redteam.tape` clean up after their screenshot, hidden, and
+  end with a `Sleep` like the others.
+- The pictures are the same bytes when the output is the same, so a tape
+  whose picture git shows as unchanged was recorded again with no change.
+- vhs also writes a GIF for each tape; the README and the docs home page use
+  `guard.gif` and `scan.png`. Delete the other GIFs (`agents.gif`,
+  `scan.gif`, `redteam.gif`, `posture.gif`) before you commit. `guard.png`,
+  `agents.png`, `redteam.png` and `posture.png` are kept as each tape's
+  still picture; no page shows them today.
 - Stop the stack with
   `pkill -f 'detector.py 127.0.0.1:50072|coraza-detector|mockllm|mockmcp|cigua guard --local'`.
 
-The console images (`docs/assets/console-*.png`) come from the console
-guide instead: `hack/console-shots.sh` (see
+The console images (`docs/assets/console-*.png`, among them the Overview at
+the top of the README, and `docs/assets/guides/07-*.png`) come from the
+console guide instead: `hack/console-shots.sh` (see
 [docs/console.md](../../docs/console.md)).

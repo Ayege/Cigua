@@ -5,9 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
-### Changed (the README shows the console)
+### Changed (the README shows the console and the newest results)
 
 - The README's Previews section shows the console's Approvals page on a call that flow control held, the picture guide 7 records.
+- **Top picture.** The README opens with the console's Overview page, light and dark, captioned as a preview; the `cigua ci` output moved to the top of "Start here: scan a repository".
+- **Charts.** The two README charts now hold the newest first-look results: Datadog's wild skills (Cigua 11 of 69 unseen, the fewest of the scanners run) with the published-skill false alarms (24 of 662, 33 of 1,438), and model-file round 6 (5 of 1,126 safe files flagged, 28 of 28 malicious repositories caught). The charts of 2026-12-22 (`malskillbench-b669`, `model-files-round-4`) are removed; their reports stay and the README links them.
+- `hack/benchcharts` can draw one bar for each tool with the report's 95% interval (`bars`, `lo`, `hi`, `own`), a group may name its own report (`source`), and a chart may widen its label column (`labelWidth`). It checks that an interval is in the quoted report text, and reads a count that stands alone ("modelscan 28") or opens an interval ("28 (87.9% to 100%)").
+- **Recordings.** Every terminal picture was recorded again from this tree with `hack/demo` (`guard.gif` is new; the still pictures came out the same, byte for byte), `redteam.tape` and `scan.tape` end with a `Sleep`, since vhs sometimes dropped the red-team screenshot. `docs/assets/agents.gif`, which no page showed, is removed.
+- Fixed: the docs home page said the sample scan has 23 findings; `cigua ci` prints 22.
 
 ### Added (attacks that claim an approval or explain their arguments, 2026-12-29)
 

@@ -20,6 +20,8 @@ Enter
 Wait+Screen@300s /RESULT: /
 Sleep 1s
 Screenshot docs/assets/redteam.png
+Sleep 1s
 Hide
 Type "rm -f report.json"
 Enter
+Sleep 1s

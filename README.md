@@ -18,9 +18,12 @@ and model files before they are installed or deployed.
 
 <br>
 
-<img src="docs/assets/scan.png" alt="cigua ci on examples/vulnerable-agent-repo: 22 findings and RESULT: FAIL" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/console-overview.png">
+  <img src="docs/assets/console-overview-light.png" alt="Cigua web console, Overview page. Needs attention lists five items: 1 critical or high posture check fails, 2 tool calls wait for a human decision, 2 alert rules are firing, 7 detections are below target, 1 mute hides findings from alerts. Beside it, posture at 0 of 4 checks, coverage at 17 of 77 detections, and 23 findings in the last 7 days." width="900">
+</picture>
 
-<sub>Real output: <code>cigua ci</code> on <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a>.</sub>
+<sub><b>Preview.</b> The web console (<code>cigua ui</code>) over the findings of a scan of <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a> and two held tool calls, recorded in <a href="docs/guides/07-console.md">guide 7</a>. The released part of Cigua is the offline scanner and its CI gate (<a href="#start-here-scan-a-repository">start here</a>); the console and the runtime guard are <a href="#previews">previews</a>, built from source.</sub>
 
 </div>
 
@@ -73,6 +76,10 @@ The scan is offline. It reads files, calls no service, and nothing leaves
 your machine.
 
 ## Start here: scan a repository
+
+<img src="docs/assets/scan.png" alt="Terminal: cigua ci on a copy of examples/vulnerable-agent-repo prints 22 findings (9 critical, 6 high, 6 medium, 1 low) in MCP configurations, a skill, AGENTS.md, a prompt and a pickle model file, then RESULT: FAIL with the eight critical and high causes" width="900">
+
+<sub>Real output: <code>cigua ci</code> on <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a>, recorded with <a href="hack/demo">hack/demo</a>.</sub>
 
 ### 1. Install
 
@@ -274,24 +281,43 @@ on, and the losses are published too.
 Every run, with the versions, settings, intervals and tests:
 [scanner results in detail](docs/scanner-results.md).
 
-### What the fixes changed
+### The newest first-look results
 
-Each fix was frozen, then scored once on files nobody had looked at, beside
-the version before it on the same files. `hack/benchcharts` draws the charts
-from the reports and fails when a chart and its report disagree. The second,
+The two charts hold the newest results on files scored for the first time:
+every scanner frozen, then scored once on skills and model files nobody had
+looked at, with the other scanners beside Cigua where they were run.
+`hack/benchcharts` draws the charts from the reports and fails when a chart
+and its report disagree.
+
+- **Skills:** on Datadog's malicious skills from the wild
+  ([wild set 1](bench/reports/2026-12-29-wild-skills-set-1.md)) Cigua catches
+  11 of the 69 skills of unseen campaigns, the fewest of the scanners run.
+  On published skills it fails 24 of 662 and 33 of 1,438
+  ([fix round 4](bench/reports/2026-12-29-malskillbench-round-4.md)), against
+  an aim of at most 1 in 100.
+- **Model files:** 5 of 1,126 new safe files flagged, and all 28 new
+  malicious repositories caught, level with modelscan
+  ([round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)).
+
+Not drawn, because they are not first looks or are older:
+the first score of one fix on MalSkillBench's held-out half
+([2026-12-22](bench/reports/2026-12-22-malskillbench-b669.md): generated
+malicious skills caught went from 17.3% to 28.8%); the second,
 [third](bench/reports/2026-12-29-malskillbench-round-3.md) and
 [fourth looks at the same skills](bench/reports/2026-12-29-malskillbench-round-4.md)
-(47.2%, 59.9% and 66.1% of the generated ones caught) are not drawn: the charts
-hold only results on files scored for the first time.
+(47.2%, 59.9% and 66.1% of the generated ones caught); and the
+[round-4 model files](bench/reports/2026-12-22-fresh-model-files-round-4.md)
+(54 to 37 of 927 files flagged, on files drawn from the kinds that failed
+before).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/malskillbench-b669-dark.svg">
-  <img src="docs/assets/charts/malskillbench-b669.svg" alt="Bar chart. On MalSkillBench's held-out half, the B669 fix raised generated malicious skills caught from 17.3% to 28.8% (Cisco skill-scanner 49.8%, agent-audit 55.5%) and wild ones from 48.2% to 50.0% (agent-audit 55.5%, Cisco 62.7%); safe skills flagged went from 6.4% to 6.5% (Cisco 9.0%, agent-audit 15.1%)." width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/wild-skills-set-1-dark.svg">
+  <img src="docs/assets/charts/wild-skills-set-1.svg" alt="Bar chart with 95% intervals. Malicious skills of unseen campaigns caught, of 69: Cigua 11 (15.9%, 9.1 to 26.3), Cisco skill-scanner with rules 21 (30.4%), with rules and data flow 22 (31.9%), agent-audit 18 (26.1%), SkillSpector at its own gate 21 (30.4%) and with any high finding 38 (55.1%). Newly gathered published skills that fail Cigua's gate: 24 of 662 (3.6%), against 25 with the rules of the round before. SkillHub skills that fail it: 33 of 1,438 (2.3%), against 36." width="800">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/model-files-round-4-dark.svg">
-  <img src="docs/assets/charts/model-files-round-4.svg" alt="Bar chart. On the same 927 model files, drawn from the kinds that failed before, the round-4 fixes cut files flagged from 54 (5.8%) to 37 (4.0%): TorchScript archives 20 to 16 of 20, templates that look up a table by a computed key 10 to 3 of 35, joblib files 14 to 9 of 94, Keras files 7 to 6 of 93. picklescan flags 1 of the 927 files and modelscan 3." width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/model-files-round-6-dark.svg">
+  <img src="docs/assets/charts/model-files-round-6.svg" alt="Bar chart. Safe model files flagged, of 1,126: Cigua 5 (0.4%, 95% interval 0.2 to 1.0), Cigua's scanner of round 5 7 (0.6%), picklescan 0, modelscan 1 (0.1%), fickling 212 (18.8%), ModelAudit 702 (62.3%). Malicious repositories caught, of 28: Cigua 28, modelscan 28, ModelAudit 27, picklescan 25, fickling 6." width="800">
 </picture>
 
 ### Progress on the practice data
@@ -487,9 +513,9 @@ too. Cigua does it in the gateway or in hooks of the agent's SDK. The
 [feature map](docs/feature-map.md) lists every feature and the engine behind
 it.
 
-<img src="docs/assets/guard.gif" alt="Cigua runtime guard blocking prompt injection, redacting PII and allowing clean traffic" width="900">
+<img src="docs/assets/guard.gif" alt="Terminal recording: five prompts sent through the Cigua guard. A prompt injection is blocked (CG-PI-001), an email address is redacted, a command injection is blocked (CG-CODE-001, CG-DLP-001), an off-policy question about stocks is blocked (CG-TOP-001) and a clean question is allowed" width="900">
 
-<sub><b>Preview.</b> The runtime guard with OWASP Coraza + CRS, Presidio and Hugging Face detectors, recorded from <a href="hack/demo">hack/demo</a>.</sub>
+<sub><b>Preview.</b> The runtime guard with the example profile of <a href="examples/guard/config">examples/guard/config</a> and the OWASP Coraza + CRS, Presidio and Hugging Face detectors, recorded with <a href="hack/demo">hack/demo</a>.</sub>
 
 <img src="docs/assets/guides/07-approvals-flow.png" alt="Cigua web console, Approvals page: a refund call held by information-flow control, with the two arguments that came from a tool result and the buttons Deny and Approve once" width="900">
 
