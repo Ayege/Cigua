@@ -494,13 +494,14 @@ an error that says so.
   on your nodes, raise `detectorTimeoutMs`, give the plugin more CPU, or set
   `failureModes.PROMPT: closed`. A 10-core laptop took 0.7 s for the long one,
   but over 1 s for its first prompt after a pause.
-- **Short inputs.** Up to 24 bytes, about four words, an injection is reported
-  only when both models fire; one model alone counts as a suspicion (0.49) that
-  [sessions](#session-assessment-multi-turn) add up. This cuts false alarms on prompts such as `continue`
-  and lets a short attack through that only one model sees
-  ([what it costs](bench.md#the-short-input-rule)). To have one model decide,
-  set `CIGUA_PI_AGREE_BYTES` to `"0"` in `mlDetectors.env`; the plugin then
-  reports a `+byo` build, which Cigua's scorecards do not describe.
+- **Short prompts.** Up to 160 characters the injection models need a higher
+  score than on tool results, because a few words say little and most of them
+  are harmless. A prompt just under the line is a suspicion that
+  [sessions](#session-assessment-multi-turn) add up, not a finding. What that
+  costs is [measured](bench.md#when-the-injection-models-report). To set the
+  line yourself, use `CIGUA_PI_SHORT`, `CIGUA_PI_LONG` and `CIGUA_PI_TOOL` in
+  `mlDetectors.env` ([format](../plugins/README.md)); the plugin then reports a
+  `+byo` build, which Cigua's scorecards do not describe.
   A detector that runs out of time lets the prompt pass, flagged, under the
   default profile, so an attacker can pad an injection to get there. While
   `mlDetectors` is on, the chart therefore raises that profile's

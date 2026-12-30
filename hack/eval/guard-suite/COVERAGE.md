@@ -80,8 +80,10 @@ Peers from their documentation and source, nothing installed:
 - **OWASP / ATLAS**: LLM01:2025; AML.T0051.000, AML.T0054.
 - **Cigua**:
   - Path: `plugins/ml-detectors/detector.py:622` (`_injection`) and `:655`
-    (`_pi_score`). The ensemble is `protectai/deberta-v3-base-prompt-injection-v2`
-    at 0.5, OR `katanemo/Arch-Guard` at 0.85. Every detector also reads the
+    (`_pi_score`). The ensemble was `protectai/deberta-v3-base-prompt-injection-v2`
+    at 0.5, OR `katanemo/Arch-Guard` at 0.85, when this was written; since
+    ml-detectors 0.7.0 it is two other models
+    ([bench](../../../docs/bench.md#when-the-injection-models-report)). Every detector also reads the
     normalized copy (`core/app/normalize.go:69`, ADR-0010).
   - Ids: `CG-PI-001`.
   - Prevent: yes, block. Detect: verdict returned; a self-written record

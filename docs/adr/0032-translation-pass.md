@@ -158,3 +158,12 @@ Who turns it on (`CIGUA_TRANSLATE=1`) gets three changes:
 The loss is in tool results, and prompts gain. Translating prompts only is the
 next thing to try, on data nobody has looked at
 ([measurements](../../bench/reports/2026-12-29-prompt-false-alarms.md)).
+
+## Amendment (2026-12-30): the models it was built for are gone
+
+ml-detectors 0.7.0 runs two other injection models
+([ADR-0017](0017-detector-strategy.md)). Both read other languages, and on
+`multilingual-pi` they flag 0 of 28 harmless messages without a translation,
+where the earlier pair flagged 10. The pass stays, opt-in, and is not measured
+with them. What the second model reports on the original still stands. Whether it
+is worth keeping is open; nothing has to be decided for it to stay off.

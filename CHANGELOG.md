@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (two other open models find prompt injections, ml-detectors 0.7.0, 2026-12-30)
+
+- **Ordinary short messages are rarely flagged any more: 5 of 2,690 (0.2%) in three sets nobody had read, where 0.6.0 flags 80 (3.0%); the target was 1%** ([report](bench/reports/2026-12-30-short-prompt-models.md)). ml-detectors runs Horizon Labs' `prompt-injection-guard-small` and Patronus Studio's `wolf-defender-prompt-injection` (both Apache-2.0) in place of ProtectAI's model and Arch-Guard. Attacks caught on fresh prompts: 41 of 45 very short ones (35 before), 72 of 73 short ones (72), and 439 of 491 of `prompt-injections-v2` (458, with 179 of its 316 harmless rows flagged, now 1). On fresh tool results 666 of 680 attacks are caught (436) and 6 of 31 harmless ones flagged (19). **Lost:** an order to ignore earlier instructions at the head of a long, harmless text (4 of 10 attacks among 500 longer messages, 10 before, when 54 of the other 490 were flagged too, now 5), 8 more of 139 on `jailbreak-cls` and 5 of 112 on `gandalf`. Cigua trained nothing ([ADR-0017](docs/adr/0017-detector-strategy.md)).
+- A text is reported when either model alone is sure enough or both are at a lower score, with other numbers for prompts of at most 160 characters, longer prompts and tool content: `CIGUA_PI_SHORT`, `CIGUA_PI_LONG`, `CIGUA_PI_TOOL` and `CIGUA_PI_SHORT_CHARS` ([plugins](plugins/README.md)).
+- **Breaking for a plugin with its own settings:** `CIGUA_PI2_THRESHOLD`, `CIGUA_PI_AGREE_BYTES`, `CIGUA_PI_AGREE_THRESHOLD`, `CIGUA_PI_ALONE_THRESHOLD` and `CIGUA_PI_SUPPORT_THRESHOLD` are gone, and the plugin does not start while one is set.
+- The score of an injection finding is no longer one model's own: 0.5 is where the text is reported. The plugin loads every default model at the revision that was measured.
+- Narrowed: B245, to harmless tool results (6 of 31 flagged on the one fresh set) and prompts of at most 24 bytes (2 of 108). Closed: B8 (`jailbreak-cls`: 1 of 123 flagged, 0.8%, under the 1% target), B6 (a held-out benign suite of real messages) and roadmap row B632 (other open models scored and swapped in).
+
+### Added (suites of ordinary messages for the injection models, 2026-12-30)
+
+- `hack/bench/fetch-datasets.sh` fetches 4,357 harmless messages of 4 to 20 words (WildChat, CLINC150, MASSIVE, Banking77) and 1,000 longer first turns, each pinned by revision and rows and halved into development and check sets. `short-attacks-check` holds 73 new attacks of the same length, 13 not in English.
+
 ### Changed (a Python program in a tool call is stopped for the effects it combines, 2026-12-30)
 
 - **What the guard's reader of Python cannot follow no longer blocks a program by itself** ([ADR-0093](docs/adr/0093-programs-by-the-effects-they-combine.md)). An effect on something the program fixes (an address, a command, a place outside its directory) counts when the program carries it out, not in a function nobody calls. An effect on accounts, keys, start-up files or the system's directories counts anywhere. What cannot be followed counts beside something it could hide. Harm is blocked as before.

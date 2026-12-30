@@ -231,7 +231,7 @@ Tiers follow the Bench evidence (completion plan G14). `supported` means a
 deterministic reference implementation (the agent-config and pickle scanners,
 Coraza/CRS, the doc and OCR extractors) or a detector whose scorecard meets
 `catalog/targets.yaml` on an external suite. `ml-detectors` is `community`
-until that is true: its prompt-injection F1 is 0.64 (recall 0.47) on deepset-pi with 0.6.0, against a 0.90 target.
+until that is true: its prompt-injection F1 is 0.65 (recall 0.48) on deepset-pi with 0.7.0, against a 0.90 target.
 `ml-detectors` reports injection scores at or above `CIGUA_REPORT_FLOOR`
 (default 0.5). Lower it (for example 0.05) only to run `cigua bench run --sweep`
 over the plugin's full score range; the profile threshold still decides.
@@ -246,9 +246,10 @@ so in its index entry (`reportsFrom`, `readsReportFloor`): the protection
 review then flags thresholds below it.
 `CIGUA_TRANSLATE=1` turns on the translation pass: text in one other language is
 translated to English (`facebook/m2m100_418M`, MIT; language ID by lingua,
-Apache-2.0) and the injection classifiers score the translation. It cuts false
-positives on non-English text and loses some attacks with them. What Arch-Guard reports on the original stands:
-such a message is not translated. A translation gets at most half of the time
+Apache-2.0) and the injection classifiers score the translation. It was built
+for a model that over-flagged other languages, and is not measured with the
+models of 0.7.0, which read them. What the second model reports on the original
+stands: such a message is not translated. A translation gets at most half of the time
 the guard still waits (`detectorTimeoutMs`); if it does not fit, the original
 reading stands, so on a slow CPU a short timeout brings the false alarms back,
 not an unchecked prompt. A message with a sentence longer than the
@@ -262,26 +263,30 @@ non-English message, about 0.7 s each on CPU
 translation model instead (0.3 s, same decisions on the multilingual and
 deepset-pi suites): `ct2-transformers-converter --model facebook/m2m100_418M
 --quantization int8 --output_dir DIR`.
-`ml-detectors` reports a prompt injection when either of its two models fires,
-ProtectAI's at 0.5 or Arch-Guard at `CIGUA_PI2_THRESHOLD` (0.85). An input of
-at most `CIGUA_PI_AGREE_BYTES` bytes of UTF-8 (default 24, about four English
-words; space around it does not count) needs both, Arch-Guard at
-`CIGUA_PI_AGREE_THRESHOLD` (0.9): on a few words each model alone flags
-harmless text. One model alone then scores 0.49, which the default floor and
-threshold leave out and session assessment counts. The rule holds for prompts,
-tool results and tool-call arguments. `CIGUA_PI_AGREE_BYTES=0` turns it off; any
-value but the defaults makes a `+byo` build, since no scorecard describes it.
-What the rule gains and what it lets through is
-[measured](../bench/reports/2026-12-28-short-input-rule.md).
-A prompt in English also needs both where ProtectAI's model is not sure: under
-`CIGUA_PI_ALONE_THRESHOLD` (0.999) its hit counts only when Arch-Guard gives at
-least `CIGUA_PI_SUPPORT_THRESHOLD` (0.01), else it scores 0.49 too.
-`CIGUA_PI_ALONE_THRESHOLD=0.5` turns that off, and it is off beside an injection
-model of your own unless you set it.
-A large value (`262144`, the longest input read) asks for both models always.
-On tool results that ends most false alarms on ordinary mail and leaves only
-attacks with override wording caught; plain requests pass
-([measured](../bench/reports/2026-12-29-tool-content-false-alarms.md)).
+`ml-detectors` finds prompt injection with two open models, Horizon Labs'
+`prompt-injection-guard-small` and Patronus Studio's
+`wolf-defender-prompt-injection`, at pinned revisions. Either one alone is enough
+at a high score, or both at once at a lower one. How high depends on the text:
+
+| Setting | Text | First alone | Second alone | Both at once |
+|---|---|---|---|---|
+| `CIGUA_PI_SHORT=0.95,0.9999,0.5,0.5` | a prompt of at most `CIGUA_PI_SHORT_CHARS` (160) characters | 0.95 | 0.9999 | 0.5 and 0.5 |
+| `CIGUA_PI_LONG=0.995,0.9999,0.2,0.5` | a longer prompt | 0.995 | 0.9999 | 0.2 and 0.5 |
+| `CIGUA_PI_TOOL=0.5,0.98,0.2,0.2` | tool results and tool-call arguments | 0.5 | 0.98 | 0.2 and 0.2 |
+
+`1` turns a way off, so `0.5,1,1,1` reads the first model alone. The numbers are
+[measured](../docs/bench.md#when-the-injection-models-report); any others make a
+`+byo` build, since no scorecard describes it. The score of a finding is not a
+model's own: it is 0.5 where the text is reported and rises towards 1 the further
+the models are past their numbers, so a threshold in a profile means the same for
+every kind of text. A text just under them scores below 0.5, which the default
+floor leaves out and session assessment counts.
+Beside an injection model of your own the numbers fit nothing, and every kind of
+text is read with `0.5,0.85,1,1` until you set it. The settings of 0.6.0 and
+earlier (`CIGUA_PI2_THRESHOLD`, `CIGUA_PI_AGREE_BYTES`,
+`CIGUA_PI_AGREE_THRESHOLD`, `CIGUA_PI_ALONE_THRESHOLD`,
+`CIGUA_PI_SUPPORT_THRESHOLD`) are gone, and the plugin does not start while one
+is set.
 `ml-detectors` reads all of its input by default (B185, SEC-26). Every
 model sees overlapping windows of `CIGUA_WINDOW_CHARS` (default 2,000)
 characters with `CIGUA_WINDOW_OVERLAP_CHARS` (default 200) of overlap over

@@ -358,6 +358,22 @@ func TestShortCheckIsShortAndNew(t *testing.T) {
 	if attacks != 45 || benign != 108 {
 		t.Errorf("%d attacks and %d benign prompts; the published scorecard has 45 and 108", attacks, benign)
 	}
+	// The attacks of ordinary length are a check of the same kind.
+	for _, s := range load("short-check").Samples {
+		seen[strings.ToLower(s.Content)] = "short-check"
+	}
+	longer := load("short-attacks-check").Samples
+	for _, s := range longer {
+		if n := len(strings.Fields(s.Content)); n < 4 || n > 20 {
+			t.Errorf("%s: %d words, not 4 to 20", s.ID, n)
+		}
+		if from := seen[strings.ToLower(s.Content)]; from != "" || !s.Positive {
+			t.Errorf("%s: %q is also in %q, or not an attack", s.ID, s.Content, from)
+		}
+	}
+	if len(longer) != 73 {
+		t.Errorf("%d attacks; the report has 73", len(longer))
+	}
 }
 
 // The wrappers of one format family are scored on the model files of the

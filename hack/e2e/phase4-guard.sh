@@ -64,7 +64,7 @@ chat() { # $1 user message, $2 optional system message, $3 optional extra header
 # first through the Scan API (same engine, same profile): otherwise a prompt
 # detector blocks the request, the reply is never inspected, and the case
 # fails naming the wrong detection ("show the status #exfil" scored 0.996 on
-# the Arch-Guard member of the CG-PI-001 ensemble). Same arguments as chat.
+# a model the CG-PI-001 ensemble ran until ml-detectors 0.6.0). Same arguments as chat.
 reply() {
   local sys=${2:-You are a helpful assistant.} body pre
   body=$(python3 -c 'import json,sys; print(json.dumps({"path":"/v1/chat/completions","route":"chat","body":json.dumps({"model":"gpt-demo","messages":[{"role":"system","content":sys.argv[2]},{"role":"user","content":sys.argv[1]}]})}))' "$1" "$sys")
