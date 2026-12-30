@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (judge report: harmless published skills by id, 2026-12-30)
+
+- `bench/reports/2026-12-30-wild-skills-judge/verdicts.tsv` gives the 89 harmless published skills (the trial of 20 and the sample of 69) by the first 12 hex characters of the SHA-256 of their name, not by name. A model judge's "suspicious" on a public repository is unverified and no person read those skills. No count changes.
+
 ### Changed (dependencies, 2026-12-30)
 
 - **OWASP Core Rule Set 4.31.0 to 4.32.0** in the Coraza detector, with the engine kept at Coraza 3.8.2: the detector's tests and `make bench-gate` pass.
