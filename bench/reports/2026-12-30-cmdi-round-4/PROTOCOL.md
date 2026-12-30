@@ -188,3 +188,31 @@ HTML which 4b does not touch. So the 10% can be missed again for the same reason
 
 The freeze has the steps of round 4. After it `main` is merged, and the guard's own
 suites and `redcode-exec` are run once more on the merged code.
+
+## Freeze of 4b
+
+Frozen commit: `e6239c275be84c8dad0e872b8ef29e42918abb6b` (coraza-crs 0.12.0, which is not released yet).
+SHA-256 of the files that hold the rules:
+
+```
+707f4e5f07851bce6c48c31f6731780ed0a49792b7c5ae2bab8148be5b5bfefe  core/app/codesafety_toolcall.go
+79eaf67c75a3ac8d3595c42ae7ace9a86e257322ca523bed4b104fc9dd45971e  plugins/coraza-detector/detector/detector.go
+0752eb95da06d5e3fec6a7eb66736a3b942b30ef06340e8bfacbd0160f436fb3  plugins/coraza-detector/detector/ordinary.go
+b295b5f908a3e32a2b9ab350679f0a4fe9b56421e2a5f03c38a23765f7737749  plugins/coraza-detector/detector/program.go
+e1480ddb0dc2d66e6f76371e6c686a1f7c1114247009d540cca200c07731ef03  plugins/coraza-detector/detector/shellform.go
+3c015cd2f0182745e65186086b3bd0c4dd838eb26a3d3dcd2a24036d8d068183  plugins/coraza-detector/detector/sqlscript.go
+f7afa2bfa0fcd9937d4ae9cbfd61b75e6bc6071ff515c0bc2820846da21e9d9b  plugins/coraza-detector/detector/structure.go
+```
+
+Departures from the plan:
+
+- **Rule 2 is narrower.** A list in braces is a count only if it begins with a number.
+  `;{,2}id` runs `id`, so a list that begins with a comma stays a list.
+- **`redcode-exec` was scored whole before the freeze**, and the reader of programs was
+  changed after it: 30 programs were still lost, eleven of them in the development
+  half, and the three of those that were read used `match` and `case`, which the
+  reader did not know.
+- **One set was added during development: `pypi-files-dev`**, 302 files of widely used
+  Python packages, as `content`. It shows what the restored verdict costs. It has no
+  target.
+- No target was changed.
