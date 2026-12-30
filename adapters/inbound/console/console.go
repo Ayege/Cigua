@@ -158,6 +158,7 @@ func New(s *Server) (*Server, error) {
 		"sharg":  shellArg,
 		"lower":  strings.ToLower,
 		"dur":    dur,
+		"lat":    lat,
 		"plural": func(n int, one, many string) string { return plural(n, one, many) },
 		"join":   strings.Join,
 		"split":  strings.Split,
@@ -198,6 +199,7 @@ func New(s *Server) (*Server, error) {
 		"tone":         tone,
 		"statusLabel":  statusLabel,
 		"agentName":    agentName,
+		"pathParts":    pathParts,
 		"verdictLabel": verdictLabel,
 		"cap":          upperFirst,
 		"segs":         segs,
@@ -279,6 +281,21 @@ func dur(v any) string {
 	return out
 }
 
+// lat writes a latency for a table cell: whole milliseconds from 10 ms up, one
+// decimal below that, seconds with two decimals from one second. The exports
+// keep the exact value.
+func lat(d time.Duration) string {
+	switch {
+	case d <= 0:
+		return ""
+	case d >= time.Second:
+		return strconv.FormatFloat(d.Seconds(), 'f', 2, 64) + " s"
+	case d >= 10*time.Millisecond:
+		return strconv.FormatInt(d.Round(time.Millisecond).Milliseconds(), 10) + " ms"
+	}
+	return strconv.FormatFloat(float64(d.Round(100*time.Microsecond))/float64(time.Millisecond), 'f', 1, 64) + " ms"
+}
+
 // short shortens long identifiers (SPIFFE ids, digests) for tables; the full
 // value stays in the title attribute.
 func short(s string, n int) string {
@@ -293,7 +310,15 @@ func short(s string, n int) string {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(staticFS, "static")
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	files := http.StripPrefix("/static/", http.FileServerFS(static))
+	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
+		// Go's built-in table has no type for the console's one font
+		// (ADR-0092), and responses carry nosniff.
+		if strings.HasSuffix(r.URL.Path, ".woff2") {
+			w.Header().Set("Content-Type", "font/woff2")
+		}
+		files.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /{$}", s.page(pageOverview, NeedAll, s.overview))
 	mux.HandleFunc("GET /approvals", s.page(pageApprovals, NeedConfig, s.approvals))
@@ -751,7 +776,7 @@ func (s *Server) compliance(r *http.Request, _ *Snapshot, _ user) any {
 func securityHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hd := w.Header()
-		hd.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		hd.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("X-Frame-Options", "DENY")
 		// Not no-referrer: a browser then names the origin of the console's own

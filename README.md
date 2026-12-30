@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo.svg" alt="Cigua" width="420">
+  <img src="docs/assets/logo.svg" alt="Cigua: a royal-palm frond with a palmchat on it" width="300">
 </picture>
 
 ### An open-source supply-chain scanner for AI agents
@@ -501,7 +501,7 @@ The scanners' own limits are in [known gaps](#known-gaps).
 |---|---|
 | [Runtime guard](docs/runtime-guard.md) | Inspects LLM and tool traffic as a proxy, behind Envoy Gateway or through an API. Detectors are plugins |
 | [Agent flow control](docs/agent-security.md) | Rules on which data may reach which tool call, with tool allowlists, approvals and a kill switch |
-| [Web console](docs/console.md) | Approvals, findings, coverage and evidence in a browser (`cigua ui`) |
+| [Web console](docs/console.md) | Approvals, findings, coverage and evidence in a browser (`cigua ui`), light by default with a dark theme |
 | [Operator and Helm chart](docs/install.md#on-kubernetes) | Kubernetes install, custom resources and admission policies |
 | [Red teaming](docs/red-teaming.md) | Attack campaigns against an LLM or agent endpoint, with a risk score and a pull-request gate |
 | [Inventory and posture](docs/inventory-posture.md) | Lists the AI assets in code, clusters and clouds, and checks them against rules |
@@ -758,4 +758,5 @@ The name Cigua and its logo are not licensed by either license.
 
 *Cigua* is named after the *cigua palmera* (palmchat), the national bird of
 the Dominican Republic. Palmchats live in communities that build one shared
-nest in the royal palm. See the [brand guide](docs/brand.md).
+nest in the royal palm. The logo is a royal-palm frond with one perched on it. See the
+[brand guide](docs/brand.md).

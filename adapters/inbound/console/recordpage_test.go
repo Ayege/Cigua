@@ -135,6 +135,11 @@ func TestApprovalReasonsAsAList(t *testing.T) {
 	if !strings.Contains(b, `<ul class="why-list"><li>tool billing/refund requires approval</li></ul>`) {
 		t.Fatal("a single reason is one line of the list")
 	}
+	// The reason is the first thing an approver needs, so it is on the card
+	// under its heading and not behind a click.
+	if !strings.Contains(b, `Why was this held?</h4><div class="held">`) || strings.Contains(b, `<details class="why"`) {
+		t.Fatal("the reasons must show without opening anything")
+	}
 	if !strings.Contains(b, "No detail recorded.") {
 		t.Fatal("an approval that kept no detail says so")
 	}

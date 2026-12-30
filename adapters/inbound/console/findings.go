@@ -39,7 +39,7 @@ type FindingsPage struct {
 func (p FindingsPage) ColCount() int {
 	n := 2
 	for _, c := range p.Cols {
-		if c.On {
+		if c.On && (c.Key != colAsset || !p.ByDetection()) {
 			n++
 		}
 	}
@@ -78,7 +78,10 @@ type FindingRow struct {
 // FindingGroup is a run of rows under one heading.
 type FindingGroup struct {
 	Label string
-	Rows  []FindingRow
+	// ID and Severity are set when the rows are grouped by detection: the
+	// detection's id and the highest severity among its rows.
+	ID, Severity string
+	Rows         []FindingRow
 }
 
 // ColumnOpt is an optional column of the findings table.
@@ -93,6 +96,10 @@ type ColumnOpt struct {
 const (
 	colAsset   = "asset"
 	colVerdict = "verdict"
+	// groupNone is ?group=none: one flat list. Without the parameter the
+	// list is grouped by detection, so one detection that fired on twenty
+	// files is one heading and not twenty rows with the same title.
+	groupNone = "none"
 )
 
 var findingCols = []ColumnOpt{{Key: colAsset, Label: "Asset"}, {Key: colVerdict, Label: "Verdict"}, {Key: "source", Label: "Source"}, {Key: "age", Label: "Age"}}
@@ -204,7 +211,7 @@ func (s *Server) findingTitle(id string) string {
 
 func (s *Server) buildFindings(r *http.Request, sv SearchView) FindingsPage {
 	q := r.URL.Query()
-	p := FindingsPage{SearchView: sv, Group: q.Get("group"), Compact: q.Get("density") == "compact", Show: map[string]bool{}}
+	p := FindingsPage{SearchView: sv, Group: findingGroup(q), Compact: q.Get("density") == "compact", Show: map[string]bool{}}
 	// The page's own links drop the panel, the paging and the custom dates.
 	p.Bar = s.queryBar("/findings", sv, q, findingTabs, []string{"view", "cols", "density", "group"}, keySeverity)
 	p.Bar.Noun, p.Bar.NounOne, p.Bar.Placeholder = "findings", evFinding, "Search findings, or type severity:high"
@@ -222,13 +229,17 @@ func (s *Server) buildFindings(r *http.Request, sv SearchView) FindingsPage {
 		p.Show[c.Key] = c.On
 		p.Cols = append(p.Cols, c)
 	}
-	p.GroupOpts = []Option{{Value: "", Label: "None"}, {Value: keySeverity, Label: filterLabels[keySeverity]}, {Value: fieldDetection, Label: "Detection"},
+	p.GroupOpts = []Option{{Value: groupNone, Label: "None"}, {Value: keySeverity, Label: filterLabels[keySeverity]}, {Value: fieldDetection, Label: "Detection"},
 		{Value: colAsset, Label: "Asset"}, {Value: colVerdict, Label: "Verdict"}}
 	for i := range p.GroupOpts {
 		p.GroupOpts[i].Selected = p.GroupOpts[i].Value == p.Group
 	}
 	p.Rows = s.findingRows(sv, q, base, time.Now())
 	p.Bar.Shown = len(p.Rows)
+	// Most severe first; the store's order (newest first) breaks ties.
+	sort.SliceStable(p.Rows, func(i, j int) bool {
+		return sevRank[sevKey(p.Rows[i].Severity)] > sevRank[sevKey(p.Rows[j].Severity)]
+	})
 	p.Groups = groupFindings(p.Rows, p.Group)
 	p.Closed = "/findings" + qset(q, "open", "")
 	if m := stripTime(sv.Query); m != "" {
@@ -343,8 +354,42 @@ func withQuery(base, q url.Values) url.Values {
 	return v
 }
 
-// groupFindings groups rows by a column, keeping first-seen order (or
-// severity order for severity).
+// findingGroup is the grouping of the findings list: ?group= when it names
+// one, a flat list for ?group=none (and for the empty value older links
+// carry), and by detection when the parameter is absent.
+func findingGroup(q url.Values) string {
+	switch g := q.Get("group"); {
+	case !q.Has("group"):
+		return fieldDetection
+	case g == "" || g == groupNone:
+		return groupNone
+	default:
+		return g
+	}
+}
+
+// ByDetection reports whether the rows are grouped by detection. The heading
+// then carries the finding's title and id, and each row says where it is.
+func (p FindingsPage) ByDetection() bool { return p.Group == fieldDetection }
+
+// pathParts splits a location for display: the last segment (the last two
+// when the path is deep) is always shown whole, and the directories before
+// it give way first.
+func pathParts(s string) [2]string {
+	i := strings.LastIndex(s, "/")
+	if i <= 0 || i == len(s)-1 {
+		return [2]string{"", s}
+	}
+	if strings.Count(s, "/") > 2 {
+		if j := strings.LastIndex(s[:i], "/"); j > 0 {
+			i = j
+		}
+	}
+	return [2]string{s[:i+1], s[i+1:]}
+}
+
+// groupFindings groups rows by a column, keeping first-seen order. The rows
+// arrive most severe first, so groups are in the order of their worst row.
 func groupFindings(rows []FindingRow, by string) []FindingGroup {
 	key := map[string]func(FindingRow) string{
 		keySeverity:    func(f FindingRow) string { return sevLabel(f.Severity) },
@@ -367,6 +412,9 @@ func groupFindings(rows []FindingRow, by string) []FindingGroup {
 			i = len(out)
 			idx[k] = i
 			out = append(out, FindingGroup{Label: k})
+			if by == fieldDetection {
+				out[i].ID, out[i].Severity = f.Detection, f.Severity
+			}
 		}
 		out[i].Rows = append(out[i].Rows, f)
 	}

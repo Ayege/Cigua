@@ -55,8 +55,8 @@ shot() { # shot PAGE NAME: screenshot a console page into docs/assets/guides.
 }
 page() { curl -fsS -b "$WORK/jar" "$UI$1" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' ' '; }
 
-# docs/console.md shows console images at 900 px, so they are rendered 1280 px
-# wide (1440 for the wide Coverage table).
+# The README and docs/console.md show console images at 900 px, so they are
+# rendered 1280 px wide (1440 for the wide Coverage table).
 readme_shot() { # readme_shot LINK PAGE NAME WIDTH,HEIGHT [light]
   node hack/console-shot.mjs "$WORK/chrome-readme-$3" "$ROOT/docs/assets/console-$3.png" \
     "${4%,*}" "${4#*,}" "${5:-dark}" "$1" "$2"
@@ -177,11 +177,11 @@ step "9. check detectors, coverage and routes"
 OUT="$(page /detectors)"
 contains "Meets target $MEETS"
 contains "Not measured $NOTM"
-contains "CG-PI-002 Jailbreak attempt"
+contains "Jailbreak attempt CG-PI-002"
 shot detectors detectors
 
 OUT="$(page /routes)"
-contains "chat default LLM_CHAT MCP A2A $RMEET meet · $RDET rule-based · $RBELOW below · $RNOTM not measured Medium MCP without OAuth (mcpAuth)"
+contains "chat Profile default · carries LLM_CHAT, MCP, A2A $RMEET meet · $RDET rule-based · $RBELOW below · $RNOTM not measured Medium MCP without OAuth (mcpAuth)"
 OUT="$(page /routes/chat)"
 contains "MCP OAuth not set"
 

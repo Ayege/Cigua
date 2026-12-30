@@ -338,6 +338,38 @@ An audit of the exemptions below wrote skills that use each of them for a theft.
 - **A skill script that passed may now fail the gate.** Any comparison with the name of a key, such as `== "SOME_KEY"`, made every `.env` path in a skill script count as an ordinary use, so a script that reads the whole file and posts it was medium and passed. The comparison now counts only for the read it belongs to: a Python loop over the lines of the file that uses a line only under a test for a key the script names.
 - The same for the whole environment: `{**os.environ, 'x': a == 'SOME_KEY'}`, or such a comparison as the first statement of a loop over the environment, hid the finding "sends the whole environment to another host". Only a filter on the variable's own name does so now, in Python and JavaScript.
 - A path given to two names at once (`P = Q = '.env'`) is followed through both.
+### Changed (the console is easier to read, 2026-12-29)
+
+- Console text is larger: body text is 16 px and the smallest text is 14 px (was 15 and 13), with a little more letter and word spacing. Secondary text is darker in the light theme and brighter in the dark theme, and older scorecard rows are no longer dimmed by opacity ([ADR-0092](docs/adr/0092-console-palm-canopy-look-and-one-embedded-font.md), items 6, 13 and 14).
+- Compliance lists its controls instead of putting them in a table: status, title and id on one line, then one line per gap. "Generated" and "Signed" are a label and value pair.
+- Label and value rows on the agent, route, detection, campaign and Settings pages share one label column, and labels start with a capital. A heading's note sits under the heading.
+- The risks of a policy or route show the level in its own column, the sentence beside it and the fix under it.
+- In the dark theme, panels and tables are a near-neutral night tone instead of green, so rows of text no longer sit on a green field; the green stays in the navigation and the page background.
+- The not-measured mark is three streaks and no longer reads as punctuation. Supply chain shows it with "Not measured" at reading size in its summary row.
+- Routes is a list: each route's name, profile, protocols and coverage on one line, then every risk in full on its own line. No risk is cut.
+- A note that does not fit a table cell is one line under its row: an audit entry's detail, the reason a measurement on a detection's page misses or was not measured, and "not normalized" on Benchmarks. No cell on these pages wraps or is cut at 1280 px.
+- Benchmarks shows latency in whole milliseconds from 10 ms up ("212 ms / 481 ms"), with the exact values in the title and in the exports; its headers are "Meet target" and "p50 / p95". Names there are no longer cut. A value in a table is plain text, not a pill.
+- The README shows the console's Overview (light and dark) and Findings pages. The Threat intel image in `docs/console.md` is rendered again in the new look.
+
+### Changed (the console's look is Palm canopy, 2026-12-29)
+
+- The built-in console has a new look ([ADR-0092](docs/adr/0092-console-palm-canopy-look-and-one-embedded-font.md)): royal-palm navigation around a cream work area with white panels, light by default, and a palm-night dark theme chosen by the system setting. The top of each page carries the shadow of a frond.
+- Text is set in Plus Jakarta Sans, embedded in the binary (23 KB, SIL Open Font License). The console's Content-Security-Policy gains `font-src 'self'`; nothing else in it changes. Sizes are 14, 16, 18, 26 and 40 px, with no text under 14 px and no uppercase labels.
+- A severity or status now colors its icon only; the word stays in the text color.
+- "Rule-based" is teal with its own icon on every page and in the Overview's coverage meter. It was the same green as "Meets target", which alone is measured.
+- "Not measured" is drawn as slanted streaks in meters and legends, so it cannot be read as zero.
+- On Approvals, "Why was this held?" shows the guard's reasons on the card without a click.
+- The Overview's setup strip stays on one line down to 1280 px, and the role tooltip no longer widens the page on small screens.
+- The Overview's Needs attention opens with one sentence ("1 thing needs you now, and 4 more can wait. Work from the top.") and numbers its items. When nothing needs anyone, a small palmchat sits beside the all-clear line.
+- Findings are listed most severe first and grouped by detection: one heading per detection with its severity, title, id and count, and one row per place it was found. `?group=none` (Display, Group by, None) gives the flat list. A long path keeps its file name whole and shortens the directories.
+- Every table has at most six columns. Coverage shows Detection (with its id), Severity, Status, Run by, F1 and FPR; Recall is in the F1 cell's title and on the detection's page. The route page shows "F1 / FPR" in one column. Inventory shows the namespace before the name. The audit log shows the hash beside the entry number. Benchmarks moves its notes beside the run.
+- Routes shows a route's risks on one line, most severe first; the full text is in the title and on the route's page. Its rule-based count is teal, not green.
+- The counts above a list are one row of figures divided by hairlines instead of boxes.
+- A missing score is drawn as the streak mark ("Not measured"), not a dash.
+
+### Changed (a new logo, 2026-12-29)
+
+- The logo is now one arching royal-palm frond with a small palmchat perched on it, in royal palm on light backgrounds and cream on dark ones, beside the word "cigua" in lowercase, drawn as outlines in Fraunces SemiBold. It replaces the shield with a gradient. The files keep their names (`docs/assets/logo.svg`, `logo-dark.svg`, `docs/assets/brand/mark.svg` and the console's `static/logo.svg`, `logo-dark.svg`, `mark.svg`), so the README and the console show it without other changes. `docs/brand.md` has the new rules.
 
 ### Changed (the cosign pins of Kyverno and SPIRE at the first release, 2026-12-29)
 
