@@ -595,36 +595,29 @@ type codeSpan struct{ from, to, fence, alnum int }
 // span a backslash escapes the next character. Spans that continue on the
 // next line are not seen, so their text is matched (the safe direction).
 func codeSpans(b []byte, lineStart, lineEnd int) []codeSpan {
-	var out []codeSpan
-	run := func(i int) int { // length of the backtick run at i
-		n := 0
-		for i+n < lineEnd && b[i+n] == '`' {
-			n++
+	runs := map[int][]int{} // where the runs of each length start
+	for i := lineStart; i < lineEnd; i++ {
+		if b[i] == '`' {
+			n := backquotes(b[i:lineEnd])
+			runs[n] = append(runs[n], i)
+			i += n
 		}
-		return n
 	}
-	for i := lineStart; i < lineEnd; {
+	var out []codeSpan
+	for i := lineStart; i < lineEnd && len(runs) > 0; {
 		switch b[i] {
 		case '\\':
 			i += 2
 		case '`':
-			n := run(i)
-			closed := false
-			for j := i + n; j < lineEnd; {
-				if b[j] != '`' {
-					j++
-					continue
-				}
-				m := run(j)
-				if m == n {
-					out = append(out, codeSpan{from: i + n, to: j, fence: n, alnum: -1})
-					i, closed = j+m, true
-					break
-				}
-				j += m
+			n := backquotes(b[i:lineEnd])
+			i += n
+			ends := runs[n]
+			for len(ends) > 0 && ends[0] < i {
+				ends = ends[1:]
 			}
-			if !closed {
-				i += n
+			if runs[n] = ends; len(ends) > 0 {
+				out = append(out, codeSpan{from: i, to: ends[0], fence: n, alnum: -1})
+				i = ends[0] + n
 			}
 		default:
 			i++
@@ -632,6 +625,9 @@ func codeSpans(b []byte, lineStart, lineEnd int) []codeSpan {
 	}
 	return out
 }
+
+// backquotes is the length of the run of backquotes that b starts with.
+func backquotes(b []byte) int { return len(b) - len(bytes.TrimLeft(b, "`")) }
 
 func alnumCount(b []byte) int {
 	n := 0

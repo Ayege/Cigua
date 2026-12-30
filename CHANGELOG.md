@@ -10,6 +10,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The skill check puts back the line breaks that a `SKILL.md` or a document of a skill lost** before its rules read it: front matter, headings, items, table rows, comments, blocks of code and the statements in them. On one line the rules saw no block of code, and the whole text was one paragraph whose words made up orders that nobody gave. MalSkillBench's development half with the white space of `SKILL.md` collapsed: code attacks in `SKILL.md` alone caught 23 to 103 of 141, safe skills flagged 208 to 107 of 1,962. As released both stay at 101. What is still not read is in [known gaps](docs/known-gaps.md); threat T329.
 - A block of code that opens after other text on its line (`- ```bash`, `Run this: ```bash`) or has a command beside its language is read as code too, and a lone carriage return, a form feed and Unicode's line separators end a line.
 - A finding still has the line of the text as written, so on a file of one line it is line 1.
+- **A command in backquotes is found after a short code span.** After a span of fewer than 12 characters (`` `sh` ``) or more than 400 the text between two spans was taken for the code, and the next command was missed: "With `sh` installed, run `curl … && bash …`" gave no finding. The spans are now those of CommonMark, read in linear time.
 
 ### Added (wild skill test, set 2: ClawHub Security Signals, 2026-12-30)
 
