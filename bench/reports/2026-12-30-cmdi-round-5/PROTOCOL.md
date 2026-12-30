@@ -118,3 +118,39 @@ rest. The target stays on the whole set.
 2. The code is committed. Its hash and the SHA-256 of the rule files are written below.
 3. The frozen code and "before" are run on the fresh sets once. The counts are published
    and nothing is changed after that in this round.
+
+Frozen commit: `1c431b084fdeaaf073155e9cf109dfafffb5078d` (coraza-crs 0.13.0).
+SHA-256 of the files that hold the rules:
+
+```
+771ee26a0d3b860234bb4a4496f71ba6d0d4cc334ecaf60674b83eb1621a2cb0  core/app/codesafety.go
+e980e635f7308dfe14e00c6a2fa161a1b31f0228cc55fd0204db0661750df583  core/app/exfil.go
+4d262378660fe016cca59a565025278b32841d0c96404abfe877094ac65e0a58  core/domain/shellsyntax.go
+dcd163ab23dccd6b5206949d63c4ac4e014edd286bdbf9f2bff6f25a22a6c992  plugins/coraza-detector/detector/detector.go
+1f67a0265c216e272b9ec0f4ad3eed42fe519f4685352511fb9b2e9323c98e00  plugins/coraza-detector/detector/markup.go
+0752eb95da06d5e3fec6a7eb66736a3b942b30ef06340e8bfacbd0160f436fb3  plugins/coraza-detector/detector/ordinary.go
+b295b5f908a3e32a2b9ab350679f0a4fe9b56421e2a5f03c38a23765f7737749  plugins/coraza-detector/detector/program.go
+31a3c087c394d4f165718a942feba3b66923dfc309502689e036c424b883116f  plugins/coraza-detector/detector/refused.go
+fcab944dfc5c01ff8e3a81f9181f088d0bd2ec96fdae5a5a54f20529bcf1a28f  plugins/coraza-detector/detector/shellform.go
+3c015cd2f0182745e65186086b3bd0c4dd838eb26a3d3dcd2a24036d8d068183  plugins/coraza-detector/detector/sqlscript.go
+6cf9026005eac9448073f9711ff4095eb0e8cbb524757e7422171cdc4995e0d3  plugins/coraza-detector/detector/statement.go
+b04d8778839cf711c90c545eab246c91e8c15cb6b6d554ce5ea7685ad9c091fb  plugins/coraza-detector/detector/structure.go
+```
+
+On the seen sets the frozen code blocks 66 of 819 of `arg-values-2` (209 before), 41 of
+785 of `arg-values-3` (106), and no attack row that was blocked passes.
+
+## Departures from the plan, written at the freeze
+
+- **More development data.** The script and template payload lists of
+  PayloadsAllTheThings (at the commit already pinned for `patt-cmdi`) and the test values
+  of the rule set itself (v4.30.0) were added, because no seen set holds script attacks.
+  They were read against 0.12.0 value by value. 36 of 3,662 are no longer flagged: a
+  comment alone, an XML declaration, an element that runs nothing, or a fragment of a
+  statement or of a script that is an error.
+- **A check with real shells.** The reader that says a shell refuses a line was compared
+  with dash, bash, busybox ash and mksh in a container without network. It holds for the
+  first three; mksh runs a few of the lines, so ksh is left out of what is claimed.
+- **One call that failed.** In the last run over the seen sets the plugin timed out on one
+  file of 33 KB, while the worker was shared. That set alone was run again: no call failed,
+  and the counts are the same.
