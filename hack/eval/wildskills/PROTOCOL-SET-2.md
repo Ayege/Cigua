@@ -276,7 +276,7 @@ freeze.
 
 | | |
 |---|---|
-| Frozen head | to be filled in at the freeze |
+| Frozen head | `e5b6ca16ae788a91b51f8e05e6ea069c70284e33` |
 
 The script reads that line. It scans nothing while the line names no commit, or
 when the program it is given was built from another commit or from a changed
