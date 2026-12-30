@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """The one sealed run of ../malskillbench/PROTOCOL.md, "The sealed run", and its dry run on the development cases (stdlib only).
 
-    python3 -I sealed.py sealed OUT --cigua BIN --judge-frozen COMMIT --source ARCHIVE.zip --ids IDS --truth TRUTH.json
-                         --official EVAL.py [--names-reviewed SHA256] [--content-reviewed SHA256] [--jobs N]
+    python3 -I sealed.py sealed OUT --cigua BIN --preregistered BIN0 --judge-frozen COMMIT --source ARCHIVE.zip
+                         --ids IDS --truth TRUTH.json --official EVAL.py [--names-reviewed SHA256] [--content-reviewed SHA256] [--jobs N]
     python3 -I sealed.py dev OUT --cigua BIN --source DEV-DIR --ids IDS --truth TRUTH.json --official EVAL.py
-                         --commit ID --expect MACRO-F1 [--judge-frozen COMMIT] [the same options]
+                         --commit ID [--expect MACRO-F1] [--preregistered BIN0 --expect-preregistered MACRO-F1]
+                         [--judge-frozen COMMIT] [the same options]
 
 It writes no scoring of its own: the cases are staged and scanned by ../skill-judge/run.py (stage, release and
 the rules mode of run), the label-file list is labelfiles.py's, and the classes and metrics are score.py's. OUT is
@@ -13,10 +14,11 @@ then a staged set that the judge's run reads as it is.
 `sealed` stops before it touches the archive, the IDs or the labels unless the protocol's frozen line names the
 commit that BIN was built from with a clean tree and the SHA-256 of the rules of this checkout, the judge is frozen
 for the same files (the FROZEN.md of the commit --judge-frozen names that commit and the hashes of BIN and of the two
-plugins beside it), no result is committed, no scoring was started, and the process has no network. Both modes list the file names first
+plugins beside it), BIN0 and its plugins are the files of the protocol's preregistered line, no result is committed, no scoring was started, and the process has no network. Both modes list the file names first
 (OUT/labelfiles, OUT/listing.json) and stop with exit code 3 when a list waits for a person: the same command goes
 on from the staged set once it is given the SHA-256 of the lists that were read. The scan starts once: a run that
-was cut off is refused afterwards, and reported as cut off.
+was cut off is refused afterwards, and reported as cut off. Both programs scan every case before a label is read or
+a class is counted, so the result of neither can decide whether the other is run.
 """
 
 from __future__ import annotations
@@ -64,18 +66,39 @@ TRUTH_BLOB = "ffa8c08ef88b071dc58286acc3e49d6f86d7c323"
 SECTION = "## The sealed run"
 # The commit and the hash stand in one quoted note, so an unfilled note never takes a hash from the text below it.
 FROZEN = re.compile(r"^> Frozen: commit `([0-9a-f]{40})`(?:[^\n]|\n> )*?SHA-256 `([0-9a-f]{64})`", re.M)
+# The scanner that amendment 1 meant for these cases: its commit, and the files built from it, in the order of FILE_KEYS.
+PREREGISTERED = re.compile(r"^> Preregistered: commit `([0-9a-f]{40})`((?:[^\n]|\n> )*)", re.M)
+FILE_KEYS = ("cigua_sha256", "plugin_agent_config_scanner_sha256", "plugin_pickle_scanner_sha256")
+# The columns, each with the name of its run folder and what its files' names end in.
+RULES_RUN, PREREGISTERED_RUN = "rules", "rules-preregistered"
 WAITS = 3
 JUDGE_FROZEN = "hack/eval/skill-judge/FROZEN.md"
 
 
-def frozen_line(protocol: str) -> tuple[str, str]:
-    """(commit, SHA-256 of the rules) of the frozen line in the protocol's section on the sealed run."""
+def note(protocol: str, form: re.Pattern, what: str) -> tuple[str, str]:
+    """The two groups of the one note of this form in the protocol's section on the sealed run."""
     with open(protocol, encoding="utf-8") as f:
         parts = re.split(r"^(?=## )", f.read(), flags=re.M)
-    found = [m for p in parts if p.startswith(SECTION) for m in FROZEN.findall(p)]
+    found = [m for p in parts if p.startswith(SECTION) for m in form.findall(p)]
     if len(found) != 1:
-        raise SystemExit(f"the section \"{SECTION[3:]}\" of {protocol} holds {len(found)} filled frozen lines and needs one: nothing was opened")
+        raise SystemExit(f"the section \"{SECTION[3:]}\" of {protocol} holds {len(found)} filled {what} lines and needs one: nothing was opened")
     return found[0]
+
+
+def frozen_line(protocol: str) -> tuple[str, str]:
+    """(commit, SHA-256 of the rules) of the frozen line."""
+    return note(protocol, FROZEN, "frozen")
+
+
+def preregistered(protocol: str, facts: dict[str, str]) -> None:
+    """Stops unless these are the files that the preregistered line names."""
+    commit, rest = note(protocol, PREREGISTERED, "preregistered")
+    hashes = re.findall(r"`([0-9a-f]{64})`", rest)
+    if len(hashes) != len(FILE_KEYS):
+        raise SystemExit(f"the preregistered line names {len(hashes)} hashes and needs {len(FILE_KEYS)}: nothing was opened")
+    want = {"cigua_commit": commit, **dict(zip(FILE_KEYS, hashes))}
+    if (bad := judge.frozen_mismatches(want, facts, tuple(want))):
+        raise SystemExit("--preregistered is not the scanner of the preregistered line, so nothing was opened:\n  " + "\n  ".join(bad))
 
 
 def rules_sha256(rules: str) -> str:
@@ -118,7 +141,7 @@ def judge_frozen(commit: str, facts: dict[str, str]) -> None:
         raise SystemExit(f"the judge's FROZEN.md at {commit} names other files, so nothing was opened:\n  " + "\n  ".join(bad))
 
 
-def guard(cigua: str, judge_commit: str) -> None:
+def guard(cigua: str, first: str, judge_commit: str) -> None:
     """Every refusal of the sealed run that needs nothing of the sealed set."""
     commit, rules = frozen_line(PROTOCOL)
     facts = judge.binary_facts(cigua)
@@ -128,6 +151,7 @@ def guard(cigua: str, judge_commit: str) -> None:
     if (have := rules_sha256(RULES)) != rules:
         raise SystemExit(f"the rules of this checkout have SHA-256 {have} and the protocol froze {rules}: nothing was opened")
     judge_frozen(judge_commit, facts)
+    preregistered(PROTOCOL, judge.binary_facts(first))
     if (done := glob.glob(RESULTS)):
         raise SystemExit(f"a result of the sealed run is committed ({os.path.basename(done[0])}): it is scored once")
     if (nets := interfaces()):
@@ -223,14 +247,38 @@ def intervals(truth: dict[str, str], preds: dict[str, str], samples: int = 2000)
             "macro_f1": [f1[int(0.025 * len(f1))], f1[min(len(f1) - 1, int(0.975 * len(f1)))]]}
 
 
+def scan(out: str, cigua: str, name: str, jobs: int, names_reviewed: str | None) -> dict:
+    """One column's scan of the staged set; the facts of the program that made it."""
+    os.environ["XDG_CACHE_HOME"] = os.path.join(out, "cache", name)  # no feed or plug-in that this machine or the other program cached
+    return judge.run_cases(cigua, out, "rules", [], jobs=jobs, name=name, names_reviewed=names_reviewed)["cigua"]
+
+
+def scored(out: str, name: str, ids: list[str], truth: dict[str, str]) -> tuple[dict, dict[str, str], str]:
+    """(numbers, predictions, their file) of one column."""
+    end = name.removeprefix(RULES_RUN) + ".jsonl"
+    found, path = os.path.join(out, "findings" + end), os.path.join(out, "predictions" + end)
+    findings(os.path.join(out, "runs", name, "raw.jsonl"), found)
+    counts = score.predict(found, path, ids)
+    preds = score.load_predictions(path)
+    return {"predicted": counts, "metrics": score.metrics(truth, preds), "intervals": intervals(truth, preds)}, preds, path
+
+
+def paired(truth: dict[str, str], new: dict[str, str], old: dict[str, str]) -> dict:
+    """On the same cases: how many only one of the two scanners puts in the right class, with an exact McNemar test."""
+    a = sum(new.get(i) == t != old.get(i) for i, t in truth.items())
+    b = sum(old.get(i) == t != new.get(i) for i, t in truth.items())
+    return {"right_by_rules_only": a, "right_by_preregistered_only": b, "mcnemar_p": tables.mcnemar(a, b)}
+
+
 def run(a: argparse.Namespace) -> int:
     sealed = a.mode == "sealed"
     a.out, a.cigua, a.source, a.ids, a.truth, a.official = map(os.path.abspath, (a.out, a.cigua, a.source, a.ids, a.truth, a.official))
+    a.preregistered = a.preregistered and os.path.abspath(a.preregistered)
     marks = started(a.out, a.source) if sealed else started(a.out, a.source)[:1]
     if any(map(os.path.exists, marks)):
         raise SystemExit("a scoring was started before: it is not repeated, and one that was cut off is reported as cut off")
     if sealed:
-        guard(a.cigua, a.judge_frozen)
+        guard(a.cigua, a.preregistered, a.judge_frozen)
     else:
         facts = judge.binary_facts(a.cigua)
         if facts["cigua_commit"] != a.commit:
@@ -255,27 +303,31 @@ def run(a: argparse.Namespace) -> int:
         print("a person reads these lists first; then the same command with:\n  " + "\n  ".join(wait))
         return WAITS
 
-    os.environ["XDG_CACHE_HOME"] = os.path.join(a.out, "cache")  # no feed or plug-in that this machine cached
-    os.chdir(a.out)  # and no .cigua folder of the working directory
+    os.chdir(a.out)  # no .cigua folder of the working directory
     for mark in marks:
         with open(mark, "x", encoding="utf-8") as f:
             json.dump(judge.binary_facts(a.cigua), f, indent=2)
-    summary = judge.run_cases(a.cigua, a.out, "rules", [], jobs=a.jobs, names_reviewed=a.names_reviewed)
-    findings(os.path.join(a.out, "runs", "rules", "raw.jsonl"), os.path.join(a.out, "findings.jsonl"))
-    pred_path = os.path.join(a.out, "predictions.jsonl")
-    counts = score.predict(os.path.join(a.out, "findings.jsonl"), pred_path, ids)
+    programs = {RULES_RUN: a.cigua} | ({PREREGISTERED_RUN: a.preregistered} if a.preregistered else {})
+    facts = {name: scan(a.out, program, name, a.jobs, a.names_reviewed) for name, program in programs.items()}
     keep = set(ids)
     truth = {i: c for i, c in score.load_truth(a.truth).items() if i in keep}
-    preds = score.load_predictions(pred_path)
-    result = {"mode": a.mode, "cigua": summary["cigua"], "predicted": counts, "metrics": score.metrics(truth, preds), "intervals": intervals(truth, preds)}
+    columns = {name: scored(a.out, name, ids, truth) for name in programs}
+    result = {"mode": a.mode, "columns": {name: {"cigua": facts[name], **numbers} for name, (numbers, _, _) in columns.items()}}
+    if a.preregistered:
+        result["paired"] = paired(truth, columns[RULES_RUN][1], columns[PREREGISTERED_RUN][1])
     with open(os.path.join(a.out, "result.json"), "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2)
     print(json.dumps(result, indent=2))
-    official(a.official, a.truth, pred_path, a.ids, result["metrics"])
-    if not sealed and round(result["metrics"]["macro_f1"], 3) != a.expect:
-        print(f"macro F1 {result['metrics']['macro_f1']:.4f} is not the recorded {a.expect}")
-        return 1
-    return 0
+    for numbers, _, path in columns.values():
+        official(a.official, a.truth, path, a.ids, numbers["metrics"])
+    if sealed:
+        return 0
+    code = 0
+    for name, want in ((RULES_RUN, a.expect), (PREREGISTERED_RUN, a.expect_preregistered)):
+        if name in columns and want is not None and round(f1 := columns[name][0]["metrics"]["macro_f1"], 3) != want:
+            print(f"{name}: macro F1 {f1:.4f} is not the recorded {want}")
+            code = 1
+    return code
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -286,13 +338,15 @@ def main(argv: list[str] | None = None) -> int:
         s.add_argument("out")
         for flag in ("--cigua", "--source", "--ids", "--truth", "--official"):
             s.add_argument(flag, required=True)
+        s.add_argument("--preregistered", metavar="BIN0", required=mode == "sealed", help="the scanner that amendment 1 meant for these cases")
         s.add_argument("--judge-frozen", metavar="COMMIT", required=mode == "sealed", help="the commit that holds the judge's FROZEN.md")
         s.add_argument("--names-reviewed", metavar="SHA256", help="the SHA-256 of review_names.tsv, once a person has read it")
         s.add_argument("--content-reviewed", metavar="SHA256", help="the SHA-256 of review_content.tsv, once a person has read it")
         s.add_argument("--jobs", type=int, default=2)
         if mode == "dev":
-            s.add_argument("--commit", required=True, help="the commit whose recorded number is expected")
-            s.add_argument("--expect", type=float, required=True, help="that macro F1, to three places")
+            s.add_argument("--commit", required=True, help="the commit that BIN has to be built from")
+            s.add_argument("--expect", type=float, help="that macro F1, to three places; without it the number is new and is not compared")
+            s.add_argument("--expect-preregistered", type=float, help="the macro F1 recorded for BIN0")
     return run(ap.parse_args(argv))
 
 

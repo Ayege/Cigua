@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import score  # noqa: E402
 import sealed  # noqa: E402
 
-COMMIT = "a" * 40
+COMMIT, FIRST = "a" * 40, "9" * 40
 HIGH = json.dumps({"severity": "High", "message": "m", "unmapped": {"cigua": {"detection_id": "CG-SC-006"}}})
 # A program that names a commit, and reports a high finding for a case with the file bad.sh.
 CIGUA = """#!/bin/sh
@@ -60,8 +60,12 @@ class Sealed(unittest.TestCase):
         d = self.d = os.path.realpath(tmp.name)
         self.scanned = os.path.join(d, "scanned.txt")
         self.cigua = put(os.path.join(d, "bin", "cigua"), CIGUA % (COMMIT, self.scanned, HIGH), stat.S_IRWXU)
+        # the preregistered program finds nothing
+        self.first = put(os.path.join(d, "bin0", "cigua"), CIGUA % (FIRST, self.scanned, ""), stat.S_IRWXU)
         for name in ("cigua-agent-config-scanner", "cigua-pickle-scanner"):
             put(os.path.join(d, "bin", name), "made up\n")
+            put(os.path.join(d, "bin0", name), "made up, first\n")
+        self.first_facts = sealed.judge.binary_facts(self.first)
         put(os.path.join(d, "rules", "a.go"), "package a\n")
         put(os.path.join(d, "rules", "a_test.go"), "package a // not hashed\n")
         self.ids = put(os.path.join(d, "ids.txt"), "".join(c + "\n" for c in CASES))
@@ -105,15 +109,18 @@ class Sealed(unittest.TestCase):
             subprocess.run(git + args, check=True, capture_output=True)
         return subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
 
-    def freeze(self, commit: str, rules: str, section: str = "## The sealed run: made up") -> None:
+    def freeze(self, commit: str, rules: str, section: str = "## The sealed run: made up", **first: str) -> None:
+        f = self.first_facts | first
         put(os.path.join(self.d, "PROTOCOL.md"), f"## Another round\n\n> Frozen: commit `{'b' * 40}`. SHA-256 `{'c' * 64}`.\n\n{section}\n\n"
-            f"> Frozen: commit `{commit}`, on a day. The rules (`rules/*.go`,\n> joined) have SHA-256 `{rules}`.\n\nArchive: SHA-256 `{'d' * 64}`.\n")
+            f"> Frozen: commit `{commit}`, on a day. The rules (`rules/*.go`,\n> joined) have SHA-256 `{rules}`.\n\n"
+            f"> Preregistered: commit `{f['cigua_commit']}`, built once. SHA-256 of `cigua`\n> `{f['cigua_sha256']}`, of the two plugins\n"
+            f"> `{f['plugin_agent_config_scanner_sha256']}` and\n> `{f['plugin_pickle_scanner_sha256']}`.\n\nArchive: SHA-256 `{'d' * 64}`.\n")
 
     def go(self, *more: str, mode: str = "sealed", source: str | None = None) -> tuple[int, str]:
         text = io.StringIO()
         with contextlib.redirect_stdout(text):
             code = sealed.main([mode, self.out, "--cigua", self.cigua, "--source", source or self.archive, "--ids", self.ids,
-                                "--truth", self.truth, "--official", self.official, "--judge-frozen", self.judge, *more])
+                                "--truth", self.truth, "--official", self.official, "--judge-frozen", self.judge, "--preregistered", self.first, *more])
         return code, text.getvalue()
 
     def refused(self, why: str, *more: str, **kw) -> None:
@@ -134,10 +141,16 @@ class Sealed(unittest.TestCase):
         self.assertEqual(code, 0)
         with open(os.path.join(self.out, "result.json"), encoding="utf-8") as f:
             r = json.load(f)
-        self.assertEqual(r["predicted"], {"normal": 2, "malicious": 1})
-        self.assertAlmostEqual(r["metrics"]["macro_f1"], (2 / 3 + 0 + 1) / 3)
-        self.assertEqual(r["cigua"]["cigua_commit"], COMMIT)
-        self.assertEqual(len(r["intervals"]["macro_f1"]), 2)
+        new, old = r["columns"]["rules"], r["columns"]["rules-preregistered"]
+        self.assertEqual(new["predicted"], {"normal": 2, "malicious": 1})
+        self.assertAlmostEqual(new["metrics"]["macro_f1"], (2 / 3 + 0 + 1) / 3)
+        self.assertEqual((new["cigua"]["cigua_commit"], old["cigua"]["cigua_commit"]), (COMMIT, FIRST))
+        self.assertEqual(old["predicted"], {"normal": 3})
+        self.assertAlmostEqual(old["metrics"]["macro_f1"], (1 / 2 + 0 + 0) / 3)
+        self.assertEqual(r["paired"], {"right_by_rules_only": 1, "right_by_preregistered_only": 0, "mcnemar_p": 1.0})
+        self.assertEqual(len(new["intervals"]["macro_f1"]), 2)
+        for name in ("predictions.jsonl", "predictions-preregistered.jsonl"):
+            self.assertEqual(score.read_ids(self.ids), list(score.load_predictions(os.path.join(self.out, name))))
         with open(os.path.join(self.out, "stage.json"), encoding="utf-8") as f:
             self.assertTrue(json.load(f)["sealed"])  # the judge's run reads this set as the sealed one
         with open(os.path.join(self.out, "listing.json"), encoding="utf-8") as f:
@@ -147,6 +160,49 @@ class Sealed(unittest.TestCase):
         first, self.out = self.out, self.out + "-2"
         self.refused("not repeated")  # nor into another folder
         self.assertTrue(os.path.exists(first))
+
+    def test_no_label_is_read_before_both_programs_scanned_every_case(self):
+        real, seen = score.load_truth, []
+
+        def late(path):
+            with open(self.scanned, encoding="utf-8") as f:
+                seen.append(len(f.read().split()))
+            return real(path)
+
+        with mock.patch.object(score, "load_truth", late):
+            self.go()
+        self.assertEqual(seen, [2 * len(CASES)])
+
+    def test_a_second_scan_that_was_cut_off_prints_no_number_and_is_not_repeated(self):
+        real = sealed.judge.run_cases
+
+        def cut(cigua, *a, **kw):
+            if cigua == self.first:
+                raise KeyboardInterrupt
+            return real(cigua, *a, **kw)
+
+        text = io.StringIO()
+        with mock.patch.object(sealed.judge, "run_cases", cut), self.assertRaises(KeyboardInterrupt), contextlib.redirect_stdout(text):
+            sealed.main(["sealed", self.out, "--cigua", self.cigua, "--source", self.archive, "--ids", self.ids, "--truth", self.truth,
+                         "--official", self.official, "--judge-frozen", self.judge, "--preregistered", self.first])
+        self.assertNotIn("macro_f1", text.getvalue())
+        self.assertFalse(os.path.exists(os.path.join(self.out, "result.json")))
+        os.remove(self.scanned)
+        self.refused("cut off")
+
+    def test_another_preregistered_scanner_opens_nothing(self):
+        rules = hashlib.sha256(b"package a\n").hexdigest()
+        for key in ("cigua_sha256", "plugin_agent_config_scanner_sha256", "plugin_pickle_scanner_sha256"):
+            self.freeze(COMMIT, rules, **{key: "0" * 64})
+            self.refused(key)
+            self.assertFalse(os.path.exists(self.out), key)
+        self.freeze(COMMIT, rules, cigua_sha256="to be filled in")
+        self.refused("names 2 hashes")
+        self.freeze(COMMIT, rules, cigua_commit="to be filled in")
+        self.refused("0 filled preregistered lines")
+        self.freeze(COMMIT, rules)
+        self.first = self.cigua  # the frozen program in both columns
+        self.untouched("not the scanner of the preregistered line")
 
     def test_a_scoring_that_was_cut_off_is_not_repeated(self):
         with mock.patch.object(sealed.judge, "run_cases", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
@@ -245,19 +301,28 @@ class Sealed(unittest.TestCase):
         os.makedirs(self.out)
         self.refused("cut off")
 
-    def dev(self, expect: str, commit: str = COMMIT) -> tuple[int, str]:
+    def dev(self, expect: str, commit: str = COMMIT, first: str = "0.167") -> tuple[int, str]:
         source = os.path.join(self.d, "development")
         for c in CASES:
             put(os.path.join(source, c, "SKILL.md"), "made up\n")
         put(os.path.join(source, "case_00002", "bad.sh"), "made up\n")
-        return self.go("--commit", commit, "--expect", expect, mode="dev", source=source)
+        return self.go("--commit", commit, *(("--expect", expect) if expect else ()), "--expect-preregistered", first, mode="dev", source=source)
 
     def test_the_dry_run_compares_with_the_recorded_number(self):
-        self.assertEqual(self.dev("0.556")[0], 0)
+        self.assertEqual(self.dev("0.556", first="0.167")[0], 0)
         self.out += "-2"
-        code, text = self.dev("0.758")
+        code, text = self.dev("0.758", first="0.167")
         self.assertEqual(code, 1)
-        self.assertIn("is not the recorded 0.758", text)
+        self.assertIn("rules: macro F1 0.5556 is not the recorded 0.758", text)
+        self.out += "-3"
+        code, text = self.dev("0.556", first="0.758")
+        self.assertEqual(code, 1)
+        self.assertIn("rules-preregistered: macro F1 0.1667 is not the recorded 0.758", text)
+
+    def test_a_dry_run_without_a_recorded_number_compares_the_other_one(self):
+        self.assertEqual(self.dev("", first="0.167")[0], 0)
+        self.out += "-2"
+        self.assertEqual(self.dev("", first="0.758")[0], 1)
 
     def test_the_dry_run_refuses_another_commit_and_other_ids(self):
         with self.assertRaisesRegex(SystemExit, "was built from"):
