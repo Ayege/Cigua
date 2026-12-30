@@ -155,6 +155,9 @@ spec:
             {{- if .Values.guard.sessionHeader }}
             - -session-header={{ .Values.guard.sessionHeader }}
             {{- end }}
+            {{- if .Values.guard.sessionFromConnection }}
+            - -session-from-connection
+            {{- end }}
             {{- if .Values.guard.sessionKeysSecret }}
             - -session-keys=/var/run/cigua/session-keys
             {{- end }}

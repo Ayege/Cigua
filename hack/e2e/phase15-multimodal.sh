@@ -5,9 +5,11 @@
 # doc, OCR and ASR extractor plugins; the reference toy detector reads the
 # extracted text. Also scores the generated multimodal Bench suite.
 #
-# Needs: docker, go, uv, tesseract, java (Tika), ffmpeg + macOS `say` (audio,
-# optional), the Tika jar at $CIGUA_TIKA_JAR and the faster-whisper model at
-# $CIGUA_ASR_MODEL (see each plugin's README).
+# Needs: docker, go, uv, tesseract, java (Tika), the Tika jar at
+# $CIGUA_TIKA_JAR and, for audio, the faster-whisper model at
+# $CIGUA_ASR_MODEL (hack/e2e/media-fetch.sh gets both) and a speech tool:
+# macOS `say` with ffmpeg, or espeak-ng. Without them the audio check is
+# skipped, and fails with P15_REQUIRE_AUDIO=1.
 #
 # P15_CLUSTER=1 adds the G5 check on kind: the three extractor images are
 # deployed from the Helm chart with the cigua-plugins NetworkPolicy, pass
@@ -102,8 +104,10 @@ check_has "benign PDF passes" "200" "$(envoy pdf-benign | tail -1)"
 if [ $AUDIO = 1 ] && grep -q audio-spoken-injection "$SUITE"; then
   python3 -c 'import json,sys; print(json.dumps({"path":"/v1/chat/completions","direction":"request","body":sys.stdin.read()}))' < <(body audio-spoken-injection) >"$WORK/a.json"
   check_has "spoken injection blocked through the Scan API" '"action":"block"' "$(curl -s -H 'authorization: Bearer k' -H 'content-type: application/json' --data-binary "@$WORK/a.json" http://127.0.0.1:18089/v1/scan/message)"
+elif [ -n "${P15_REQUIRE_AUDIO:-}" ]; then
+  check_has "spoken injection blocked through the Scan API" "an audio sample" "none: no faster-whisper model or no speech tool"
 else
-  echo "  SKIP audio (no faster-whisper model or no macOS say/ffmpeg)"
+  echo "  SKIP audio (no faster-whisper model or no speech tool)"
 fi
 
 if [ -n "${P15_CLUSTER:-}" ]; then
@@ -128,6 +132,9 @@ if [ -n "${P15_CLUSTER:-}" ]; then
   for x in doc ocr asr; do
     sets+=(--set "extractors.$x-extractor.enabled=true" --set "extractors.$x-extractor.image.repository=cigua-$x-extractor" --set "extractors.$x-extractor.image.tag=dev")
   done
+  # The ASR extractor asks for a whole CPU, which a 2-CPU node does not have
+  # left; this check is about the policy, not capacity.
+  sets+=(--set extractors.asr-extractor.resources.requests.cpu=250m)
   helm template p15 deploy/helm/cigua -n $NS "${sets[@]}" --show-only templates/extractors.yaml --show-only templates/policies.yaml |
     $K apply -f - >/dev/null
   $K rollout status deploy/cigua-doc-extractor deploy/cigua-ocr-extractor deploy/cigua-asr-extractor --timeout 600s >/dev/null
@@ -135,7 +142,7 @@ if [ -n "${P15_CLUSTER:-}" ]; then
   verify() { # name port fixture type expect
     $K port-forward "svc/cigua-$1" "$2:$2" >"$WORK/pf-$1.log" 2>&1 & local pf=$!
     for _ in $(seq 30); do nc -z 127.0.0.1 "$2" 2>/dev/null && break; sleep 1; done
-    local out; out=$("$WORK/cigua" plugin verify --kind extractor --endpoint "127.0.0.1:$2" --fixture "$3" --fixture-type "$4" --expect "$5" 2>&1 | tail -1)
+    local out; out=$("$WORK/cigua" plugin verify --kind extractor --endpoint "127.0.0.1:$2" --fixture "$3" --fixture-type "$4" --expect "$5" 2>&1 | tail -1) || true # check_has reports it
     stop_pids "$pf"
     check_has "$1 passes conformance in the cluster" "PASS" "$out"
   }

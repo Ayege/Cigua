@@ -1462,6 +1462,60 @@ identity. Only the text format (Envoy's default) is read: the JSON format
 (Envoy 1.38.0, changelog, 2026-04-23) gives no identity. `FuzzXFCC` runs in
 `make fuzz`.
 
+#### The connection as a session
+
+With `-session-from-connection`, ext_proc traffic gets one session per
+downstream connection of the gateway ([ADR-0044 amendment
+4](adr/0044-session-identity.md#amendment-4-2026-12-29-the-envoy-instance-is-the-ext_proc-peer)).
+The id is `conn:` and a SHA-256 over the address of the Envoy that sends
+the ext_proc stream and Envoy's `connection.id`, `source.address` and
+`source.port`; decisions record `session_source: connection`. Every guard
+replica derives the same id. It needs:
+
+- an authenticated gateway (`-gateway-id`, or local mode): attributes of
+  another peer give no session;
+- the three attributes. Standalone Envoy:
+  `request_attributes: [xds.route_name, xds.cluster_name, xds.virtual_host_name, connection.id, source.address, source.port]`.
+  Envoy Gateway, in the EnvoyExtensionPolicy:
+  `request: {body: Buffered, attributes: [xds.route_name, connection.id, source.address, source.port]}`.
+
+With one of them missing there is no connection session, and the request is
+resolved as without the flag. A claim and the `-session-header` come before
+the connection. An AgentPolicy with `sessionKeys` never takes it: a request
+without its claim stays `unsigned`.
+
+**Use it only where the agent does not control its connections** (a
+framework or a sidecar holds them). An agent that opens a new connection
+starts a new session. A client that opens a connection per call, as many
+MCP and HTTP clients do, gets a new session each time: once the agent has
+read untrusted content, a privileged call on a new connection is held as
+`unknown_session` (seen on 2026-12-29 with Envoy 1.40.2: a second
+`tools/call` on a connection of its own was held for approval after an
+earlier one had read the server's reply). Untrusted content read on the old
+connection holds the new
+session only until the new session has traffic of its own, such as a
+scanned prompt; after that only the values in that session's own history
+are tracked. Signed session claims do not have this limit. It also has
+these:
+
+- Without the flag, an agent with no session keeps one flow state for all
+  its traffic; with it, the state is split by connection. A connection pool
+  or an HTTP/2 connection that several tasks share merges them; one task
+  over several connections splits.
+- The Envoy instance is the address the guard sees. Envoys behind one
+  address (a NAT, a proxy or a sidecar between Envoy and the guard, or two
+  local Envoys over loopback or a Unix socket) are one instance to it, and
+  two of their connections share a session when `connection.id` and the
+  client's address and port all match.
+- `connection.id` starts again when Envoy restarts. A new Envoy pod with a
+  reused address can repeat an earlier id, which takes over that session's
+  state when the client address and port match too.
+- A proxy in front of the gateway that pools connections merges the tasks
+  of each agent behind it (identities stay apart).
+- Istio ambient waypoints are not covered: what a waypoint sends as these
+  attributes was not measured, and the guard trusts a waypoint only with
+  ext_proc mTLS.
+
 **Route and server.** The route (GatewayPolicy `targetRef`: profile, MCP
 authorization, token budget, credential audience) is Envoy's
 `xds.route_name` attribute, or `xds.virtual_host_name` when the route has no
@@ -1581,12 +1635,13 @@ first of these that applies:
   any of its sessions. AgentPolicy `spec.a2aBinding: session` binds them
   to that identity's session: another session is blocked as `CG-AG-005`,
   and an exchange that names an A2A id needs a verified session (claim,
-  gateway or key; B236, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md#amendment-2-2026-12-10-binding-per-verified-session-b236)).
+  gateway, connection or key; B236, [ADR-0048](adr/0048-a2a-ids-bound-to-identity.md#amendment-2-2026-12-10-binding-per-verified-session-b236)).
   A delegate the owner's policy lists (`spec.a2a.delegates`) uses them
   from any of its own sessions.
-- The gateway's downstream connection as a session source is designed and
-  not built: the design takes the Envoy instance from `xds.node`, which
-  Envoy Gateway does not let ext_proc ask for ([ADR-0044 amendment 3](adr/0044-session-identity.md#amendment-3-2026-12-10-the-downstream-connection-designed-b236)).
+- `cigua-guard -session-from-connection` (chart
+  `guard.sessionFromConnection`, off by default) takes the gateway's
+  downstream connection as the session where no claim or session header
+  gave one. See [the connection as a session](#the-connection-as-a-session).
 - A sub-agent's parent session counts when the claim signs it (`act`, with
   the root session in `txn`), under `sessionSource: client`, or in a
   gateway or key session when the caller's identity was already recorded

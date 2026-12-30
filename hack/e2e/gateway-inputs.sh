@@ -21,6 +21,11 @@
 #    x-cigua-route?), then the shipped config. A pod beside the gateway's
 #    proxies cannot open ext_proc without the gateway certificate.
 #
+# On both, with -session-from-connection (ADR-0044 amendment 4): requests on
+# one connection share a session, another connection gets another, and on
+# Envoy Gateway with two proxies the session id is recomputed from each
+# proxy pod's address, which shows that the instance in it is that pod.
+#
 # On both, a request of exactly 32 MiB (guard.maxRequestBytes) passes the
 # gateway and one byte more gets 413.
 #
@@ -173,6 +178,28 @@ size_checks() {
   done
 }
 
+# denied_sessions LOG N: the session ids of the last N denied delete_records
+# calls in the guard's decision lines, on one line.
+denied_sessions() {
+  python3 -I -c 'import json, sys
+out = []
+for line in open(sys.argv[1], errors="replace"):
+    if line.startswith("{") and "\"decision\"" in line:
+        d = json.loads(line)
+        if d.get("msg") == "decision" and d.get("kind") == "tool_call" and d.get("tool") == "delete_records":
+            out.append(d.get("session") or "none")
+print(" ".join(out[-int(sys.argv[2]):]))' "$1" "$2"
+}
+# DELETE is a call the AgentPolicy denies, so that the guard logs it.
+DELETE='{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delete_records","arguments":{}}}'
+# connection_checks LABEL ONE TWO THREE: the sessions of two requests on one
+# connection, then of one on another.
+connection_checks() {
+  has "$1: a connection is a session" "conn:" "$2"
+  check "$1: two requests of one connection share it" "$2" "$3"
+  check "$1: another connection has another" yes "$([[ $4 == conn:* && $4 != "$2" ]] && echo yes || echo "no: $2 $4")"
+}
+
 log "build"
 go build -o "$WORK/cigua-guard" ./cmd/cigua-guard
 go build -o "$WORK/cigua" ./cmd/cigua
@@ -189,6 +216,7 @@ echo 'plugins: []' >"$WORK/plugins.yaml"
 CIGUA_QUERY_KEYS=qtok "$WORK/cigua-guard" -extproc "0.0.0.0:$GUARD_PORT" -http 127.0.0.1:19703 -metrics 127.0.0.1:19704 \
   -config "$WORK/config" -plugins "$WORK/plugins.yaml" -no-builtin-detectors -identity-header x-cigua-agent \
   -store-dir "$WORK/store" $(guard_tls_flags "$WORK/pki") >"$WORK/guard.log" 2>&1 & PIDS+=($!)
+GUARD_PID=$!
 for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard.log" && break; sleep 0.5; done
 check "guard serves ext_proc with mTLS" yes "$(grep -q 'ext_proc uses mTLS' "$WORK/guard.log" && echo yes || echo no)"
 
@@ -230,6 +258,24 @@ check "a client with the gateway certificate opens ext_proc" 200 "$(direct --cac
 check "an agent certificate from the same CA is refused" refused "$(direct --cacert "$WORK/pki/ca.crt" --cert "$WORK/pki/agent.crt" --key "$WORK/pki/agent.key")"
 check "a client without a certificate is refused" refused "$(direct --cacert "$WORK/pki/ca.crt")"
 check "plaintext is refused" refused "$(answered "$(curl -s -o /dev/null -m 5 -w '%{http_code}' --http2-prior-knowledge -X POST -H 'content-type: application/grpc' --data-binary '' "http://localhost:$GUARD_PORT/envoy.service.ext_proc.v3.ExternalProcessor/Process" 2>/dev/null)")"
+
+# The connection as a session: the same guard with -session-from-connection,
+# and the shipped config with the three attributes added.
+kill "$GUARD_PID" && wait "$GUARD_PID" 2>/dev/null || true
+# shellcheck disable=SC2046 # guard_tls_flags prints separate flags
+"$WORK/cigua-guard" -extproc "0.0.0.0:$GUARD_PORT" -http 127.0.0.1:19703 -metrics 127.0.0.1:19704 \
+  -config "$WORK/config" -plugins "$WORK/plugins.yaml" -no-builtin-detectors -identity-header x-cigua-agent \
+  -session-from-connection $(guard_tls_flags "$WORK/pki") >"$WORK/guard-session.log" 2>&1 & PIDS+=($!)
+for _ in $(seq 60); do grep -q "cigua-guard ready" "$WORK/guard-session.log" && break; sleep 0.5; done
+sed -e "s/xds.virtual_host_name\]/xds.virtual_host_name, connection.id, source.address, source.port]/" "$WORK/envoy.yaml" >"$WORK/envoy-session.yaml"
+start_envoy "$WORK/envoy-session.yaml"
+U="http://127.0.0.1:$ENVOY_PORT/mcp"
+# curl reuses its connection for the second URL.
+curl -s -m 20 -H 'content-type: application/json' -d "$DELETE" "$U" "$U" >/dev/null
+curl -s -m 20 -H 'content-type: application/json' -d "$DELETE" "$U" >/dev/null
+sleep 1
+# shellcheck disable=SC2046 # one word per session
+connection_checks standalone $(denied_sessions "$WORK/guard-session.log" 3)
 docker rm -f cigua-envoy-gwin >/dev/null 2>&1 || true
 
 if [ -n "${SKIP_CLUSTER:-}" ]; then
@@ -331,6 +377,10 @@ for d in docs:
             continue
         d = d.replace("remove: [x-cigua-route, x-cigua-peer, x-cigua-agent]",
                       "remove: [x-cigua-route, x-cigua-peer]\n      set: [{name: x-cigua-agent, value: spiffe://cluster.local/ns/support/sa/bot}]")
+    if kind == "EnvoyProxy" and mode == "session":
+        d = d.rstrip() + "\n  provider:\n    type: Kubernetes\n    kubernetes:\n      envoyDeployment: {replicas: 2}\n"
+    if kind == "EnvoyExtensionPolicy" and mode == "session":
+        d = d.replace("attributes: [xds.route_name]}", "attributes: [xds.route_name, connection.id, source.address, source.port]}")
     if kind == "BackendTrafficPolicy" and version.startswith("v1.9."):
         d = d.replace("    mode: LimitOnly\n", "")
     if kind == "EnvoyExtensionPolicy" and mode == "q2":
@@ -444,6 +494,50 @@ r=$(direct_pod -k --http2 https://cigua-guard.cigua-system:9002/envoy.service.ex
 check "TLS without the gateway certificate is refused" refused "$(answered "$r")"
 r=$(direct_pod --http2-prior-knowledge http://cigua-guard.cigua-system:9002/envoy.service.ext_proc.v3.ExternalProcessor/Process)
 check "plaintext is refused" refused "$(answered "$r")"
+
+log "2e. the connection as a session, two gateway proxies"
+install_guard --set guard.sessionFromConnection=true
+apply session
+kubectl -n envoy-gateway-system rollout status deploy -l gateway.envoyproxy.io/owning-gateway-name=ai-gateway --timeout=180s >/dev/null
+wait_gateway
+proxies=$(kubectl -n envoy-gateway-system get pods -l gateway.envoyproxy.io/owning-gateway-name=ai-gateway \
+  --field-selector=status.phase=Running -o jsonpath='{range .items[*]}{.status.podIP}{"\n"}{end}')
+check "the Gateway has two proxies" 2 "$(grep -c . <<<"$proxies")"
+dialer_ip=$(kubectl -n envoy-gateway-system get pod dialer -o jsonpath='{.status.podIP}')
+# instance_of SESSION PROXY-IP PORT: the connection.id under which SESSION is
+# the id of the dialer's connection from PORT through that proxy, if any.
+instance_of() {
+  python3 -I -c 'import hashlib, sys
+want, proxy, client, port = sys.argv[1:5]
+for i in range(200000):
+    h = hashlib.sha256()
+    for p in ("cigua-connection-session", proxy, str(i), client + ":" + port, port):
+        h.update(("%d:%s" % (len(p), p)).encode())
+    if "conn:" + h.hexdigest() == want:
+        print("connection.id", i)
+        break
+else:
+    print("no match")' "$1" "$2" "$dialer_ip" "$3"
+}
+seen=() n=0
+for ip in $proxies; do
+  n=$((n + 1))
+  U="http://$ip:10080/mcp"
+  # Fixed client ports, so that the id can be recomputed; new ones for each
+  # proxy, since curl cannot bind a port still in TIME_WAIT.
+  p1=$((40000 + n * 10 + 1)) p2=$((40000 + n * 10 + 2))
+  kubectl -n envoy-gateway-system exec dialer -- curl -s -m 20 --local-port "$p1" -H 'content-type: application/json' -d "$DELETE" "$U" "$U" >/dev/null
+  kubectl -n envoy-gateway-system exec dialer -- curl -s -m 20 --local-port "$p2" -H 'content-type: application/json' -d "$DELETE" "$U" >/dev/null
+  sleep 2
+  kubectl -n cigua-system logs deploy/cigua-guard >"$WORK/k8s-guard.log"
+  read -r one two three <<<"$(denied_sessions "$WORK/k8s-guard.log" 3)"
+  connection_checks "proxy $n" "$one" "$two" "$three"
+  r=$(instance_of "$one" "$ip" "$p1")
+  has "proxy $n: the session is that of this proxy pod's address" "connection.id" "$r"
+  printf '       (proxy %s: %s, %s)\n' "$ip" "$r" "$one"
+  seen+=("$one" "$three")
+done
+check "no session id is shared between the proxies" 4 "$(printf '%s\n' "${seen[@]}" | grep '^conn:' | sort -u | grep -c .)"
 
 if [ $fail -ne 0 ]; then
   echo "--- guard log"; tail -20 "$WORK/guard.log"

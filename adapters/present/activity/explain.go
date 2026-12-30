@@ -321,12 +321,13 @@ func (r record) flowContext() []string {
 
 // sessionOrigins say where a session id came from (core/domain/sessionid.go).
 var sessionOrigins = map[string]string{
-	string(domain.SessionFromClaim):     "The session id came from a signed session claim.",
-	string(domain.SessionFromGateway):   "The session id came from the gateway (a session it verified).",
-	string(domain.SessionFromKey):       "The session id came from the Scan API key's task binding.",
-	string(domain.SessionFromClient):    "The session id was chosen by the client (sessionSource: client); it is not authenticated.",
-	string(domain.SessionClientIgnored): "The client named a session id the agent's policy does not accept, so the request has no session id.",
-	string(domain.SessionUnsigned):      "The policy expects a signed session claim and the request carried none, so the request has no session id.",
+	string(domain.SessionFromClaim):      "The session id came from a signed session claim.",
+	string(domain.SessionFromGateway):    "The session id came from the gateway (a session it verified).",
+	string(domain.SessionFromKey):        "The session id came from the Scan API key's task binding.",
+	string(domain.SessionFromConnection): "The session id stands for one downstream connection of the gateway; a new connection is a new session.",
+	string(domain.SessionFromClient):     "The session id was chosen by the client (sessionSource: client); it is not authenticated.",
+	string(domain.SessionClientIgnored):  "The client named a session id the agent's policy does not accept, so the request has no session id.",
+	string(domain.SessionUnsigned):       "The policy expects a signed session claim and the request carried none, so the request has no session id.",
 }
 
 // parentOrigins say whether a named parent session counted.
