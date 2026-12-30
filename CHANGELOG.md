@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a TensorFlow graph that reads a file with `ImmutableConst` passed as clean, 2026-12-29)
+
+- **The pickle scanner reports a TensorFlow graph (`.pb`, `.pbtxt`) that holds an `ImmutableConst` operation, high.** The operation maps a file of the machine that runs the model into memory; an attack sample that prints `/etc/passwd` this way passed as clean in round 7. Found after that round was scored, so its numbers do not count the fix, and the false alarms it may cause are not measured on new files.
+
 ### Added (model files, round 7: scored, the aim of 0.3% is missed, 2026-12-29)
 
 - [Report](bench/reports/2026-12-29-fresh-model-files-round-7.md): 16 of 3,394 new safe files fail the gate (0.5%, 0.3 to 0.8; picklescan 9, modelscan 8), 14 of 3,391 (0.41%) without three files that hold an attack; one of the three, a TensorFlow graph that reads `/etc/passwd`, is missed. `typing.Any` causes 5 of the 14. Lower than rounds 2, 3 and 5 together (1.2%), the same as round 6.

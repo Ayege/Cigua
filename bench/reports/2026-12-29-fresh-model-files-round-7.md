@@ -81,7 +81,8 @@ calls the model prints that file. Cigua looks for two TensorFlow operations by
 name, `WriteFile` and `ReadFile`, and says nothing here; modelscan reads the
 format and answers "clean"; picklescan does not read it. Only the Hub flags it.
 It is one file, and gives no rate. The scanner was changed after this report
-was written (see the changelog); the numbers here are those of the frozen
+was written (it reports `ImmutableConst` now, see the
+changelog); the numbers here are those of the frozen
 scanner.
 
 ## Files read by each scanner
