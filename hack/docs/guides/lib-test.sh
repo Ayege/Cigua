@@ -31,6 +31,10 @@ agree "findings" 22 "$(guide_nums "$md" 'see ([0-9]+) findings')"
 fails "the program gives 20, the guide says 22" agree "findings" 20 "$(guide_nums "$md" 'see ([0-9]+) findings')"
 fails "no match" guide_nums "$md" 'see ([0-9]+) catalog ids'
 
+step "a match early in a long output is found"
+OUT="needle   here"$'\n'"$(seq 200000)"
+contains_ws "needle here"
+
 step "a table line is compared with white space collapsed"
 OUT='CG-DLP-004   high         sensitive_data  Payment card number detected   [LLM02:2025]'
 shows "$md" '^CG-DLP-004 '

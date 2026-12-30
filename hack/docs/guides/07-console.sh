@@ -285,10 +285,12 @@ YAML
   wait_log "$WORK/ui2.log" "Cigua console: "
   P="http://127.0.0.1:18906/?token=$(grep -o 'token=[0-9a-f]*' "$WORK/ui2.log" | cut -d= -f2)"
   curl -s -c "$WORK/jar2" -o /dev/null "$P"
+  # The page is read whole before grep: see contains_ws.
+  stored() { local page; page="$(curl -fsS -b "$WORK/jar2" "http://127.0.0.1:18906/findings")" && grep -q 'CG-SC-' <<<"$page"; }
   for _ in $(seq 1 900); do # the scan stores its findings within seconds, longer on a busy machine
-    curl -fsS -b "$WORK/jar2" "http://127.0.0.1:18906/findings" | grep -q 'CG-SC-' && break; sleep 0.1
+    stored && break; sleep 0.1
   done
-  curl -fsS -b "$WORK/jar2" "http://127.0.0.1:18906/findings" | grep -q 'CG-SC-' ||
+  stored ||
     fail "the worker stored no findings: build its scanner plugins with make build"
   CIGUA_QUERY_API=http://127.0.0.1:18904 CIGUA_APPROVER_KEY=approver-key-change-me-0001 \
     cigua suppressions add --reason "image pinning is tracked in the platform backlog" --ttl 24h 'detection:CG-SC-010' >/dev/null

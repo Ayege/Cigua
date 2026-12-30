@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a guide test could fail on text that was there, 2026-12-29)
+
+- `contains_ws` in `hack/docs/guides/lib.sh` piped the output to `grep -q`; under `pipefail` an early match in a long output broke the pipe and read as no match (guide 01 failed that way on Linux). Guide 07's findings check had the same pipe.
+
 ### Changed (the media e2e runs nightly, 2026-12-29)
 
 - `e2e.yml` has a `multimodal` job: `hack/e2e/phase15-multimodal.sh` with the doc, OCR and ASR extractors and the kind check of their NetworkPolicy. tesseract and espeak-ng are pinned to Ubuntu 24.04's versions; `hack/e2e/media-fetch.sh` gets the Tika jar and the speech model at the checksums the extractor Dockerfiles pin.
