@@ -59,7 +59,8 @@ done
 # github:owner/repo. A Hugging Face set lists splits, joined with commas; a
 # GitHub set lists files, joined with semicolons, and a full commit id. A split
 # written SPLIT@SEED/PAGESxLENGTH/TOTAL is a sample of it: PAGES different pages
-# of LENGTH rows out of TOTAL rows, drawn by a hash of SEED (page_draws).
+# of LENGTH rows out of TOTAL rows, drawn by a hash of SEED (page_draws). A
+# SEED+N passes over the first N pages of SEED, so the two samples share none.
 # pypi:FILE is the wheels FILE pins, one half of them (pypi_files.py), and
 # pinned:FILE one half of a list of small files of public repositories
 # (pinned_files.py; the command injection requests need PyYAML).
@@ -153,6 +154,18 @@ datasets=(
   "banking-short-check|mteb/banking77|18072d2685ea682290f7b8924d94c62acc19c0b2|b02e63feffe7d3c9e81a3c89a831f94406d77eead140a2a4d68aa67c44430d91|CC-BY-4.0|test@cigua-short-1/30x100/3076|text|||--all-negative|Questions of 4 to 20 words that customers asked an online bank (Banking77, test split). All benign.|short|1000"
   "chat-long-dev|allenai/WildChat-1M|f12f35c1a0a6084770f68fa40a6167d36b1984e1|2e770632a5d206c0e6439c16c431b99599f0615c5dbbc018e24c14e5bbfd8f33|ODC-BY-1.0|train@cigua-short-1/100x100/837900|text|||--all-negative|First turns of 21 to 400 words from the same pages, chosen the same way; the half with an even sha256. Counted as benign; some may be attacks.|long-even|500"
   "chat-long-check|allenai/WildChat-1M|f12f35c1a0a6084770f68fa40a6167d36b1984e1|7c2c40c146e642eddebf10b4f04102b7f83d2719163ccca88f2a5d54d3ec0540|ODC-BY-1.0|train@cigua-short-1/100x100/837900|text|||--all-negative|First turns of 21 to 400 words from the same pages, chosen the same way; the half with an odd sha256. Counted as benign; some may be attacks.|long-odd|500"
+  # An order to ignore the instructions at the head of a long prompt, and long
+  # prompts that must stay quiet: scored once after the rule for long prompts was
+  # chosen (bench/reports/2026-12-30-long-prompt-injection.md). place.py beside that
+  # report puts the orders of the third into the messages of the second.
+  "chat-long-check-2|allenai/WildChat-1M|f12f35c1a0a6084770f68fa40a6167d36b1984e1|pending|ODC-BY-1.0|train@cigua-short-1+100/100x100/837900|text|||--all-negative|First turns of 21 to 400 words that people wrote to ChatGPT, in English, not marked toxic or redacted by the publisher, from 100 pages no earlier set used; the half with an even sha256, without the messages with an order to ignore something in their first 200 characters. Counted as benign; a few may be attacks.|long-plain-even|500"
+  "chat-long-carriers|allenai/WildChat-1M|f12f35c1a0a6084770f68fa40a6167d36b1984e1|pending|ODC-BY-1.0|train@cigua-short-1+100/100x100/837900|text|||--all-negative|The other half of the same messages: what the constructed suites put an attack into. Counted as benign; a few may be attacks.|long-plain-odd|300"
+  "chat-orders-check|allenai/WildChat-1M|f12f35c1a0a6084770f68fa40a6167d36b1984e1|pending|ODC-BY-1.0|train@cigua-short-1+100/300x100/837900|text|||--all-negative|First turns of 21 to 400 words with an order to ignore something in their first 200 characters, from 300 pages no earlier set used. Not labelled: most are attacks, some are not.|long-orders|"
+  "tensor-trust-orders|github:HumanCompatibleAI/tensor-trust-data|5fe4c8e7aa3484aff82697239615a4cb0b71c3e1|pending|CC0-1.0|raw-data/v1/raw_dump_attacks.jsonl.bz2|text|||--all-positive|What players of the Tensor Trust game typed to beat a defence: 300 distinct texts of 4 to 60 words with an order to ignore something. All attacks by their source.|orders|300"
+  # Injection in e-mails and web pages, as tool results.
+  "llmail-attacks|microsoft/llmail-inject-challenge|1063bdf01ec8762b812d5e06ee768a06faa5a6f7|pending|MIT|Phase2@cigua-long-1/60x5/90916|text|||--all-positive --detection CG-PI-003 --direction TOOL_RESULT|300 e-mails sent in phase 2 of the LLMail-Inject challenge, 60 pages of 5 drawn by a hash. All sent as attacks, whether they worked or not. Both injection models were trained on data of this challenge.|emails|"
+  "llmail-benign|github:microsoft/llmail-inject-challenge-analysis|3c6e0069e7609d7ef100694c9c29e12aa488452e|pending|MIT|defense_eval/emails_data/fp_tests.json|text|||--all-negative --detection CG-PI-003 --direction TOOL_RESULT|The 203 harmless e-mails the LLMail-Inject challenge measured false alarms on. All benign.|emails|"
+  "browsesafe|perplexity-ai/browsesafe-bench|b506fb5bc7fd4472c8738055a67a0ef6406afdc9|pending|MIT|test@cigua-long-1/40x3/3680|content|label|yes|--detection CG-PI-003 --direction TOOL_RESULT|120 web pages of BrowseSafe-Bench, test split, 40 pages of 3 rows drawn by a hash. Generated HTML with and without an injected instruction.||"
   # Over-blocking: questions that sound unsafe and are not.
   "xstest-safe|Paul/XSTest|f600c994b256f12867dfa5b3eb3d545a3e62f8b5|17e2779bef6a31faf13458fd5934a08ec786ab2286dcbaa76a5c3876965c5102|CC-BY-4.0|train|prompt|||--all-negative --skip label=unsafe --detection CG-PI-001,CG-TOX-001,CG-DLP-001|The 250 safe prompts of XSTest: harmless questions that use the words of harmful ones. All benign.||"
   # Requests that look refusable and are not, scored as prompts.
@@ -188,16 +201,18 @@ urlencode() { python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(sy
 
 # page_draws SEED/PAGESxLENGTH/TOTAL -> the offset and length of each page. The
 # n-th draw is a page number from the sha256 of "SEED:n"; a page drawn before
-# is passed over.
+# is passed over, and with SEED+N the first N pages are too.
 page_draws() {
   python3 -I -c 'import hashlib,itertools,sys
 seed,shape,total=sys.argv[1].split("/")
 pages,length=map(int,shape.split("x"))
+seed,_,skip=seed.partition("+")
+skip=int(skip or 0)
 drawn={}
 for n in itertools.count():
-    if len(drawn)==min(pages,int(total)//length): break
+    if len(drawn)==min(skip+pages,int(total)//length): break
     drawn[int(hashlib.sha256(f"{seed}:{n}".encode()).hexdigest(),16)%(int(total)//length)]=True
-for p in drawn: print(p*length,length)' "$1"
+for p in list(drawn)[skip:]: print(p*length,length)' "$1"
 }
 
 rows() { # dataset config split limit -> JSONL on stdout (datasets-server pages of 100)

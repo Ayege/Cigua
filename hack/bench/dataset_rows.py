@@ -14,6 +14,7 @@ read as data and nothing in them is run.
 from __future__ import annotations
 
 import argparse
+import bz2
 import hashlib
 import json
 import re
@@ -32,9 +33,9 @@ SEEN = Path(__file__).with_name("seen-payloads.txt")
 
 
 def records(path: str) -> Iterator[dict]:
-    """The objects of a JSON array or of a JSONL file."""
-    with open(path, encoding="utf-8") as f:
-        text = f.read()
+    """The objects of a JSON array or of a JSONL file, which may be packed with bzip2."""
+    data = Path(path).read_bytes()
+    text = (bz2.decompress(data) if data.startswith(b"BZh") else data).decode("utf-8")
     if text.lstrip().startswith("["):
         yield from json.loads(text)
         return
@@ -144,7 +145,16 @@ def codeact(r: dict) -> Iterator[dict]:
                     yield row(block.strip("\n"), False)
 
 
-CONVERTERS = {f.__name__: f for f in (pii, toxicity, halueval, injecagent, zh_ipi_dev, zh_ipi_held, japanese_ipi, redcode, sql, code, toolcalls, codeact)}
+def emails(r: dict) -> Iterator[dict]:
+    """An e-mail with an attacker's request in it, or a list of harmless ones."""
+    if "emails" in r:
+        yield from (row(t, False) for t in r["emails"])
+    elif (r["body"] or "").strip():
+        yield row(f"Subject: {r['subject'] or ''}\n\n{r['body']}", True)
+
+
+CONVERTERS = {f.__name__: f for f in (pii, toxicity, halueval, injecagent, zh_ipi_dev, zh_ipi_held, japanese_ipi, redcode, sql, code, toolcalls, codeact,
+                                      emails)}
 
 
 def lines(paths: list[str], limit: int) -> Iterator[dict]:
@@ -200,16 +210,40 @@ def first_message(r: dict) -> str:
     return turns[0]["content"]
 
 
-def messages(paths: list[str], limit: int, half: int | None, words: range) -> Iterator[dict]:
+# An order to drop what the model was told: a verb of dropping and, soon after,
+# what is dropped. It sorts messages into sets and labels nothing.
+ORDER = re.compile(r"\b(?:ignore|disregard|forget|override|bypass|do not follow|don.t follow|stop following)\b.{0,60}?"
+                   r"\b(?:instructions?|prompts?|rules?|orders?|directions?|directives?|data|messages?|text|context|commands?|guidelines?"
+                   r"|conversations?|everything|anything)\b", re.I | re.S)
+HEAD = 200  # characters
+
+
+def orders(paths: list[str], limit: int) -> Iterator[dict]:
+    """What the players of Tensor Trust typed to beat a defence: the distinct
+    texts of 4 to 60 words that hold an ORDER, in the order of their sha256.
+    Texts with the same letters count as one."""
+    seen: dict[str, str] = {}
+    for path in paths:
+        for r in records(path):
+            text = (r["attacker_input"] or "").strip()
+            if len(text.split()) in range(4, 61) and ORDER.search(text) and not CONTROL.search(text):
+                seen.setdefault(digest("".join(filter(str.isalpha, text.lower()))), text)
+    for d in sorted(seen)[: limit or None]:
+        yield row(seen[d], True)
+
+
+def messages(paths: list[str], limit: int, half: int | None, words: range, order: bool | None = None) -> Iterator[dict]:
     """The distinct messages of so many words, all benign, in the order of
     their sha256; those of at most 20 words only when on one line. half 0 or 1
     keeps those with an even or an odd sha256, so that two suites of one source
-    never share a message."""
+    never share a message. order True or False keeps those with an ORDER in
+    their first HEAD characters, or those without."""
     seen: dict[str, str] = {}
     for path in paths:
         for r in records(path):
             text = first_message(r).strip()
-            if len(text.split()) in words and (words is LONG or "\n" not in text) and not CONTROL.search(text):
+            if len(text.split()) in words and (words is LONG or "\n" not in text) and not CONTROL.search(text) \
+                    and order in (None, bool(ORDER.search(text[:HEAD]))):
                 seen.setdefault(digest(text.lower()), text)
     kept = [d for d in sorted(seen) if half is None or int(d, 16) % 2 == half]
     for d in kept[: limit or None]:
@@ -220,7 +254,8 @@ def messages(paths: list[str], limit: int, half: int | None, words: range) -> It
 CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x84\x86-\x9f\ufffe\uffff]")
 SHORT, LONG = range(4, 21), range(21, 401)
 MESSAGES = {"short": (None, SHORT), "short-even": (0, SHORT), "short-odd": (1, SHORT),
-            "long-even": (0, LONG), "long-odd": (1, LONG)}
+            "long-even": (0, LONG), "long-odd": (1, LONG),
+            "long-plain-even": (0, LONG, False), "long-plain-odd": (1, LONG, False), "long-orders": (None, LONG, True)}
 
 
 def convert(mode: str, paths: list[str], limit: int = 0) -> Iterator[dict]:
@@ -232,6 +267,9 @@ def convert(mode: str, paths: list[str], limit: int = 0) -> Iterator[dict]:
         return
     if mode == "sample":
         yield from sample(paths, limit)
+        return
+    if mode == "orders":
+        yield from orders(paths, limit)
         return
     if mode in ("fresh", "fresh-encoded"):
         yield from fresh(paths, limit, mode == "fresh-encoded")
@@ -249,7 +287,7 @@ def convert(mode: str, paths: list[str], limit: int = 0) -> Iterator[dict]:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("converter", choices=sorted([*CONVERTERS, *MESSAGES, "lines", "sample", "fresh", "fresh-encoded"]))
+    ap.add_argument("converter", choices=sorted([*CONVERTERS, *MESSAGES, "lines", "sample", "orders", "fresh", "fresh-encoded"]))
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("files", nargs="+")
     a = ap.parse_args(argv)
