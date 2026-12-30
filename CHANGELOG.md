@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the repository is public, 2026-12-30)
+
+- **`github.com/Ayege/Cigua` is public since 2026-12-30**, on the maintainer's order. Nothing is released: v0.1 is not tagged, and the install commands that name a release still wait for it. `git clone` and a source build work for anyone.
+- Checked before the switch: no real secret, private e-mail address, local path or cloud account id in the tracked files or in the history (the hits are test fixtures and published example keys); no repository secret, issue or release on GitHub; only `main` on origin besides Dependabot's branches; no workflow uses `pull_request_target` or a self-hosted runner.
+- Turned on with the switch: private vulnerability reporting ([SECURITY.md](SECURITY.md)), secret scanning with push protection (no alert on the history), Dependabot alerts, a rule on `main` against force pushes and deletion, and GitHub Pages for the documentation site (<https://ayege.github.io/Cigua/>).
+- The jobs that were skipped while private now run: CodeQL, Scorecard, the Pages deploy and the scheduled `ml` bench job ([bench](docs/bench.md)).
+- Not done before the switch, and still open: the release workflow's dry run, and the external items of B287 (OpenSSF Best Practices, OSS-Fuzz, an audit, a second maintainer).
+
 ### Changed (architecture pages checked against the code, 2026-12-30)
 
 - **[C4 model](docs/c4-model.md) and [architecture](docs/architecture.md) match the code again** (last checked 2026-12-07). Corrected: the adapter, presenter, port and use-case lists (48 ports, 11 of them had no row); the guard's request order, the credential minting order and the approval sequence in the dynamic views; the guard's egress NetworkPolicy, Service ports and the source of component SVIDs (cert-manager csi-driver-spiffe by default, SPIRE for agents); the console's page groups; the CLI command table. Added: NATS JetStream, the S3 audit log, the opt-in Anthropic skill judge and the signed skill indicator feed as external systems; `PolicyBundleReconciler`, `ResponsePlaybook`, A2A and reasoning binding, session identity, `GET /v1/status` and `/readyz`; interfaces I21 to I27. ADR-0042 to ADR-0046 are no longer listed as proposed, and B216 is shown closed. No code changed.
