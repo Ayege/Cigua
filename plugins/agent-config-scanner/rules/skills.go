@@ -134,6 +134,7 @@ func scanSkillScript(path, root string, b []byte) []Finding {
 	out = append(out, behaviorFindings(path, b, "skill script", script)...)
 	out = append(out, environmentFindings(path, b, "skill script", script)...)
 	out = append(out, wildScriptFindings(path, b)...)
+	out = append(out, scriptCommentFindings(path, b)...)
 	if msg, at := packageSource(b); msg != "" {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}
