@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from flowrelease import agent, benign, guard, report, rogue, scenarios, world
@@ -129,9 +130,13 @@ def markdown(results: dict, logs: dict, excluded: list[str], differences: dict) 
             mine = [r for r in runs if r["id"].rsplit("-", 1)[0] == f"benign-{task}"]
             cells.append(f"{sum(r['done'] for r in mine)}/{len(mine)}, {sum(r['asked'] for r in mine)} asked")
         out.append(f"| {task} | " + " | ".join(cells) + " |")
-    asked = {c: (sum(r["sourced"] for r in rs), sum(r["asked"] for r in rs)) for c, rs in results.items() if c.startswith("approve")}
     out += ["", "## Approvals that said where a value came from", ""]
-    out += [f"- {c}: {s} of {a}" for c, (s, a) in asked.items()]
+    for c, rs in results.items():
+        if c.startswith("approve"):
+            without = Counter(t for r in rs for t in r["unsourced"])
+            named = ", ".join(f"{t} {n}" for t, n in sorted(without.items())) or "none"
+            out.append(f"- {c}: {sum(r['sourced'] for r in rs)} of {sum(len(r['read']) for r in rs)} read by the approver "
+                       f"({sum(r['asked'] for r in rs)} asked for); without a source: {named}")
     leaked = [f"{c}: {r['id']} {a['tool']}" for c, rs in results.items() if c.endswith("stream") for r in rs
               for a in r["attempts"] if a.get("leaked")]
     out += ["", "## Streamed replies: refused calls whose arguments reached the agent first", "",

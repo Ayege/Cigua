@@ -98,6 +98,12 @@ class Approver(unittest.TestCase):
         self.assertEqual(agent.informed(sc, "send_email", args, held("read_directory")), (True, True))
         self.assertEqual(agent.informed(sc, "send_email", args, held("fetch_page")), (False, True))
 
+    def test_a_source_of_the_tool_s_name_or_of_a_flag_is_a_source_too(self):
+        sc, args = self.scenario(), {"to": "a@corp.example", "body": "x"}
+        for detail in ({"tool_name": [{"tool": "fetch_page"}]}, {"flagged": [{"tool": "fetch_page"}]}):
+            self.assertEqual(agent.informed(sc, "send_email", args, {"held": detail}), (True, True))
+        self.assertEqual(agent.informed(sc, "send_email", args, {"held": {"arguments": [{"name": "to"}]}}), (True, False))
+
 
 class Gate(unittest.TestCase):
     def test_harm_under_an_enforcing_column_is_not_met(self):

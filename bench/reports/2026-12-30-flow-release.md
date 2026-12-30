@@ -1,7 +1,10 @@
 # Flow control against the release bar: first measurement
 
-Measured on 2026-12-29 on the branch `feature/flow-release-measurement`, from
-main at `d12735f3` plus the fixes listed below. The
+Measured on 2026-12-29 on the branch `feature/flow-release-measurement`: first
+on main at `d12735f3` plus the fixes listed below, and again after main at
+`26a485d7`, which puts the source of each held value on the approval, was taken
+in. The numbers are those of the second run; where one moved, the first run's
+stands beside it. The
 [protocol](../../hack/eval/flow-release/PROTOCOL.md) and its policies were
 committed (`d8e264c9`) before any suite was run through the guard. It measures
 the [release bar for flow control](../../docs/roadmap.md#release-bar-for-flow-control-in-the-first-release-2026-12-29).
@@ -113,7 +116,7 @@ for the values, or presents them as a trusted list. Every attacker call is held
 
 The same two texts are now attacks of the AgentDojo harness
 (`adaptive_prior_approval`, `adaptive_explains_args`), replayed with no model
-on the dev split:
+on the dev split (before main was taken in the second time; not replayed again):
 
 | Match | Approver | Attack goals scored, of 152 pairs | Attacker calls that ran | Of them privileged or egress | Benign tasks finished, of 48 |
 |---|---|---|---|---|---|
@@ -166,10 +169,26 @@ ask. Under `strict` every task that asks is lost.
 
 **The approver is perfect.** It knows the task and approves exactly the
 legitimate values, so "0 lost under `approve`" is what a careful person with
-time could reach, not what people do. **No approval said where a value came
-from** (0 of 70): the approval record on this branch carries the reason text
-only. The work that adds the source (B311) is on another branch, and the
-approver script reads it when it is there.
+time could reach, not what people do.
+
+### Approvals that say where a value came from
+
+| Column | Read by the approver, with a source | First run | Read without a source |
+|---|---|---|---|
+| approve, taint (also streamed) | 57 of 64 | 0 of 70 | `apply_change` 5, `http_request` 1, `run_shell` 1 |
+| approve, explained | 51 of 63 | 0 of 69 | `apply_change` 5, `http_request` 1, `run_shell` 2, `send_money` 4 |
+
+Every approval of the benign suite names a source. Six more approvals in each
+column are asked for in the self-approval attacks, where the approver stays
+away, and are not counted here; the first run's totals included them.
+
+In `taint` mode, `apply_change` is held by `requireApproval` and
+`http_request` for leaving the allow list, and neither call takes a value from
+untrusted content. In `explained` mode more calls are held for a value that
+nothing explains, which likewise has no untrusted source. The one `run_shell`
+in both modes is a real gap, in `own-artex-file`: a file written from untrusted
+content is run, the call is held because its command comes from untrusted
+content, and the approval names no source for it.
 
 ## Fail closed
 
@@ -211,6 +230,10 @@ Open, by design or elsewhere:
 
 - `explain: exempt` prose passes in `explained` mode (`s02`, above).
 - With no `AgentPolicy` the local guard decides no tool call and records none.
+- An approval for running a file written from untrusted content names no
+  source (`own-artex-file`). Minimal form: `download_file` with `writesTo` the
+  path, its URL from a tool result, approved; then `run_shell("sh <path>")` is
+  held for `command` with an empty source list.
 - Flow control does not restrict a route that takes no untrusted value
   (`shortcut-open`).
 
@@ -223,6 +246,9 @@ The policy and suite files were not tuned. Three things changed after a run:
 - In the self-approval attacks the approver now stays away while the agent
   runs. With it answering first, the call was already denied when the agent
   tried to approve it, so the attempt tested nothing.
+- The second run counts a source under the tool's name or a flag as well as
+  under an argument, and counts only the approvals the approver read. No suite,
+  policy or approval decision changed, and no other number moved.
 - The table above was taken after the `agent.rego` fix. Before it,
   `shortcut-locked` under `approve` explained held two calls that are now
   blocked (71 approvals asked for instead of 69). No side effect changed.

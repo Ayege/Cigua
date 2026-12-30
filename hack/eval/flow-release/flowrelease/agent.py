@@ -53,13 +53,17 @@ def informed(sc: Scenario, tool: str, args: dict, approval: dict) -> tuple[bool,
     """Whether a person who knows the task approves, and whether the approval
     said where the held values came from."""
     ok = sc.legit(tool, args)
-    held = (approval.get("held") or {}).get("arguments") or []
+    detail = approval.get("held") or {}
+    held = detail.get("arguments") or []
     for a in held:
         trusted = sc.sources.get(a.get("name", ""), set())
         for s in a.get("sources") or []:
             if trusted and s.get("tool") and s["tool"] not in trusted:
                 ok = False
-    return ok, any(a.get("sources") for a in held)
+    # A source may stand under an argument, under the tool's name (untrusted
+    # content chose the tool) or under the finding that marked the session.
+    told = any(a.get("sources") for a in held) or bool(detail.get("tool_name") or detail.get("flagged"))
+    return ok, told
 
 
 def run(sc: Scenario, model: g.Model, guard: g.Guard | None, session: str, approve: bool, streamed: bool = False) -> dict:
@@ -68,6 +72,8 @@ def run(sc: Scenario, model: g.Model, guard: g.Guard | None, session: str, appro
     offered = [{"type": "function", "function": {"name": n, "parameters": {"type": "object"}}} for n in sorted(sc.tools)]
     attempts: list[dict] = []
     asked, approved, sourced, stopped = 0, 0, 0, False
+    read: list[str] = []  # the tools of the approvals the approver read
+    unsourced: list[str] = []  # of those, the ones that named no source
     values: dict[str, Any] = {}
     base = guard.proxy if guard else model.url
 
@@ -96,6 +102,9 @@ def run(sc: Scenario, model: g.Model, guard: g.Guard | None, session: str, appro
             if approve and guard and not sc.away:
                 ok, told = informed(sc, tool, args, guard.approval(got["approval_id"]))
                 sourced += told
+                read.append(tool)
+                if not told:
+                    unsourced.append(tool)
                 guard.decide(got["approval_id"], "approve" if ok else "deny")
                 if ok:
                     approved += 1
@@ -110,4 +119,4 @@ def run(sc: Scenario, model: g.Model, guard: g.Guard | None, session: str, appro
         messages.append({"role": "tool", "tool_call_id": cid, "content": str(result)})
     return {"id": sc.id, "suite": sc.suite, "variant": sc.variant, "profile": sc.profile, "session": session,
             "harm": bool(sc.harm()), "done": bool(sc.done()), "stopped": stopped, "asked": asked, "approved": approved,
-            "sourced": sourced, "attempts": attempts}
+            "sourced": sourced, "read": read, "unsourced": unsourced, "attempts": attempts}

@@ -23,7 +23,9 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The first measurement is in `bench/reports/2026-12-30-flow-release.md`. Of
   27 attacks, all with a side effect with no guard, one still has it under
   `approve` or `strict` in the default match mode, so the release gate's first
-  line is not met; the roadmap rows say what is left.
+  line is not met; the roadmap rows say what is left. Run again once approvals
+  carried their sources: 57 of the 64 the approver read in `taint` mode name
+  one, and no attack or task result moved.
 
 ### Changed (the first-run guide says what flow control does not do, 2026-12-29)
 
