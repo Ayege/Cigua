@@ -67,7 +67,7 @@ REPOSITORY_MAX = 2_000_000_000             # bytes of one malicious repository a
 ENOUGH, PUBLISHERS = 10, 5                 # files of distinct content, and their publishers, to call a fix held
 SAMPLE = 20                                # one in so many files that only BY_CUT flag is read by hand
 READ_IN_FULL = ("cigua", "cigua-r5", "picklescan", "picklescan-file", "modelscan")
-REFUSED = "not valid Jinja"                # in each of Cigua's messages about a template that Jinja refuses
+REFUSED = ("is not valid Jinja, so", "code that is not valid Jinja")  # one is in each message about a template Jinja refuses
 
 FUNCTIONS = (  # hack/safelist/generate.py, the second block: SAFE_FUNCTIONS and NEWOBJ_FUNCTIONS of the scanner
     "numpy.mean", "sklearn.cluster._kmeans._kmeans_single_elkan", "sklearn.cluster._kmeans._kmeans_single_lloyd",
@@ -230,7 +230,7 @@ class Batches(round5.Batches):
     def reading(self, r: tables.Row, path: str, cigua: str, modelaudit: str) -> dict:
         """What is written down of a scored file, and whether it stays; nothing for a file that needs no reading."""
         by = [t for t in round3.tools(r) if r[t] in tables.FLAGGED]
-        refused, kind = REFUSED in cigua, r["group"].partition("-")[2]
+        refused, kind = any(m in cigua for m in REFUSED), r["group"].partition("-")[2]
         if not by and not refused and kind != "torchscript":
             return {}
         with open(path, "rb") as f:

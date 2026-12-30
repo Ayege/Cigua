@@ -51,10 +51,12 @@ right about the text and 1 is kept on purpose. (Worked out after the scan: 19 of
 **Three rounds of single fixes did not lower the rate on new skills** (24 to 23
 of 540, 25 to 24 of 662, 26 to 25 of 559, each on its own new set). So the aim
 of 1 in 100 published skills is replaced by this measured rate for now
-(maintainer, 2026-12-30). The open question is one of design: whether a finding
-that rests on words alone stays below the gate. It would clear many of these
-false alarms and let some attacks pass that are written only as instructions. It
-is undecided, and is taken up together with the design for wild attacks.
+(maintainer, 2026-12-30). The design question this left, whether a finding
+that rests on words alone stays below the gate, is decided:
+a finding that rests on words alone keeps failing the gate (maintainer, 2026-12-30). Of the 14 false alarms on the 559 new skills, 6 rest on words alone (3 warnings that quote injected text, 3 ordinary sentences); the other 8 come from code or from data read as a secret or a payload. Moving words-alone findings below the gate would leave 8 of 559 (1.4%), still above 1 in 100, and would stop the gate from failing on attacks written only as instructions, the kind the check finds from words and the one where it is ahead of the other scanners.
+The decision is looked at again if a count on
+new skills shows words-alone false alarms growing, or once another judge of
+instructions exists.
 
 How round 5 went: the 37 false alarms of the two sets of fix round 4 were grouped by the rule that fired. A group got
 a mechanism only where the safe use and the attack differ in structure:
@@ -101,7 +103,7 @@ and the [model-file rounds](scanner-results.md).
 | Ransomware, of 118 | 35 (30%) | agent-audit 60 (51%); Cisco with data flow 53 (45%) | At least Cisco with data flow |
 | Wild malicious skills, of 110 | 56 (51%) | Cisco with data flow 69 (63%) | At least Cisco |
 | Behaviours that exist only as instructions, of 472 | 43 (9%) | Cisco with data flow 50 (11%) | The highest of the rule-based scanners |
-| Safe model files flagged, of 3,394 (seventh round, 2026-12-29) | 16 (0.5%); 14 (0.41%) without the files that hold an attack | modelscan 8 (0.2%), picklescan 9 (0.3%) | 0.3%, the peers' rate (maintainer, 2026-12-29) |
+| Safe model files flagged, of 3,287 (eighth round, 2026-12-30) | 9 (0.27%, upper limit 0.52%); 7 (0.21%) without the files that hold an attack | modelscan 9, picklescan 9 (0.27%) | 0.3%, the peers' rate (maintainer, 2026-12-29) |
 
 What must not get worse: safe skills flagged, 121 of 1,952 (6.2%) at that
 second look, the lowest of the scanners measured (87 with the rules of fix
