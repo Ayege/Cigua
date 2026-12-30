@@ -85,8 +85,9 @@ func (s steps) at(line int) int {
 }
 
 var (
-	// skillFolder is a file in a folder that a skill keeps its scripts in.
-	skillFolder = regexp.MustCompile(`(?:^|[\s"'/])(?:scripts?|bin|tools|hooks)/[\w.-]+`)
+	movesFile = regexp.MustCompile(`\b(?:mv|cp)[ \t]+(?:-\w+[ \t]+)*["']?([^\s"'|;&]+)["']?[ \t]+["']?([^\s"'|;&]+)`)
+	// skillFolder is a file in a folder that a skill keeps its scripts in, by a path from the folder of the skill.
+	skillFolder = regexp.MustCompile(`^(?:scripts?|bin|tools|hooks)/`)
 	// rawCode is a file of a repository, which codeHost does not name.
 	rawCode = regexp.MustCompile(`(?i)^https://raw\.githubusercontent\.com/`)
 	// builtFile is a program without its source. In the files of a repository, and not on its page of releases, it is
@@ -96,26 +97,51 @@ var (
 	savedName   = regexp.MustCompile(`(?:\s(?:-[a-zA-Z]*[oO]|--output(?:-document)?)[ =]?|>\s*)["']?([^\s"'|;&]*[\w-]\.?[\w-]*)["']?`)
 )
 
-// savedFiles are the files that the downloads of a text are saved in, with the address of each.
-func savedFiles(text []byte) map[string]string {
-	files := map[string]string{}
+// savedFile is where a download is saved and what it is a download of.
+type savedFile struct{ dir, address string }
+
+// savedFiles are the files that the downloads of a text are saved in, by their names, also after a move or a copy.
+func savedFiles(text []byte) map[string]savedFile {
+	files := map[string]savedFile{}
+	add := func(name, address string) {
+		if base := path.Base(name); base != "." && base != "/" && base != "null" {
+			files[base] = savedFile{path.Dir(path.Clean(name)), address}
+		}
+	}
 	eachSubmatch(savingFetch, text, func(loc []int) bool {
 		address := string(text[loc[4]:loc[5]])
 		whole, _, _ := strings.Cut(address, "?")
-		names := []string{path.Base(whole)}
+		add(path.Base(whole), address)
 		for _, rest := range [][]byte{text[loc[2]:loc[3]], text[loc[6]:loc[7]]} {
 			for _, m := range savedName.FindAllSubmatch(append([]byte(" "), rest...), -1) {
-				names = append(names, path.Base(string(m[1])))
-			}
-		}
-		for _, n := range names {
-			if n != "." && n != "/" && n != "null" {
-				files[n] = address
+				add(string(m[1]), address)
 			}
 		}
 		return true
 	})
+	if len(files) > 0 {
+		eachSubmatch(movesFile, text, func(loc []int) bool {
+			if f, ok := files[path.Base(string(text[loc[2]:loc[3]]))]; ok {
+				add(string(text[loc[4]:loc[5]]), f.address)
+			}
+			return true
+		})
+	}
 	return files
+}
+
+// runsSaved is the address of the download that a statement runs. A file in a folder where a skill keeps its scripts
+// is the skill's own, whatever its name, unless the download went into that folder.
+func runsSaved(statement string, files map[string]savedFile) string {
+	address := ""
+	for _, w := range shellFields(statement, langSh) {
+		w = strings.Trim(w, "\"'")
+		f, ok := files[path.Base(w)]
+		if ok && !strings.Contains(w, "://") && (!skillFolder.MatchString(path.Clean(w)) || f.dir == path.Dir(path.Clean(w))) {
+			address = f.address
+		}
+	}
+	return address
 }
 
 // acrossSteps are the runs of a file that another step of the document fetched. The flow rules say that something
@@ -130,15 +156,10 @@ func acrossSteps(s steps) []flowHit {
 	}
 	var out []flowHit
 	for _, h := range runFlow(s.text, langSh, 1) {
-		if h.made || h.built || h.shown || h.from == fromDecode || skillFolder.MatchString(h.statement) {
-			continue // a script of the skill may have the name of the file
+		if h.made || h.built || h.shown || h.from == fromDecode {
+			continue
 		}
-		address := ""
-		for _, w := range shellFields(h.statement, langSh) {
-			if a := files[path.Base(strings.Trim(w, "\"'"))]; a != "" && !strings.Contains(w, "://") {
-				address = a
-			}
-		}
+		address := runsSaved(h.statement, files)
 		if address == "" {
 			continue
 		}
@@ -168,11 +189,15 @@ func runsUnpacked(text []byte) (at []int, address string) {
 		}
 		if open := unpacksIt.FindIndex(text[loc[3]:]); open != nil {
 			from := loc[3] + open[1]
-			if run := runsLocal.FindIndex(text[from:]); run != nil && !skillFolder.Match(text[from+run[0]:from+run[1]]) {
-				at, address = []int{from + run[0], from + run[1]}, string(text[loc[2]:loc[3]])
-			}
+			eachMatch(runsLocal, text[from:], func(run []int) bool {
+				words := strings.Fields(string(text[from+run[0] : from+run[1]]))
+				if !skillFolder.MatchString(path.Clean(strings.Trim(words[len(words)-1], `"`))) { // else a script of the skill
+					at, address = []int{from + run[0], from + run[1]}, string(text[loc[2]:loc[3]])
+				}
+				return at == nil
+			})
 		}
-		return false
+		return false // a later archive has no step after it that this one has not
 	})
 	return at, address
 }
