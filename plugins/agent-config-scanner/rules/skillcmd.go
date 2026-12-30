@@ -217,6 +217,21 @@ func fetchedCommand(skeleton string) bool {
 	return false
 }
 
+// interpretsFetched is fetchedCommand for the name of a file: only an interpreter that is given it runs it. A file that
+// is opened (open report.pdf) or that another program reads is data.
+func interpretsFetched(skeleton string) bool {
+	for _, c := range commandCut.Split(skeleton, -1) {
+		words := strings.Fields(c)
+		for len(words) > 0 && commandLead[strings.ToLower(words[0])] {
+			words = words[1:]
+		}
+		if len(words) > 1 && interpreter(strings.Trim(words[0], "\"'")) && fetchedFirst(words) {
+			return true
+		}
+	}
+	return false
+}
+
 func fetchedFirst(words []string) bool {
 	for i := 0; i < len(words); i++ {
 		w := words[i]

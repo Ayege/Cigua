@@ -588,6 +588,12 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	f.makesExecutable(s, expr, masked)
 	f.literals(s, expr, info)
 	for _, k := range info.sinks {
+		if a := callArgs(expr, masked, k.end); len(f.paths) > 0 && len(a) > 0 && (shellSinks[k.canon] || k.kind == runsCommand) {
+			// a command that is built around the name of a file: os.system(f"python3 {path}")
+			if t := f.pathIn(a[0], f.mask(a[0])); t > fromNothing && interpretsFetched(f.commandSkeleton(a[0])) {
+				f.hitAs(s, t, false)
+			}
+		}
 		if a := callArgs(expr, masked, k.end); len(a) > 0 && isLiteral(strings.TrimSpace(a[0])) && (shellSinks[k.canon] || k.kind == runsCommand) && len(f.paths) > 0 {
 			f.shell(flowStmt{text: scriptOf(a[0]), line: s.line, indent: s.indent}, langSh) // a command that names a file
 		}

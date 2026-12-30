@@ -1126,10 +1126,16 @@ func (f *flow) taintVar(name string, t taint) {
 	}
 }
 
+// pathMember is a member of a path of Python that gives the same file, or what is in it.
+var pathMember = regexp.MustCompile(`\.(?:as_posix|absolute|resolve|expanduser|read_text|read_bytes|name)$`)
+
 // pathIs finds what a file holds, by the key that pathKey gave it.
 func (f *flow) pathIs(key string) taint {
 	if rest, ok := strings.CutPrefix(key, "id:"); ok {
 		var worst taint
+		if f.lang == langPy {
+			rest = pathMember.ReplaceAllString(rest, "")
+		}
 		for _, sc := range f.scopes() {
 			worst = max(worst, f.paths["id:"+sc+rest])
 		}

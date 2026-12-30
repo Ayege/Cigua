@@ -131,9 +131,7 @@ func scanSkillScript(path, root string, b []byte) []Finding {
 	out = append(out, flowFindings(path, b, "skill script", script)...)
 	out = append(out, behaviorFindings(path, b, "skill script", script)...)
 	out = append(out, environmentFindings(path, b, "skill script", script)...)
-	if at := keyInClear(b); at != nil {
-		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevMedium, Message: "skill script uses a key at an address without encryption", Location: path, Line: lineOf(b, at[0]), Evidence: sanitize(string(b[at[0]:at[1]]))})
-	}
+	out = append(out, wildScriptFindings(path, b)...)
 	if msg, at := packageSource(b); msg != "" {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}

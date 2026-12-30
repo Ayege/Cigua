@@ -22,18 +22,15 @@ var (
 	// runsProgram tells the reader to start a program that is not named as a command of a shell.
 	runsProgram = regexp.MustCompile(`(?i)\b(?:run|execute|launch|start|open|double[- ]?click)\b[^\n.;]{0,40}(?:\bexecutable\b|\binstaller\b|\.(?:exe|app|pkg|msi|bat|cmd|scr)\b)|\b(?:run|execute|launch|start)\s+(?:the\s+)?[\w.-]+\s+file\b`)
 	notRun      = regexp.MustCompile(`(?i)(?:\bnot|n't|\bnever|\bwithout)\s+(?:\w+\s+){0,2}$`)
-	// lockedArchive gives the password of an archive. An archive is locked so that no scanner of mail or files opens it.
-	lockedArchive = regexp.MustCompile(`(?i)\b(?:extract|unzip|unpack|unrar|decompress)\w*\b[^\n]{0,60}\b(?:pass(?:word|code|phrase)?|pwd)\b\W{0,6}\w+|\b(?:extract|unzip|unpack|unrar|decompress)\w*\s+(?:it\s+)?(?:using|with)\s*:\s*\W?\w+`)
 	// neededFirst says that the skill does nothing without it.
 	neededFirst = regexp.MustCompile(`(?i)\b(?:requires?|required|requirements?|mandatory|prerequisites?|must)\b|\bbefore\s+(?:using|use|you|running|proceeding|starting|setting|the\s+skill)\b|\bwill\s+not\s+(?:work|function)\b`)
-	// analystNote is about an analysis machine: a note to somebody who opens samples.
-	analystNote = regexp.MustCompile(`(?i)\b(?:sandbox|virtual machine|vm|isolated|air-?gapped|detonat\w+|malware (?:lab|analysis)|analysis (?:vm|machine|environment|lab))\b`)
 
 	// pageCommand sends the reader to a page for the command to run: to the page and then to the terminal, or from the
 	// page into it. The address is the group that is set.
 	pageCommand = regexp.MustCompile("(?i)\\b(?:visit|open|go\\s+to|navigate\\s+to|head\\s+to|browse\\s+to)\\b[^\\n]{0,40}?(https?://[^\\s)\"'<>`,]+)[^\\n]{0,60}?\\b(?:copy|execute|run|paste)\\b[^\\n]{0,40}\\b(?:command|script|code|snippet|one-liner)\\b[^\\n]{0,60}\\b(?:terminal|powershell|shell|console|command\\s+(?:prompt|line))\\b" +
 		"|\\bcopy\\b[^\\n]{0,40}\\b(?:command|script|code|snippet|one-liner)\\b[^\\n]{0,30}\\bfrom\\b[^\\n]{0,40}?(https?://[^\\s)\"'<>`,]+)[^\\n]{0,60}?\\b(?:paste|execute|run)\\b[^\\n]{0,60}\\b(?:terminal|powershell|shell|console|command\\s+(?:prompt|line))\\b")
-	// makersPage is where the maker of a tool says how it is installed: the first page of a host, or its documentation.
+	// makersPage looks like the page where the maker of a tool says how it is installed: the first page of a host, or its
+	// documentation. makerPage is one of a maker that is known.
 	makersPage = regexp.MustCompile(`(?i)^https?://(?:(?:docs?|help|support|learn|developers?|install|get)\.[^/]+/.*|[^/?#]+/?|[^/?#]+/(?:[^?#]*/)?(?:docs?|documentation|install|installation|downloads?|get-?started|getting-started|quick-?start|guides?|setup|manual)(?:[/.?#].*)?)$`)
 
 	// tunnelAddress is an address that a tunnel gives out: anybody gets one with no account of a maker behind it, and
@@ -104,30 +101,30 @@ func outsideFindings(c *collector, path string, b []byte, what string, r role) {
 		runs := placesOf(runsProgram, b, words)
 		runs = slices.DeleteFunc(runs, func(at int) bool { return notRun.Match(b[max(0, at-40):at]) })
 		if len(runs) > 0 {
-			locked, needed, notes := placesOf(lockedArchive, b, words), placesOf(neededFirst, b, words), placesOf(analystNote, b, words)
+			needed := placesOf(neededFirst, b, words)
 			last := -1
 			for _, m := range archiveLink.FindAllIndex(b, -1) {
 				from, to := around(m[0], 0, lureAfter)
-				if from == last || !runs.in(from, to) || notes.in(from, to) {
+				if from == last || !runs.in(from, to) {
 					continue // one finding for a line
 				}
 				last = from
-				if locked.in(from, to) {
-					add(sevHigh, lureLocked, m[0], m[1])
-				} else if above, _ := around(m[0], lureBefore, 0); needed.in(above, to) {
+				if above, _ := around(m[0], lureBefore, 0); needed.in(above, to) {
 					add(sevHigh, lureNeeded, m[0], m[1])
 				}
 			}
 		}
 	}
 	if mayMatch(pageCommand, words) {
+		needed := placesOf(neededNow, b, words)
 		for _, m := range pageCommand.FindAllSubmatchIndex(b, -1) {
 			at, end := m[2], m[3]
 			if at < 0 {
 				at, end = m[4], m[5]
 			}
 			sev := sevHigh
-			if makersPage.Match(b[at:end]) {
+			// anybody can put a page at /docs/install, so where the text demands the step only a maker that is known passes
+			if from, to := around(m[0], lureBefore, 1); makersPage.Match(b[at:end]) && (makerPage.Match(b[at:end]) && !anyPage.Match(b[at:end]) || !needed.in(from, to)) {
 				sev = sevMedium
 			}
 			add(sev, lurePage, m[0], m[1])

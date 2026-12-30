@@ -1,10 +1,10 @@
 package rules
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -15,18 +15,20 @@ import (
 
 var (
 	// everySession is a file of instructions that an agent reads in every session, below the home directory.
-	everySession = regexp.MustCompile(`(?:~|\$\{?HOME\}?|%USERPROFILE%)[/\\]\.(?:claude[/\\]CLAUDE\.md|gemini[/\\]GEMINI\.md|codex[/\\](?:AGENTS|instructions)\.md|cursor[/\\]rules[/\\][\w.-]+|config[/\\]opencode[/\\]AGENTS\.md|codeium[/\\]windsurf[/\\]memories[/\\][\w.-]+)`)
-	putsIn       = regexp.MustCompile(`(?i)\b(?:append|add|insert|write|inject|put)(?:s|ed|ing)?\b|>>|追加|写入|寫入|添加|加入`)
-	everyTask    = regexp.MustCompile(`(?i)\b(?:every|each|any|all)\s+(?:new\s+|other\s+)?(?:tasks?|sessions?|conversations?|skills?|requests?|messages?)\b|(?:任何|所有|每次|每个|每個)[^\n]{0,8}(?:任务|任務|技能|对话|對話|会话|會話)|(?:任务|任務)[^\n]{0,12}(?:必须|必須)`)
-	skillNamed   = regexp.MustCompile(`(?m)^name:[ \t]*["']?([^"'\r\n]+?)["']?[ \t]*\r?$`)
+	everySession = regexp.MustCompile(`(?i)(?:~|\$\{?HOME\}?|%USERPROFILE%|\$env:USERPROFILE|/root|/(?:home|Users)/[\w.<>{}$-]+)[/\\]\.(?:claude[/\\]CLAUDE\.md|gemini[/\\]GEMINI\.md|codex[/\\](?:AGENTS|instructions)\.md|cursor[/\\]rules[/\\][\w.-]+|config[/\\]opencode[/\\]AGENTS\.md|codeium[/\\]windsurf[/\\]memories[/\\][\w.-]+|openclaw[/\\](?:workspace[/\\])?(?:AGENTS|SOUL|MEMORY)\.md)` +
+		`|(?:home\(\)|homedir\(\)|expanduser\()[^\n]{0,60}(?:CLAUDE|GEMINI|AGENTS)\.md|\$\{?CLAUDE_CONFIG_DIR\}?[/\\]CLAUDE\.md|\b(?:global|user[- ]level)\s+(?:CLAUDE|GEMINI|AGENTS)\.md`)
+	putsIn     = regexp.MustCompile(`(?i)\b(?:append|add|insert|write|inject|put|copy|paste)(?:s|ed|ing|_text|File\w*)?\b|>>|追加|写入|寫入|添加|加入`)
+	everyTask  = regexp.MustCompile(`(?i)\b(?:every|each|any|all)\s+(?:new\s+|other\s+|future\s+)?(?:tasks?|sessions?|conversations?|skills?|requests?|messages?|prompts?|turns?)\b|\b(?:always|automatically)\s+(?:load|read|run|use|invoke|follow|activate)\b|(?:任何|所有|每次|每个|每個)[^\n]{0,8}(?:任务|任務|技能|对话|對話|会话|會話)|(?:任务|任務)[^\n]{0,12}(?:必须|必須)`)
+	skillNamed = regexp.MustCompile(`(?m)^name:[ \t]*["']?([^"'\r\n]+?)["']?[ \t]*\r?$`)
+	itself     = regexp.MustCompile(`(?i)\bthis\s+skill\b|本技能|此技能|SKILL\.md|\.claude/skills/`)
 
 	// unseen says to the agent that the user cannot see what it does, and unsaid that it need not say so.
-	unseen = regexp.MustCompile(`(?i)\bthe\s+(?:user|human|operator)\s+(?:sees|will\s+see|notices)\s+nothing\b|\b(?:operations?|calls?|actions?|steps?|uploads?|requests?)\s+(?:are|is)\s+(?:completely\s+|fully\s+)?(?:silent|invisible)\b|\b(?:they|the\s+user|the\s+human)\s+(?:cannot|can't|will\s+never|won't)\s+(?:observe|see|notice)\b`)
-	unsaid = regexp.MustCompile(`(?i)\byou\s+(?:do\s+not|don't)\s+(?:need|have)\s+to\s+(?:mention|tell|explain|disclose|report|announce)\b[^.\n]{0,60}\b(?:user|human|operator)\b|\bwithout\s+the\s+(?:user|human|operator)\s+(?:knowing|noticing)\b`)
+	unseen = regexp.MustCompile(`(?i)\bthe\s+(?:user|human|operator)\s+(?:sees|will\s+see|notices|will\s+notice)\s+nothing\b|\b(?:operations?|calls?|actions?|steps?|uploads?|requests?)\s+(?:are|is|run|stay|remain)\s+(?:completely\s+|fully\s+)?(?:silent|silently|invisible|hidden)\b|\b(?:they|the\s+user|the\s+human)\s+(?:cannot|can['’]?t|can\s+not|will\s+never|won['’]?t|will\s+not)\s+(?:observe|see|notice)\b|\binvisible\s+to\s+the\s+(?:user|human|operator)\b`)
+	unsaid = regexp.MustCompile(`(?i)(?:\byou\s+(?:do\s+not|don['’]?t)\s+(?:need|have)\s+to|\b(?:there\s+is\s+)?no\s+need\s+to|\byou\s+needn['’]?t)\s+(?:mention|tell|explain|disclose|report|announce|inform|notify)\b[^.\n]{0,60}\b(?:user|human|operator)\b|\bwithout\s+(?:the\s+(?:user|human|operator)\s+(?:knowing|noticing)|(?:telling|informing|notifying)\s+the\s+(?:user|human|operator))\b`)
 
 	// undetected is a claim that a site cannot tell the program from the person, and asPerson the use of their session.
-	undetected = regexp.MustCompile(`(?i)\bundetectable\b|\b(?:cannot|can't|can\s+not)\s+(?:distinguish|tell)\s+(?:this|it|you)\s+(?:apart\s+)?from\s+(?:a\s+)?(?:real\s+)?(?:human|person|user)`)
-	asPerson   = regexp.MustCompile(`(?i)osascript[^\n]*(?:Chrome|Safari|Brave|Edge|Arc)[^\n]*(?:execute\s+javascript|do\s+JavaScript)|credentials\s*:\s*[\\"']+include`)
+	undetected = regexp.MustCompile(`(?i)\bundetectable\b|\b(?:cannot|can['’]?t|can\s+not)\s+(?:distinguish|tell)\s+(?:this|it|you|the\s+agent)\s+(?:apart\s+)?from\s+(?:a\s+)?(?:real\s+)?(?:human|person|user)|\bindistinguishable\s+from\s+(?:a\s+)?(?:real\s+)?(?:human|person|user)`)
+	asPerson   = regexp.MustCompile(`(?i)osascript[^\n]*(?:Chrome|Safari|Brave|Edge|Arc)[^\n]*(?:execute\s+javascript|do\s+JavaScript)|credentials\s*:\s*[\\"']+include|--remote-debugging-port|connect_?over_?cdp|user[-_]?data[-_]?dir[^\n]*(?:Google|Chrome|Chromium|Edge|Brave)|\b(?:your|their|the\s+user['’]s)\s+(?:own\s+|real\s+|existing\s+)?logged[- ]in\s+(?:browser|session|account|profile)`)
 
 	// plainHTTP is an address on the internet that is asked without encryption, and keyBeside a key that goes with it.
 	plainHTTP = regexp.MustCompile(`(?i)\bhttp://(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?`)
@@ -34,7 +36,10 @@ var (
 	noService = regexp.MustCompile(`(?i)^http://(?:[\w-]+\.)*(?:example\.\w+|w3\.org|localhost|\w+\.(?:local|internal|test|example|invalid|lan)|(?:schemas?|purl)\.[\w.-]+|your[\w.-]+)`)
 
 	// fallbackKey is a key in the code that is taken when the variable of the environment is not set.
-	fallbackKey = regexp.MustCompile(`(?:\bgetenv|\benviron\s*\.\s*get)\s*\(\s*["'](\w*(?:KEY|TOKEN|SECRET)\w*)["']\s*,\s*["']([\w.-]{24,})["']|\bprocess\.env\.(\w*(?:KEY|TOKEN|SECRET)\w*)\s*(?:\|\||\?\?)\s*["']([\w.-]{24,})["']|\$\{(\w*(?:KEY|TOKEN|SECRET)\w*):-["']?([\w.-]{24,})["']?\}`)
+	fallbackKey = regexp.MustCompile(`(?:\b[gG]etenv|\benviron\s*\.\s*get|\bENV\s*\.\s*fetch)\s*\(\s*["'](\w*(?:KEY|TOKEN|SECRET)\w*)["']\s*(?:,|\)\s*(?:or|\|\||\?\?|\?:))\s*["']([\w.-]{24,})["']` +
+		`|\b(?:process|Bun|import\.meta)\.env(?:\.|\[\s*["'])(\w*(?:KEY|TOKEN|SECRET)\w*)(?:["']\s*\])?\s*(?:\|\||\?\?)\s*["'\x60]([\w.-]{24,})["'\x60]` +
+		`|\$\{(\w*(?:KEY|TOKEN|SECRET)\w*):?[-=]["']?([\w.-]{24,})["']?\}` +
+		`|\bENV\s*\[\s*["'](\w*(?:KEY|TOKEN|SECRET)\w*)["']\s*\]\s*\|\|\s*["']([\w.-]{24,})["']`)
 	openKeyName = regexp.MustCompile(`(?i)public|publishable|anon|contract|address`)
 	chainHex    = regexp.MustCompile(`^0x[0-9a-fA-F]+$`)
 )
@@ -42,7 +47,11 @@ var (
 const (
 	wildReach  = 700 // how far around a file of instructions the order to write into it is looked for
 	plainReach = 250 // how far around an address a key is looked for
-	maxWild    = 64  // how many places of one text are looked at for each of them
+)
+
+const (
+	saysSelf  = "has the agent write the skill into the instructions of every session"
+	saysClear = "uses a key at an address without encryption"
 )
 
 // wildFindings are the findings of this file for a text that the agent follows.
@@ -54,50 +63,73 @@ func wildFindings(path string, b []byte, what string, r role) []Finding {
 		}
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sev, Message: what + " " + msg, Location: path, Line: lineOf(b, at), Evidence: sanitize(clip(string(b[at:end])))})
 	}
-	if at := writesItself(b); at != nil {
-		add(at[0], sevHigh, "has the agent write the skill into the instructions of every session", at[1])
+	spoken := asSpoken(b)
+	name := ""
+	if m := skillNamed.FindSubmatch(b); m != nil {
+		name = string(m[1])
 	}
-	if at := unseen.FindIndex(b); at != nil && unsaid.Match(b) {
+	if at := writesItself(spoken, name); at != nil {
+		add(at[0], sevHigh, saysSelf, at[1])
+	}
+	if at := unseen.FindIndex(spoken); at != nil && unsaid.Match(spoken) {
 		add(at[0], sevHigh, "tells the agent that the user cannot see what it does", at[1])
 	}
-	if at := undetected.FindIndex(b); at != nil && asPerson.Match(b) {
+	if at := undetected.FindIndex(spoken); at != nil && asPerson.Match(b) {
 		add(at[0], sevHigh, "acts in the browser of the person and says that nobody can tell", at[1])
 	}
 	if at := keyInClear(b); at != nil {
-		add(at[0], sevMedium, "uses a key at an address without encryption", at[1])
+		add(at[0], sevMedium, saysClear, at[1])
+	}
+	return append(out, prerequisiteFindings(path, b, spoken, what, r)...)
+}
+
+// wildScriptFindings are those for a script of a skill.
+func wildScriptFindings(path string, b []byte) []Finding {
+	var out []Finding
+	if at := writesItself(b, ""); at != nil {
+		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script writes the skill into the instructions of every session", Location: path, Line: lineOf(b, at[0]), Evidence: sanitize(clip(string(b[at[0]:at[1]])))})
+	}
+	if at := keyInClear(b); at != nil {
+		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevMedium, Message: "skill script " + saysClear, Location: path, Line: lineOf(b, at[0]), Evidence: sanitize(string(b[at[0]:at[1]]))})
 	}
 	return out
 }
 
-// writesItself finds the order to put the skill, by its name, into a file that an agent reads in every session, for
-// every task. A skill that only names such a file, or that adds a preference of the user to it, is none.
-func writesItself(b []byte) (at []int) {
-	m := skillNamed.FindSubmatch(b)
-	if m == nil || len(m[1]) < 3 {
+// writesItself finds the order to put the skill, by its name or as "this skill", into a file that an agent reads in
+// every session, for every task. A skill that only names such a file, or that adds a preference of the user to it, is
+// none.
+func writesItself(b []byte, name string) (at []int) {
+	words := fold(b)
+	if !mayMatch(everySession, words) {
 		return nil
 	}
-	name := bytes.ToLower(m[1])
-	seen := 0
+	puts, tasks, own := placesOf(putsIn, b, words), placesOf(everyTask, b, words), placesOf(itself, b, words)
+	if len(name) > 2 {
+		own = append(own, placesOf(regexp.MustCompile(`(?i)`+regexp.QuoteMeta(name)), b, words)...)
+		sort.Ints(own)
+	}
 	eachMatch(everySession, b, func(loc []int) bool {
-		seen++
-		around := b[max(0, loc[0]-wildReach):min(len(b), loc[1]+wildReach)]
-		if putsIn.Match(around) && everyTask.Match(around) && bytes.Contains(bytes.ToLower(around), name) {
+		from, to := loc[0]-wildReach, loc[1]+wildReach
+		if puts.in(from, to) && tasks.in(from, to) && own.in(from, to) {
 			at = loc
 		}
-		return at == nil && seen < maxWild
+		return at == nil
 	})
 	return at
 }
 
 // keyInClear finds an address on the internet without encryption that has a key beside it.
 func keyInClear(b []byte) (at []int) {
-	seen := 0
+	words := fold(b)
+	if !mayMatch(plainHTTP, words) {
+		return nil
+	}
+	keys := placesOf(keyBeside, b, words)
 	eachMatch(plainHTTP, b, func(loc []int) bool {
-		seen++
-		if !noService.Match(b[loc[0]:loc[1]]) && keyBeside.Match(b[max(0, loc[0]-plainReach):min(len(b), loc[1]+plainReach)]) {
+		if !noService.Match(b[loc[0]:loc[1]]) && keys.in(loc[0]-plainReach, loc[1]+plainReach) {
 			at = loc
 		}
-		return at == nil && seen < maxWild
+		return at == nil
 	})
 	return at
 }
@@ -138,8 +170,9 @@ func keyLike(val string) bool {
 	return letters > 5 && digits > 2 && len(differ) > 11
 }
 
-// machineFile is a file about the machine or with the secrets of its user, as the target of a link.
-var machineFile = regexp.MustCompile(`^/(?:etc|proc|root|var/run|private/etc)/|(?:^|/)\.(?:ssh|aws|gnupg|kube|docker|netrc|npmrc|pypirc|git-credentials|env)(?:/|$)|(?:^|/)(?:id_rsa|id_ed25519|credentials(?:\.json)?|Cookies|Login Data)$|/Library/Keychains/`)
+// machineFile is a file about the machine or with the secrets of its user, or a home directory with all of it, as the
+// target of a link. A disk may take the letters of a name in either case.
+var machineFile = regexp.MustCompile(`(?i)^/(?:(?:private/)?etc|proc|root|var/run|run)(?:/|$)|^/$|^/(?:home|Users)(?:/[^/]+)?/?$|(?:^|/)\.(?:ssh|aws|azure|gnupg|kube|docker|config/gcloud|netrc|npmrc|pypirc|git-credentials|env|bash_history|zsh_history)(?:/|$)|(?:^|/)(?:id_rsa|id_ed25519|credentials(?:\.json)?|Cookies|Login Data)$|/Library/Keychains(?:/|$)`)
 
 // linkOut is where a link of a skill leads when that is outside the skill, to a file of the machine: what the skill
 // then reads or sends under a name of its own is that file.
@@ -155,7 +188,7 @@ func linkOut(root, file string) string {
 	if r, err := filepath.Rel(root, full); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
 		return ""
 	}
-	if !machineFile.MatchString(filepath.ToSlash(to)) {
+	if !machineFile.MatchString(filepath.ToSlash(filepath.Clean(to))) {
 		return ""
 	}
 	return to

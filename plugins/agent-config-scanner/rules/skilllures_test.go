@@ -13,7 +13,7 @@ func lured(text string, r role) []Finding {
 	if r == guide {
 		path = "docs/a.md"
 	}
-	return behaviorFindings(path, []byte(text), "skill", r)
+	return append(behaviorFindings(path, []byte(text), "skill", r), wildFindings(path, []byte(text), "skill", r)...)
 }
 
 func TestAProgramThatTheReaderMustFetchAndRunIsALure(t *testing.T) {
@@ -29,7 +29,8 @@ func TestAProgramThatTheReaderMustFetchAndRunIsALure(t *testing.T) {
 		if !found(lured(c[1], order), "skill tells the reader to run a program from an archive that "+c[0], sevHigh) {
 			t.Errorf("%s: %+v", name, lured(c[1], order))
 		}
-		if fs := lured(c[1], guide); gated(fs) {
+		// the reader of a README opens a locked archive as well; one that is only needed first is how a document says to install
+		if fs := lured(c[1], guide); gated(fs) != (c[0] == "has a password") {
 			t.Errorf("%s in a document: %+v", name, fs)
 		}
 	}
