@@ -9,6 +9,8 @@ clean.
 Everything runs on your machine. You don't need Docker, Kubernetes or an
 LLM API key. A scan makes no network call.
 
+> **Status:** part of v0.1, the scanner and the CI gate. v0.1 is not tagged yet.
+>
 > **Time:** 20 minutes
 >
 > **You need:** one of the ways to install Cigua below, and a clone of this repository for the example repositories. Python 3.10 or later (`python3`) is needed to scan model files (the pickle scanner is a Python script; the `python3` of stock macOS is 3.9)

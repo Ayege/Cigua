@@ -6,6 +6,8 @@ agent, its model and its tools on your machine, with the local guard between the
 agent and the model, and see a clean call pass, an injected one held with the
 reason, and an approval release a call once.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 5 minutes
 >
 > **You need:** `make build` and `python3`.

@@ -197,9 +197,14 @@ The others wait.
 
 ### Release bar for flow control in the first release (2026-12-29)
 
+**Scope (maintainer, 2026-12-30): v0.1 is the scanner and the CI gate only.**
+Flow control is not in v0.1. This bar is for the first release that ships
+flow control, which comes after v0.1; it does not hold v0.1. The heading
+keeps its wording because reports link to it.
+
 Decided by the maintainer on 2026-12-29. It changes one sentence of the order
-below: B311, B679, B680 and B700 were to hold the first release, and B697 needed its
-decision stated before it. All five are settled as of 2026-12-30 (below). The scanner targets of the
+below: B311, B679, B680 and B700 were to hold the first release of flow control, and B697
+needed its decision stated before it. All five are settled as of 2026-12-30 (below). The scanner targets of the
 [priorities](#priorities-maintainer-2026-12-28) stay as they are.
 
 **What the release says.** Cigua shows which untrusted content the arguments of
@@ -324,7 +329,7 @@ Decided by the maintainer on 2026-12-28, after a review of published agent
 incidents and defenses. The scanner work already under way (B675 and the fifth
 round of model files) comes first, and none of this holds v0.1.
 Since 2026-12-29 the [release bar above](#release-bar-for-flow-control-in-the-first-release-2026-12-29)
-decides what holds the first release.
+decides what holds the first release of flow control, which comes after v0.1.
 
 1. **Lock approved tools:** B696 (B697, the guard's half, is built).
 2. **Hold irreversible actions:** B698 and B699; the approver already sees why

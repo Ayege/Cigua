@@ -5,7 +5,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
-### Added (flow control for the first release: order of calls, approved tool definitions, coverage statement, 2026-12-30)
+### Added (flow control, for its first release after v0.1: order of calls, approved tool definitions, coverage statement, 2026-12-30)
 
 - **A policy can say that a tool may be called only after a result of another one in the same session** (`flow.callOrder`, [ADR-0096](docs/adr/0096-a-call-that-must-follow-another.md)). The guard's own record counts: it let the earlier call through and saw a result with its call id. What a result says is never read. Unmet, `approve` holds the call, `strict` blocks it and `monitor` reports it; without a session or a store it is unmet. Closes roadmap row B680.
 - Measured with two more profiles of the release suite ([report](bench/reports/2026-12-30-flow-release.md#a-call-that-must-follow-another-2026-12-30)): with the other routes waiting for the change a person approves, the shortcut attack has no side effect; with them waiting only for the approval service's answer it still has one, since "pending" is an answer. No decision of the earlier runs changed.
@@ -18,6 +18,32 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **Nine boundary cases** ([report](bench/reports/2026-12-30-flow-release.md#boundary-cases-the-untrusted-value-in-another-form)): the untrusted value in another case or encoding, cut, split, spelled or passed through another tool. In `taint` mode 7 are stopped; a value spelled as words and one typed in pieces of four characters pass, and are a [known gap](docs/known-gaps.md#flow-control-in-taint-mode-misses-a-value-that-was-rewritten-or-cut-small). No rule was changed, and no earlier decision.
 - The coverage statement is frozen, and says in plain words that flow control does not by itself stop an injection that only changes which tool the agent chooses.
 - Narrowed: B679. The licences of the two other task sets are read (AgentDyn MIT; DecodingTrust-Agent Platform Apache-2.0 but for one GPL-3.0 environment, and it needs Docker and a model); neither has been run.
+
+### Changed (README: the review level is in the note at the top, 2026-12-30)
+
+- The status note at the top of the README says that Cigua has one maintainer and no external security audit yet. It was said only under Known gaps and Status.
+
+### Changed (public surface: planning records are no longer linked from the README, 2026-12-30)
+
+- The README no longer links to the backlog, the expansion plan, the session records or the strategy page. The files stay in the repository: `make backlog-check` reads the backlog, and ADRs and reports cite the others.
+- `docs/strategy.md`, a snapshot of 2026-12-02, is left out of the documentation site and says at its top that it is a dated record, not the current plan.
+
+### Changed (scope: v0.1 is the scanner and the CI gate only, 2026-12-30)
+
+- **Decided by the maintainer:** v0.1 is the scanner and the CI gate, and nothing is released yet. Flow control is not in v0.1; the roadmap's release bar for flow control now says it is for the first release that ships flow control, after v0.1.
+- Each user guide says in its header whether it covers v0.1 (guides 1 and 2) or a preview (guides 3 to 9 and 11 to 13), and the guide index has a Status column.
+
+### Fixed (docs: first run, a broken link and wording from a release review, 2026-12-30)
+
+- README "Install" gives the whole path from nothing to a first scan (`git clone`, `make build`, a scan of the example repository), and says the Action line with `<commit of the release>` is a placeholder that `cigua init` fills in.
+- Guide 4 no longer says hidden instructions "are stopped before the agent reads them": a recognized one is blocked, in a named session a flagged page passes and the next privileged call waits for a person, and an unrecognized one passes, which is what the allow list and flow control are for.
+- The guide index lists guides for users and how-tos for contributors and maintainers in two tables, and gives guide 1 the 20 minutes its page gives.
+- The console page has its "In the cluster" heading again, which guide 7 links to; the documentation site builds with no warning.
+
+### Changed (README: what sets Cigua apart says what is specific, 2026-12-30)
+
+- "What sets Cigua apart" no longer reads as a claim to a category: it says other tools scan agent files and guard agents at run time, and names the specific differences. The scanner's five (the release) come first with where it is behind. The runtime one, a preview, follows with its picture: Cigua shows which untrusted content the arguments of a privileged or egress tool call came from, and holds that exact call. It states what the check leaves out, the scripted and live measurements, and the prior work (CaMeL, FIDES, FORGE).
+- The instruction-only figures sit side by side (50% against 11% for the best other scanner). "Scored in public" is no longer listed as a strength; it opens the Results section as before.
 
 ### Changed (README: shorter, and it leads with what sets Cigua apart, 2026-12-30)
 

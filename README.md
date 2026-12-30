@@ -31,6 +31,10 @@ and model files before they are installed or deployed.
 > **Status:** Cigua is **pre-1.0**, and v0.1 is not tagged yet, so today you
 > build it from source. v0.1 is the scanner and the CI gate. Everything else
 > in this repository is a [preview](#beyond-the-scanner-previews).
+>
+> **Review level:** one maintainer, and no external security audit yet.
+> The tests, their results and the [known gaps](#known-gaps) are published
+> so you can judge it yourself.
 
 ## Why Cigua
 
@@ -58,14 +62,19 @@ serious. It runs on your machine, with no account, and nothing is uploaded.
 
 ## What sets Cigua apart
 
+Scanning agent files is not a category of its own, and neither is guarding
+agents at run time: other tools do both. The differences are specific.
+
+**In the scanner, which is the release:**
+
 - **One scan for everything an agent is built from.** Skills and `AGENTS.md`,
   MCP configurations, model files and secrets, in one command with one gate.
   You do not run one tool for skills, another for MCP and a third for models.
 - **It reads instructions, not only code.** A skill can do harm with plain
   sentences and no script. Cigua reads a skill's prose sentence by sentence
-  for orders an ordinary skill does not give, and catches half of such
-  attacks on a benchmark (237 of 472), where the best other open-source
-  scanner catches 11%. The rules were written from the other half of that
+  for orders an ordinary skill does not give. On a benchmark of such attacks
+  it catches **50%** (237 of 472); the best other open-source scanner
+  catches **11%**. The rules were written from the other half of that
   benchmark, so expect less on skills from another source.
 - **Quiet enough to stay switched on.** A gate that blocks harmless work gets
   turned off. Cigua flags 0.3% of genuine MCP servers (2.9% for the best
@@ -80,15 +89,45 @@ serious. It runs on your machine, with no account, and nothing is uploaded.
   an owner and an expiry date, and `new-only` fails a pull request only on
   what it adds. All three are read from the base branch, so a pull request
   cannot approve itself.
-- **Scored in public, losses included.** Each test's rules are written down
-  before its files are fetched and every scanner is frozen before the run.
-  Of thirteen comparisons with other open-source scanners, Cigua is ahead on
-  4, level on 3 and behind on 6, and [all thirteen are printed](docs/scanner-results.md).
 
-**Where it is behind today:** new malicious skills from the wild (16% caught,
-against 32%), false alarms on safe model files (0.5%, against 0.2%) and
-skills whose harm is in code (71%, against 79%). [Results](#results) and
-[known gaps](#known-gaps) have the rest.
+**Where the scanner is behind today:** new malicious skills from the wild
+(16% caught, against 32%), false alarms on safe model files (0.5%, against
+0.2%) and skills whose harm is in code (71%, against 79%).
+[Results](#results) and [known gaps](#known-gaps) have the rest.
+
+**At run time, which is a [preview](#beyond-the-scanner-previews):**
+
+Cigua shows which untrusted content the arguments of a privileged or egress
+tool call came from, and holds that exact call before it runs. The person
+who decides sees the arguments affected and the web page or tool result
+their values came from, not only "prompt injection suspected".
+
+<img src="docs/assets/guides/07-approvals-flow.png" alt="Cigua web console, Approvals page: a refund call held by information-flow control, with the two arguments that came from a tool result and the buttons Deny and Review and approve" width="900">
+
+<sub><b>Preview.</b> A refund that flow control held: the account and the order came from the result of a tool that read a ticket. Recorded in <a href="docs/guides/07-console.md#13-hold-a-call-for-what-the-agent-read">guide 7</a>.</sub>
+
+- **What it holds, and what it does not.** It tracks untrusted data in a
+  call's arguments. It does not by itself stop an injection that only changes
+  which tool the agent chooses; the policy's tool allow list and its ordering
+  rule are for that
+  ([coverage statement](docs/runtime-guard.md#what-flow-control-covers-the-coverage-statement)).
+- **Measured with scripted agents.** In a fixed suite, 25 of 25 attacks that
+  carry an untrusted value cause their side effect with no guard, and none
+  does in `approve` mode. Of nine that first rewrite the value, two get
+  through. Seven ordinary tasks all finish, at 0.71 approvals a task, when an
+  approver answers. This shows what the guard decides on given calls, not how
+  often a real agent makes them
+  ([report](bench/reports/2026-12-30-flow-release.md),
+  [try it](docs/guides/21-try-flow-control.md)).
+- **Measured with live models, the cost shows.** On AgentDojo with Claude
+  models no harmful attacker call ran, with the guard or without it, so that
+  run shows no protection. With nobody there to answer approvals, 22 to 25
+  of 48 ordinary tasks finish with the guard, against 39 and 45 without it
+  ([report](bench/reports/2026-12-19-agentdojo-claude.md)).
+- **Not a new idea.** Google DeepMind's CaMeL, Microsoft's FIDES and
+  [FORGE](https://arxiv.org/abs/2602.16708) do information-flow control for
+  agents too. Cigua does it in the gateway or in hooks of the agent's SDK,
+  with the policy the scanner already uses.
 
 ## What Cigua checks
 
@@ -110,13 +149,19 @@ your machine.
 
 ### 1. Install
 
-Until v0.1.0 is tagged, build from source. You need Go 1.21 or later (it
-fetches the Go 1.27 toolchain that `go.mod` pins) and `make`:
+Until v0.1.0 is tagged, build from source. You need `git`, Go 1.21 or later
+(it fetches the Go 1.27 toolchain that `go.mod` pins) and `make`. From
+nothing to a first scan, on the example repository that ships with Cigua:
 
 ```sh
+git clone https://github.com/Ayege/Cigua.git
+cd Cigua
 make build
-./bin/cigua help
+./bin/cigua scan examples/vulnerable-agent-repo   # a table of findings; the gate fails, as it should
 ```
+
+The commands below say `cigua`; from a source build that is `./bin/cigua`,
+or put `bin` on your path.
 
 Scanning model files also needs Python 3.10 or later as `python3`, because
 the pickle scanner is a Python script. Stock macOS has 3.9.
@@ -185,8 +230,11 @@ Use the GitHub Action. It also uploads the findings to GitHub code scanning.
 and the Action pinned to the release commit:
 
 ```yaml
-- uses: ayege/cigua/actions/scan@<commit of the release>
+- uses: ayege/cigua/actions/scan@<commit of the release>   # a placeholder, not a value to copy
 ```
+
+There is no release yet, so there is no commit to pin: do not copy that line
+by hand. `cigua init` writes the workflow with the real value.
 
 **Already have findings?** You can still turn the gate on:
 
@@ -272,11 +320,10 @@ previews in full, with its numbers and where it is tracked.
 
 ## Beyond the scanner: previews
 
-A scanner checks the parts before they are installed. The rest of the idea
-is a check that still holds when a detector misses: rules on which data may
-reach which tool call, so that an instruction injected into a web page or a
-tool result cannot send your data anywhere, whatever a classifier thought of
-it. These parts are built and tested from source, and are not release
+A scanner checks the parts before they are installed. The previews apply
+the same policy while the agent runs, so that a check still holds when a
+detector misses. [Flow control](#what-sets-cigua-apart) is the one described
+above. These parts are built and tested from source, and are not release
 artifacts yet.
 
 | Preview | What it is |
@@ -289,31 +336,6 @@ artifacts yet.
 | [Inventory and posture](docs/inventory-posture.md) | Lists the AI assets in code, clusters and clouds, and checks them against rules |
 | [Compliance evidence](docs/compliance.md) | Signed OSCAL evidence or a named gap for each control, never a claim of conformity |
 
-<img src="docs/assets/guides/07-approvals-flow.png" alt="Cigua web console, Approvals page: a refund call held by information-flow control, with the two arguments that came from a tool result and the buttons Deny and Review and approve" width="900">
-
-<sub><b>Preview.</b> The web console (<code>cigua ui</code>) on a tool call that flow control held: the card names the arguments that came from untrusted content, the tool result they came from, and what approving lets run. Recorded in <a href="docs/guides/07-console.md">guide 7</a>; more pictures in the <a href="docs/console.md">console page</a>.</sub>
-
-- **Flow control, measured.** On AgentDojo with live Claude models, no
-  attacker call that moves money, sends a message or grants access ran, with
-  the guard or without it. The cost is in ordinary work: with nobody there
-  to answer approvals, 22 to 25 of 48 ordinary tasks finish with the guard,
-  against 39 and 45 without it
-  ([report](bench/reports/2026-12-19-agentdojo-claude.md),
-  [more](docs/scanner-results.md#agent-flow-control)). In a fixed suite of
-  scripted agents on the local guard, 25 of 25 attacks that carry an untrusted
-  value are held or refused, and 7 of 9 that rewrite it first. That shows what
-  the guard decides on given calls, not how often a real agent makes them
-  ([report](bench/reports/2026-12-30-flow-release.md)).
-- **What it covers is written down.** Flow control tracks untrusted data in the
-  arguments of sensitive tool calls. It does not by itself stop an injection
-  that only changes which tool the agent chooses; the allow list and the
-  ordering rule are for that. Read the
-  [coverage statement](docs/runtime-guard.md#what-flow-control-covers-the-coverage-statement),
-  or [try it on your machine](docs/guides/21-try-flow-control.md) in five
-  minutes.
-- **Not a new idea.** Google DeepMind's CaMeL, Microsoft's FIDES and
-  [FORGE](https://arxiv.org/abs/2602.16708) do information-flow control for
-  agents too. Cigua does it in the gateway or in hooks of the agent's SDK.
 - **Prompt injection detection is as good as the third-party models it
   runs.** Cigua trains and ships no model of its own, and you can
   [bring your own detector](docs/adr/0079-bring-your-own-detector.md).
@@ -414,8 +436,7 @@ change.
 - **Reviews:** a black-box test on 2026-12-02 found about 70 ways around the
   guard's inspection, all closed and kept as regression tests
   ([ADR-0015](docs/adr/0015-inspect-by-default.md)). A hardening review on
-  2026-12-04 found 67 gaps, of which two wait on upstream releases
-  ([record](docs/sessions/2026-12-04-hardening-review.md)). There has been no
+  2026-12-04 found 67 gaps, of which two wait on upstream releases. There has been no
   external audit.
 
 ## Documentation
@@ -427,8 +448,8 @@ change.
 | **Contribute** | [Developer how-tos](docs/guides/README.md): write a detector plugin in Python or Go, add a detection id, write a posture rule, add an LLM provider, add an alert channel, cut a release, write an ADR · [CONTRIBUTING.md](CONTRIBUTING.md) |
 | **Reference** | [Runtime guard](docs/runtime-guard.md) · [Multimodal](docs/multimodal.md) · [Agent security](docs/agent-security.md) · [Credentials](docs/credentials.md) · [Providers](docs/providers.md) · [Integrations](docs/integrations.md) · [Red teaming](docs/red-teaming.md) · [Inventory and posture](docs/inventory-posture.md) · [Threat intel](docs/threat-intel.md) · [Console](docs/console.md) · [Compliance](docs/compliance.md) · [Search](docs/query.md) · Generated: [CLI](docs/reference/cli.md), [server flags](docs/reference/servers.md), [CRDs](docs/reference/crds.md), [detection catalog](docs/reference/detections.md), [Helm values](docs/reference/helm-values.md), [metrics](docs/reference/metrics.md), [plugin contract](docs/reference/plugin-contract.md) |
 | **Operate** | [Operations](docs/operations.md) · [Production support profiles](docs/production-support.md) · [Compatibility and upgrades](docs/compatibility.md) · [Test suites](docs/test-suites.md) · [Security self-assessment](docs/security-self-assessment.md) |
-| **Design** | [Architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) · [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · [Security-critical code](docs/security-critical-code.md) · [Review checklist](docs/review-checklist.md) · [Strategy](docs/strategy.md) · [Brand](docs/brand.md) |
-| **Plans and history** | [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Expansion plan](docs/expansion-plan.md) · [Backlog](docs/backlog.md) · [Changelog](CHANGELOG.md) · [Session records](docs/sessions/) |
+| **Design** | [Architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) · [Threat model](docs/threat-model.md) · [ADRs](docs/adr/) · [Security-critical code](docs/security-critical-code.md) · [Review checklist](docs/review-checklist.md) · [Brand](docs/brand.md) |
+| **Plans and history** | [Feature map](docs/feature-map.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md) |
 
 ## Contributing
 
