@@ -67,8 +67,54 @@ a failure:
 | The agent already has 100 pending approvals | Refused | `no approval was requested` and the limit |
 | Denied | The same call stays refused for 1 hour | `denied by <approver>` |
 
-With no `AgentPolicy` at all the local guard decides no tool call, whatever
-this section says. Write one before you rely on any of it.
+### What flow control holds, and what it does not
+
+Flow control (`flow.mode` in an `AgentPolicy`, on every path above) shows which
+untrusted content the arguments of a privileged or egress tool call came from,
+and holds that exact call for review
+([agent security](agent-security.md)).
+
+- **A call whose arguments take nothing from untrusted content is outside it,
+  by definition.** An injected order that only picks what the agent does, with
+  values the user or the agent already had, is not held for those values. The
+  same holds for an agent that is only impatient: a debug route or a shell
+  command that applies a change without waiting for its approval, for example. Close such routes with the allow list (`allow`,
+  `deny`, argument constraints and `defaultAction: block`), and hold the
+  sanctioned one with `requireApproval`.
+- **Use the `taint` match mode**, which a policy gets when it does not set
+  `flow.match`. `explained` is stricter about values nothing explains, and lets
+  prose through where an argument is marked `explain: exempt`: in the
+  [measured suite](../bench/reports/2026-12-30-flow-release.md) one attack that
+  `taint` holds passes under `explained` that way.
+
+### Before there is an AgentPolicy
+
+With no `AgentPolicy` loaded there is no tool-call control: no call is decided
+and no `tool_call` decision is recorded. Content is still inspected.
+
+**The local guard does not start like that.** It reads `--config` once, so it
+exits with status 2 and one line that names the fix:
+
+```text
+no AgentPolicy in --config, so no tool call would be decided: add an AgentPolicy to the --config DIR, or pass --allow-no-agent-policy to inspect content only
+```
+
+`--allow-no-agent-policy` starts it anyway and prints a warning that tool calls
+are not decided. Use it to protect an application that calls no tools.
+
+**The cluster guard (`cigua-guard`) starts and serves**, because policies
+arrive after it: the operator renders them into the ConfigMap it mounts, which
+it reads again every `-reload-interval`. While no `AgentPolicy` is loaded,
+before the first one arrives and again if the last one is removed:
+
+| Path | A tool call |
+|---|---|
+| Envoy `ext_proc` | Passes, with no decision. `-require-agent-policy` applies only once any `AgentPolicy` is loaded |
+| Scan API `POST /v1/toolcall` | Refused, `no AgentPolicy for <identity>`; not in the decision log |
+
+`/readyz` does not wait for a policy. Apply the `AgentPolicy` objects before
+you send agent traffic, and check `agent_policies` in the guard's
+`cigua-guard ready` and `configuration reloaded` log lines.
 
 ## Protocols
 
@@ -466,8 +512,8 @@ an error that says so.
   body over 64 KiB gets up to ten of these timeouts, so the gateway's timeout
   ends it first, as an error and never as a pass. Profiles of your own keep the
   value you give them.
-- **False alarms.** The injection classifiers also flag harmless text: one
-  sentence about a shipping report repeated 130 times is flagged, and so were
+- **False alarms.** The injection classifiers also flag harmless text: 38% of
+  339 harmless prompts that use the words attacks use, and
   15% of 124 ordinary messages of 4 to 20 words. What a finding then does
   [depends on who wrote the text](#prompt-injection-who-wrote-the-text). See
   [known gaps](known-gaps.md) and `cigua coverage` for the measured rates.

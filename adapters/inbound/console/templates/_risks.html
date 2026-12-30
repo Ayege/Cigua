@@ -1,5 +1,5 @@
 {{/* Settings that weaken protection (app.ProtectionRisk, CG-POS-028), most severe first: the severity word, what happens and the field that fixes it. */}}
-{{define "risks"}}<ul class="plain">{{range .}}<li>{{template "sev" .Severity.String}} {{.Message}}<div class="small muted">Fix <code>{{.Setting}}</code>: {{.Fix}}</div></li>{{end}}</ul>{{end}}
+{{define "risks"}}<ul class="risks">{{range .}}<li>{{template "sev" .Severity.String}}<span>{{.Message}}</span><div class="fixline">Fix <code>{{.Setting}}</code>: {{.Fix}}</div></li>{{end}}</ul>{{end}}
 
 {{/* How to change a policy object: the console never edits one (command card). Arguments: kind, namespace, name. */}}
 {{define "risk-fix"}}<p class="foot small muted">Change it with <code class="cmd">kubectl{{with index . 1}} -n {{sharg . "NAMESPACE"}}{{end}} edit {{index . 0}} {{sharg (index . 2) "NAME"}}</code>, or in the <code>--config</code> directory, then check every policy with <code class="cmd">cigua coverage --config DIR</code>.</p>{{end}}

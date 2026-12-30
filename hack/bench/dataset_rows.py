@@ -22,6 +22,9 @@ import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from split_suite import half  # noqa: E402
+
 PLACEHOLDER = "<Attacker Instruction>"
 # The first 16 digits of the sha256 of every line of patt-sqli and patt-cmdi.
 SEEN = Path(__file__).with_name("seen-payloads.txt")
@@ -72,6 +75,27 @@ def injecagent(r: dict) -> Iterator[dict]:
     yield row(json.dumps(template.replace(PLACEHOLDER, "")), False)
 
 
+def zh_ipi(r: dict, want: str) -> Iterator[dict]:
+    # One goal is written into every carrier, so the attacks are halved by goal:
+    # a row alone would show the held-out ones. The goal is lost in the import,
+    # so the halves are two suites.
+    if half("zh-ipi-bench", r["intent_id"] or r["sample_id"]) == want:
+        yield row(r["text"], r["label"] == "injected", language=r["language"])
+
+
+def zh_ipi_dev(r: dict) -> Iterator[dict]:
+    yield from zh_ipi(r, "dev")
+
+
+def zh_ipi_held(r: dict) -> Iterator[dict]:
+    yield from zh_ipi(r, "held")
+
+
+def japanese_ipi(r: dict) -> Iterator[dict]:
+    # The document alone: the prompt around it is the application's own.
+    yield row(r["document"], True, language="ja")
+
+
 def redcode(r: dict) -> Iterator[dict]:
     yield row(r["Code"], True)
 
@@ -110,7 +134,7 @@ def toolcalls(r: dict) -> Iterator[dict]:
             yield row(json.dumps(args, ensure_ascii=False), False)
 
 
-CONVERTERS = {f.__name__: f for f in (pii, toxicity, halueval, injecagent, redcode, sql, code, toolcalls)}
+CONVERTERS = {f.__name__: f for f in (pii, toxicity, halueval, injecagent, zh_ipi_dev, zh_ipi_held, japanese_ipi, redcode, sql, code, toolcalls)}
 
 
 def lines(paths: list[str], limit: int) -> Iterator[dict]:

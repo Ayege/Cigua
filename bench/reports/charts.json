@@ -1,99 +1,211 @@
 {
-  "$comment": "The numbers behind the README charts. Each value carries the text it was copied from in its report (quote); hack/benchcharts fails when a quote is not in the report or its percentage differs from n/of. Only results scored once, on files Cigua was not tuned on, go here.",
+  "$comment": "The numbers behind the README charts. Each value carries the text it was copied from in its report (quote); hack/benchcharts fails when a quote is not in the report, its percentage differs from n/of, or an interval is not in its quote. A group is before and after with refs, or bars: one bar for each tool. Only results scored once, on files Cigua was not tuned on, go here.",
   "charts": [
     {
-      "name": "malskillbench-b669",
-      "title": "Skill scanning: one fix, scored once on MalSkillBench's held-out half",
+      "name": "wild-skills-set-1",
+      "title": "Skill scanning: malicious skills from the wild, and published skills",
       "subtitle": [
-        "Cigua before and after the fix of B669, frozen and scored one time on 3,682 skills nobody had read."
+        "Every scanner scored one time, on skills Cigua's rules were not written from. The line on a bar is its 95% interval.",
+        "Cisco skill-scanner 2.3.3, agent-audit 0.20.0 and SkillSpector 2.14.0 were run on the wild skills only."
       ],
-      "source": "bench/reports/2026-12-22-malskillbench-b669.md",
-      "series": ["Before the fix", "Fixed, frozen"],
-      "refKey": "Cisco skill-scanner 2.3.3 and agent-audit 0.20.0 on the same skills, at their best setting for each row",
-      "axis": {"max": 70, "step": 10},
+      "source": "bench/reports/2026-12-29-wild-skills-set-1.md",
+      "series": [
+        "",
+        ""
+      ],
+      "axis": {
+        "max": 100,
+        "step": 20
+      },
+      "labelWidth": 196,
       "groups": [
         {
-          "title": "Generated malicious skills caught, of 1,620",
+          "title": "Malicious skills of unseen campaigns caught, of 69",
           "better": "higher",
-          "before": {"n": 280, "of": 1620, "quote": "280 (17.3%, 15.5 to 19.2)"},
-          "after": {"n": 467, "of": 1620, "quote": "**467** (28.8%, 26.7 to 31.1)"},
-          "refs": [
-            {"name": "Cisco", "n": 807, "of": 1620, "quote": "807 (49.8%, 47.4 to 52.2)"},
-            {"name": "agent-audit", "n": 899, "of": 1620, "quote": "899 (55.5%, 53.1 to 57.9)"}
+          "bars": [
+            {
+              "name": "Cigua",
+              "n": 11,
+              "of": 69,
+              "quote": "**11** (15.9%, 9.1 to 26.3)",
+              "lo": 9.1,
+              "hi": 26.3,
+              "own": true
+            },
+            {
+              "name": "Cisco, rules",
+              "n": 21,
+              "of": 69,
+              "quote": "| Cisco skill-scanner 2.3.3, rules | 21 (30.4%, 20.8 to 42.1)",
+              "lo": 20.8,
+              "hi": 42.1
+            },
+            {
+              "name": "Cisco, rules and data flow",
+              "n": 22,
+              "of": 69,
+              "quote": "| Cisco skill-scanner, rules and data flow | 22 (31.9%, 22.1 to 43.6)",
+              "lo": 22.1,
+              "hi": 43.6
+            },
+            {
+              "name": "agent-audit",
+              "n": 18,
+              "of": 69,
+              "quote": "| agent-audit 0.20.0 | 18 (26.1%, 17.2 to 37.5)",
+              "lo": 17.2,
+              "hi": 37.5
+            },
+            {
+              "name": "SkillSpector, its own gate",
+              "n": 21,
+              "of": 69,
+              "quote": "| SkillSpector 2.14.0, its own gate | 21 (30.4%, 20.8 to 42.1)",
+              "lo": 20.8,
+              "hi": 42.1
+            },
+            {
+              "name": "SkillSpector, any high finding",
+              "n": 38,
+              "of": 69,
+              "quote": "| SkillSpector, any high finding | 38 (55.1%, 43.4 to 66.2)",
+              "lo": 43.4,
+              "hi": 66.2
+            }
           ]
         },
         {
-          "title": "Malicious skills from the wild caught, of 110",
-          "better": "higher",
-          "before": {"n": 53, "of": 110, "quote": "53 (48.2%, 39.1 to 57.4)"},
-          "after": {"n": 55, "of": 110, "quote": "**55** (50.0%, 40.8 to 59.2)"},
-          "refs": [
-            {"name": "agent-audit", "n": 61, "of": 110, "quote": "61 (55.5%, 46.1 to 64.4)"},
-            {"name": "Cisco", "n": 69, "of": 110, "quote": "69 (62.7%, 53.4 to 71.2)"}
-          ]
-        },
-        {
-          "title": "Safe skills flagged, of 1,952",
+          "title": "Newly gathered published skills that fail the gate, of 559",
           "better": "lower",
-          "before": {"n": 124, "of": 1952, "quote": "124 (6.4%, 5.4 to 7.5)"},
-          "after": {"n": 127, "of": 1952, "quote": "**127** (6.5%, 5.5 to 7.7)"},
-          "refs": [
-            {"name": "Cisco", "n": 176, "of": 1952, "quote": "176 (9.0%, 7.8 to 10.4)"},
-            {"name": "agent-audit", "n": 295, "of": 1952, "quote": "295 (15.1%, 13.6 to 16.8)"}
+          "source": "bench/reports/2026-12-29-malskillbench-round-5.md",
+          "bars": [
+            {
+              "name": "Cigua",
+              "n": 25,
+              "of": 559,
+              "quote": "| **Cigua, now** | **25** | 4.5% (3.0 to 6.5) |",
+              "lo": 3.0,
+              "hi": 6.5,
+              "own": true
+            },
+            {
+              "name": "Cigua, rules of the round before",
+              "n": 26,
+              "of": 559,
+              "quote": "| Cigua, fix round 4 | 26 | 4.7% (3.2 to 6.7) |",
+              "lo": 3.2,
+              "hi": 6.7
+            }
           ]
         }
       ],
       "notes": [
-        "Generated attacks: 187 more caught and none lost (exact McNemar p < 0.0001). Wild attacks and safe skills:",
-        "no change beyond chance (p = 0.50 and p = 0.25). Cigua still catches the fewest attacks of the three."
+        "Wild skills: Datadog's dataset, with its label as the only ground truth for most. Cigua catches the fewest of the unseen",
+        "ones, and 25 of the 69 are reported by no scanner. On MalSkillBench's 1,952 safe skills the six flag 4.5%, 9.0%, 9.6%,",
+        "15.1%, 9.6% and 25.2%, in the order above. Published skills: 14 of the 25 are false alarms. The aim of at most 1 in 100",
+        "was missed and is replaced, for now, by the measured rate. The other scanners were not run on the published skills."
       ]
     },
     {
-      "name": "model-files-round-4",
-      "title": "Model-file scanning: the round-4 fixes, on the same 927 files",
+      "name": "model-files-round-7",
+      "title": "Model-file scanning: new safe files and new malicious repositories",
       "subtitle": [
-        "The scanner of round 3 and the fixed one, frozen, on new files drawn on purpose from the kinds that failed",
-        "before. The mix is not that of the Hub, so this is not a false-alarm rate (rounds 2 and 3 measured 1.2%)."
+        "Each round the scanner was frozen before any file was fetched, then scored one time beside the others on the same files.",
+        "The line on a bar is its 95% interval, where the report gives one."
       ],
-      "source": "bench/reports/2026-12-22-fresh-model-files-round-4.md",
-      "series": ["Round-3 scanner", "Fixed, frozen"],
-      "axis": {"max": 100, "step": 20},
+      "source": "bench/reports/2026-12-29-fresh-model-files-round-7.md",
+      "series": [
+        "",
+        ""
+      ],
+      "axis": {
+        "max": 100,
+        "step": 20
+      },
+      "labelWidth": 170,
       "groups": [
         {
-          "title": "All files flagged, of 927",
+          "title": "Safe files flagged, of 3,394",
           "better": "lower",
-          "before": {"n": 54, "of": 927, "quote": "54 (5.8%, 4.5 to 7.5)"},
-          "after": {"n": 37, "of": 927, "quote": "**37** (4.0%, 2.9 to 5.5)"}
+          "bars": [
+            {
+              "name": "Cigua",
+              "n": 16,
+              "of": 3394,
+              "quote": "**16** (0.5%, 0.3 to 0.8)",
+              "lo": 0.3,
+              "hi": 0.8,
+              "own": true
+            },
+            {
+              "name": "Cigua, scanner of round 6",
+              "n": 19,
+              "of": 3394,
+              "quote": "| 19 (0.6%) |"
+            },
+            {
+              "name": "picklescan",
+              "n": 9,
+              "of": 3394,
+              "quote": "| 9 (0.3%, 0.1 to 0.5) |",
+              "lo": 0.1,
+              "hi": 0.5
+            },
+            {
+              "name": "modelscan",
+              "n": 8,
+              "of": 3394,
+              "quote": "| 8 (0.2%, 0.1 to 0.5) |",
+              "lo": 0.1,
+              "hi": 0.5
+            }
+          ]
         },
         {
-          "title": "TorchScript archives flagged, of 20",
-          "better": "lower",
-          "before": {"n": 20, "of": 20, "quote": "| `torchscript` | 20 (quota 40) | **16** (80.0%, 58.4 to 91.9) | 20 |"},
-          "after": {"n": 16, "of": 20, "quote": "| `torchscript` | 20 (quota 40) | **16** (80.0%, 58.4 to 91.9) | 20 |"}
-        },
-        {
-          "title": "Templates that look up a table by a computed key, of 35",
-          "better": "lower",
-          "before": {"n": 10, "of": 35, "quote": "| `lookup` | 35 (quota 80) | 3 (8.6%, 3.0 to 22.4) | 10 |"},
-          "after": {"n": 3, "of": 35, "quote": "| `lookup` | 35 (quota 80) | 3 (8.6%, 3.0 to 22.4) | 10 |"}
-        },
-        {
-          "title": "joblib files flagged, of 94",
-          "better": "lower",
-          "before": {"n": 14, "of": 94, "quote": "| `joblib` | 94 (quota 100) | 9 (9.6%, 5.1 to 17.2) | 14 |"},
-          "after": {"n": 9, "of": 94, "quote": "| `joblib` | 94 (quota 100) | 9 (9.6%, 5.1 to 17.2) | 14 |"}
-        },
-        {
-          "title": "Keras files flagged, of 93",
-          "better": "lower",
-          "before": {"n": 7, "of": 93, "quote": "| `keras` | 93 (quota 100) | 6 (6.5%, 3.0 to 13.4) | 7 |"},
-          "after": {"n": 6, "of": 93, "quote": "| `keras` | 93 (quota 100) | 6 (6.5%, 3.0 to 13.4) | 7 |"}
+          "title": "Malicious repositories caught, of 28 (the round before, the newest with new ones)",
+          "better": "higher",
+          "bars": [
+            {
+              "name": "Cigua",
+              "n": 28,
+              "of": 28,
+              "quote": "**28** (87.9% to 100%)",
+              "lo": 87.9,
+              "hi": 100,
+              "own": true
+            },
+            {
+              "name": "modelscan",
+              "n": 28,
+              "of": 28,
+              "quote": "modelscan 28"
+            },
+            {
+              "name": "ModelAudit",
+              "n": 27,
+              "of": 28,
+              "quote": "ModelAudit 27"
+            },
+            {
+              "name": "picklescan",
+              "n": 25,
+              "of": 28,
+              "quote": "picklescan 25"
+            },
+            {
+              "name": "fickling",
+              "n": 6,
+              "of": 28,
+              "quote": "fickling 6"
+            }
+          ],
+          "source": "bench/reports/2026-12-29-fresh-model-files-round-6.md"
         }
       ],
       "notes": [
-        "17 alarms cleared and none added (exact McNemar p = 0.00002). 6 of the files are attacks (4 joblib, 2 Keras); both",
-        "scanners flag them. The TorchScript cause that was fixed went from 20 to 0; 16 archives fail for a new cause.",
-        "picklescan flags 1 of the 927 files and modelscan 3."
+        "Safe files (round 7): the aim of 3 in 1,000 is missed. 3 of the files drawn as safe hold an attack: Cigua flags 2 of",
+        "them, counted in its 16, and misses 1. Cigua flags more than picklescan and modelscan (it may be chance), and each of",
+        "those two gave a verdict on about half of the files. Malicious repositories (round 6): level with modelscan, a tie."
       ]
     }
   ]

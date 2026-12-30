@@ -3,7 +3,7 @@
 {{template "guard-profile" .Snap.DefaultProfile}}
 <section class="kpis small" aria-label="Coverage counts">
   <div class="kpi"><div class="k">Meets target</div><div class="v good"><a href="{{qset $c.Query "status" "meets target" "page" ""}}">{{index $c.Counts "meets target"}}</a></div></div>
-  <div class="kpi"><div class="k">Rule-based</div><div class="v good"><a href="{{qset $c.Query "status" "deterministic" "page" ""}}">{{index $c.Counts "deterministic"}}</a></div></div>
+  <div class="kpi"><div class="k">Rule-based</div><div class="v rulec"><a href="{{qset $c.Query "status" "deterministic" "page" ""}}">{{index $c.Counts "deterministic"}}</a></div></div>
   <div class="kpi"><div class="k">Below target</div><div class="v warnc"><a href="{{qset $c.Query "status" "below target" "page" ""}}">{{index $c.Counts "below target"}}</a></div></div>
   <div class="kpi"><div class="k">Not measured</div><div class="v muted"><a href="{{qset $c.Query "status" "not measured" "page" ""}}">{{index $c.Counts "not measured"}}</a></div></div>
 </section>
@@ -15,12 +15,12 @@
   <div class="actions"><button type="submit" class="primary">Apply</button></div>
 </form>
 {{template "chips" (list (chips $c.Query "q" "status" "category" "severity") "/detectors")}}
-<div class="card">{{if $c.Shown}}<div class="tw" {{template "tw" "Detection coverage"}}><table><caption class="sr">Detection coverage</caption><thead><tr>
-{{template "th" (list $c.Query "id" "ID")}}<th scope="col">Detection</th>{{template "th" (list $c.Query "severity" "Severity")}}{{template "th" (list $c.Query "status" "Status")}}<th scope="col">Run by · measured on</th>
-{{template "th" (list $c.Query "f1" "F1" "num")}}<th scope="col" class="num">Recall</th>{{template "th" (list $c.Query "fpr" "FPR" "num")}}</tr></thead><tbody>
-{{range $c.Shown}}<tr><td><a href="/detectors/{{.ID}}"><code>{{.ID}}</code></a></td><td>{{.Title}}</td><td>{{template "sev" .Severity}}</td><td>{{template "status" .Status}}</td>
-<td class="small">{{if .Detector}}{{template "rated-by" .}}{{if .Suite}} · {{.Suite}}{{end}}{{else}}<span class="muted">–</span>{{end}}</td>
-<td class="num">{{if and .Suite (not .NoRecall)}}{{pct .F1}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if and .Suite (not .NoRecall)}}{{pct .Recall}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if and .Suite (not .NoFPR)}}{{pct .FPR}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
+<div class="card">{{if $c.Shown}}<div class="tw" {{template "tw" "Detection coverage"}}><table class="table cov"><caption class="sr">Detection coverage. Open a detection for its recall and the suite it was measured on.</caption><thead><tr>
+{{template "th" (list $c.Query "id" "Detection")}}{{template "th" (list $c.Query "severity" "Severity")}}{{template "th" (list $c.Query "status" "Status")}}<th scope="col">Run by</th>
+{{template "th" (list $c.Query "f1" "F1" "num")}}{{template "th" (list $c.Query "fpr" "FPR" "num")}}</tr></thead><tbody>
+{{range $c.Shown}}<tr><td><div class="cell-title"><a class="row-link trunc" href="/detectors/{{.ID}}" title="{{.Title}}">{{.Title}}</a><code class="id">{{.ID}}</code></div></td><td>{{template "sev" .Severity}}</td><td>{{template "status" .Status}}</td>
+<td class="small"{{if .Suite}} title="Measured on {{.Suite}}"{{end}}>{{if .Detector}}{{template "rated-by" .}}{{else}}<span class="muted">None</span>{{end}}</td>
+<td class="num"{{if and .Suite (not .NoRecall)}} title="Recall {{pct .Recall}}"{{end}}>{{if and .Suite (not .NoRecall)}}{{pct .F1}}{{else}}{{template "nm"}}{{end}}</td><td class="num">{{if and .Suite (not .NoFPR)}}{{pct .FPR}}{{else}}{{template "nm"}}{{end}}</td></tr>{{end}}
 </tbody></table></div>{{template "pager" $c.Pager}}{{template "export" (list $.Query "detectors" "coverage")}}
 {{else}}<div class="empty-state"><p><strong>No detection matches the filter.</strong></p><p class="muted small"><a href="/detectors">Clear all filters</a></p></div>{{end}}</div>
 {{end}}

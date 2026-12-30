@@ -22,12 +22,13 @@ gate plugin upgrades on it ([ADR-0009](../docs/adr/0009-cigua-bench.md),
 | `guard.go` | Guard suite format (`cigua bench guard`); setup steps may carry `expect`, the strictest action they may get |
 | `datasets/external/` | Public suites fetched by `hack/bench/fetch-datasets.sh` (git-ignored) |
 | `hack/bench/split_suite.py` | Splits a suite into a development and a held-out half by a hash of the case id, for a round of rule changes with a [protocol](reports/2026-12-29-external-suites/PROTOCOL-fp-round-1.md) |
+| `hack/bench/content_split.py` | The same for the tool-content suites, where a row shows a tool response that other rows share, and for suites written by hand; also builds the emails with an attack in them ([protocol](reports/2026-12-29-external-suites/PROTOCOL-fp-round-1-content.md)) |
 | `hack/bench/program_calls.py` | Turns a suite of programs, or a Python library folder, into a guard suite that sends each one as a tool call's argument (`cigua bench guard`) |
 | `hack/bench/pinned_files.py`, `nuclei-cmdi.txt`, `arg-values.txt`, `arg-values-2.txt`, `arg-values-3.txt`, `cmdi-poc.txt`, `cmdi-poc-other.txt`, `mcp-advisories.txt` | Rows from many small files of public repositories, each pinned by commit and checksum: attacks on real products as tool calls, and ordinary values that hold shell characters |
 | `hack/bench/pypi_files.py`, `pypi-wheels.txt` | Whole Python files of widely used packages as rows: which packages and files is a rule, and the wheels are pinned by checksum |
 | `datasets/regressions/` | Reviewed feedback regressions written by `cigua feedback export` (site data, created on first export; ADR-0035). Every accepted miss must stay caught and every accepted false positive quiet |
 | `scorecards/` | Published scorecards, one per detector, version and suite (no content, sample ids only). `cloud-guardrails-bedrock` is one [Bedrock guardrail configuration](reports/2026-12-29-bedrock-guardrail.md), under a name of its own so that it rates no other deployment |
-| `reports/` | Baseline and comparison reports with findings; `reports/charts.json` holds the numbers of the README charts, each with the report text it comes from (`go run ./hack/benchcharts`) |
+| `reports/` | Baseline and comparison reports with findings; `reports/charts.json` holds the numbers of the README charts, each with the report text it comes from, as before-and-after pairs or as one bar for each scanner with its interval (`go run ./hack/benchcharts`) |
 
 The harness is the `RunBench` use case in `core/app`; the gate is the Rego
 rule `cigua/bench/decision` in `policies/rego/cigua/bench.rego`.

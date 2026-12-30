@@ -72,7 +72,7 @@ bg ./bin/mockllm -listen "$U"
 wait_port "$U" # the guard forwards to it at once
 start_guard() {
   ./bin/cigua guard --local --listen "$G" --upstream "http://$U" \
-    --config "$WORK/config" --profile packages >"$WORK/guard.log" 2>&1 &
+    --config "$WORK/config" --profile packages --allow-no-agent-policy >"$WORK/guard.log" 2>&1 &
   GUARD=$!; PIDS+=("$GUARD"); wait_port "$G"
 }
 start_guard

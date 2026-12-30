@@ -116,6 +116,7 @@ const (
 	wordEval     = "eval"
 	wordExec     = "exec"
 	wordCommand  = "command"
+	wordOpen     = "open"
 	wordStartCmd = "start"
 	wordEcho     = "echo"
 	wordPrintf   = "printf"

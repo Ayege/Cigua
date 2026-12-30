@@ -1,7 +1,7 @@
 {{define "content"}}{{$d := .Body}}{{$p := $d.Policy}}
 {{if or $d.Risks $d.ProfileRisks}}<div class="{{if $d.Urgent}}warn{{else}}card{{end}}"{{if $d.Urgent}} role="alert"{{end}}><strong>Settings that weaken this route</strong>
 {{if $d.Risks}}{{template "risks" $d.Risks}}{{template "risk-fix" (list "gatewaypolicy" $p.Namespace $p.Name)}}{{end}}
-{{if $d.ProfileRisks}}<div class="small muted">In profile {{if $d.Profile}}{{$d.Profile.Name}}{{else}}default (built in){{end}}</div>{{template "risks" $d.ProfileRisks}}
+{{if $d.ProfileRisks}}<div class="mini">In profile {{if $d.Profile}}{{$d.Profile.Name}}{{else}}default (built in){{end}}</div>{{template "risks" $d.ProfileRisks}}
 {{if $d.Profile}}{{template "risk-fix" (list "securityprofile" $d.Profile.Namespace $d.Profile.Name)}}{{else}}<p class="foot small muted">The built-in default profile runs: apply a SecurityProfile named <code>default</code>, or name one in <code>spec.profile</code>, to change these settings.</p>{{end}}{{end}}</div>{{end}}
 <section class="kpis small" aria-label="Route coverage">
   <div class="kpi"><div class="k">Meets target</div><div class="v good">{{index $d.Counts "meets target"}}</div><div class="s">+ {{index $d.Counts "deterministic"}} rule-based</div></div>
@@ -23,10 +23,10 @@
 </div>
 <div class="card"><h2>Detections on this route <span class="muted small">disabled and weakest first</span></h2>
 <div class="tw" {{template "tw" "Detections on this route"}}><table><caption class="sr">Detections on this route</caption>
-<thead><tr><th scope="col">ID</th><th scope="col">Detection</th><th scope="col">Severity</th><th scope="col">On this route</th><th scope="col">Rating</th><th scope="col">Run by</th><th scope="col" class="num">F1</th><th scope="col" class="num">FPR</th></tr></thead><tbody>
-{{range $d.Rows}}<tr><td><a href="/detectors/{{.ID}}"><code>{{.ID}}</code></a></td><td>{{.Title}}</td><td>{{template "sev" .Severity}}</td>
+<thead><tr><th scope="col">Detection</th><th scope="col">Severity</th><th scope="col">On this route</th><th scope="col">Rating</th><th scope="col">Run by</th><th scope="col" class="num">F1 / <abbr title="false-positive rate">FPR</abbr></th></tr></thead><tbody>
+{{range $d.Rows}}<tr><td><a href="/detectors/{{.ID}}">{{.Title}}</a> <code class="id">{{.ID}}</code></td><td>{{template "sev" .Severity}}</td>
 <td>{{if .Enabled}}{{if .Action}}{{.Action}}{{else}}<span class="muted">default action</span>{{end}}{{if .Threshold}} <span class="muted small">≥ {{.Threshold}}</span>{{end}}{{else}}<span class="st fail">disabled</span>{{end}}</td>
-<td>{{template "status" .Status}}</td><td class="small">{{if .Refused}}{{template "rated-by" .CoverageRow}}{{else if not .Deployed}}<span class="st fail">not deployed</span> <span class="muted">{{.Detector}}</span>{{with .BringYourOwn}}{{template "byo" .}}{{end}}{{else if .ServedBy}}{{.ServedBy}}{{with .BringYourOwn}}{{template "byo" .}}{{end}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if and .Suite (not .NoRecall)}}{{pct .F1}}{{else}}<span class="muted">–</span>{{end}}</td><td class="num">{{if and .Suite (not .NoFPR)}}{{pct .FPR}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
+<td>{{template "status" .Status}}</td><td class="small">{{if .Refused}}{{template "rated-by" .CoverageRow}}{{else if not .Deployed}}<span class="st fail">not deployed</span> <span class="muted">{{.Detector}}</span>{{with .BringYourOwn}}{{template "byo" .}}{{end}}{{else if .ServedBy}}{{.ServedBy}}{{with .BringYourOwn}}{{template "byo" .}}{{end}}{{end}}</td><td class="num nowrap">{{if .Suite}}{{if not .NoRecall}}{{pct .F1}}{{else}}{{template "nm"}}{{end}} / {{if not .NoFPR}}{{pct .FPR}}{{else}}{{template "nm"}}{{end}}{{else}}{{template "nm"}}{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{template "export" (list $.Query "detections" "this route's detections")}}
 {{if $d.OutOfScope}}<p class="foot small muted">{{plural $d.OutOfScope "runtime detection is" "runtime detections are"}} left out: {{if eq $d.OutOfScope 1}}it inspects{{else}}they inspect{{end}} only traffic this route does not carry (MCP: tool calls and results; A2A: agent messages; LLM_CHAT: all).</p>{{end}}</div>

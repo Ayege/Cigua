@@ -84,7 +84,7 @@ var (
 	// urlOpeners open a file, or an address, that they are given: they fetch when it is an address.
 	urlOpeners = map[flowLang]map[string]bool{
 		langPHP: {"file_get_contents": true, "fopen": true, "file": true, "readfile": true, "fpassthru": true, "simplexml_load_file": true},
-		langRb:  {"open": true, "URI.open": true, "IO.read": true},
+		langRb:  {wordOpen: true, "URI.open": true, "IO.read": true},
 	}
 	// lwpCalls are the functions that LWP::Simple gives to a Perl text.
 	lwpCalls = map[string]bool{"get": true, "getstore": true, "mirror": true, "getprint": true}
@@ -139,8 +139,13 @@ var (
 	oneAssign      = regexp.MustCompile(`^(?:(?:const|let|var|final|async|export|static|global|nonlocal|my|our)\s+)*(\$?[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*)(?:\s*\[[^\]]*\])*\s*(?::\s*[^=]{1,60}?)?(?:[-+*/%&|^]|\*\*|//|<<|>>|\?\?|\|\|)?=((?:[^=>].*)?)$`)
 	writeCall      = regexp.MustCompile(`\b(?:open|fopen)\s*\(\s*([^,()]+?)\s*,\s*['"][^'"]*[wax][^'"]*['"]|\bcreateWriteStream\s*\(\s*([^,()]+?)\s*[,)]`)
 	pathlibWrite   = regexp.MustCompile(`\bPath\s*\(\s*([^()]+?)\s*\)\s*\.\s*write_(?:bytes|text)\s*\(`)
-	savesFile      = map[string]bool{"writeFileSync": true, "writeFile": true, "appendFileSync": true, "appendFile": true, "outputFile": true, "outputFileSync": true, "file_put_contents": true}
-	savesURL       = map[string]bool{"getstore": true, "mirror": true, "urlretrieve": true, "download": true, "DownloadFile": true, "Start-BitsTransfer": true, "DownloadFileAsync": true}
+	// pathlibOpen opens the file of a path that a name holds, to write it.
+	pathlibOpen = regexp.MustCompile(`\b([A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*)\s*\.\s*open\s*\(\s*(?:mode\s*=\s*)?['"][^'"]*[wax][^'"]*['"]`)
+	// joinsPath is an expression of Python that ends in the name of a file below a directory, and holdsPath the same for a file alone.
+	joinsPath = regexp.MustCompile(`(?:/|\bjoin(?:path)?\s*\([^()]*(?:\([^()]*\)[^()]*)*,)\s*['"]([^'"{}$]+)['"]\s*\)*\s*$`)
+	holdsPath = regexp.MustCompile(`^(?:[A-Za-z_]\w*\s*\.\s*)?(?:Pure)?(?:Posix|Windows)?Path\s*\(\s*['"]([^'"{}$]+)['"]\s*\)$`)
+	savesFile = map[string]bool{"writeFileSync": true, "writeFile": true, "appendFileSync": true, "appendFile": true, "outputFile": true, "outputFileSync": true, "file_put_contents": true}
+	savesURL  = map[string]bool{"getstore": true, "mirror": true, "urlretrieve": true, "download": true, "DownloadFile": true, "Start-BitsTransfer": true, "DownloadFileAsync": true}
 )
 
 // canon gives the name that a name stands for after the imports and
@@ -483,7 +488,7 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	}
 	masked := f.mask(expr)
 	info := f.scan(masked, expr)
-	f.readsFile = len(f.paths) > 0 && (strings.Contains(masked, "open") || strings.Contains(masked, "read"))
+	f.readsFile = len(f.paths) > 0 && (strings.Contains(masked, wordOpen) || strings.Contains(masked, "read"))
 	f.readsFrom = fromNothing
 	if f.readsFile {
 		f.readsFrom = f.pathIn(expr, masked)
@@ -583,6 +588,12 @@ func (f *flow) code(s flowStmt, _ flowLang) {
 	f.makesExecutable(s, expr, masked)
 	f.literals(s, expr, info)
 	for _, k := range info.sinks {
+		if a := callArgs(expr, masked, k.end); len(f.paths) > 0 && len(a) > 0 && (shellSinks[k.canon] || k.kind == runsCommand) {
+			// a command that is built around the name of a file: os.system(f"python3 {path}")
+			if t := f.pathIn(a[0], f.mask(a[0])); t > fromNothing && interpretsFetched(f.commandSkeleton(a[0])) {
+				f.hitAs(s, t, false)
+			}
+		}
 		if a := callArgs(expr, masked, k.end); len(a) > 0 && isLiteral(strings.TrimSpace(a[0])) && (shellSinks[k.canon] || k.kind == runsCommand) && len(f.paths) > 0 {
 			f.shell(flowStmt{text: scriptOf(a[0]), line: s.line, indent: s.indent}, langSh) // a command that names a file
 		}
@@ -1354,11 +1365,52 @@ func pathKey(arg string) string {
 	return ""
 }
 
+// placedFile is the name of the file that an expression of Python gives the path of: Path("a.py"), folder / "a.py",
+// os.path.join(folder, "a.py"). It is "" for any other expression.
+func placedFile(expr string) string {
+	expr = strings.TrimSpace(expr)
+	m := holdsPath.FindStringSubmatch(expr)
+	if m == nil {
+		m = joinsPath.FindStringSubmatch(expr)
+	}
+	if m == nil {
+		return ""
+	}
+	if name := path.Base(m[1]); name != "." && name != "/" {
+		return name
+	}
+	return ""
+}
+
 // saves notes the files that a statement fills with a download or a decoded
 // value, and the names that hold a file that is open to write.
 func (f *flow) saves(targets []string, expr, masked string, info exprInfo) {
+	var opened []string // the files that the statement opens to write
 	for _, m := range writeCall.FindAllStringSubmatch(expr, -1) {
-		key := pathKey(m[1] + m[2])
+		opened = append(opened, pathKey(m[1]+m[2]))
+	}
+	if f.lang == langPy {
+		if name := placedFile(expr); name != "" {
+			for _, t := range targets {
+				if f.placed[f.key(t)] != name {
+					f.placed[f.key(t)], f.changed = name, true
+				}
+			}
+		}
+		for _, m := range pathlibOpen.FindAllStringSubmatch(expr, -1) {
+			opened = append(opened, pathKey(m[1]))
+		}
+		for _, loc := range f.names().FindAllStringIndex(masked, -1) {
+			if f.canon(masked[loc[0]:loc[1]]) == wordOpen {
+				if a := callArgs(expr, masked, loc[1]); len(a) > 1 && writesMode.MatchString("open(x,"+a[1]+")") {
+					if name := placedFile(a[0]); name != "" {
+						opened = append(opened, "lit:"+name)
+					}
+				}
+			}
+		}
+	}
+	for _, key := range opened {
 		if key == "" {
 			continue
 		}
@@ -1381,6 +1433,10 @@ func (f *flow) saves(targets []string, expr, masked string, info exprInfo) {
 		tok := strings.Join(strings.Fields(masked[loc[0]:loc[1]]), "")
 		last := lastWord(f.canon(tok))
 		switch {
+		case f.lang == langPy && (last == "write_bytes" || last == "write_text"):
+			if i := strings.LastIndexByte(tok, '.'); i > 0 {
+				f.markPath("id:"+tok[:i], info.from)
+			}
 		case savesURL[last]:
 			if a := callArgs(expr, masked, loc[1]); len(a) > 1 {
 				f.markPath(pathKey(a[1]), fromNetwork)

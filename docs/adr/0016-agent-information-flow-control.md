@@ -950,6 +950,20 @@ is tracked and the call held as before. In JetStream the source keys share the
 flow bucket, so they count against `-flow-store-max-bytes`, where a full bucket
 refuses new records and the guard fails closed.
 
+**Through a written file.** A location a call writes from untrusted values is
+itself untrusted (amendment 5). Its source is that call, with up to four of the
+sources of the values it was held for, so a hold of `run_shell("sh <path>")`
+says which call was to write the file and where that call took its values from.
+A file written from a written file keeps the first origins, one step deep. The
+call may have been denied: the record says it was to write the location, not
+that it did. A JetStream source record past 768 KiB drops these origins and
+keeps the calls. A guard of the version before reads the entry as content of
+unknown author.
+
+An argument with no source says why from the facts the decision kept: it is
+held for its destination, for having no explanation, because the flow state is
+full or unread, or for content whose source was not recorded.
+
 **On the approval.** The approval keeps the tool-call decision as the log
 records it (ADR-0029: no content, arguments as a digest), the affected
 arguments by name with their sources, the sources that marked the session, and

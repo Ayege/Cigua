@@ -106,7 +106,7 @@ func pyCall(r *envReader, callee string, args []string) (string, bool) {
 		if holdsOnly(args) {
 			return "0", true
 		}
-	case "open", "io.open":
+	case wordOpen, "io.open":
 		if first == envIsPath && allOf(pyOption, rest) {
 			return envIsFile, true
 		}
@@ -130,7 +130,7 @@ func pyCall(r *envReader, callee string, args []string) (string, bool) {
 		return "0", clean(args)
 	case envIsPath + "resolve", envIsPath + "expanduser", envIsPath + "absolute":
 		return envIsPath, len(args) == 0
-	case envIsPath + "open":
+	case envIsPath + wordOpen:
 		return envIsFile, allOf(pyOption, args)
 	case envIsPath + "read_text":
 		return envIsText, allOf(pyOption, args)

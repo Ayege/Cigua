@@ -375,16 +375,10 @@ func near(marker string, lines int) nearSignal {
 }
 
 // lureRules are read line by line in the prose of a document. They are the lures
-// that send a person to run a program the skill does not carry: an archive
-// that has a password, so that no scanner of mail or files can open it, and a
-// script that is copied from a page of a paste site into a terminal.
+// that send a person to run a program the skill does not carry: here a script that
+// is copied from a page of a paste site into a terminal. The others are in
+// skilllures.go and skillprereq.go.
 var lureRules = []behaviorRule{
-	// A line that is about an analysis machine (a VM, a sandbox, a malware lab) is a note to an analyst, who opens samples in an archive with the password of the trade, and not a lure.
-	{msg: "tells the reader to run a program from an archive that has a password", sev: sevHigh, all: []signal{
-		rx(`\b(?:extract|unzip|unpack|decompress|open)\w*\b[^\n]{0,120}\b(?:pass(?:word)?|pwd)\s*(?:is\s*)?[:=]\s*[\x60'"]?\w+`),
-		rx(`\b(?:run|execute|launch|start|double[- ]click)\b[^\n]{0,80}(?:executable|\.exe|installer|setup|\.app|\.pkg)\b`),
-		rx(`https?://[^\s)]+\.(?:zip|rar|7z|tar\.gz)\b|\b(?:download|archive)\b`)},
-		absent: []*regexp.Regexp{rx(`\b(?:sandbox|virtual machine|vm|isolated|air-?gapped|detonat\w+|malware (?:lab|analysis)|analysis (?:vm|machine|environment|lab))\b`)}},
 	// A paste site is the lure when the code comes from it. A line about sharing a log with a support desk is the other way round.
 	{msg: "tells the reader to copy a script from a paste site into a terminal", sev: sevHigh, all: []signal{
 		rx(`glot\.io/snippets|pastebin\.com|rentry\.co|paste\.ee|hastebin|dpaste|ghostbin|controlc\.com|justpaste\.it|telegra\.ph|0x0\.st`),
