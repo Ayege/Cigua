@@ -44,7 +44,7 @@ turns it on.
 | `--config DIR` | Local mode: SecurityProfile, AgentPolicy, RedTeamCampaign, GatewayPolicy, ScanPolicy and CiguaPlugin YAML |
 | `--cluster` | Cluster mode: CRDs (including GatewayPolicies, ScanPolicies, CiguaPlugins and SkillTrusts), PolicyReports, AgentQuarantines and AgentGrants through your kubeconfig (read-only) |
 | `--policy-namespaces NS[,NS]` | Cluster mode: the namespaces whose SecurityProfiles, AgentPolicies, GatewayPolicies and AgentQuarantines count, as the operator's `-policy-namespaces` (default `cigua-system`; ADR-0047, B217). The console reads these four kinds only there, so it shows what the guards enforce. The chart passes `operator.policyNamespaces` |
-| `--scan-api URL` | A cigua-guard Scan API, for approvals, the quarantine list and how the guard is deployed (`GET /v1/status`, [ADR-0074](adr/0074-guard-deployment-status.md): the deployment trust card on Settings, and what coverage is rated with). Set `CIGUA_CONSOLE_APPROVER_KEY` to an approver key (`CIGUA_APPROVER_KEYS` on the guard) |
+| `--scan-api URL` | A cigua-guard Scan API (`https`, or `http` to loopback; elsewhere `http` needs `CIGUA_ALLOW_INSECURE_HTTP=1`, as for `--store-api`), for approvals, the quarantine list and how the guard is deployed (`GET /v1/status`, [ADR-0074](adr/0074-guard-deployment-status.md): the deployment trust card on Settings, and what coverage is rated with). Set `CIGUA_CONSOLE_APPROVER_KEY` to an approver key (`CIGUA_APPROVER_KEYS` on the guard) |
 | `--store-api URL` | The findings store (a guard with `-store-dir`, or `cigua-store`), for findings, the decision log, agent timelines, and alert rules and suppressions (store-mode worker with `-alerts`, ADR-0030). Set `CIGUA_CONSOLE_QUERY_KEY` to a read-only query key (`CIGUA_QUERY_KEYS` on the store) |
 | `--views-file FILE` | Your own saved views, added after `catalog/views.yaml` in its format (`views:` with `name`, `collection`, `query`, `columns`). A shipped name is refused, and each query and column is checked at start-up; an error names the file and stops the console. Give the store the same file (`cigua-worker -views-file`) so alert rules can name your views. Env `CIGUA_CONSOLE_VIEWS_FILE`; Helm `views:` (B253) |
 | `--prometheus URL` | Guard verdict and detection counts, and verdicts per hour, for the last 24 hours, and how many guard replicas it scrapes (`count(cigua_policy_bundles_unsigned)`), for the deployment trust card |
@@ -406,7 +406,7 @@ sign-in.
 
 | Control | How |
 |---|---|
-| Authentication | Local: loopback only, a one-time token swapped for an HttpOnly, Secure, SameSite=Strict cookie. Cluster: trusted gateway identity header only, behind a NetworkPolicy that admits only the gateway |
+| Authentication | Local: loopback only, a random token made at each start and swapped for an HttpOnly, Secure, SameSite=Strict cookie. The token is not single-use: whoever has the link can sign in until `cigua ui` stops, so treat it as a password. Cluster: trusted gateway identity header only, behind a NetworkPolicy that admits only the gateway |
 | Authorization | Only users in `--approver-groups` can decide approvals (local mode: the local user). Every signed-in user can read every page |
 | API tokens | Read-only and accepted on `/api/v1/` only (coverage, routes, supply chain, threat intel, tool calls, plugins, benchmarks, attack library). They cannot open pages, search records or decide |
 | CSRF | A per-user HMAC token on every POST, plus an Origin check |

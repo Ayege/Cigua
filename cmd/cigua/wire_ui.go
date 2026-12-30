@@ -127,7 +127,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 		src.Discover, src.InventoryPaths = localDiscoverer(env, pol, invPaths, *trustFile, src.IntelDir), invPaths
 	}
 	if *scan != "" {
-		src.ScanAPI = &scanapi.Client{BaseURL: strings.TrimRight(*scan, "/"), Token: env.Getenv("CIGUA_CONSOLE_APPROVER_KEY")}
+		src.ScanAPI = &scanapi.Client{BaseURL: strings.TrimRight(*scan, "/"), Token: env.Getenv("CIGUA_CONSOLE_APPROVER_KEY"), AllowInsecureHTTP: allowInsecureHTTP(env)}
 	}
 	// Coverage is rated as `cigua coverage --scan-api` rates it without
 	// --probe: the built-in rules, the reference scanners and the plugins
@@ -136,7 +136,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	// the snapshot's.
 	src.Coverage = guardCoverage{files: wiring.CoverageFiles{Plugins: *plugins, Index: wiring.PluginIndexPath(*pluginIndex)}, status: src.GuardStatus}
 	if *storeAPI != "" {
-		src.Store = &scanapi.Client{BaseURL: strings.TrimRight(*storeAPI, "/"), Token: env.Getenv("CIGUA_CONSOLE_QUERY_KEY"), HTTP: &http.Client{Timeout: 20 * time.Second}}
+		src.Store = &scanapi.Client{BaseURL: strings.TrimRight(*storeAPI, "/"), Token: env.Getenv("CIGUA_CONSOLE_QUERY_KEY"), HTTP: &http.Client{Timeout: 20 * time.Second}, AllowInsecureHTTP: allowInsecureHTTP(env)}
 	}
 
 	// Read-only API tokens (e.g. for the Backstage plugin's proxy) can read
