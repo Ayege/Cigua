@@ -8,6 +8,8 @@ file, a removed file, a signature made with someone else's key and a forged
 signature. Each of them fails with `CG-SC-003`, "Unsigned or unverified
 model".
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 10 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start)

@@ -54,6 +54,7 @@ func flashOf(t *testing.T, h http.Handler, hdr map[string]string, target string,
 
 func TestDenyNeedsAReasonAndRefusalsExplain(t *testing.T) {
 	d := newFake()
+	d.snap.AgentPolicies[0].Spec.ToolClasses = []v1alpha1.ToolClass{{Tool: "*", Class: "write"}} // one step to approve
 	s, h, hdr := local(t, d)
 	csrf := s.csrf(user{Name: "local"})
 
@@ -85,6 +86,7 @@ func TestDenyNeedsAReasonAndRefusalsExplain(t *testing.T) {
 
 func TestApprovalsWatchReloadsOnlyWhenNothingWaits(t *testing.T) {
 	d := newFake()
+	d.snap.AgentPolicies[0].Spec.ToolClasses = []v1alpha1.ToolClass{{Tool: "*", Class: "write"}} // one step to approve
 	s, h, hdr := local(t, d)
 	const meta = `http-equiv="refresh"`
 	if b := do(h, "GET", "/approvals", nil, hdr).Body.String(); strings.Contains(b, meta) || !strings.Contains(b, `href="/approvals?watch=1"`) {
@@ -199,6 +201,19 @@ func TestPrivilegedApprovalNeedsASecondStep(t *testing.T) {
 	d.decided = nil
 	if flashOf(t, h, hdr, "/approvals/ap-1/approve", url.Values{"csrf": {csrf}}); len(d.decided) != 1 {
 		t.Fatal("a write tool takes one step")
+	}
+	// A tool no class names is privileged to the guard: it is reviewed too.
+	d.snap.AgentPolicies[0].Spec.ToolClasses = nil
+	d.decided = nil
+	if b := do(h, "GET", "/approvals", nil, hdr).Body.String(); !strings.Contains(b, "Unclassified; treated as privileged by the guard") || !strings.Contains(b, "Review and approve</button>") {
+		t.Fatal("the card of an unclassified tool must say a confirm step follows")
+	}
+	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {csrf}}, hdr); w.Code != http.StatusOK || len(d.decided) != 0 ||
+		!strings.Contains(w.Body.String(), "No class in the agent's policy names this tool") || !strings.Contains(w.Body.String(), `<span class="pill warnc">unclassified</span>`) {
+		t.Fatalf("the first click on an unclassified tool must approve nothing and say why: %d %v", w.Code, d.decided)
+	}
+	if flashOf(t, h, hdr, "/approvals/ap-1/approve", url.Values{"csrf": {csrf}, "confirm": {"1"}}); len(d.decided) != 1 {
+		t.Fatal("the second click approves an unclassified tool")
 	}
 }
 

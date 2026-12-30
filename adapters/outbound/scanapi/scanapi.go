@@ -2,8 +2,10 @@
 // quarantine endpoints (approver key), the guard's deployment status
 // (ADR-0074) and the search endpoints of a guard or the cigua-store worker
 // (query key, ADR-0028), including its alert rules and suppressions
-// (ADR-0030). The `cigua approvals` commands and the console use it. No call
-// follows a redirect: the key goes to BaseURL only.
+// (ADR-0030). Every `cigua` command that calls an API and the console use it.
+// No call follows a redirect, and the URL must be https, or http to a
+// loopback host: the key goes to BaseURL only, and not in clear text across a
+// network unless AllowInsecureHTTP says so.
 package scanapi
 
 import (
@@ -30,7 +32,43 @@ type Client struct {
 	// (CIGUA_APPROVER_KEYS on the guard).
 	Token string
 	HTTP  *http.Client // default: 10s timeout
+	// AllowInsecureHTTP allows http to a host that is not loopback. The key
+	// and the content then cross the network in clear text: set it only
+	// where the network encrypts for you (a service mesh with mTLS).
+	AllowInsecureHTTP bool
 }
+
+// sdkOptions are the options of the SDK client that carry this client's
+// transport policy.
+func (c *Client) sdkOptions() []sdk.Option {
+	opts := []sdk.Option{sdk.WithAPIKey(c.Token)}
+	if c.AllowInsecureHTTP {
+		opts = append(opts, sdk.WithInsecureHTTP())
+	}
+	if c.HTTP != nil {
+		opts = append(opts, sdk.WithHTTPClient(c.HTTP))
+	}
+	return opts
+}
+
+// base is BaseURL without a trailing slash, once the SDK client accepts it:
+// one rule decides which URLs may carry a key (https, or http to loopback,
+// or http anywhere with AllowInsecureHTTP). The URL is not echoed in the
+// error, since it may hold a credential.
+func (c *Client) base() (string, error) {
+	if _, err := sdk.New(c.BaseURL, c.sdkOptions()...); err != nil {
+		if _, lifted := sdk.New(c.BaseURL, append(c.sdkOptions(), sdk.WithInsecureHTTP())...); lifted == nil {
+			// Only the clear-text rule refused it: name the way around.
+			return "", fmt.Errorf("%w (%s=1 allows it; set it only where the network encrypts for you)", err, InsecureHTTPEnv)
+		}
+		return "", err
+	}
+	return strings.TrimRight(c.BaseURL, "/"), nil
+}
+
+// InsecureHTTPEnv is the environment variable by which the commands set
+// AllowInsecureHTTP.
+const InsecureHTTPEnv = "CIGUA_ALLOW_INSECURE_HTTP"
 
 type approvalJSON struct {
 	ID        string         `json:"id"`
@@ -120,13 +158,9 @@ func (c *Client) Quarantines(ctx context.Context) ([]domain.Quarantine, error) {
 // is not a guard's status: it is an error, never settings at their zero
 // values.
 func (c *Client) Status(ctx context.Context) (*sdk.DeploymentStatus, error) {
-	// The SDK client refuses redirects; BaseURL already carries the key for
-	// every other call, so its scheme is taken as given.
-	opts := []sdk.Option{sdk.WithAPIKey(c.Token), sdk.WithInsecureHTTP()}
-	if c.HTTP != nil {
-		opts = append(opts, sdk.WithHTTPClient(c.HTTP))
-	}
-	sc, err := sdk.New(c.BaseURL, opts...)
+	// The SDK client refuses redirects and applies the same rule to the URL
+	// as every other call.
+	sc, err := sdk.New(c.BaseURL, c.sdkOptions()...)
 	if err != nil {
 		return nil, err
 	}
@@ -270,14 +304,25 @@ func (c *Client) Activity(ctx context.Context, agent, session, since string) ([]
 
 // Raw sends a request and returns the response body and status (CLI output).
 func (c *Client) Raw(ctx context.Context, method, path string, body []byte, header http.Header) ([]byte, int, error) {
-	b, code, _, err := c.raw(ctx, method, path, body, header, 4<<20)
+	return c.RawLimit(ctx, method, path, body, header, 4<<20)
+}
+
+// RawLimit is Raw for an answer of up to max bytes (an export). A longer
+// answer is an error, never a cut one.
+func (c *Client) RawLimit(ctx context.Context, method, path string, body []byte, header http.Header, max int64) ([]byte, int, error) {
+	b, code, _, err := c.raw(ctx, method, path, body, header, max)
 	return b, code, err
 }
 
 func (c *Client) raw(ctx context.Context, method, path string, body []byte, header http.Header, max int64) ([]byte, int, string, error) {
-	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, bytes.NewReader(body))
+	base, err := c.base()
 	if err != nil {
 		return nil, 0, "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, base+path, bytes.NewReader(body))
+	if err != nil {
+		// The error of net/http would echo the URL.
+		return nil, 0, "", errors.New("scan api: the request URL is not valid")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	for k, vs := range header {
@@ -298,8 +343,14 @@ func (c *Client) raw(ctx context.Context, method, path string, body []byte, head
 		return nil, 0, "", err
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, max))
-	return b, resp.StatusCode, resp.Header.Get("Content-Type"), err
+	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
+	if err != nil {
+		return nil, 0, "", fmt.Errorf("scan api %s: reading the answer: %w", method, err)
+	}
+	if int64(len(b)) > max {
+		return nil, 0, "", fmt.Errorf("scan api %s: the answer is larger than %d bytes", method, max)
+	}
+	return b, resp.StatusCode, resp.Header.Get("Content-Type"), nil
 }
 
 func apiError(method, path string, code int, b []byte) error {

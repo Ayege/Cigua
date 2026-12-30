@@ -60,7 +60,11 @@ func readGuard(ctx context.Context, env *cli.Env, api string) (guardSettings, er
 	}
 	// The generated client: https, or http to loopback only, and no
 	// redirect, so the key goes nowhere but api.
-	c, err := scanapi.New(api, scanapi.WithAPIKey(firstKey(env, "CIGUA_QUERY_KEY", "CIGUA_APPROVER_KEY")))
+	opts := []scanapi.Option{scanapi.WithAPIKey(firstKey(env, "CIGUA_QUERY_KEY", "CIGUA_APPROVER_KEY"))}
+	if allowInsecureHTTP(env) {
+		opts = append(opts, scanapi.WithInsecureHTTP())
+	}
+	c, err := scanapi.New(api, opts...)
 	if err != nil {
 		return guardSettings{}, fmt.Errorf("--scan-api: %w", err)
 	}

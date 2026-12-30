@@ -8,6 +8,8 @@ same check in a pre-commit hook and in GitHub Actions.
 The same profile file works on your laptop, in CI and in the cluster, so a
 change that passes locally passes in CI for the same reasons.
 
+> **Status:** part of v0.1, the scanner and the CI gate. v0.1 is not tagged yet.
+>
 > **Time:** 20 minutes
 >
 > **You need:** Cigua built (`make build`, see [Get started](01-getting-started.md)); for step 8, [pre-commit](https://pre-commit.com) or [uv](https://docs.astral.sh/uv/) to run it

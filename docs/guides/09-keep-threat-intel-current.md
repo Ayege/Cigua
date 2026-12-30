@@ -10,6 +10,8 @@ not exist. You finish by running it offline and on a schedule.
 For how the cache, the sources and the detections fit together, read
 [How Cigua stays current](../threat-intel.md).
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start),

@@ -148,3 +148,44 @@ func TestNoRedirectCarriesTheKey(t *testing.T) {
 		}
 	}
 }
+
+// TestKeyNeverLeavesInClearText: the key goes over https, or over http to a
+// loopback host; http to another host needs AllowInsecureHTTP, and no error
+// repeats a credential the URL holds.
+func TestKeyNeverLeavesInClearText(t *testing.T) {
+	ctx := context.Background()
+	for _, base := range []string{"http://guard.example:8080", "ftp://guard.example", "http://user:secretpw@guard.example", "://bad", "http://127.0.0.1:1/\x7f"} {
+		c := &Client{BaseURL: base, Token: "k"}
+		_, _, err := c.Raw(ctx, http.MethodGet, "/v1/approvals", nil, nil)
+		if err == nil {
+			t.Fatalf("%q: a request was sent", base)
+		}
+		if strings.Contains(err.Error(), "secretpw") {
+			t.Fatalf("%q: the error repeats the credential: %v", base, err)
+		}
+		if _, err := c.Status(ctx); err == nil {
+			t.Fatalf("%q: the status was asked", base)
+		}
+	}
+	// The explicit exception passes the URL check: what fails is the dial.
+	c := &Client{BaseURL: "http://guard.invalid:8080", Token: "k", AllowInsecureHTTP: true}
+	if _, err := c.base(); err != nil {
+		t.Fatalf("AllowInsecureHTTP: %v", err)
+	}
+}
+
+// TestAnswerLargerThanTheCapIsAnError: a long answer is refused whole, never
+// cut and used.
+func TestAnswerLargerThanTheCapIsAnError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(strings.Repeat("a", 100)))
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL + "/"}
+	if b, _, err := c.RawLimit(context.Background(), http.MethodGet, "/x", nil, nil, 100); err != nil || len(b) != 100 {
+		t.Fatalf("an answer of the cap's size: %d bytes, %v", len(b), err)
+	}
+	if _, _, err := c.RawLimit(context.Background(), http.MethodGet, "/x", nil, nil, 99); err == nil || !strings.Contains(err.Error(), "larger than 99") {
+		t.Fatalf("an answer over the cap: %v", err)
+	}
+}
