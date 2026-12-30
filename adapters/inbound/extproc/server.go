@@ -52,6 +52,11 @@ type Server struct {
 	// asserts it (a JWT sid claim it verified, ADR-0044). Only enable it when
 	// the gateway strips the header from client input.
 	SessionHeader string
+	// SessionFromConnection takes the gateway's downstream connection as
+	// the session where no claim and no session header gave one (ADR-0044
+	// amendment 4). It needs the request attributes connection.id,
+	// source.address and source.port.
+	SessionFromConnection bool
 	// Gateway reports whether a stream's peer is the authenticated gateway
 	// (PeerTrust.Gateway, ADR-0042). Identity headers (XFCC,
 	// IdentityHeader) and x-cigua-* headers are read only from it; another
@@ -110,7 +115,8 @@ const (
 )
 
 type exchange struct {
-	gateway     bool // the stream's peer is the authenticated gateway
+	gateway     bool   // the stream's peer is the authenticated gateway
+	instance    string // the gateway instance the stream comes from, for a connection session
 	phase       phase
 	meta        guard.Meta
 	format      guard.Format
@@ -145,6 +151,9 @@ func (s *Server) Process(stream extprocv3.ExternalProcessor_ProcessServer) error
 	// One stream is one HTTP exchange on one connection: whether its peer
 	// is the gateway is decided once.
 	x := &exchange{gateway: s.Gateway != nil && s.Gateway(ctx)}
+	if s.SessionFromConnection && x.gateway {
+		x.instance = envoyInstance(ctx)
+	}
 	for {
 		req, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -309,6 +318,7 @@ func (s *Server) requestHeaders(x *exchange, hm *corev3.HeaderMap, attrs map[str
 		// The session's sources (ADR-0044) are read from the gateway's
 		// stream only, like the identity they belong to.
 		sessions = s.sessionSources(hm)
+		sessions.Connection = connectionSession(x.instance, a)
 		x.groundingOn = strings.EqualFold(header(hm, "x-cigua-grounding"), "prompt")
 		read["x-cigua-session"], read["x-cigua-parent-session"], read["x-cigua-grounding"] = true, true, true
 		read[strings.ToLower(guard.SessionClaimHeader)] = true

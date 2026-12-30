@@ -144,7 +144,17 @@ chart_install() {
   # shellcheck disable=SC2046 # one word per flag
   helm install cigua "$C" -n "$NS" --wait --timeout 5m $(chart_values dev) \
     --set networkPolicies.enabled=true --set networkPolicies.ambient=true \
-    --set-json 'guard.networkPolicy.extprocFrom=[{"podSelector":{"matchLabels":{"gateway.networking.k8s.io/gateway-name":"waypoint"}}}]' >/dev/null
+    --set-json 'guard.networkPolicy.extprocFrom=[{"podSelector":{"matchLabels":{"gateway.networking.k8s.io/gateway-name":"waypoint"}}}]' \
+    --set-json 'guard.networkPolicy.scanAPIFrom=[{"podSelector":{"matchLabels":{"run":"mesh-probe"}}}]' >/dev/null
+}
+# chart_refuses_open_ambient: ambient without scanAPIFrom is refused at
+# install, with the fix in the message.
+chart_refuses_open_ambient() {
+  local out
+  # shellcheck disable=SC2046 # one word per flag
+  ! out=$(helm install refused "$C" -n "$NS" --dry-run=server $(chart_values dev) \
+    --set networkPolicies.enabled=true --set networkPolicies.ambient=true 2>&1) &&
+    [[ $out == *"set guard.networkPolicy.scanAPIFrom"* ]]
 }
 
 # waypoint_up: a mock LLM behind a waypoint that sends every request and reply
@@ -248,6 +258,7 @@ check_istio() {
   kubectl create namespace "$NS" >/dev/null
   kubectl label namespace "$NS" istio.io/dataplane-mode=ambient >/dev/null
   chart_images "$ROOT" dev
+  check "ambient without scanAPIFrom is refused" chart_refuses_open_ambient
   check "the chart installs" chart_install
   check "every Deployment rolled out" rolled_out
   check "the guard is in the mesh (ztunnel redirection)" guard_in_mesh
