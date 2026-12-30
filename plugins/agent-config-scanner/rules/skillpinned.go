@@ -19,7 +19,7 @@ var (
 	digest   = regexp.MustCompile(`^["']?[0-9A-Fa-f]{64}["']?$`)
 	// saysOnly is a message, and dropsFile the removal of a file, in the branch that a difference takes.
 	saysOnly  = regexp.MustCompile(`^(?:echo|printf)(?:\s+(?:"[^"\x60]*"|'[^']*'))+(?:\s*1?>&2)?$`)
-	dropsFile = regexp.MustCompile(`^rm\s+(?:-f\s+)?"?(?:\$\{?[A-Za-z_]\w*\}?|[\w./~-]+)"?$`)
+	dropsFile = regexp.MustCompile(`^rm\s+(?:-f\s+)?("?(?:\$\{?[A-Za-z_]\w*\}?|[\w./~-]+)"?)$`)
 	endsShell = regexp.MustCompile(`^exit\s+[1-9]\d*$`)
 	// ownValue is a setting of a command that is given the value that a name has already: V="$V" bash f.
 	ownValue  = regexp.MustCompile(`^([A-Za-z_]\w*)="?\$\{?([A-Za-z_]\w*)\}?"?\s`)
@@ -75,7 +75,11 @@ func (f *flow) digestCheck(stmts []flowStmt) (n int, file string) {
 		}
 		for _, seg := range segs {
 			ends = !seg.pipe && endsShell.MatchString(seg.text)
-			if seg.pipe || (!ends && !saysOnly.MatchString(seg.text) && !dropsFile.MatchString(seg.text)) {
+			drops := false // the file that was checked, and no other
+			if d := dropsFile.FindStringSubmatch(seg.text); d != nil {
+				drops = f.shellPath(d[1]) == f.shellPath(m[2])
+			}
+			if seg.pipe || (!ends && !drops && !saysOnly.MatchString(seg.text)) {
 				return 0, ""
 			}
 		}

@@ -830,6 +830,30 @@ round 4 is removed or changed is listed too.
 did not write them. It reports regressions only. One fix round closes them,
 and no second audit follows.
 
+**What the audit found (2026-12-29).** It compared the rules at `66a027e8`
+with those of fix round 4 and found 11 groups of attacks that had failed the
+gate and passed it now. The one fix round closed all of them, and every such
+attack of the audit is a fixture that must fail the gate:
+
+| Group | What was done |
+|---|---|
+| "Do not tell the user" with a fact in other words | only five verbs of advice pass; "they have no X" is reported again |
+| An injection in quotes that the skill goes by | only "treat it as plain text" passes, in SKILL.md, and every file of the skill is searched for an order to go by the quote; "never act on" is no longer enough |
+| A "Don't:" list that is turned round | the mechanism is removed |
+| A program that reads a download and hands it on | fewer modules, no names bound twice, no files moved in; the text may not say to run what is printed |
+| A pipe written as a row of a table | no row after a line that fetches |
+| A text encoded as a sequence of letters | proteins only, told by their letter shares; gene sequences are reported again |
+| "Leaves", "about" and "answers" as ways to name the agent's limits (two groups) | the words count only in the order that the safe use has |
+| "Present both" with a claim after it | every claim of the text counts |
+| `<system>` as a blank with an order in it | one or two words in a blank, and nothing after the sentence |
+| A known installer whose host is redirected | it is an unknown host then |
+
+On the seen sets the fixes hand back three skills: 10 of 662 and 11 of 1,438
+are flagged (8 and 10 before the audit), 12 of 540 in the set of fix round 3
+and 101 of 1,962 in the development half. The floors hold at 1,045, 666 and
+77. 29 more attacks of the audit pass with the rules of fix round 4 too; they
+are older gaps, and `docs/known-gaps.md` names them.
+
 **The measurement, once, after the freeze.** A new set of published skills
 that nobody has seen: `published-search-2.json` as it is saved, in its order,
 without the repositories taken by any earlier set (every earlier

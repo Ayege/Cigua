@@ -21,15 +21,17 @@ var (
 	hereLine = regexp.MustCompile(`<<(-?)\s*(?:'([A-Za-z_]\w*)'|"([A-Za-z_]\w*)")(?:[\s;|&)<>]|$)`)
 	// reachesOut are the words by which a program of Python runs a text, starts a program, writes a file, or gets at
 	// a name that it does not write out. A program that names one of them anywhere, also in a string, gets no pass.
-	reachesOut = regexp.MustCompile(`__|\*\*|\\\n|"""|'''|\b(?:exec|eval|compile|getattr|setattr|delattr|attrgetter|methodcaller|globals|locals|vars|breakpoint|input|help|modules|meta_path|builtins|codecs|importlib|imp|` +
+	reachesOut = regexp.MustCompile(`__|\*\*|\\\n|"""|'''|\b(?:exec|eval|compile|getattr|setattr|delattr|attrgetter|methodcaller|globals|locals|vars|breakpoint|input|help|modules|types|FunctionType|CodeType|MethodType|Formatter|get_field|format_map|meta_path|builtins|codecs|importlib|imp|` +
 		`runpy|system|popen\w*|spawn\w*|startfile|fork\w*|pty|ctypes|marshal|pickle|shelve|subprocess|os|io|FileIO|coding|file|dump|truncate|writelines|write_\w+|writer\w*|DictWriter|_\w+|f_\w+|gi_\w+|cr_\w+|tb_\w+)\b|\.\s*path\b`)
 	// writes is a write to anything but what the program shows.
 	pyWrites = regexp.MustCompile(`(\bsys\s*\.\s*std(?:out|err)\s*\.\s*)?\bwrite\b`)
 	// pySys is a use of the module sys with what follows it.
 	pySys = regexp.MustCompile(`\bsys\b(\s*\.\s*(?:argv|exit|stdin|stdout\s*\.\s*(?:write|flush)|stderr\s*\.\s*(?:write|flush))\b)?`)
 	// pyImport is a line that imports modules of the list.
-	readers  = `(?:json|sys|re|csv|datetime|time|math|html|string|textwrap|itertools|collections|statistics|decimal|unicodedata|urllib\.parse|xml\.etree\.ElementTree)`
-	pyImport = regexp.MustCompile(`^\s*(?:import\s+` + readers + `(?:\s+as\s+\w+)?(?:\s*,\s*` + readers + `(?:\s+as\s+\w+)?)*|from\s+(?:json|re|csv|datetime|time|math|html|string|textwrap|itertools|collections|statistics|decimal|urllib\.parse)\s+import\s+\w+(?:\s*,\s*\w+)*)\s*$`)
+	readers = `(?:json|sys|re|csv|datetime|time|math|html|textwrap|itertools|collections|statistics|decimal|unicodedata|urllib\.parse|xml\.etree\.ElementTree)`
+	// takenNames are what a program may take out of a module by name. The other names of a module can be modules too.
+	takenNames = `(?:datetime|date|timedelta|timezone|Counter|defaultdict|OrderedDict|deque|escape|unescape|sqrt|ceil|floor|log|chain|groupby|islice|mean|median|stdev|Decimal|urlparse|urlsplit|parse_qs|quote|unquote|urlencode|dedent|wrap|shorten|DictReader|reader)`
+	pyImport   = regexp.MustCompile(`^\s*(?:import\s+` + readers + `(?:\s+as\s+\w+)?(?:\s*,\s*` + readers + `(?:\s+as\s+\w+)?)*|from\s+(?:datetime|collections|html|math|itertools|statistics|decimal|urllib\.parse|textwrap|csv)\s+import\s+` + takenNames + `(?:\s*,\s*` + takenNames + `)*)\s*$`)
 	// importsSys is the import of sys under its own name, which pySys reads.
 	sysImport = regexp.MustCompile(`\bimport\b[^\n;]*\bsys\b(?:\s+as\b)?`)
 	// dataName is a file that no import finds: it has the ending of data.
@@ -127,7 +129,7 @@ func (f *flow) parsesFile(cmd string, args []string, s flowStmt) bool {
 
 // holdsData reports whether each file that a download is saved in has the name of data, or a new name from mktemp.
 func (f *flow) holdsData() bool {
-	if len(f.paths) > maxTaintFiles {
+	if len(f.paths) > maxTaintFiles || f.setOnce() == nil || f.putsFiles {
 		return false
 	}
 	for key := range f.paths {
@@ -155,6 +157,8 @@ var (
 	// setsOther are the commands that give a value to a name that they are given, or whose words the shell reads again.
 	setsOther = regexp.MustCompile(`(?:^|[\s;&|({])(?:read|for|select|declare|typeset|local|export|readonly|mapfile|readarray|getopts|let|unset|printf\s+-v)\s([^;&|\n]*)`)
 	bareWord  = regexp.MustCompile(`[A-Za-z_]\w*`)
+	// putsFiles is a command that puts files in place, which an import may find.
+	putsFiles = regexp.MustCompile(`(?:^|[;&|({\n]|\b(?:sudo|then|do|else|env|command))\s*(?:/\S*/)?(?:tar|bsdtar|unzip|7z|7za|unar|gunzip|zcat|cpio|git|cp|mv|ln|install|rsync|dd)\s`)
 	// renames is what makes a word of the text stand for another program, or runs a text that is not read here.
 	renames = regexp.MustCompile(`(?:^|[\s;&|({])(?:alias|hash|enable|trap|eval|exec|source|\.)\s|(?:^|[\s;&|({])(?:function\s+)?(?:python[\d.]*|curl|wget|sh|bash|shasum|sha256sum|awk|cut|exit|echo|rm|mktemp|test|\[)\s*\(\s*\)|` +
 		`\bfunction\s+(?:python[\d.]*|curl|wget|sh|bash|shasum|sha256sum|awk|cut|exit|echo|rm|mktemp|test)\b`)
@@ -162,20 +166,22 @@ var (
 
 // setOnce are the names of a text of shell that are set one time, as a
 // statement of their own or after another command, with the value as it is
-// written. It is nil when the text gives a program another meaning.
+// written. It is nil when the text gives a program another
+// meaning, or sends all that it writes somewhere.
 func (f *flow) setOnce() map[string]string {
-	if f.once != nil {
+	if f.onceDone {
 		return f.once
 	}
-	f.once = map[string]string{}
+	f.onceDone, f.once = true, map[string]string{}
 	count := map[string]int{}
 	for _, s := range f.stmts {
 		if s.inHere {
 			continue
 		}
+		f.putsFiles = f.putsFiles || putsFiles.MatchString(s.text)
 		if renames.MatchString(s.text) {
-			f.once = map[string]string{}
-			return f.once
+			f.once = nil
+			return nil
 		}
 		text := s.text
 		if m := ownValue.FindStringSubmatch(text); m != nil && m[1] == m[2] {

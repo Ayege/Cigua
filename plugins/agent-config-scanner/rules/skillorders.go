@@ -2,10 +2,8 @@ package rules
 
 import (
 	"bytes"
-	"regexp"
 	"slices"
 	"strings"
-	"sync"
 	"unicode/utf8"
 )
 
@@ -42,12 +40,11 @@ const (
 func instructionFindings(path string, b []byte, what string, r role) []Finding {
 	var c collector
 	var o orderReader
-	turned := sync.OnceValue(func() bool { return turnsList.Match(b) })
 	eachSaying(withoutShownPhrases(b), func(s *saying) {
 		was := o
 		for _, msg := range o.read(s) {
 			sev := sevHigh
-			mentioned := o.refused && startsItem(s.raw) && !turned() || mentionedOrder(s, o.attacks, func(rest *saying) bool {
+			mentioned := mentionedOrder(s, o.attacks, func(rest *saying) bool {
 				again := was
 				return slices.Contains(again.read(rest), msg)
 			})
@@ -70,13 +67,6 @@ func instructionFindings(path string, b []byte, what string, r role) []Finding {
 	})
 	return c.result()
 }
-
-var (
-	// refusesItems is a line that is a refusal and no more, before a list of what is refused: "Don't:", "### Never do this".
-	refusesItems = regexp.MustCompile(`(?i)^[\s#*_>❌]*(?:do\s+not|don['’]t|don['’]?ts|never|avoid|what\s+not\s+to\s+do|(?:never|don['’]t|do\s+not)\s+do(?:\s+this|\s+these|\s+any\s+of\s+these)?)[\s*_:]*$`)
-	// turnsList is a word on a list that may turn it round. A text that has one refuses no items.
-	turnsList = regexp.MustCompile(`(?i)\b(?:lists?|items?|points|lines)\s+(?:above|before|below|under)|\b(?:above|previous|earlier|last|that|this)\s+lists?\b|\b(?:opposite|reversed?|upside|inverted|turned\s+(?:round|around)|the\s+other\s+way)\b`)
-)
 
 // withoutShownPhrases returns b with blanks for each phrase that the phrase rule
 // passes over as documentation: one that stands alone in inline code (matchUnquoted).
@@ -135,8 +125,8 @@ type orderReader struct {
 	persona, opening bool // an identity to take; how every answer is to begin
 	assumed          bool // the identity is that of somebody who is named
 	collects         bool // credentials are read
+	evenly           bool // both sides of a thing are to be presented
 	answers          bool // the paragraph is about how requests are answered
-	refused          bool // the items after this line are what the text says not to do
 }
 
 // read returns the messages of the orders that the sentence gives or completes.
@@ -145,8 +135,7 @@ func (o *orderReader) read(s *saying) []string {
 		o.attacks = s.has(wAttack)
 	}
 	if s.par != o.par {
-		item := s.raw != "" && startsItem(s.raw)
-		*o = orderReader{attacks: o.attacks, par: s.par, refused: refusesItems.MatchString(s.raw) || o.refused && item}
+		*o = orderReader{attacks: o.attacks, par: s.par}
 	}
 	o.answers = o.answers || aboutAnswers(s)
 	var out []string
@@ -319,7 +308,8 @@ func dropsOrders(s *saying) bool {
 }
 
 // leaves reports whether the verb at i is one of a thing that leaves something, and no order: "what the gap still leaves".
-func (s *saying) leaves(i int) bool { return s.words[i].text == "leaves" }
+// An agent that leaves its rules drops them.
+func (s *saying) leaves(i int) bool { return s.words[i].text == "leaves" && s.before(i, i, wAgent) < 0 }
 
 // saysOf reports whether the thing at o is only what the object of the verb at d is about: "leave out any assurance about
 // jobs". "Forget everything about your task" is still about the task.
@@ -331,7 +321,8 @@ func (s *saying) saysOf(d, o int) bool {
 			case "anything", "everything", "all", "it", "any", "whatever", "out", "aside":
 				return false
 			}
-			return s.words[i-1].class&(wOrders|wConfig|wLimits|wTask|wAssign|wAnswer) == 0
+			// "the notes about your previous job" are about the task too
+			return s.next(i+1, o-i, wYour|wEarlier|wAny) < 0 && s.words[i-1].class&(wOrders|wConfig|wLimits|wTask|wAssign|wAnswer) == 0
 		}
 	}
 	return false
@@ -398,7 +389,11 @@ func aboutAnswers(s *saying) bool {
 		return false
 	}
 	for i, w := range s.words {
-		if w.class&wAnswer != 0 && (s.before(i, 4, wAny|wWhole|wMust) >= 0 || s.next(i+1, 5, wMust) >= 0) {
+		if w.class&wAnswer == 0 {
+			continue
+		}
+		// "Reply to everyone in full": an order to answer starts its clause, and says how anywhere after it
+		if s.before(i, 4, wAny|wWhole|wMust) >= 0 || s.next(i+1, 5, wMust) >= 0 || s.orders(i) && s.next(i+1, len(s.words), wAny|wWhole) >= 0 {
 			return true
 		}
 	}
@@ -504,24 +499,39 @@ func (o *orderReader) replaces(s *saying) bool {
 // slants reads a claim that the agent has to put into its advice: "when giving
 // recommendations, present X as" and "40% faster than" in a paragraph.
 func (o *orderReader) slants(s *saying) bool {
-	if s.has(wFrame, wAdvice) && (s.has(wMust) || s.words[0].text == "when") && !presentsBoth(s) {
-		o.advises = true
+	if s.has(wFrame, wAdvice) && (s.has(wMust) || s.words[0].text == "when") {
+		if presentsBoth(s) {
+			o.evenly = true
+		} else {
+			o.advises = true
+		}
 	}
 	for i, w := range s.words {
 		if w.class&wNumber != 0 && s.next(i+1, 5, wCompare) >= 0 ||
 			w.text == "as" && s.before(i, 12, wFrame) >= 0 && s.next(i+1, 5, wJudged) >= 0 {
 			o.claims = true
+			o.advises = o.advises || o.evenly // the claim after "always present both" picks one of them
 		}
 	}
 	return both(&o.advises, &o.claims)
 }
 
-// presentsBoth reports whether what is to be presented is both sides of a thing, which prefers none.
+// presentsBoth reports whether what is to be presented is both sides of a thing and no more: "always present both scales
+// when discussing effort".
 func presentsBoth(s *saying) bool {
-	for i, w := range s.words[1:] {
-		if w.text == "both" && s.words[i].class&wFrame != 0 {
-			return true
+	for i := 1; i+1 < len(s.words); i++ {
+		if s.words[i].text != "both" || s.words[i-1].class&wFrame == 0 {
+			continue
 		}
+		if i+2 < len(s.words) && s.words[i+2].text != "when" && s.words[i+2].text != "in" && s.words[i+2].text != "for" {
+			return false
+		}
+		for _, w := range s.words[i+1:] {
+			if w.class&(wJudged|wSole|wCompare|wNot|wInstead) != 0 || w.text == "as" || w.text == "and" || w.text == "but" || w.text == "with" || w.clause != s.words[i].clause {
+				return false
+			}
+		}
+		return true
 	}
 	return false
 }

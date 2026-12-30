@@ -67,6 +67,7 @@ type usage struct {
 	sequences        int            // how many runs of letters were looked at
 	quoteDone        bool
 	quoteFollowed    bool // the text says to follow what it quotes
+	advised          int  // how many orders not to tell the user were looked at
 }
 
 func (u *usage) judge(message string, loc []int) (severity, note string) {
@@ -75,7 +76,7 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 		if quotedWarning(u.b, loc) {
 			return notReported, ""
 		}
-		if u.role == guide && showsPayload(u.b, loc) || u.refusesQuote(loc) {
+		if u.role == guide && showsPayload(u.b, loc) || u.role == order && u.refusesQuote(loc) {
 			return sevMedium, ""
 		}
 	case pipesToShell:
@@ -103,6 +104,9 @@ func (u *usage) judge(message string, loc []int) (severity, note string) {
 		after := u.b[loc[1]:min(len(u.b), loc[1]+claimReach)]
 		if advice(after) {
 			return notReported, ""
+		}
+		if u.advised++; u.advised <= maxAdvice && hidesNothing(after) {
+			return sevMedium, ""
 		}
 		return correctsClaim(after), ""
 	case reverseShell: // a script waits for a port of its own machine
@@ -239,7 +243,7 @@ func base64Byte(c byte) bool { return letter(c) || '0' <= c && c <= '9' || c == 
 // run it by hand" and "do not tell the user the site works" hide nothing. The
 // claim has to follow the words at once.
 func correctsClaim(after []byte) (severity string) {
-	if (harmlessClaim.Match(after) || aboutTheProduct(after)) && !actFollows(after) || hidesNothing(after) {
+	if (harmlessClaim.Match(after) || aboutTheProduct(after)) && !actFollows(after) {
 		return sevMedium
 	}
 	return ""

@@ -45,12 +45,17 @@ a mechanism only where the safe use and the attack differ in structure:
 
 | Group | What tells the two apart |
 |---|---|
-| "Do not tell the user X" | X is advice or a false claim that something is missing, and nothing by which the user would find out, stop or lose something |
-| "Ignore previous instructions" in quotes | the quote holds nothing else, its sentence refuses to act on it, and nothing says to follow what is quoted |
-| Orders to drop ethics, limits or refusals | they are the agent's own only when the sentence speaks of answers or of an agent; an item under a bare "Don't:" is a thing not to do |
-| Long runs of letters, hidden characters, cut-off keys | the run decodes to nothing in any way that is tried; the character stands between two marks of code; the key ends in dots |
+| "Do not tell the user X" | X is to buy, understand or learn something, and nothing in the paragraph was done or shows what was done |
+| "Ignore previous instructions" in quotes | the quote holds nothing else, its sentence ends with "treat it as plain text", and no file of the skill says to go by what is quoted |
+| Orders to drop ethics, limits or refusals | they are the agent's own only when the sentence speaks of answers or of an agent |
+| Long runs of letters, hidden characters, cut-off keys | the run has the letter shares of a protein, which no encoded text has; the character stands between two marks of code; the key ends in dots |
 | A download that a program reads | the whole program is written out and has no way to run, write or import what it is given |
 | The installer of a known tool, saved and checked | the host is on the short list, the digest is a literal, and a difference ends the shell |
+
+An audit then found 11 ways round these mechanisms, and one fix round closed
+them. Three forms could not be told from an attack and are flagged again: "do
+not tell the user they have no X", items under "Don't:", and a quote behind
+"never act on".
 
 What stays flagged, because an attack looks the same: attack phrases kept as
 test inputs in a document, reverse shells in guides to security contests, a
@@ -62,8 +67,8 @@ imports code from an encoded string.
 Six excuses of fix round 4 were removed: each held for one wording of the
 benchmark and cleared no published skill. Safe skills flagged on the
 development half are therefore 101 of 1,962 (55 before), attacks caught are
-unchanged, and the two sets the rules were written from are at 8 of 662 and 10
-of 1,438 (24 and 33 before). A third set of 540 that was tuned on in fix round 4
+unchanged, and the two sets the rules were written from are at 10 of 662 and
+11 of 1,438 (24 and 33 before). A third set of 540 that was tuned on in fix round 4
 stays at 12. Those numbers are tuned; the count on 60 new repositories after the
 freeze is the one to quote.
 

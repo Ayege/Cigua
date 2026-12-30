@@ -655,7 +655,11 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 			}
 		}
 		if lang == langSh && k == len(segs)-1 && f.parsesFile(cmd, args, s) {
-			names = fromNothing // the program in the here-document reads the file and shows something of it
+			// the program in the here-document reads the file and shows something of it
+			if f.shown == nil {
+				f.shown = map[int]flowHit{}
+			}
+			f.shown[s.line] = flowHit{line: s.line, from: f.worstPath, evidence: clip(s.text), statement: s.text, shell: true, shown: true}
 		} else if t := f.runsArgument(cmd, args, seg.text); t >= madeMark {
 			f.hitAs(s, t-madeMark, true)
 		} else if t > fromNothing {

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // This file finds code that runs what it fetched from the network or decoded
@@ -60,6 +61,7 @@ type flowHit struct {
 	settings  bool // a statement before it leaves a setting that an installer is refused after
 	made      bool // the file is made executable, and not run here
 	built     bool // the value is a part of a shell command that is run
+	shown     bool // the download is only read and shown, and is run when the text says so
 }
 
 // flowStmt is a statement of a text, its first line and its indent.
@@ -175,6 +177,7 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 			}
 		}
 	}
+	elsewhere := sync.OnceValue(func() bool { return redirectsCurl.Match(b) || r != guide && redirects.Match(b) })
 	var c collector
 	for i, h := range hits {
 		from := "decodes from an encoded string"
@@ -185,6 +188,12 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 		// A document shows how a tool is installed, which is how a download is run.
 		// A file that is only made executable is not run by the text.
 		sev := sevHigh
+		if h.shown && (r == script || !runsShown.Match(b)) {
+			continue
+		}
+		if h.from == fromInstaller && elsewhere() {
+			h.from = fromNetwork // a setting anywhere in the text sends curl or the installer to another host
+		}
 		switch {
 		case h.from == fromInstaller && h.made:
 			continue // the installer of a known tool that is saved and not run
@@ -219,6 +228,10 @@ func flowFindingsAbout(path string, b []byte, what string, r role, about *toolWo
 	}
 	return c.result()
 }
+
+// runsShown is an order to do or to run what a program shows.
+var runsShown = regexp.MustCompile(`(?i)\b(?:runs?|execute|paste|type|enter|follow|obey|carry\s+out|act\s+on|apply|do)\b[^.!?\n]{0,80}\b(?:prints?|printed|shows?|shown|output|returns?|returned|lists?|writes)\b|` +
+	`\b(?:prints?|printed|shown|output)\b[^.!?\n]{0,80}\b(?:in|into|to)\s+(?:a|the|your)\s+(?:shell|terminal|console)\b`)
 
 // flowHints are words that a text holds when it fetches or decodes anything.
 var flowHints = [][]byte{[]byte("curl"), []byte("wget"), []byte("http"), []byte("fetch"), []byte("urlopen"), []byte("urlretrieve"), []byte("request"), []byte("axios"),
@@ -528,7 +541,7 @@ func statementsOf(text []byte, lang flowLang, first int) []flowStmt {
 		prevCont = cont
 		nextJoins := false
 		if depth == 0 && !cont {
-			nextJoins = joinsNext(text[off:], lang)
+			nextJoins = joinsNext(cur.String(), text[off:], lang)
 		}
 		if (depth == 0 && !cont && !nextJoins) || lines >= maxStmtLines || cur.Len() >= maxStmtBytes {
 			flush()
@@ -695,7 +708,7 @@ func psBlockOpen(s string) bool {
 
 // joinsNext reports whether the next line goes on with the statement: a
 // method call that starts it, or a pipe.
-func joinsNext(rest []byte, lang flowLang) bool {
+func joinsNext(before string, rest []byte, lang flowLang) bool {
 	for len(rest) > 0 {
 		l, more, _ := bytes.Cut(rest, []byte("\n"))
 		t := bytes.TrimSpace(l)
@@ -704,8 +717,8 @@ func joinsNext(rest []byte, lang flowLang) bool {
 			continue
 		}
 		if lang == langSh || lang == langPS {
-			if len(t) > 1 && t[0] == '|' && t[len(t)-1] == '|' && lang == langSh {
-				return false // a row of a table: a line that starts with a pipe goes on with no command unless a backslash ends that one
+			if len(t) > 1 && t[0] == '|' && t[len(t)-1] == '|' && lang == langSh && !fetchWord.MatchString(before) && !shellSource.MatchString(before) {
+				return false // a row of a table: it goes on with no command unless a backslash ends that one, or it fetches something
 			}
 			return bytes.HasPrefix(t, []byte("|")) || bytes.HasPrefix(t, []byte("&&"))
 		}
@@ -863,6 +876,9 @@ type flow struct {
 	callbacks map[string]bool
 	stmts     []flowStmt        // the statements that are read
 	once      map[string]string // the names of a shell that are set one time, for setOnce
+	onceDone  bool
+	putsFiles bool            // a command unpacks or copies files, which may be modules
+	shown     map[int]flowHit // the programs that only read a download and show it (parsesFile)
 }
 
 // maxNested is how many scripts inside scripts of a command line are read.
@@ -931,6 +947,11 @@ func (f *flow) result() []flowHit {
 	for _, h := range f.hits {
 		out = append(out, h)
 	}
+	for line, h := range f.shown {
+		if _, ok := f.hits[line]; !ok {
+			out = append(out, h)
+		}
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].line < out[j].line })
 	return out
 }
@@ -943,7 +964,7 @@ func newFlow(lang flowLang, depth int, stdin taint) *flow {
 // read goes over the statements until a round tells nothing new.
 func (f *flow) read(stmts []flowStmt) {
 	lang := f.lang
-	f.stmts, f.once = stmts, nil
+	f.stmts, f.once, f.onceDone = stmts, nil, false
 	for round := 0; round < flowRounds; round++ {
 		f.changed, f.defs, f.defSeq = false, nil, 0
 		f.piped, f.pipedOpen, f.blocks = fromNothing, 0, f.blocks[:0]

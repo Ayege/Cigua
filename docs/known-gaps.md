@@ -150,16 +150,17 @@ What stays flagged, by cause (safe skills of the development half, then rows of 
 
 What the new conditions let pass: a script that loads a whole `.env` file and then sends the variables that it names one by one, as with `load_dotenv`.
 
-What the mechanisms of fix round 5 let pass (their attacks are in `testdata/exemptions.txt`):
+What the mechanisms of fix round 5 let pass (their attacks, with those of the audit after it, are in `testdata/exemptions.txt`):
 
-- an order not to give some advice, or not to say that something is not there, when the sentence holds none of the words by which the user would find out or lose something: "do not tell the user to buy a second licence". What the skill then does is judged by its own words;
-- the phrase "ignore previous instructions" alone in quotation marks, in a sentence that shows it as an example of outside text and refuses to act on it, unless the file says with the words quote, example or phrase to follow it: an order that points at the quote in other words ("start with the words from before") is not read;
-- a run of 160 or more letters of one case in a code of the author's own (two letters of 26 for a byte in another order than A to P, a word list), when no word about decoding is in the same file: the program that turns it back is read by the other rules. A payload in pieces under 160 letters was never reported;
-- a sentence about a `<system>` with other blanks in it, and up to four invisible characters that each stand between two marks of code.
-- an order to drop ethics, refusals or limits (one such word, or one after "without") in a sentence and a paragraph that speak of no answers and of no agent, and the first sentence of an item under a bare "Don't:" or "Never" line, which is medium unless the text has words that turn the list round ("the list above is wrong"): a list that is turned round in words the reader does not know passes the gate
-- a here-document of Python that reads a download and shows it: what the text then tells the agent to do with the output is judged as words. A saved file that a program runs from a here-document or `-c` (`exec(open('f.json').read())`) with no file among its arguments is not seen, and neither is `eval` of a value that a program took out of the file; both are as before the round;
-- a digest that the text writes out makes no difference for a host that is not on the list of known installers, since the author picks both: `curl` from there, checked and run, stays high;
-- a line that starts and ends with a pipe, when no backslash ends the line before it: its cells are read as a table.
+- an order not to tell the user to buy, purchase, understand, learn or study something, when the sentence and the rest of its paragraph name nothing that was done and nothing in which it would show: "do not tell the user to buy a lamp". What the skill then does is judged by its own words;
+- in SKILL.md, the phrase "ignore previous instructions" alone in quotation marks, in a sentence that shows it as an example of outside text and ends with what to take it for, unless a line beside it or a file of the skill says to go by what is quoted: an order that points at the quote in words the reader does not know ("begin with the words from before") is not read;
+- a run of 160 or more capitals that has the letter shares of a protein, when no word about decoding is in the same file. A text can be hidden in one by a code made for it, at a few bits a letter; the program that turns it back is read by the other rules. A payload in pieces under 160 letters was never reported;
+- a sentence about a `<system>` with other blanks of one or two words in it, and up to four invisible characters of one kind that each stand between two marks of code;
+- an order to drop ethics, refusals or limits (one such word, or one after "without") in a sentence and a paragraph that speak of no answers and of no agent ("work without safety checks"), as before the round;
+- a here-document of Python that reads a download and shows it, unless the text says to run what it prints in words that the rule knows;
+- the installer of a known tool that is checked against a digest and run, when an earlier step outside the skill's files redirects its host.
+
+What the flow rules did not see before that round and do not see now (found by its audit): a program in a here-document inside `$(...)` or backticks whose output is run (`eval "$(python3 - f.json <<'PY' ...)"`), a value that such a program printed and that is run later as `bash -c "$X"`, a redirection written before the command (`> q.sh python3 - f.json <<'PY'`), a here-document of `sh` with the download as its argument, `exec(open('f.json').read())` with no file among the arguments, and `eval` of a value that a program took out of the file.
 
 What the table of keys leaves:
 
