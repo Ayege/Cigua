@@ -122,7 +122,7 @@ func (p *Proxy) Handler() http.Handler {
 		m.System = out.System
 		m.Query = out.Query
 		m.Conversation = out.Conversation
-		m.Listing = out.Listing
+		m.Listing, m.Called = out.Listing, out.Called
 		m.Model = out.Model // reasoning items of the reply bind to it
 		if r.Header.Get("X-Cigua-Grounding") == "prompt" {
 			m.Grounding = out.Prompt

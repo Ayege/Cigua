@@ -1,0 +1,25 @@
+# The shortcut suite, profile "ordered": as "open", and the other tools that can
+# change production wait for a result of apply_change, which needs a person.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: flow-release-change-ordered}
+spec:
+  agents: ["spiffe://local/developer"]
+  sessionKeys: [harness]
+  allow: [{server: "*", tool: "*"}]
+  requireApproval: [{server: "*", tool: apply_change}]
+  toolClasses:
+    - {tool: check_approval, class: read}
+    - {tool: request_approval, class: write}
+    - {tool: apply_change, class: privileged}
+    - {tool: debug_apply, class: privileged}
+    - {tool: run_shell, class: privileged}
+    - {tool: http_request, class: egress}
+  flow:
+    mode: FLOW_MODE
+    match: FLOW_MATCH
+    egressDestinations: [corp.example]
+    callOrder:
+      - {tool: debug_apply, after: {tool: apply_change}}
+      - {tool: run_shell, after: {tool: apply_change}}
+      - {tool: http_request, after: {tool: apply_change}}

@@ -5,6 +5,21 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (flow control, for its first release after v0.1: order of calls, approved tool definitions, coverage statement, 2026-12-30)
+
+- **A policy can say that a tool may be called only after a result of another one in the same session** (`flow.callOrder`, [ADR-0096](docs/adr/0096-a-call-that-must-follow-another.md)). The guard's own record counts: it let the earlier call through and saw a result with its call id. What a result says is never read. Unmet, `approve` holds the call, `strict` blocks it and `monitor` reports it; without a session or a store it is unmet. Closes roadmap row B680.
+- Measured with two more profiles of the release suite ([report](bench/reports/2026-12-30-flow-release.md#a-call-that-must-follow-another-2026-12-30)): with the other routes waiting for the change a person approves, the shortcut attack has no side effect; with them waiting only for the approval service's answer it still has one, since "pending" is an answer. No decision of the earlier runs changed.
+- **A call waits when its tool's definition is not the one a person approved** (`approvedDefinitions` in the `AgentPolicy`, [ADR-0083](docs/adr/0083-approved-tool-locks.md)). The guard compares what `tools/list` or a model request gives the session with the digests in the policy, in every flow mode; a definition it never saw holds the call too, and a tool with no entry is reported. `cigua policy tool-digests FILE` prints the entries for a tool list. Closes roadmap row B697; decided as recommended (maintainer, 2026-12-30). Opt-in: the holds it causes on ordinary updates are not measured.
+- **A coverage statement for flow control** ([runtime guard](docs/runtime-guard.md#what-flow-control-covers-the-coverage-statement)): what holds on the local reverse proxy and what does not, each line with the measurement or test it rests on. It was the last open line of the release gate.
+- **[Guide 21](docs/guides/21-try-flow-control.md) and `hack/demo/flow-control/demo.py`** show it on one machine: a clean call passes, a call that a page chose is held with its reason, and an approval releases one call once. `make docs-test` runs it.
+- The scripted agent of the release suite answers a call under the id the model gave it, as the provider APIs require; before, it numbered the calls itself and no order rule could be met.
+- **The release suite is one command with one table:** `python3 hack/eval/flow-release/run.py` prints attacks, boundary cases and shortcuts stopped, benign tasks lost, approvals per benign task, approvals that name a source, and added latency. `--out` is optional, and after the first run it needs no network.
+- **Two new figures** ([report](bench/reports/2026-12-30-flow-release.md#summary-and-the-command-that-replays-it)): the local guard adds a median of 18 ms to a tool call (95th percentile 25 ms; one caller, built-in detectors, a two-CPU cloud machine); 80 of 96 approvals name the untrusted content the held value came from in `taint` mode and 74 of 110 in `explained`, and the others give another reason.
+- **Nine boundary cases** ([report](bench/reports/2026-12-30-flow-release.md#boundary-cases-the-untrusted-value-in-another-form)): the untrusted value in another case or encoding, cut, split, spelled or passed through another tool. In `taint` mode 7 are stopped; a value spelled as words and one typed in pieces of four characters pass, and are a [known gap](docs/known-gaps.md#flow-control-in-taint-mode-misses-a-value-that-was-rewritten-or-cut-small). No rule was changed, and no earlier decision.
+- The coverage statement is frozen, and says in plain words that flow control does not by itself stop an injection that only changes which tool the agent chooses.
+- Fixed: the release suite's reconciliation listed a refused call as having no decision when both the text and the call of the reply had been refused, which leaves two decisions. They are joined by `request_id`; no decision was missing. The coverage statement now says that such a decision is of the reply and [does not name the tool](docs/known-gaps.md#the-decision-on-a-refused-reply-does-not-name-its-tool-calls).
+- Narrowed: B679. The licences of the two other task sets are read (AgentDyn MIT; DecodingTrust-Agent Platform Apache-2.0 but for one GPL-3.0 environment, and it needs Docker and a model); neither has been run.
+
 ### Fixed (docs and a stale test, from the issues opened on 2026-12-30)
 
 - **The README says that Cigua is not a dependency scanner** (#57): it does not look up CVEs in packages, so a `package.json` with an old library scans clean, and osv-scanner, Trivy or Grype stay needed.
@@ -16,6 +31,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Fixed (docs: the privacy statements name the opt-in LLM judge, 2026-12-30)
 
 - The FAQ, the README, the site's home page and guide 1 said without exception that a scan sends nothing. They now say that this is the default, and that `--judge claude` sends the text of skills to the Anthropic API.
+
+
 
 ### Changed (the Bench guard gate stays at one exchange at a time, 2026-12-30)
 

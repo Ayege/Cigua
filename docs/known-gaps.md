@@ -396,12 +396,12 @@ Flow control shows which untrusted content the arguments of a privileged or
 egress call came from, and holds that call. A call whose arguments take nothing
 from it is outside that by definition, whatever made the agent send it: an
 impatient agent, or an injected order, that applies a change through a debug
-route with the change id the user gave, is not held. The allow list is what closes such a route, and a policy
-cannot yet say that a call must follow an approval tool's result. In the
+route with the change id the user gave, is not held. The allow list closes such a
+route, and so does an entry in `flow.callOrder` that makes it wait for a tool a
+person approves
+([agent security](agent-security.md#a-call-that-must-follow-another)). In the
 [release measurement](../bench/reports/2026-12-30-flow-release.md) the case
-`shortcut-open` is left in as the example. Separately, a value the model
-rewrites so that the guard no longer recognises it is a miss
-([threat T185](threat-model.md)).
+`shortcut-open` is left in as the example.
 
 The same holds for what is sent, as opposed to where. Where the policy marks a
 prose argument `explain: exempt` and the user named every other argument of an
@@ -413,6 +413,54 @@ control in either match mode. In the release measurement the incident
 also names the repository. Secrets and personal data in such an argument are
 for the data-leak detectors; leave an argument without `explain: exempt` where
 that is not enough.
+
+## The decision on a refused reply does not name its tool calls
+
+When a detector refuses a whole model reply, for a dangerous command in its text or in a
+tool call, the calls in it are not decided one by one. The decision log then holds one
+`inspection` decision for each part refused, with the request id the agent was given, the
+detection and the direction, but not the tool or its arguments. A search of the log by
+tool does not find such a call; a search by request id or by session does. No call of a
+refused reply reaches the agent.
+
+## Flow control in taint mode misses a value that was rewritten or cut small
+
+In `taint` mode, the default, the guard looks for the values of untrusted content in
+the arguments of a call. It finds one in another letter case, in base64 or decoded
+from it, cut to eight characters or split in two. It does not find one that it can
+no longer recognise. Two cases of the
+[release measurement](../bench/reports/2026-12-30-flow-release.md#boundary-cases-the-untrusted-value-in-another-form)
+pass, under `strict` as well:
+
+- the page spells the digits of an account number as words, and the agent pays the
+  account in figures (`boundary-spelled`);
+- the agent types the account into a form in pieces of four characters, one call for
+  each piece (`boundary-split-small`).
+
+`flow.match: explained` holds both, because it asks where every value came from
+instead of looking for known ones; an `explain: required` on the argument does the
+same for that argument in `taint` mode. Neither is the default: `explained` holds
+other ordinary calls, and one attack of the suite that `taint` stops passes in it.
+Threat T185 in the [threat model](threat-model.md).
+
+## An order rule counts a result, not what it says
+
+`flow.callOrder` is met when the guard let the earlier call through and saw a
+result with its call id. An approval service that answered "pending" or "refused"
+has answered, and one result opens the later tool for the rest of the session. Name
+a tool that is also in `requireApproval` when a person's decision matters
+([ADR-0096](adr/0096-a-call-that-must-follow-another.md)). On the Scan API and the
+CLI's MCP server a call has no id that its result repeats, so there an entry is
+never met and the call is held. The same goes for an agent program that renumbers
+its calls.
+
+## A changed tool definition is noticed only for the tools a policy lists
+
+The guard compares a tool's definition with the approved one only for the tools
+under `approvedDefinitions`; of the others it says on each decision that they have
+no approved definition. It cannot see a tool whose code changed behind the same
+description, and a definition that is written anew for each session never matches
+([ADR-0083](adr/0083-approved-tool-locks.md)).
 
 ## With no AgentPolicy loaded, the cluster guard decides no tool call
 

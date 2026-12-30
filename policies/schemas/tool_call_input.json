@@ -34,7 +34,29 @@
     "flow": {
       "additionalProperties": false,
       "properties": {
+        "answered": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "server": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "server",
+              "tool"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
         "class": {
+          "type": "string"
+        },
+        "definition": {
           "type": "string"
         },
         "destinations": {
@@ -99,7 +121,9 @@
         }
       },
       "required": [
+        "answered",
         "class",
+        "definition",
         "destinations",
         "flagged",
         "match",
@@ -221,6 +245,42 @@
         "allowed_peers": {
           "items": {
             "type": "string"
+          },
+          "type": "array"
+        },
+        "call_order": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "after": {
+                "additionalProperties": false,
+                "properties": {
+                  "server": {
+                    "type": "string"
+                  },
+                  "tool": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "server",
+                  "tool"
+                ],
+                "type": "object"
+              },
+              "server": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "after",
+              "server",
+              "tool"
+            ],
+            "type": "object"
           },
           "type": "array"
         },
@@ -349,6 +409,7 @@
         "agents",
         "allow",
         "allowed_peers",
+        "call_order",
         "default_action",
         "deny",
         "name",

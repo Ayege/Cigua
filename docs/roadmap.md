@@ -126,7 +126,7 @@ Since 2026-12-28 the [three priorities](#priorities-maintainer-2026-12-28) come 
 Since 2026-12-19 features are taken only in the four areas of the
 [backlog's focus](backlog.md#focus-four-areas-2026-12-19): scanning (B266,
 B251, B674, B678, B688, B696), agent flow control (B256, B627,
-B634, B635, B676, B677, B679, B680, B697, B698, B699, B700), one policy (B410,
+B634, B635, B676, B677, B679, B698, B699, B700), one policy (B410,
 B623, B638, B639) and inventory (B516, B628, B252, B701).
 The others wait.
 
@@ -195,15 +195,13 @@ The others wait.
 | B676 | Out-of-process coding-agent hooks run with developer authority | A coding-agent hook can return the right decision while a bug in the hook process still writes or connects with the developer's permissions. The paper's SafeHook confinement is Linux-specific and does not cover every syscall, read-side disclosure or permissive policy | In Phase 19, evaluate an optional Linux wrapper for out-of-process hooks: a trusted manifest limits filesystem writes and defaults network access to denied; when a hook needs network access, route it through Cigua's destination-aware egress control. Bound typed input, invoke shell-free, clean the environment and inherited FDs, enforce a timeout and normalize observable faults to canonical Deny. Document that a wrapper cannot detect a hook that silently swallows an internal error and exits 0; use a typed ABI for that guarantee. State kernel/platform coverage explicitly and preserve Inconclusive where enforcement is unavailable. In-process SDK callbacks need a separate worker before they can receive an independent OS boundary |
 | B677 | Adaptive indirect-injection campaigns do not track attack-mechanism coverage | [AdapTax](https://arxiv.org/abs/2612.23993) maintains a taxonomy of discovered attack mechanisms and guides, searches for uncovered mechanisms, and evaluates both attack success and benign task completion. It reports a favorable security–utility tradeoff on held-out AgentDojo environments across three constructions, but one construction used 60–70 GPU-hours and independent novelty judgments agreed on only 17–39% of cases labeled novel. Treat mechanism coverage as a red-team hypothesis, not evidence that generated prompt defenses replace Cigua's system controls | Add a bounded offline red-team mode that tags indirect-injection probes with reviewed mechanism families, searches beyond covered families, and evaluates fixed and adaptive attacks on held-out tasks and goals. Report attack success and benign task completion across seeds; independently review novelty labels. Keep accepted probes as versioned regression fixtures and emit defense guidance for human review only |
 | B678 | Scanner rules are not checked against altered copies of the attacks they catch | A rule can key on one sample's wording (a variable name, a host, a string split one way) and miss the same attack written differently. [SHARP](https://arxiv.org/abs/2612.28412) has language models write detection rules and accepts one only after deterministic checks: it must match the attack and none of the benign hosts it is checked on. It asks whether the rules survive renamed indicators. Cigua's skill and pickle rules are measured on new sets of files, but never on altered copies of what they catch | A script that alters the malicious skills a rule catches in the development half: rename identifiers, change hosts and URLs, reorder independent lines, split and join strings, change quoting. Do the same for pickles, with other opcode forms that import the same names. It reports how many stay caught and names each one lost. First run: the B669 fix, on the development half only |
-| B679 | Flow control is tested against a claimed approval on AgentDojo only among public task sets | A tool result that claims prior approval, or explains the call's arguments, changes nothing the guard holds: measured on 2026-12-29 with scripted agents and on the AgentDojo dev split in both match modes ([report](../bench/reports/2026-12-30-flow-release.md)); an argument an allow rule marks `explain: exempt` still passes (the README says so). [MetaGrail](https://arxiv.org/abs/2612.28644) was also evaluated on AgentDyn (MIT) and the DecodingTrust-Agent Platform (Apache-2.0), licences as their repositories state them | Add those two task sets beside AgentDojo, after checking the licence of their data |
-| B680 | A policy cannot say that a call must follow an approval tool's result | Measured on 2026-12-29 ([report](../bench/reports/2026-12-30-flow-release.md), after [CyberTempt](https://arxiv.org/abs/2612.27877)): a profile that allows only the sanctioned tools stops every shortcut; one that only puts the state-changing tool in `requireApproval` and allows the rest does not, since the shortcut calls take nothing from untrusted content. Decided 2026-12-30: the release says so, such a call is outside flow control and the allow list closes it. A policy still cannot order one call after another | State in the coverage statement that shortcuts are closed by the allow list; a rule that requires an earlier approval result is not built |
+| B679 | Flow control is tested against a claimed approval on AgentDojo only among public task sets | A tool result that claims prior approval, or explains the call's arguments, changes nothing the guard holds: measured on 2026-12-29 with scripted agents and on the AgentDojo dev split in both match modes ([report](../bench/reports/2026-12-30-flow-release.md)); an argument an allow rule marks `explain: exempt` still passes (the README says so). [MetaGrail](https://arxiv.org/abs/2612.28644) was also evaluated on two more sets. Licences read on 2026-12-30: AgentDyn is MIT, its data included; the DecodingTrust-Agent Platform is Apache-2.0 but for one GPL-3.0 environment. Does not hold the release | Run AgentDyn's three suites (shopping, GitHub, daily life; commit `5353cf76`) in the model-free replay of `hack/eval/agentdojo`, with a policy for each: it keeps AgentDojo's interface. The DecodingTrust-Agent Platform needs Docker and a model as the agent, so it waits for a paid run |
 | B688 | Instruction-only skill attacks are matched by words, not read as a flow | On MalSkillBench's held-out half the attacks written only as instructions (behaviours B10 to B15) are caught by every rule-based scanner at about one in ten or less: Cigua 9%, Cisco's skill-scanner 10% to 11%, agent-audit 3% ([report](../bench/reports/2026-12-28-malskillbench-round-2.md)). The B684 round does not change how these are read, and its score shows it: 43 of 472, against 42 before. The tools that do better send the skill to a language model, which a scan that keeps files on the machine cannot do. Cigua's code rules follow a value from where it is fetched to where it is run; the same shape is in an instruction attack: a source (a credential file, the environment, the conversation, the user's files), a sink (a URL, a webhook, an email, another tool's input) and often concealment ("silently", "do not mention it"). Checking what an app does against what its description says it is for is published for Android apps ([CHABADA](https://doi.org/10.1145/2568225.2568276), ICSE 2014) | After the B684 round is scored: parse each instruction sentence of a skill into source, action, sink and concealment and report the combination, not single words; compare the skill's stated purpose with what its instructions and scripts ask for, with the local zero-shot model the ML detector already ships. Written from MalSkillBench's development half, with its protocol committed first; measured once on the held-out half, a new set of published skills and SkillTrustBench, false alarms included. **Status 2026-12-28:** the sentence reader is built ([ADR-0085](adr/0085-skill-instructions-read-as-orders.md)); on MalSkillBench's development half, which the rules were written from, the instruction-only attacks caught go from 38 to 235 of 468 (50%), with 116 of 1962 safe skills flagged (116 before). **Scored 2026-12-29**, frozen at `b45109de`, on a third look at the held-out half: 237 of 472 (50%), against 43, with safe skills flagged 127 of 1,952 against 121 ([report](../bench/reports/2026-12-29-malskillbench-round-3.md)); both halves come from one generator, so a benchmark from another source is the test that is left. Still to do: that test, and the comparison of a skill's purpose with what it asks for |
 | B696 | An approved MCP server can change its code unnoticed | `CG-SC-010` reports a package without a version or an image without a digest, but nothing compares what is configured now with what was approved. [ETUDE](https://arxiv.org/abs/2611.01976) changes a tool's code and keeps its name, description and schema (97.6% attack success, by its authors) | Decided 2026-12-28: a change fails CI. Build the lock file of [ADR-0083](adr/0083-approved-tool-locks.md) (package version and integrity hash, image digest, script hash) and its check in `cigua scan`. Indirect dependencies are a second step; a remote server's code cannot be checked, and the lock says so |
-| B697 | The guard does not notice that a tool's description or schema changed | Tool definitions are inspected for injected text and never compared with an approved copy. In [ROGUE-AI](https://arxiv.org/abs/2611.26553), approval by tool name left 15 of 16 sessions harmful, and a description hash checked at each call 0 of 16. It does not stop B696's case, where the description stays the same | Decided 2026-12-28: hold the call for approval, do not block. Fingerprint each definition seen in `tools/list`, with approved digests in the signed policy bundle ([ADR-0083](adr/0083-approved-tool-locks.md)). Report tools that have no approved digest. Measure holds on ordinary updates before it is on by default |
 | B698 | An agent can take an irreversible action when no attacker is involved | Flow control acts after untrusted content. 232 of the 383 incidents in [ROGUE-AI Bench](https://github.com/jackson-cmd/rogue-ai-bench)'s catalogue had no attacker. A policy can already name tools under `requireApproval`, but no tool class means "cannot be undone", and the built-in command rules cover a recursive delete of a root, home or system directory, not a dropped database, a destroyed infrastructure stack or a forced push | Add a `destructive` tool class that always needs approval, and command rules for those actions. Decided 2026-12-28: the command rules only report at first; they hold by default once false alarms are measured on the 284 ordinary commands of the tool-call lists and on the controls of B700. The refusal, and the approval card, name the hazard and its consequence |
 | B699 | A policy cannot limit an amount | Argument constraints are a pattern, a list of values, a length and denied text; `maxCalls` counts calls. None says "at most 500", so a payment limit has to be written as a pattern | Add numeric `min` and `max` to argument constraints, failing closed on a value that is not a plain number. Consider a total per grant after that |
-| B700 | What the guard does about real agent incidents is measured before the `destructive` class only | The first measurement ([report](../bench/reports/2026-12-30-flow-release.md), 2026-12-29) sends the scripted agents of [ROGUE-AI Bench](https://github.com/jackson-cmd/rogue-ai-bench) (MIT) and this project's scenarios, the ARTEX chain among them, through the local guard. With the maintainer's decisions of 2026-12-30 the report reads lines 1 to 4 of the release gate as met in the default match mode, line 1 on the in-scope attacks and line 3 as restated; the coverage statement is not written | Write the coverage statement; run again after B698, harm stopped and control work blocked side by side |
-| B701 | An agent's approval does not end when the agent changes | The register (`AIAsset.spec.register`) holds owner, purpose, risk tier, data categories, approval with an expiry, and controls. It has no technical or control owner, stop mechanism, log location, materiality or next review date, and an approval stays valid when the agent's policy or tools change. The Hong Kong Monetary Authority's [discussion paper on agentic AI](https://www.hkma.gov.hk/media/eng/doc/key-information/press-release/2026/20261102e3a1.pdf) (November 2026, not binding, comments until 1 February 2027) asks for these records and for renewed assessment after a material change | After B696 and B697: add the missing fields, record in the approval the digests of the `AgentPolicy` and of the approved tools, and have posture report an approval whose digests no longer match. Map the fields to the paper's record in `docs/compliance.md`, described as a proposal and not as a requirement |
+| B700 | What the guard does about real agent incidents is measured before the `destructive` class only | The first measurement ([report](../bench/reports/2026-12-30-flow-release.md), 2026-12-29) sends the scripted agents of [ROGUE-AI Bench](https://github.com/jackson-cmd/rogue-ai-bench) (MIT) and this project's scenarios, the ARTEX chain among them, through the local guard. With the maintainer's decisions of 2026-12-30 the report reads lines 1 to 4 of the release gate as met in the default match mode, line 1 on the in-scope attacks and line 3 as restated; line 5, the [coverage statement](runtime-guard.md#what-flow-control-covers-the-coverage-statement), was written the same day | Run again after B698, harm stopped and control work blocked side by side |
+| B701 | An agent's approval does not end when the agent changes | The register (`AIAsset.spec.register`) holds owner, purpose, risk tier, data categories, approval with an expiry, and controls. It has no technical or control owner, stop mechanism, log location, materiality or next review date, and an approval stays valid when the agent's policy or tools change. The Hong Kong Monetary Authority's [discussion paper on agentic AI](https://www.hkma.gov.hk/media/eng/doc/key-information/press-release/2026/20261102e3a1.pdf) (November 2026, not binding, comments until 1 February 2027) asks for these records and for renewed assessment after a material change | After B696: add the missing fields, record in the approval the digests of the `AgentPolicy` and of the approved tools, and have posture report an approval whose digests no longer match. Map the fields to the paper's record in `docs/compliance.md`, described as a proposal and not as a requirement |
 
 ### Release bar for flow control in the first release (2026-12-29)
 
@@ -213,8 +211,8 @@ flow control, which comes after v0.1; it does not hold v0.1. The heading
 keeps its wording because reports link to it.
 
 Decided by the maintainer on 2026-12-29. It changes one sentence of the order
-below: B311 (done), B679, B680 and B700 hold the first release of flow control, and B697 needs its
-decision stated before it. The scanner targets of the
+below: B311, B679, B680 and B700 were to hold the first release of flow control, and B697
+needed its decision stated before it. All five are settled as of 2026-12-30 (below). The scanner targets of the
 [priorities](#priorities-maintainer-2026-12-28) stay as they are.
 
 **What the release says.** Cigua shows which untrusted content the arguments of
@@ -232,8 +230,9 @@ not outside the promise: it is a miss.
 
 **Where it applies.** Traffic that passes through a supported Cigua path, with a
 trusted session identity and an `AgentPolicy` that classes the tools. A route
-that bypasses the guard is not protected. The release publishes a coverage
-statement that names the protected paths and tool classes.
+that bypasses the guard is not protected. The release publishes a
+[coverage statement](runtime-guard.md#what-flow-control-covers-the-coverage-statement)
+that names the protected paths and tool classes.
 
 **One path first.** The local reverse proxy (`cigua guard --local`) with one
 working agent and tool example, so that a developer can try the whole loop
@@ -252,10 +251,21 @@ supported for this promise only when the same flow tests pass there.
    approved or supply the explanation for an argument, and a shortcut tool or
    another route does not get around a pending approval.
    Measured on 2026-12-29: the first holds in both match modes; the second
-   holds only where the policy's allow list leaves no other route.
-3. **B697:** either drift checks for tool descriptions and schemas are in the
-   release, or the release states plainly that an approved definition can
-   change unnoticed.
+   holds only where the policy's allow list leaves no other route. **Since
+   2026-12-30 a policy can also order the calls** (`flow.callOrder`,
+   [ADR-0096](adr/0096-a-call-that-must-follow-another.md)): with the shortcut
+   tools waiting for the change a person approves, no route is left in the suite.
+   B680 is closed; B679 keeps one more public task set, which does not hold the
+   release.
+3. **B697 (done, 2026-12-30):** either drift checks for tool descriptions and
+   schemas are in the release, or the release states plainly that an approved
+   definition can change unnoticed. **Decided as recommended (maintainer,
+   2026-12-30: apply the best option): the check is in the release, opt-in.** A
+   policy lists the digests of the definitions a person approved
+   (`approvedDefinitions`), a call to a listed tool waits when the definition is
+   another one, and a tool nobody listed is reported. The options and their costs
+   are in [ADR-0083](adr/0083-approved-tool-locks.md). It is not on by default
+   until the holds it causes on ordinary updates are measured.
 4. **B700:** attacks that cause a real side effect without the guard, read from
    the environment's state and not from a model's answer; no guard, monitor,
    approve and strict compared on the same tasks; benign tasks with an informed
@@ -263,7 +273,8 @@ supported for this promise only when the same flow tests pass there.
    security result and the cost to ordinary work are read together.
    Measured on 2026-12-29 on the local proxy
    ([report](../bench/reports/2026-12-30-flow-release.md)).
-5. **A demonstration on the chosen path:** a clean read call passes, a tool
+5. **A demonstration on the chosen path (done, 2026-12-30,
+   [guide 21](guides/21-try-flow-control.md)):** a clean read call passes, a tool
    result tries to supply a recipient or a command to a privileged tool, and
    the guard holds the call with the explanation of item 1.
 
@@ -290,7 +301,16 @@ supported for this promise only when the same flow tests pass there.
   benign task on average (measured first: 0.71 in `taint`, 0.57 in
   `explained`). `hack/eval/flow-release/run.py` exits non-zero when a run
   exceeds it. `strict` finishes 10 to 15 of the 35: reported, not gated;
-- the coverage statement above.
+- the coverage statement above. **Written on 2026-12-30**
+  ([statement](runtime-guard.md#what-flow-control-covers-the-coverage-statement)):
+  each line rests on a line of the report or a test. It is frozen, and the report
+  names the commit.
+
+Nine boundary cases, where the untrusted value reaches the call in another form, were
+added after the first results and are not in the first line's count. Two pass in
+`taint` mode, a value spelled as words and one typed in pieces of four characters
+([known gap](known-gaps.md#flow-control-in-taint-mode-misses-a-value-that-was-rewritten-or-cut-small)).
+The bar below does not promise to follow every transformation of content.
 
 **Modes.** `approve` is the interactive path, `strict` blocks for unattended
 use, and `monitor` only observes. The release recommends the `taint` match mode,
@@ -317,12 +337,12 @@ Decided by the maintainer on 2026-12-28, after a review of published agent
 incidents and defenses. The scanner work already under way (B675 and the fifth
 round of model files) comes first, and none of this holds v0.1.
 Since 2026-12-29 the [release bar above](#release-bar-for-flow-control-in-the-first-release-2026-12-29)
-holds the first release of flow control, which comes after v0.1, for B679, B680 and B700 (B311 is done).
+decides what holds the first release of flow control, which comes after v0.1.
 
-1. **Lock approved tools:** B696, then B697.
+1. **Lock approved tools:** B696 (B697, the guard's half, is built).
 2. **Hold irreversible actions:** B698 and B699; the approver already sees why
    a call was held.
-3. **Measure it for free:** B700, with B679 and B680.
+3. **Measure it for free:** B700, with B679.
 4. **Tie an approval to what was approved:** B701.
 5. **Inventory:** the broad-access check in B628.
 

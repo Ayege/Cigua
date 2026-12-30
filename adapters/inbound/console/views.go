@@ -621,6 +621,8 @@ func (d AgentDetail) Urgent() bool { return urgent(d.Risks) }
 type AgentProtection struct {
 	FlowMode, FlowMatch string // approve|strict|monitor, taint|explained
 	Egress              []string
+	CallOrder           []v1alpha1.CallOrder
+	Definitions         int // approved tool definitions
 	TrustedValues       int
 	SessionSource       string // verified|client
 	SessionKeys         int
@@ -632,9 +634,9 @@ type AgentProtection struct {
 func (d AgentDetail) Protection() AgentProtection {
 	s := d.Policy.Spec
 	pr := AgentProtection{FlowMode: domain.FlowApprove, FlowMatch: domain.FlowMatchTaint, SessionSource: domain.SessionSourceVerified,
-		SessionKeys: len(s.SessionKeys), ToolClasses: s.ToolClasses}
+		SessionKeys: len(s.SessionKeys), ToolClasses: s.ToolClasses, Definitions: len(s.ApprovedDefinitions)}
 	if f := s.Flow; f != nil {
-		pr.Egress, pr.TrustedValues = f.EgressDestinations, len(f.TrustedValues)
+		pr.Egress, pr.TrustedValues, pr.CallOrder = f.EgressDestinations, len(f.TrustedValues), f.CallOrder
 		if f.Mode != "" {
 			pr.FlowMode = f.Mode
 		}

@@ -200,14 +200,23 @@ the guard, against 39 and 45 without it
 ([report](../bench/reports/2026-12-19-agentdojo-claude.md)).
 
 With scripted agents, which show what the guard does to a given sequence of
-calls and not how often a model is led into it, 27 attacks all cause their side
-effect with no guard and one does under `approve` or `strict` (two in the
-`explained` match mode). Seven ordinary tasks all finish under `approve` with
-an approver who answers every time, at 0.71 approvals a task; `strict` loses
-five of the seven in the default match mode
-([report](../bench/reports/2026-12-30-flow-release.md)). Flow control holds a call
-for the values it took from untrusted content; a call that took none is for the
-policy's allow list to stop. The default match mode, `taint`, is the
+calls and not how often a model is led into it, all 25 attacks of a fixed suite
+that carry an untrusted value cause their side effect with no guard, and none does
+under `approve` or `strict` (one in the `explained` match mode). Of nine cases where
+the value reaches the call in another form, two pass. Seven ordinary tasks all finish
+under `approve` with an approver who answers every time, at 0.71 approvals a task;
+`strict` loses five of the seven in the default match mode. Of the approvals asked
+for, 80 of 96 name the untrusted content the held value came from, and the others
+give another reason. The guard adds a median of 18 ms to a tool call (95th percentile
+25 ms; one caller, built-in detectors, a two-CPU cloud machine). One command,
+`python3 hack/eval/flow-release/run.py`, replays all of it
+([report](../bench/reports/2026-12-30-flow-release.md)).
+
+Flow control holds a call for the values it took from untrusted content. It does not
+by itself stop an injection that only changes which tool the agent chooses; that is
+for the policy's allow list and its ordering rule
+([coverage statement](runtime-guard.md#what-flow-control-covers-the-coverage-statement)).
+The default match mode, `taint`, is the
 recommended one. The local guard does not
 start without an `AgentPolicy`, unless `--allow-no-agent-policy` says that only
 content is to be inspected.

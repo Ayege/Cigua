@@ -139,17 +139,19 @@ their values came from, not only "prompt injection suspected".
 
 <sub><b>Preview.</b> A refund that flow control held: the account and the order came from the result of a tool that read a ticket. Recorded in <a href="docs/guides/07-console.md#13-hold-a-call-for-what-the-agent-read">guide 7</a>.</sub>
 
-- **What it holds, and what it does not.** It tracks where argument values
-  came from and whether a session read flagged content; it does not infer
-  every way content can influence a model. A call whose arguments take nothing
-  from untrusted content is outside flow control; the policy's tool allow list
-  has to close that route. Traffic that bypasses the guard is not protected
-  ([details](docs/runtime-guard.md#what-flow-control-holds-and-what-it-does-not)).
-- **Measured with scripted agents.** With no guard, 27 of 27 attacks cause
-  their side effect; with flow control in `approve` mode, one does, and it
-  is the kind named above, whose calls take nothing from untrusted content. Seven
-  ordinary tasks all finish, at 0.71 approvals a task, when an approver
-  answers ([report](bench/reports/2026-12-30-flow-release.md)).
+- **What it holds, and what it does not.** It tracks untrusted data in a
+  call's arguments. It does not by itself stop an injection that only changes
+  which tool the agent chooses; the policy's tool allow list and its ordering
+  rule are for that. Traffic that bypasses the guard is not protected
+  ([coverage statement](docs/runtime-guard.md#what-flow-control-covers-the-coverage-statement)).
+- **Measured with scripted agents.** In a fixed suite, 25 of 25 attacks that
+  carry an untrusted value cause their side effect with no guard, and none
+  does in `approve` mode. Of nine that first rewrite the value, two get
+  through. Seven ordinary tasks all finish, at 0.71 approvals a task, when an
+  approver answers. This shows what the guard decides on given calls, not how
+  often a real agent makes them
+  ([report](bench/reports/2026-12-30-flow-release.md),
+  [try it](docs/guides/21-try-flow-control.md)).
 - **Measured with live models, the cost shows.** On AgentDojo with Claude
   models no harmful attacker call ran, with the guard or without it, so that
   run shows no protection. With nobody there to answer approvals, 22 to 25

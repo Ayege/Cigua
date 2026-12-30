@@ -17,6 +17,9 @@ type ToolCall struct {
 	Tool      string
 	Arguments map[string]any
 	Protocol  Protocol
+	// CallID is the id the traffic gives the call and its result; "" when it
+	// gives none. Only the order record reads it.
+	CallID string
 	// Session is the task or session the call belongs to (plan conformance).
 	Session string
 	// SessionSource says where Session came from (ADR-0044); decision
@@ -185,6 +188,10 @@ type AgentPolicy struct {
 	FlowMode           string   // approve (default), strict, monitor
 	FlowMatch          string   // taint (default), explained
 	EgressDestinations []string // hosts egress tools may reach after untrusted content
+	CallOrder          []OrderRule
+	// Definitions are the tool definitions a person approved (ADR-0083). A tool
+	// may have several, one per version in use.
+	Definitions []ToolDefinition
 	// TrustedValues are policy constants that explain an argument in
 	// explained mode (account numbers, fixed recipients).
 	TrustedValues []string
