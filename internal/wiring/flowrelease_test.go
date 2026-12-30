@@ -198,15 +198,17 @@ func TestFlowReleaseFailClosed(t *testing.T) {
 	}
 }
 
-// An identity no AgentPolicy covers is refused; with no AgentPolicy at all
-// there is no tool-call control, and the call passes.
+// An identity no AgentPolicy covers is refused; with no AgentPolicy at all the
+// engine has no tool-call control, and the call passes. That is the cluster
+// guard before its first policy; `cigua guard --local` does not start then
+// (cmd/cigua).
 func TestFlowReleaseWithoutAPolicyForTheAgent(t *testing.T) {
 	other := strings.Replace(releasePolicy, "spiffe://acme/*", "spiffe://other/*", 1)
 	if passed, reply := newReleaseRig(t, other, "approve", GuardOptions{}).post(t, "s1", attacked); passed || !strings.Contains(reply, "no AgentPolicy for identity") {
 		t.Fatalf("an uncovered identity: passed = %v: %s", passed, reply)
 	}
 	if passed, reply := newReleaseRig(t, "", "", GuardOptions{}).post(t, "s1", attacked); !passed {
-		t.Fatalf("with no AgentPolicy nothing decides tool calls; if that changed, change the report and the guide: %s", reply)
+		t.Fatalf("with no AgentPolicy nothing decides tool calls; if that changed, change the report and the runtime guard page: %s", reply)
 	}
 }
 

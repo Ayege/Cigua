@@ -92,6 +92,12 @@ AgentPolicies print one. Remove the field from your files
 4. To roll back, run `helm rollback cigua -n cigua-system`. The CRDs keep
    serving the earlier version, so the earlier release still works.
 
+**The local guard needs an AgentPolicy.** `cigua guard --local` now exits with
+status 2 when `--config` holds no `AgentPolicy`, because it would decide no
+tool call. A script that uses it for content inspection only adds
+`--allow-no-agent-policy`. The cluster guard is unchanged
+([runtime guard](runtime-guard.md#before-there-is-an-agentpolicy)).
+
 ### From `v1alpha1` to `v1beta1`
 
 Nothing breaks: `v1alpha1` is still served and the files you have still load.

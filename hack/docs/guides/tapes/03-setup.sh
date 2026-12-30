@@ -24,7 +24,7 @@ Y
 ./bin/mockllm -listen 127.0.0.1:18701 >/dev/null 2>&1 &
 sleep 1
 ./bin/cigua guard --local --listen 127.0.0.1:18700 --upstream http://127.0.0.1:18701 \
-  --config $D --plugins $D/plugins.yaml --profile chat >/dev/null 2>&1 &
+  --config $D --plugins $D/plugins.yaml --profile chat --allow-no-agent-policy >/dev/null 2>&1 &
 ./bin/cigua-guard --config $D --plugins $D/plugins.yaml --profile chat \
   --http 127.0.0.1:18720 --extproc 127.0.0.1:18721 --metrics 127.0.0.1:18722 >/dev/null 2>&1 &
 sleep 2

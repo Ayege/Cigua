@@ -12,7 +12,7 @@ x config/profile.yaml > $P/config/profile.yaml
 (cd $P && env -u VIRTUAL_ENV uv run python detector.py 127.0.0.1:18680 >/dev/null 2>&1 &)
 ./bin/mockllm -listen 127.0.0.1:18682 >/dev/null 2>&1 &
 ./bin/cigua guard --local --listen 127.0.0.1:18681 --upstream http://127.0.0.1:18682 \
-  --config $P/config --plugins $P/plugins.yaml --profile secrets >/dev/null 2>&1 &
+  --config $P/config --plugins $P/plugins.yaml --profile secrets --allow-no-agent-policy >/dev/null 2>&1 &
 sleep 3
 chat() {
   curl -s http://127.0.0.1:18681/v1/chat/completions \

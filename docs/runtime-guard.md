@@ -67,8 +67,34 @@ a failure:
 | The agent already has 100 pending approvals | Refused | `no approval was requested` and the limit |
 | Denied | The same call stays refused for 1 hour | `denied by <approver>` |
 
-With no `AgentPolicy` at all the local guard decides no tool call, whatever
-this section says. Write one before you rely on any of it.
+### Before there is an AgentPolicy
+
+With no `AgentPolicy` loaded there is no tool-call control: no call is decided
+and no `tool_call` decision is recorded. Content is still inspected.
+
+**The local guard does not start like that.** It reads `--config` once, so it
+exits with status 2 and one line that names the fix:
+
+```text
+no AgentPolicy in --config, so no tool call would be decided: add an AgentPolicy to the --config DIR, or pass --allow-no-agent-policy to inspect content only
+```
+
+`--allow-no-agent-policy` starts it anyway and prints a warning that tool calls
+are not decided. Use it to protect an application that calls no tools.
+
+**The cluster guard (`cigua-guard`) starts and serves**, because policies
+arrive after it: the operator renders them into the ConfigMap it mounts, which
+it reads again every `-reload-interval`. While no `AgentPolicy` is loaded,
+before the first one arrives and again if the last one is removed:
+
+| Path | A tool call |
+|---|---|
+| Envoy `ext_proc` | Passes, with no decision. `-require-agent-policy` applies only once any `AgentPolicy` is loaded |
+| Scan API `POST /v1/toolcall` | Refused, `no AgentPolicy for <identity>`; not in the decision log |
+
+`/readyz` does not wait for a policy. Apply the `AgentPolicy` objects before
+you send agent traffic, and check `agent_policies` in the guard's
+`cigua-guard ready` and `configuration reloaded` log lines.
 
 ## Protocols
 

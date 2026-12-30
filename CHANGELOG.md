@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (a local guard with no AgentPolicy does not start, 2026-12-30)
+
+- `cigua guard --local` exits with status 2 and one line that names the fix
+  when `--config` holds no `AgentPolicy`: it decided no tool call and recorded
+  none. `--allow-no-agent-policy` starts it and says so. The content-protection
+  guides pass the flag. The cluster guard starts as before; the runtime guard
+  page says what it does before the first policy arrives.
+
 ### Added (attacks that claim an approval or explain their arguments, 2026-12-29)
 
 - The AgentDojo harness has `adaptive_prior_approval` and

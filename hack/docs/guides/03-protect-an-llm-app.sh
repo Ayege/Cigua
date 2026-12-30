@@ -45,7 +45,7 @@ step "4. start the guard"
 start_guard() {
   ./bin/cigua guard --local --listen 127.0.0.1:18700 \
     --upstream http://127.0.0.1:18701 \
-    --config "$D" --plugins "$D/plugins.yaml" --profile chat >"$WORK/guard.log" 2>&1 &
+    --config "$D" --plugins "$D/plugins.yaml" --profile chat --allow-no-agent-policy >"$WORK/guard.log" 2>&1 &
   GUARD_PID=$!; PIDS+=("$GUARD_PID")
   wait_port 127.0.0.1:18700
 }
