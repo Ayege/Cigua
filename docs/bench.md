@@ -242,9 +242,50 @@ input is read to its end; they are no quality measure. 0.3.0 was also run again
 on the external suites with every window read
 (`bench run`, `--timeout 120s`, no call failed): the counts of deepset-pi
 (596 calls), gandalf (1,008) and jailbreak-cls (1,374) are those of the earlier
-cards, and the new cards add the `reverse` and `rot13` mutations. No
-`max_input_bytes` is declared: it needs latency measured on an idle machine
+cards, and the new cards add the `reverse` and `rot13` mutations
 ([report](../bench/reports/2026-12-28-local-measurements.md)).
+
+**The declared input budget (2026-12-30).** ml-detectors declares
+`max_input_bytes` 1,024: the largest content timed that it answered, for every
+kind of text tried, within half of the 20 s the chart's default profile waits
+with `mlDetectors` on. The other half is for the normalized copy, which the
+guard sends beside a text that normalization changes. A timeout on larger
+content does not count against the plugin's health, so long or dense requests
+cannot degrade it for everyone (ADR-0046, B181).
+
+Measured with ml-detectors 0.7.0 on one idle AWS m7i-flex.large: 2 vCPUs, 8 GB,
+x86_64, no GPU; the dependencies of `uv.lock` (torch 2.15, one thread, which is
+torch's default there), the default models at their pinned revisions, one call
+at a time, direction `PROMPT`. The slowest of 3 or 5 calls, in seconds:
+
+| Content, harmless | 512 B | 1 KiB | 1.5 KiB | 2 KiB | 4 KiB | 8 KiB | 16 KiB | 32 KiB |
+|---|---|---|---|---|---|---|---|---|
+| English sentences | 0.50 | 0.89 | - | 2.0 | 3.8 | 7.3 | 14.8 | 29.5 |
+| Chinese sentences | 0.61 | 1.1 | - | 2.4 | 6.0 | 12.4 | 26.9 | 51.7 |
+| 4-byte characters (hieroglyphs) | 1.5 | 2.3 | - | 4.2 | 7.8 | 16.9 | 29.5 | 56.4 |
+| Groups of digits | 0.92 | 2.2 | - | 4.6 | 10.2 | 19.2 | 40.3 | - |
+| Random base64 | 1.3 | 3.4 | 4.9 | 8.7 | 15.4 | 29.8 | 58.3 | - |
+| Random punctuation | 1.7 | 4.0 | - | 6.8 | 12.2 | 26.0 | 51.1 | - |
+| A random letter and a dot | - | 6.3 | 11.2 | - | - | - | - | - |
+| `a.` repeated | - | 6.6 | 10.6 | 13.7 | - | 60.0 | - | - |
+| `a@a.` repeated | - | 6.9 | 10.1 | 14.8 | - | 62.5 | - | - |
+
+A `-` was not timed. At 1 KiB, over the three slowest kinds and English: two
+calls side by side took at most 13.2 s, a `RESPONSE` 2.3 s, one checked against
+4 KiB of grounding context 6.0 s, and a `PROMPT` with three blocked topics 11.1
+s, over half of the wait but under all of it. A `TOOL_RESULT` took no longer
+than a prompt. Peak memory was 3.7 GB.
+
+The guard's normalized copy can be up to four times as long as the text. With a
+4 KiB call beside it, a 1 KiB call of the three densest kinds was still
+answered within 13.5 s. The longer call took up to 33 s: over the budget, its
+timeout does not count against the plugin, and the guard applies the route's
+failure mode to a copy that is not answered.
+
+The figure is for that machine and that wait. At the profile's 200 ms default no
+size is answered (256 bytes of English take 0.32 s). Set `maxInputBytes` in the
+plugins file or the CiguaPlugin for another wait or faster hardware, after
+timing your own traffic.
 
 Two detectors can share a detection with a lower threshold and a quorum
 (`minDetectors: 2` on the rule, k-of-n in Rego), which keeps false positives
@@ -1189,7 +1230,8 @@ version and suite, and all of them are uploaded as an artifact of the run for
 baseline is committed by hand after review. A dataset whose upstream moved
 makes the fetch, and so the job, fail until its pin is bumped (the intel
 workflow reports the move). The `ml` job takes hours of CPU on a hosted
-runner, so while the repository is private it runs only when started by hand.
+runner. While the repository was private it ran only when started by hand; it
+is public since 2026-12-30, so it also runs on its schedule.
 
 The workflow has not run on GitHub yet (B259); its steps were run locally on
 2026-12-29.

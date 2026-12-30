@@ -206,6 +206,8 @@ FUZZTIME ?= 20s
 fuzz:
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzRequest$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzResponse$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzChatResults$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./adapters/inbound/guard/ -run '^$$' -fuzz '^FuzzToolDefinitions$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./adapters/outbound/attest/ -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/domain/ -run '^$$' -fuzz '^FuzzShellRefuses$$' -fuzztime $(FUZZTIME)
 	$(GO) test ./core/app/ -run '^$$' -fuzz '^FuzzNormalize$$' -fuzztime $(FUZZTIME)

@@ -132,7 +132,7 @@ can influence a model, and a value the model rewrote so that the guard no
 longer recognises it is a miss. A call whose arguments take nothing from
 untrusted content is outside flow control, so the allow list has to close that
 route. Traffic that bypasses the guard is not protected
-([what it holds](runtime-guard.md#what-flow-control-holds-and-what-it-does-not),
+([what it holds](runtime-guard.md#what-flow-control-covers-the-coverage-statement),
 [Secure an agent](guides/04-secure-an-agent.md)). The idea is earlier work:
 CaMeL, FIDES, FORGE/SASY, Progent, MetaGrail and DP-Bits.
 

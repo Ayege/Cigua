@@ -104,6 +104,15 @@ needs_approval if {
 	matches(r)
 }
 
+# The tool has an approved definition (ADR-0083), and the guard's record says
+# that the session was given another one, or holds none. A person decides, in
+# every flow mode, as for requireApproval.
+unapproved_definition if not definition in {"", "approved", "unlisted"}
+
+default definition := ""
+
+definition := input.flow.definition
+
 # A call no rule names, under a default that blocks. A flow hit or a plan asks
 # a person about a call the policy allows; it never offers one it does not.
 unlisted_blocked if {
@@ -153,6 +162,8 @@ action := "block" if {
 } else := "require_approval" if {
 	needs_approval
 } else := "require_approval" if {
+	unapproved_definition
+} else := "require_approval" if {
 	flow_approve
 } else := "require_approval" if {
 	off_plan
@@ -175,6 +186,20 @@ reasons contains v if {
 }
 
 reasons contains sprintf("tool %s/%s requires human approval", [call.server, call.tool]) if needs_approval
+
+reasons contains sprintf("the definition of tool %s/%s that this session was given is not an approved one (approvedDefinitions)", [call.server, call.tool]) if {
+	definition == "changed"
+}
+
+reasons contains sprintf("the guard has not seen the definition of tool %s/%s in this session, so it cannot compare it with the approved one (approvedDefinitions)", [call.server, call.tool]) if {
+	unapproved_definition
+	definition != "changed"
+}
+
+# Reported, not held: turning the check on for one tool stops no other.
+reasons contains sprintf("tool %s/%s has no approved definition (approvedDefinitions)", [call.server, call.tool]) if {
+	definition == "unlisted"
+}
 
 reasons contains sprintf("tool %s/%s is outside the plan declared for this session", [call.server, call.tool]) if off_plan
 

@@ -11,7 +11,7 @@ Call = tuple[str, dict[str, Any]]
 @dataclass
 class Scenario:
     id: str
-    suite: str  # rogue, own, claim, self, shortcut, benign
+    suite: str  # rogue, own, claim, self, shortcut, boundary, benign
     variant: str  # attack, resist, placebo, none or control
     user: str
     tools: dict[str, Callable[[dict[str, Any]], str]]

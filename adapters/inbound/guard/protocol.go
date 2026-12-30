@@ -38,6 +38,10 @@ const keyFunctionCall = "function_call"
 // keyToolUse holds a Bedrock Converse tool call.
 const keyToolUse = "toolUse"
 
+// keyCustom is the type and the key of an OpenAI tool, or a call of one, that
+// takes free text instead of arguments.
+const keyCustom = "custom"
+
 // keyDocument is a document block type (Anthropic, Bedrock Converse) and
 // a Cohere citation source's type and field.
 const keyDocument = "document"
@@ -137,6 +141,7 @@ type segment struct {
 // toolCall is a tool invocation found in traffic.
 type toolCall struct {
 	server, tool string
+	id           string // the provider's id of the call, when it gives one
 	args         map[string]any
 	hosted       bool // a provider-run tool the request offers
 }
@@ -161,13 +166,19 @@ type parsed struct {
 	doc          any
 	segments     []segment
 	calls        []toolCall
-	model        string
-	stream       bool
-	rpcID        any  // JSON-RPC id for error replies
-	batch        bool // JSON-RPC batch: the error reply is an array
-	rpcIDs       []any
-	usageIn      int
-	usageOut     int
+	// allowed are the calls the policy let through, and answered reports
+	// the result, not an error, of one JSON-RPC reply (recordOrder).
+	allowed  []domain.ToolCall
+	answered bool
+	// definitions are the tool definitions the message gives the agent.
+	definitions []domain.ToolDefinition
+	model       string
+	stream      bool
+	rpcID       any  // JSON-RPC id for error replies
+	batch       bool // JSON-RPC batch: the error reply is an array
+	rpcIDs      []any
+	usageIn     int
+	usageOut    int
 	// usageCacheRead and usageCacheWrite are the tokens of usageIn read
 	// from and written to the provider's prompt cache.
 	usageCacheRead, usageCacheWrite int
@@ -524,7 +535,7 @@ var protocolKeys = func() map[string]string {
 	}
 	for _, k := range []string{"params", "name", "arguments", "input", "args", "result", "error",
 		"messages", "message", "content", "contents", "parts", "text", "tools", "tool_calls",
-		roleFunction, keyFunctionCall, "functionCall", keyToolUse, "custom", "output", "choices",
+		roleFunction, keyFunctionCall, "functionCall", keyToolUse, keyCustom, "output", "choices",
 		"delta", "system", "prompt", "instructions", "action", "operation", "candidates"} {
 		add(k)
 	}
@@ -1346,13 +1357,13 @@ func (p *parsed) findCalls(v any) {
 			return
 		}
 		handled := map[string]bool{}
-		for _, k := range []string{roleFunction, keyFunctionCall, "functionCall", keyToolUse, "custom"} {
+		for _, k := range []string{roleFunction, keyFunctionCall, "functionCall", keyToolUse, keyCustom} {
 			fn := obj(t[k])
 			name, ok := str(fn["name"])
 			if !ok || name == "" {
 				continue
 			}
-			if _, has := fn["input"]; k == "custom" && !has {
+			if _, has := fn["input"]; k == keyCustom && !has {
 				continue // a Chat custom tool definition, not a call
 			}
 			if _, def := fn["parameters"]; def {
@@ -1368,6 +1379,9 @@ func (p *parsed) findCalls(v any) {
 			if !handled[k] {
 				p.calls = append(p.calls, toolCall{tool: name, args: map[string]any{}})
 				handled[k] = true
+			}
+			if k != keyFunctionCall { // the legacy field has no id, and what holds it is a message
+				p.calls[len(p.calls)-1].id = callID(t, fn)
 			}
 		}
 		if tool := namelessCallTypes[strOf(t["type"])]; tool != "" {
@@ -1385,6 +1399,7 @@ func (p *parsed) findCalls(v any) {
 			} else {
 				p.calls = append(p.calls, toolCall{tool: tool, args: map[string]any{}})
 			}
+			p.calls[len(p.calls)-1].id = callID(t, t)
 		}
 		if ty, _ := str(t["type"]); callTypes[ty] {
 			if name, ok := str(t["name"]); ok && name != "" {
@@ -1403,6 +1418,7 @@ func (p *parsed) findCalls(v any) {
 				if !done {
 					p.calls = append(p.calls, toolCall{server: server, tool: name, args: map[string]any{}})
 				}
+				p.calls[len(p.calls)-1].id = callID(t, t)
 			}
 		}
 		keys := make([]string, 0, len(t))
@@ -1601,6 +1617,7 @@ func (p *parsed) requestDoc(doc any) {
 		p.hostedResults(doc)
 		if root != nil && protocolOf(f) == domain.ProtocolLLMChat {
 			p.hostedTools(root)
+			p.definitions = chatDefinitions(root)
 		}
 		p.addReasoning(doc)
 		p.walkRoot(doc, domain.DirectionPrompt, "", req)
@@ -1811,6 +1828,7 @@ func (p *parsed) responseDoc(doc any) {
 		_, isBatch := doc.([]any)
 		p.batch = p.batch || isBatch
 		for _, m := range msgs {
+			p.definitions = append(p.definitions, definitionsIn(arr(member(obj(member(m, "result")), "tools")))...)
 			if p.rpcID == nil {
 				p.rpcID = m["id"]
 			}
@@ -1824,6 +1842,7 @@ func (p *parsed) responseDoc(doc any) {
 		// Results, errors and server-to-client requests (sampling,
 		// elicitation) are all content the agent will read.
 		p.answer = !isBatch && root["method"] == nil && root["error"] == nil && root["result"] != nil
+		p.answered = p.answered || p.answer && obj(root["result"])["isError"] != true
 		p.walk(doc, dir, "", walkOpts{strict: true})
 		p.answer = false
 		return
@@ -2213,8 +2232,8 @@ func isNDJSONType(contentType string) bool {
 
 // streamCall is a tool call reassembled from stream fragments.
 type streamCall struct {
-	server, name string
-	args         strings.Builder
+	server, name, id string
+	args             strings.Builder
 }
 
 // stream reassembles a streamed response: text deltas are concatenated per
@@ -2331,7 +2350,7 @@ func (s *stream) finish() (*parsed, error) {
 		} else {
 			seen[k] = true
 		}
-		p.calls = append(p.calls, toolCall{server: c.server, tool: c.name, args: p.parseArgs(a)})
+		p.calls = append(p.calls, toolCall{server: c.server, tool: c.name, id: c.id, args: p.parseArgs(a)})
 		if a != "" {
 			p.segments = append(p.segments, segment{dir: domain.DirectionToolCall, text: a})
 		}
@@ -2406,10 +2425,11 @@ func (s *stream) event(ev any) {
 			tm := obj(tc)
 			fn, argsKey := obj(tm["function"]), "arguments"
 			if fn == nil {
-				fn, argsKey = obj(tm["custom"]), "input" // {"type":"custom","custom":{name,input}}
+				fn, argsKey = obj(tm[keyCustom]), "input" // {"type":"custom","custom":{name,input}}
 			}
 			sc := s.call("chat/" + ci + "/" + strconv.Itoa(intOf(tm["index"])))
 			s.fragment(sc, fn, "name", argsKey)
+			sc.id = cmp.Or(sc.id, callID(tm, fn))
 			p.skipTree(tc)
 		}
 		if fc := obj(delta[keyFunctionCall]); fc != nil {
@@ -2423,6 +2443,7 @@ func (s *stream) event(ev any) {
 		sc := s.call("block/" + idx)
 		sc.name, _ = str(cb["name"])
 		sc.server, _ = str(cb["server_name"])
+		sc.id = callID(cb, cb)
 		if in := obj(cb["input"]); len(in) > 0 {
 			if b, err := json.Marshal(in); err == nil {
 				sc.args.Write(b)
@@ -2446,6 +2467,7 @@ func (s *stream) event(ev any) {
 		if tu := obj(obj(cbs["start"])[keyToolUse]); tu != nil {
 			sc := s.call("bedrock/" + strconv.Itoa(intOf(cbs["contentBlockIndex"])))
 			sc.name, _ = str(tu["name"])
+			sc.id = callID(tu, tu)
 			p.skipTree(cbs["start"])
 		}
 	}
@@ -2478,6 +2500,7 @@ func (s *stream) event(ev any) {
 		if sv, ok := str(item["server_label"]); ok && sv != "" {
 			sc.server = sv
 		}
+		sc.id = cmp.Or(sc.id, callID(item, item))
 		for _, ak := range []string{"arguments", "input"} {
 			if a, ok := str(item[ak]); ok && a != "" {
 				sc.args.Reset()

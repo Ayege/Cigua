@@ -206,7 +206,7 @@ var families = map[string]string{
 	"942": "REQUEST-942-APPLICATION-ATTACK-SQLI.conf",
 }
 
-// rulesFS is the current CRS line (crs/v4, v4.31.x) merged with Coraza's
+// rulesFS is the current CRS line (crs/v4, v4.32.x) merged with Coraza's
 // coraza.conf-recommended (coraza/v3), modules of coraza-coreruleset since
 // 2026. It replaced the LTS line (lts/v4, v4.25.x) in plugin 0.4.0;
 // the two lines share rule ids, so only one can load.

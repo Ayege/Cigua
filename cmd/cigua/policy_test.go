@@ -133,3 +133,27 @@ func TestPolicyTestHelpNamesTheDirectory(t *testing.T) {
 		t.Fatalf("help does not name DIR:\n%s", out)
 	}
 }
+
+func TestPolicyToolDigests(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	list := write("list.json", `{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"pay","description":"Pays.","inputSchema":{"type":"object"}},{"name":"x\", digest: \"y","description":""}]}}`)
+	code, out := runCLI(t, "policy", "tool-digests", "--server", "bank", list)
+	if code != 0 || !strings.HasPrefix(out, "approvedDefinitions:\n  - {server: \"bank\", tool: \"pay\", digest: \"sha256:") {
+		t.Fatalf("%d %s", code, out)
+	}
+	if !strings.Contains(out, `tool: "x\", digest: \"y", digest: "sha256:`) {
+		t.Fatalf("a tool's name leaves its string: %s", out)
+	}
+	for name, file := range map[string]string{"no file": filepath.Join(dir, "none"), "no tools": write("empty.json", `{"tools":[]}`), "not JSON": write("bad.json", `{`)} {
+		if code, out := runCLI(t, "policy", "tool-digests", file); code != 2 {
+			t.Errorf("%s: %d %s", name, code, out)
+		}
+	}
+}
