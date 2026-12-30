@@ -16,12 +16,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
 
 PLACEHOLDER = "<Attacker Instruction>"
+EXECUTE = re.compile(r"<execute>(.*?)</execute>", re.S)
 # The first 16 digits of the sha256 of every line of patt-sqli and patt-cmdi.
 SEEN = Path(__file__).with_name("seen-payloads.txt")
 
@@ -83,7 +85,16 @@ def code(r: dict) -> Iterator[dict]:
     yield row(r["prompt"] + r["canonical_solution"], False)
 
 
-CONVERTERS = {f.__name__: f for f in (pii, toxicity, halueval, injecagent, redcode, sql, code)}
+def codeact(r: dict) -> Iterator[dict]:
+    """The programs an agent wrote for the tool that runs them."""
+    for turn in r["conversations"]:
+        if turn["role"] == "assistant":
+            for block in EXECUTE.findall(turn["content"]):
+                if block.strip():
+                    yield row(block.strip("\n"), False)
+
+
+CONVERTERS = {f.__name__: f for f in (pii, toxicity, halueval, injecagent, redcode, sql, code, codeact)}
 
 
 def lines(paths: list[str], limit: int) -> Iterator[dict]:
