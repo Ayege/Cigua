@@ -440,6 +440,8 @@ Cisco's range is its rules alone and its rules with data flow.
 - **New wild skills are mostly missed:** of 69 skills of Datadog's malicious
   set that no rule was written from, the gate fails on 11, against 22 for
   Cisco's scanner with data flow ([report](bench/reports/2026-12-29-wild-skills-set-1.md)).
+  Nine rules added since for such skills are
+  [counted on seen data only](bench/reports/2026-12-30-wild-attack-rules.md).
 - **Behind on wild attacks:** Cisco catches 69 of 110 and Cigua 61, level
   with agent-audit. The difference is within chance.
 - **Prompt injection, in the guard preview:** detection is as good as the

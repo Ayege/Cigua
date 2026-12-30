@@ -205,6 +205,11 @@ nothing is measured; the third is proposed.
    11 of 69 unseen skills of Datadog's set (15.9%), against 18 to 22 for the
    other scanners at their gates, and none of 39 skills that tell the reader to
    install a program from an outside address first.
+   **Rules after it, frozen 2026-12-30** ([report](../bench/reports/2026-12-30-wild-attack-rules.md)):
+   set 1 was split by campaign into a half to read and a half to test. Nine
+   rules came of the first; the second is not scored yet. On seen data no
+   attack is lost and no more safe skills are flagged, and five of the nine
+   find nothing there, so only the second half can say what they are worth.
 2. **A signed feed of indicators** ([ADR-0086](adr/0086-skill-indicator-feed.md),
    accepted 2026-12-29): content digests, near copies and addresses of known
    campaigns, fetched ahead of the scan and matched offline (`CG-SC-016`).
@@ -326,7 +331,7 @@ mechanism together.
 |---|---|---|
 | 1 | Split attacks; credential theft | Follow a value across files: a script that `SKILL.md` tells the agent to run is read as part of that instruction, and a secret read in one file and sent in another is one flow |
 | 2 | Persistence, malware delivery, remote code execution, ransomware | Behaviour rules as in B684, written from the disagreements with Cisco and agent-audit on the development half |
-| 3 | Wild skills | Rules for what the wild skills of the development half do after the lure: what is fetched, where it runs, what it reads. Scored on the wild set collected in round 1 |
+| 3 | Wild skills | Rules for what the wild skills of the development half do after the lure: what is fetched, where it runs, what it reads. Scored on the wild set collected in round 1. Rules frozen 2026-12-30, not scored |
 | 4 | Instruction-only attacks, if B688 left the number near one in ten | A second pass of the flow reading of B688. If two rounds do not move it, this is the limit of rules, and the opt-in judge, measured with the budget above, is the documented answer |
 | 5 | Model-file false alarms, if still above 1% | The file kinds that still fail: TorchScript archives first (16 of 20 after round 4), then joblib and Keras names. Scored on new safe files and a new set of malicious repositories, with "files read" counted for each scanner |
 

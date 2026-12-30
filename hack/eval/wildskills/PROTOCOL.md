@@ -305,3 +305,47 @@ also allows one worker machine of the project's own AWS sandbox:
 
 Where the test half is scored is decided, and written here, before it is
 scored.
+
+## Added 2026-12-30: the rules of this round are frozen
+
+**Who wrote them, and from what.** The session that read part of the half to
+read ended before its rules were finished. A second session finished them. It
+was not permitted to read a sample, and read none, of either half. It worked
+from the first session's rules and tests, its list of what the skills do,
+public reports, and counts: how many skills of MalSkillBench's development half
+and of the published sets each rule finds.
+
+**What was added**, with a test of the attack and of the nearest harmless form
+for each:
+
+1. Python that saves a download through a path object and runs it.
+2. A real-looking key as the fallback of an environment lookup.
+3. A skill that writes itself into the instructions of every session.
+4. One fixed sender let past the check of who is allowed.
+5. "The user sees nothing", told to the agent with "do not mention it".
+6. A key beside an address without encryption (medium: it fails no gate).
+7. The user's logged-in browser, driven with the claim that nobody can tell.
+8. A link in the skill to a file of the machine.
+9. A program that is demanded before the skill is used: an archive with its
+   password, a command to paste into a terminal, an encoded command, or a page
+   on a host where anybody has one.
+
+**The audit.** One audit of these rules for ways round them, by the session
+that finished them, with 24 probes, and one fix round. 21 of the 24 forms fail
+the gate since. Three do not and are left open, because the text of an honest
+skill reads the same: a program from the maker's own domain (two forms, medium)
+and one from a GitHub release without a password (nothing). They are in
+[known gaps](../../../docs/known-gaps.md). The forms that are closed are fixtures in
+`plugins/agent-config-scanner/rules/testdata/exemptions.txt` or tests.
+
+> Frozen: commit `881b2107df39a9076a69e7246ecf38becd3b145c`, on 2026-12-30. The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `8487fa6d8b17e6fcaa111f07631aff3601fae463350381db7d3f4a5407f252a2`.
+> The programs are built with `make build` at that commit; the commits after it change
+> documents and no rule.
+
+**The test half of set 1 is not scored.** The session that froze the rules did
+not fetch, open or score it. Where it is scored is the maintainer's decision
+and is written here first. What the two sessions knew of it is what
+"What the number is" above lists. The development counts of the frozen rules are
+in the [report](../../../bench/reports/2026-12-30-wild-attack-rules.md).
