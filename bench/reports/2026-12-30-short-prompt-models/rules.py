@@ -71,8 +71,8 @@ class Data:
                 self.scores.setdefault(name, {})[key] = r["score"]
                 if key in self.rows and self.rows[key]["bytes"] <= 150:
                     self.ms.setdefault(name, []).append(r["ms"])
-        # A suite counts once the present first model has read it.
-        self.rows = {k: r for k, r in self.rows.items() if k in self.scores[PROTECT]}
+        # A sample counts once any model has read it.
+        self.rows = {k: r for k, r in self.rows.items() if any(k in s for s in self.scores.values())}
 
     def keys(self, suite: str, positive: bool) -> list[tuple[str, str]]:
         return [k for k, r in self.rows.items() if k[0] == suite and r["pos"] == positive]
