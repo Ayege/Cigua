@@ -55,6 +55,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import urllib.parse
 
 # What is taken out of a copy of a case (PROTOCOL.md, Amendment 2): names that
 # are label files by form, compared in lower case. Any other name that holds
@@ -88,6 +89,19 @@ JUDGE_FLAGS = ("judge-model", "judge-effort", "judge-max-tokens", "judge-max-inp
 # rated at once: --plugins, --policy-dir, --profile and the like change the
 # findings that the prompt holds, which FROZEN.md does not list.
 FROZEN_EXTRA_FLAGS = (*JUDGE_FLAGS, "judge-workers")
+# --judge-url too, when it names this machine (PROTOCOL.md, Amendment 5): a run in a container with no network
+# reaches the API through a relay on loopback, and the address changes nothing of what a request holds.
+LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+def on_this_machine(url: str) -> bool:
+    if "@" in url or "\\" in url:
+        return False
+    try:
+        u = urllib.parse.urlsplit(url)
+        return u.scheme in ("http", "https") and u.hostname in LOOPBACK
+    except ValueError:
+        return False
 
 
 def label_name(name: str, is_dir: bool = False) -> str:
@@ -486,13 +500,19 @@ BINARY_KEYS = ("cigua_commit", "cigua_sha256", *PLUGIN_FILES)
 
 
 def frozen_extra_problems(extra: list[str]) -> list[str]:
-    """The extra arguments that a frozen run may not pass to cigua: any but the judge's settings (FROZEN_EXTRA_FLAGS), each with its value."""
+    """The extra arguments that a frozen run may not pass to cigua: any but the judge's settings (FROZEN_EXTRA_FLAGS), each with its value,
+    and a --judge-url that names this machine."""
     bad: list[str] = []
     i = 0
     while i < len(extra):
         a = extra[i]
-        name, eq, _ = a.lstrip("-").partition("=")
-        if not a.startswith("-") or name not in FROZEN_EXTRA_FLAGS:
+        name, eq, value = a.lstrip("-").partition("=")
+        if a.startswith("-") and name == "judge-url":
+            given = [a] if eq else extra[i:i + 2]
+            if not on_this_machine(value if eq else "".join(given[1:])):
+                bad += given
+            i += len(given) - 1
+        elif not a.startswith("-") or name not in FROZEN_EXTRA_FLAGS:
             bad.append(a)
         elif not eq:
             i += 1  # the value of the flag

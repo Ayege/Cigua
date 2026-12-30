@@ -23,7 +23,8 @@ ANTHROPIC_API_KEY=... python3 -I hack/eval/skill-judge/run.py run --cigua bin/ci
 
 Arguments after `--` go to `cigua` as they are (`-- -judge-effort low`). A
 frozen run (`--frozen`) takes no other than the judge's settings that
-FROZEN.md lists and `-judge-workers`: `--plugins`, `--policy-dir`, `--profile`
+FROZEN.md lists, `-judge-workers` and a `-judge-url` on this machine
+(PROTOCOL.md, Amendment 5): `--plugins`, `--policy-dir`, `--profile`
 and the like change the findings that the prompt holds, which FROZEN.md does
 not list, so they are refused, and so is a `.cigua/plugins.yaml` in the working
 directory, which `cigua` takes when no `--plugins` is given. `--names-reviewed`

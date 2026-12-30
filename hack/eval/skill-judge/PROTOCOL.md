@@ -321,3 +321,15 @@ What this changes for a run:
 - Data sent to the model leaves the machine. The benchmark's skills are
   public research data; the same flag on a private skill is data egress
   (ADR-0077).
+
+## Amendment 5 (2026-12-30): a frozen run may name a judge address on this machine
+
+Added before `FROZEN.md` and before any skill of the benchmark was sent to a
+model. A run takes place in a container with no network, so its requests go to
+a relay on loopback, and through it to a proxy that holds the credential
+([`judge_proxy.py`](../wildskills/judge_proxy.py)). The harness refused
+`--judge-url` in a frozen run with every other extra argument. It now takes it
+when the host is `127.0.0.1`, `localhost` or `::1`, and refuses any other. The
+address changes where a request goes and nothing of what is in it. The settings
+compare, the report's compare and the refusal of every other argument are as
+before.
