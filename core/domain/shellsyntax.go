@@ -241,3 +241,14 @@ func shellQuoted(v string, i int, quote byte) (end int, closed, inert bool) {
 // reservedShell are the words with a grammar of their own.
 var reservedShell = map[string]bool{"case": true, "esac": true, "in": true, "for": true, "select": true, "function": true, "coproc": true, "[[": true, "]]": true,
 	"if": true, "then": true, "else": true, "elif": true, "fi": true, "do": true, "done": true, "while": true, "until": true, "!": true, "{": true, "}": true, "time": true, "namespace": true}
+
+// CommandArgument reports whether the name of a tool's argument, in lower case
+// and without "_", says that it holds a command line or a program.
+func CommandArgument(name string) bool {
+	for _, s := range []string{"command", "commands", "commandline", "cmd", "script", "scripts", "shell", "code", "source", "snippet", "run", "exec", "entrypoint"} {
+		if strings.HasSuffix(name, s) {
+			return true
+		}
+	}
+	return false
+}
