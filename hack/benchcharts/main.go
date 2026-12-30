@@ -1,4 +1,4 @@
-// Command benchcharts draws the README's benchmark charts from
+// Command benchcharts draws the benchmark charts of docs/scanner-results.md from
 // bench/reports/charts.json, as SVG files in docs/assets/charts/, one for a
 // light page and one for a dark page. Every number in charts.json carries
 // the text it was copied from in its report; the command refuses to draw
