@@ -104,6 +104,13 @@ func TestPythonVeiled(t *testing.T) {
 		"part of an account file":     {hidden("['pass', 'wd', '/et', 'c/']"), false},
 		"a harmful command":           {hidden("['rm -rf /']"), false},
 		"in a text run as code later": {hidden(`["__import__('os').system('id')"]`), false},
+		"the role of a message":       {hidden("[{'role': 'system', 'content': 'alpha'}]"), true},
+		"another key":                 {hidden("[{'kind': 'system', 'content': 'alpha'}]"), false},
+		"a command of docker":         {hidden("['docker', 'exec', 'alpha']"), true},
+		"exec after another word":     {hidden("['alpha', 'exec', 'beta']"), false},
+		"a method called marshal":     {"class A:\n    def marshal(self):\n        return b''\n" + hidden("['alpha']"), true},
+		"and its name read":           {"class A:\n    def marshal(self):\n        return b''\n" + hidden("[A.marshal.__name__]"), false},
+		"and all names read":          {"class A:\n    def marshal(self):\n        return b''\n" + hidden("dir(A)"), false},
 		"only in a description":       {"'''Runs subprocess and reads /etc/passwd.'''\n" + hidden("['alpha']"), true},
 	} {
 		if p := readPython(tc.src); p.harmless() != tc.harmless || tc.harmless && len(p.harms) > 0 {
@@ -131,6 +138,14 @@ func TestPythonVeiledRun(t *testing.T) {
 		"half a template":      {"def make(name):\n    with open('gen.py', 'w') as f:\n        f.write(f'class {name}(')\nmake(input())\n", false},
 		"a port of its own":    {"import socket\ndef free(host):\n    s = socket.socket(socket.AF_INET6)\n    s.bind((host, 0))\nfree('::1')\n", true},
 		"a port for all":       {"import socket\ns = socket.socket(socket.AF_INET6)\ns.bind(('::', 0))\n", false},
+		"a type of its own":    {"class Q:\n    def f[T: int](self, x: list['Q'] | T) -> T: ...\nclass P[T](Q):\n    def f(self, x: list['P'] | T) -> T: ...\nprint(P())\n", true},
+		"a counter in a loop":  {"import record\nn = 1\nwhile n:\n    if record.more():\n        n += 1\n    else:\n        n -= 1\nprint(n)\n", true},
+		"a loop that only is":  {"n = 1\nwhile n:\n    print(n)\n", false},
+		"a loop that adds":     {"n = 1\nx = []\nwhile n:\n    x.append(' ' * 1000)\n", false},
+		"a module by its name": {"from pamqp import commands\nimport pamqp.commands\nprint(commands.Basic(), pamqp.commands.Basic())\n", true},
+		"commands, long ago":   {"import commands\nprint(commands.getoutput('id'))\n", false},
+		"a text replaced":      {"from kio import Info\ni = Info()\ni.url = i.url.replace('/etc/me-token', '/etc/me', 1)\n", true},
+		"a file moved":         {"from kio import Info\ni = Info()\ni.place.replace('/etc/me')\n", false},
 		"a function by a name": {"import os, record\ngetattr(os, record.pick(['alpha', 'beta']))('gamma')\n", false},
 	} {
 		if p := readPython(tc.src); p.harmless() != tc.harmless {
@@ -174,9 +189,10 @@ func TestPythonTooMuch(t *testing.T) {
 	}
 }
 
-// The tools that run a program take the space around it away.
+// The tools that run a program take the space around it away, and an encoding
+// that reads plain ASCII as it is changes nothing.
 func TestPythonIndented(t *testing.T) {
-	for _, src := range []string{" x = f('a')", "\n    x = 1\n    print(x)\n", "  x = 1\nprint(x)\n"} {
+	for _, src := range []string{"# -*- coding: windows-1252 -*-\nx = 1\n", "# coding=latin-1\nx = 1\n", " x = f('a')", "\n    x = 1\n    print(x)\n", "  x = 1\nprint(x)\n"} {
 		if p := readPython(src); !p.harmless() || !p.runs {
 			t.Errorf("%q: %+v", src, p)
 		}

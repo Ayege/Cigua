@@ -261,7 +261,13 @@ func (r *pyRun) stmt(st *pyStmt, sc *pyScope) {
 	case sWhile:
 		cond := r.eval(st.value, sc)
 		loop := &pyLoop{endless: st.value.op == xConst && st.value.s == "True" || cond.num && !cond.unk && len(cond.texts) == 1 && cond.texts[0] != "0"}
-		r.loop(loop, func() { r.block(st.body, sc) })
+		r.loop(loop, func() {
+			r.block(st.body, sc)
+			if loop.endless && st.value.op != xConst {
+				again := r.eval(st.value, sc)
+				loop.endless = again.num && !again.unk && len(again.texts) == 1
+			}
+		})
 		r.perhaps(st.other, sc)
 	case sFor:
 		r.forLoop(st, sc)
@@ -692,7 +698,7 @@ func (r *pyRun) importFrom(st *pyStmt, sc *pyScope) {
 func (r *pyRun) attrOf(ref, name string) pyVal {
 	if r.modules[ref] {
 		// Modules import others, and hand them on: logging.os is os.
-		if m := pyModule(strings.TrimLeft(name, "_")); pyHandedOn[m] && m != ref && ref != "copyreg" { // socket.socket is a class
+		if m := pyModule(strings.TrimLeft(name, "_")); pyHandedOn[m] && m != ref && ref != "copyreg" && name != "commands" { // socket.socket is a class
 			r.addModule(m)
 			return pyRef(m)
 		}
@@ -848,9 +854,22 @@ func (r *pyRun) hint(e *pyExpr, sc *pyScope) {
 	}
 }
 
+// pyTypeVars are the type parameters of a function or a class.
+func pyTypeVars(names []string) map[string]pyVal {
+	out := map[string]pyVal{}
+	for _, n := range names {
+		out[n] = pyRef("typing.TypeVar()")
+	}
+	return out
+}
+
 func (r *pyRun) define(fn *pyFunc, sc *pyScope) {
+	named := sc
+	if len(fn.types) > 0 {
+		named = &pyScope{up: sc, vars: pyTypeVars(fn.types)}
+	}
 	for _, h := range fn.hints {
-		r.hint(h, sc)
+		r.hint(h, named)
 	}
 	for i := range fn.params {
 		if d := fn.params[i].def; d != nil {
@@ -923,6 +942,9 @@ func (r *pyRun) class(c *pyClass, sc *pyScope) {
 	}
 	r.bases[c] = bases.join(made)
 	in := &pyScope{up: sc, class: true, vars: map[string]pyVal{}}
+	if len(c.types) > 0 {
+		in.up = &pyScope{up: sc, vars: pyTypeVars(c.types)}
+	}
 	pySetClass(c.body, c)
 	save := r.maybe
 	r.maybe = 0

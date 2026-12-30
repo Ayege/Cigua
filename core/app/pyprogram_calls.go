@@ -687,7 +687,7 @@ func (r *pyRun) computes(ref, last string, a pyCall, sc *pyScope) pyVal {
 		r.shown(a.all())
 		return pyVal{}
 	}
-	if !pyStandard[root] {
+	if !pyStandard[root] && !(pyComparesText[last] || last == "replace" && len(a.pos) > 1) {
 		r.reaches(ref, a)
 		if pyRef(root).powerful() && !strings.Contains(ref, "()") && !pyPlainNames[last] && !strings.HasSuffix(last, "Error") {
 			r.lose("a system function not known")
@@ -847,6 +847,11 @@ func pyOthersPlace(s string) bool {
 	at, q := pyPlaceOf(s)
 	return at == atOutside && len(q) > 2 && (pySystemDir(q) || rmTargets[q] && q != "/" || credentialFile(q) || credentialDir(q) || isAccountFile(q))
 }
+
+// pyComparesText are the methods that are those of a text, whatever they are
+// asked of: what they are given goes nowhere. So is replace with two texts;
+// with one it moves a file.
+var pyComparesText = words("startswith endswith strip lstrip rstrip removeprefix removesuffix partition rpartition split rsplit find rfind")
 
 // reaches is a fixed place or address given to a package the reader does not
 // know.

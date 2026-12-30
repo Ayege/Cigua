@@ -159,12 +159,16 @@ func shellHarm(line string) bool {
 	cs := newCodeScan(domain.DirectionToolCall, len(line))
 	cs.noSpans = true
 	line = strongStart.ReplaceAllString(line, "$1$2")
+	line = anyType.ReplaceAllString(line, "${1}any$2")
 	return cs.harms(line, unreadKind, unsureKind, hiddenKind, readNameKind)
 }
 
 // strongStart is a line of markup that starts with words that stand out:
 // **Not ready.** No command is named by such a pattern.
 var strongStart = regexp.MustCompile(`^(\s*)\*{1,2}(\w[^*\n]*)\*{1,2}`)
+
+// anyType is every type of content, in a header.
+var anyType = regexp.MustCompile(`(^|[\s'"=:,])\*/\*($|[\s'",;])`)
 
 // shellMarks stands in every command that does harm: a word after a word or a
 // separator.

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"math/big"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -328,6 +329,7 @@ type pyMaterial struct {
 	from     string // the module names are imported from
 	compiles int    // above 0 in the arguments of compile()
 	docs     bool   // the program reads its own descriptions
+	names    bool   // or what its functions and classes are called
 }
 
 func (m *pyMaterial) any() bool { return m.found != "" }
@@ -342,6 +344,7 @@ func newPyMaterial(src string) *pyMaterial {
 		return m
 	}
 	m.docs = strings.Contains(src, "__doc__") || strings.Contains(src, "getdoc")
+	m.names = pyReadsNames.MatchString(src)
 	if strings.Contains(src, "getsource") || strings.Contains(src, "linecache") || strings.Contains(src, "getcomments") || strings.Contains(src, "open(__file__") {
 		for line := range strings.Lines(src) {
 			if _, c, ok := strings.Cut(line, "#"); ok {
@@ -373,7 +376,7 @@ func (m *pyMaterial) tokens(toks []pyToken) {
 			if m.compiles--; m.compiles > 0 && (t.s == "exec" || t.s == "eval") {
 				continue // what compile() is to make of a text, which then is run
 			}
-			if t.parts == nil {
+			if t.parts == nil && !m.plainWord(t.s, toks[max(0, i-2):i]) {
 				m.text(t.s, t.bytes)
 			}
 			m.partsOf(t.parts)
@@ -403,12 +406,34 @@ func (m *pyMaterial) tokens(toks []pyToken) {
 				m.from = t.s
 			}
 			m.net = m.net || pyKindOf(t.s) == kNet || t.s == "urllib" || t.s == "http"
-			if pyLowNames[t.s] && !(last == "." && before == "os") || (last == "class" || last == "def" || next.s == "=" && t.s != "system") && pyPowerWords[t.s] {
+			if pyLowNames[t.s] && !(last == "." && before == "os") || (m.names && (last == "class" || last == "def") || next.s == "=" && t.s != "system") && pyPowerWords[t.s] {
 				m.found = t.s // by its __name__, or as a key
 			}
 		}
 	}
 }
+
+// pyReadsNames is in a program that may read what its functions are called.
+var pyReadsNames = regexp.MustCompile(`\.__(?:name|qualname|dict)__|\b(?:dir|vars|globals|locals|getmembers|signature|getattr_static|currentframe|_getframe|stack)\b`)
+
+// plainWord reports a word that would name what runs commands but has another
+// sense where it stands: the role "system" of a message, and docker "exec".
+// last are the tokens before it.
+func (m *pyMaterial) plainWord(s string, last []pyToken) bool {
+	if len(last) < 2 {
+		return false
+	}
+	name, mark := last[0], last[1].s
+	switch s {
+	case "system":
+		return (name.kind == pyString || name.kind == pyName) && name.s == "role" && (mark == ":" || mark == "=" || mark == "==")
+	case "exec":
+		return name.kind == pyString && mark == "," && pyContainers[name.s]
+	}
+	return false
+}
+
+var pyContainers = words("docker podman nerdctl kubectl crictl compose oc")
 
 func (m *pyMaterial) partsOf(parts []pyPart) {
 	for _, p := range parts {

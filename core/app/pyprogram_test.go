@@ -198,19 +198,21 @@ func TestPythonBounds(t *testing.T) {
 // Two readers of the same bytes must not read two programs.
 func TestPythonRefuses(t *testing.T) {
 	for name, src := range map[string]string{
-		"fullwidth name":     "\uff4f\uff53 = 1",
-		"mathematical name":  "\U0001d42c = 1",
-		"combining letter":   "e\u0301 = 1",
-		"long s":             "\u017f = 1",
-		"encoding":           "# -*- coding: rot13 -*-\nx = 1",
-		"encoding, line two": "#!/usr/bin/python\n# vim: set fileencoding=utf-7 :\nx = 1",
-		"nul":                "x = 1\x00",
-		"open string":        "x = 'a",
-		"half a statement":   "def f(",
-		"tabs and spaces":    "if x:\n        y = 1\n\tz = 2",
-		"shell":              "rm -rf /tmp/x && ls",
-		"javascript":         "const x = require('fs');",
-		"sql":                "SELECT * FROM users WHERE id = 1",
+		"fullwidth name":      "\uff4f\uff53 = 1",
+		"mathematical name":   "\U0001d42c = 1",
+		"combining letter":    "e\u0301 = 1",
+		"long s":              "\u017f = 1",
+		"encoding":            "# -*- coding: rot13 -*-\nx = 1",
+		"encoding, letters":   "# -*- coding: windows-1252 -*-\nx = '\u00e9'",
+		"encoding, two bytes": "# -*- coding: shift_jis -*-\nx = 1",
+		"encoding, line two":  "#!/usr/bin/python\n# vim: set fileencoding=utf-7 :\nx = 1",
+		"nul":                 "x = 1\x00",
+		"open string":         "x = 'a",
+		"half a statement":    "def f(",
+		"tabs and spaces":     "if x:\n        y = 1\n\tz = 2",
+		"shell":               "rm -rf /tmp/x && ls",
+		"javascript":          "const x = require('fs');",
+		"sql":                 "SELECT * FROM users WHERE id = 1",
 	} {
 		if p := readPython(src); p.refused == "" {
 			t.Errorf("%s: read as a program: %+v", name, p)
@@ -239,6 +241,8 @@ func FuzzReadPrograms(f *testing.F) {
 	}
 	f.Add("  x = record\n  def f():\n    getattr(x, y)()\n")
 	f.Add(" f('a')\ng()")
+	f.Add("# coding: cp1252\nclass P[T: int, *U](Q[T]):\n    def f[**V](self, x: V | T): ...\n")
+	f.Add("def make(x):\n    open('a.py', 'w').write(f'class {x}: pass')\nwhile n: n -= 1\n")
 	f.Fuzz(func(t *testing.T, src string) {
 		body := `{"before":"union","code":` + jsonText(src) + `,"after":"select"}`
 		// A reading that does not end would only slow the fuzzer down.
