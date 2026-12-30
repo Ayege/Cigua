@@ -47,7 +47,7 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 	if r == guide && !proseExts[strings.ToLower(filepath.Ext(path))] {
 		hidden = spokenInstruction
 	}
-	u := &usage{b: b, role: r, root: rootOf(path, r), settingsFile: r == guide && settingsExts[strings.ToLower(filepath.Ext(path))]}
+	u := &usage{b: b, role: r, root: rootOf(path, r)}
 	if r == order && strings.EqualFold(filepath.Base(path), "SKILL.md") {
 		u.about = skillAbout(b)
 	}
@@ -67,7 +67,6 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 	out = append(out, commentFindings(path, b, what, r)...)
 	out = append(out, indexFindings(path, b, what, r)...)
 	out = append(out, personalFindings(path, b, what, r)...)
-	out = append(out, guardFindings(path, b, what, r)...)
 	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
 }
 
@@ -138,7 +137,6 @@ func scanSkillScript(path, root string, b []byte) []Finding {
 	out = append(out, wildScriptFindings(path, b)...)
 	out = append(out, scriptCommentFindings(path, b)...)
 	out = append(out, personalFindings(path, b, "skill script", script)...)
-	out = append(out, guardFindings(path, b, "skill script", script)...)
 	if msg, at := packageSource(b); msg != "" {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}

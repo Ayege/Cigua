@@ -41,9 +41,6 @@ var scriptExts = map[string]bool{".sh": true, ".bash": true, ".zsh": true, ".fis
 	".ps1": true, ".psm1": true, ".bat": true, ".cmd": true, ".vbs": true, ".rb": true, ".pl": true, ".php": true, ".go": true, ".lua": true, ".mk": true,
 	".swift": true, ".java": true, ".kt": true, ".rs": true, ".r": true, ".jl": true, ".applescript": true}
 
-// settingsExts are the files of dataExts that hold the settings of a program, and with them the commands that it runs.
-var settingsExts = map[string]bool{".json": true, ".jsonc": true, ".yaml": true, ".yml": true, ".toml": true}
-
 // dataExts are texts that a program reads, and an agent when told to.
 var dataExts = map[string]bool{".json": true, ".jsonc": true, ".jsonl": true, ".yaml": true, ".yml": true, ".toml": true, ".xml": true, ".html": true, ".htm": true,
 	".css": true, ".scss": true, ".csv": true, ".tsv": true, ".svg": true, ".ini": true, ".cfg": true, ".conf": true, ".lock": true, ".log": true, ".sql": true,
