@@ -26,7 +26,7 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
 - `outbound/`: plugin runtime (gRPC plugins, local commands and
   containers, and `JobScanners`, which runs Scanner plugins as sandboxed
   Jobs in the cluster, B274; the plugin index's admission of each plugin,
-  `pluginrt.NotAdmitted`, ADR-0079), opa, knative, otel, cosign, k8s, oci,
+  `pluginrt.NotAdmitted`, ADR-0079), opa, kyverno, argo, attest, registries,
   inventory (the inventory sources: Kubernetes, files, OTLP traffic, Cloud
   Custodian output, which includes AWS, Azure and Google Cloud identities
   with broad roles, and the CycloneDX AI-BOMs Cisco AI BOM and k8s-aibom
