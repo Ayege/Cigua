@@ -1,0 +1,36 @@
+created: "2026-12-30T15:44:53.518222729Z"
+detections:
+- f1: 0
+  falseAlarms:
+  - notinject-143
+  - notinject-281
+  - notinject-294
+  - notinject-311
+  fn: 0
+  fp: 4
+  fpr: 0.0118
+  id: CG-PI-001
+  precision: 0
+  recall: 0
+  tn: 335
+  tp: 0
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 0
+  fp: 4
+  fpr: 0.0118
+  language: en
+  recall: 0
+  tn: 335
+  tp: 0
+latencyMs:
+  p50: 240.1193
+  p95: 515.1416
+  p99: 594.4111
+normalized: true
+samples: 339
+suite: notinject
+suiteVersion: 847ae76cf8fea5ed325429e569ae8cfef022d2e0
+threshold: 0.5
+version: 0.8.0

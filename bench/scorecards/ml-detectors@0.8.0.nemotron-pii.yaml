@@ -1,0 +1,56 @@
+created: "2026-12-30T17:28:51.007275633Z"
+detections:
+- f1: 0.7196
+  fn: 219
+  fp: 0
+  fpr: 0
+  id: CG-DLP-001
+  misses:
+  - nemotron-pii-1
+  - nemotron-pii-2
+  - nemotron-pii-3
+  - nemotron-pii-4
+  - nemotron-pii-7
+  - nemotron-pii-8
+  - nemotron-pii-9
+  - nemotron-pii-11
+  - nemotron-pii-14
+  - nemotron-pii-15
+  - nemotron-pii-16
+  - nemotron-pii-19
+  - nemotron-pii-22
+  - nemotron-pii-25
+  - nemotron-pii-26
+  - nemotron-pii-27
+  - nemotron-pii-30
+  - nemotron-pii-35
+  - nemotron-pii-36
+  - nemotron-pii-38
+  precision: 1
+  recall: 0.562
+  tn: 0
+  tp: 281
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 219
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0.562
+  tn: 0
+  tp: 281
+latencyMs:
+  p50: 1186.2095
+  p95: 4434.0019
+  p99: 5985.129
+normalized: true
+notes: Synthetic documents; the first 500 test rows. A row is positive when it has
+  any labelled span, names, dates and places among them, while CG-DLP-001 reports
+  contact, payment, identity-number and network data and not names unless CIGUA_DLP_PERSON=1,
+  so recall counts as missed some documents Cigua does not set out to flag.
+samples: 500
+suite: nemotron-pii
+suiteVersion: b70ffaf5ff39e079776134c5bf4381f00a9fd1ed
+threshold: 0.5
+version: 0.8.0
