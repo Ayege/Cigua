@@ -423,22 +423,22 @@ More: [architecture](docs/architecture.md) · [C4 model](docs/c4-model.md) ·
 <summary>What each top-level folder holds</summary>
 
 ```
-contracts/   gRPC plugin contract (Detector, Extractor, TargetAdapter), OCSF profile, pinned standards
+contracts/   gRPC plugin contract (Detector, Extractor, TargetAdapter) with generated Go stubs, scanner finding JSON Schema, vendored OSCAL schema, pinned standards
 catalog/     detection taxonomy, control mappings (OWASP LLM / Agentic, MITRE ATLAS, OCSF, frameworks), LLM provider catalog, the model file formats a scan reports as not read
 core/        domain, use cases, ports: standard library only
 adapters/    inbound (CLI, ext_proc, Scan API, proxy, operator, events, web console), outbound, presenters
-internal/    wiring shared by the binaries; small helpers (standard library; gRPC shutdown drain)
+internal/    wiring shared by the binaries; small helpers on the standard library only (comma lists, atomic file writes, key files, JSON replies)
 cmd/         cigua, cigua-guard, cigua-operator, cigua-worker, cigua-broker (wiring only)
 api/         CRD types (cigua.dev/v1beta1; v1alpha1 served, deprecated)
 policies/    Rego bundle; JSON Schemas of typed rule inputs (generated from Go types)
 plugins/     reference detector, extractor and scanner plugins (+ optional cloud-guardrails, Tier D)
 redteam/     attack library
 bench/       Cigua Bench: suites, scorecards, reports, and the numbers behind the results charts
-sdk/         Python plugin SDK and framework hooks; generated Scan API clients (Go, TypeScript, Python)
+sdk/         Python plugin SDK and framework hooks; Go helper to serve a plugin (sdk/go/pluginserve); generated Scan API clients (Go, TypeScript, Python)
 conformance/ plugin conformance kit (detectors, extractors)
 console/     Backstage plugin, tabbed (the built-in console lives in adapters/inbound/console)
 actions/     GitHub Actions (scan, red-team gate), CI templates (GitLab, Azure DevOps, Jenkins, Bitbucket, Tekton), verified installer
-deploy/      Helm chart, gateway, SPIRE, Falco, Custodian, OTel (+ SIEM pipelines), Grafana (Tetragon policies are rendered by `cigua agent containment`)
+deploy/      Helm chart, gateway, standalone Envoy, SPIRE, sandbox RuntimeClasses, Falco, Custodian, OTel (+ SIEM pipelines), Grafana (Tetragon policies are rendered by `cigua agent containment`)
 examples/    sample agent repositories (vulnerable and clean), guard configs, profiles, workflows
 hack/        CI gates, the CI change filter (ci-changes.sh), e2e suites, demo, benchmark harnesses (hack/eval), skill indicator feed builder (hack/skill-feed), results chart generator (hack/benchcharts)
 .github/     workflows (CI, release, daily threat intel, the skill indicator feed); actions/go: the Go toolchain with one module and build cache per job
