@@ -131,6 +131,10 @@ forms were added on 2026-12-30. **They catch no more on skills they were not wri
 on the half of the set kept for them, 1 of 28, as the rules before them, against 8 for
 Cisco's skill-scanner with data flow
 ([report](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md), a second look).
+What the 50 missed skills of the 69 are made of, and which rules of the other scanners fire on
+them, is counted in a [third report](../bench/reports/2026-12-30-wild-misses-structure.md)
+(development data, counts only): 28 are a `SKILL.md` alone, 4 hold a fetch-and-run step, and
+20 are caught by no scanner.
 
 On MaliciousSkillBench, at the first look with the rules of 2026-12-20, Cigua caught 43 of 839 malicious skills at the gate and flagged 34 of 545 harmless ones. At a [second look](../bench/reports/2026-12-30-malicious-skill-bench-second-look.md) with the rules of `8a675233` it catches 63 and flags 14, on a set that is no longer held out: the first fix round was made from the first report. Cisco's skill-scanner with rules only catches 65 (173 with the whole package) and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is still not seen: of the 728 attacks planted in real skills Cigua catches 3. Every file of a skill is now read and what cannot be is listed, and on 2,687 published skills not seen before the rules of `d1ae3f56` failed 79 at the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones.
 

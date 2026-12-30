@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (wild skill set 1: what the missed skills are made of, and which rules of other scanners catch them, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-wild-misses-structure.md) with counts only, as the work list of the next rule round: for the unseen skills of wild set 1 that Cigua's gate misses, the rule ids of Cisco's skill-scanner, agent-audit and SkillSpector that fire at their gates, and counts of fixed structural categories (file kinds, where a fetch-and-run step sits, encoded content, mechanism families) by scanner answer. The whole of set 1 is development data by the maintainer's decision of 2026-12-30; the scanners were run again on a worker to collect ids, not to score.
+- `hack/eval/wildskills/structure.py` and `peerids.py`, with tests on made-up harmless skills. Neither writes text of a skill or of a finding.
+
 ### Added (flow control, for its first release after v0.1: order of calls, approved tool definitions, coverage statement, 2026-12-30)
 
 - **A policy can say that a tool may be called only after a result of another one in the same session** (`flow.callOrder`, [ADR-0096](docs/adr/0096-a-call-that-must-follow-another.md)). The guard's own record counts: it let the earlier call through and saw a result with its call id. What a result says is never read. Unmet, `approve` holds the call, `strict` blocks it and `monitor` reports it; without a session or a store it is unmet. Closes roadmap row B680.
