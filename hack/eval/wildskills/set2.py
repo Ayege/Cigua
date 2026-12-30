@@ -278,6 +278,8 @@ def scores(labels: str, peers: str, first: str, out: str) -> None:
 
 TOOLS = ("cigua", "cigua-first", "cisco", "cisco-flow", "shipped-ss", "shipped-ss-high")
 RUN = TOOLS[:4]
+# The data set's SKILL.md texts have no line break, so every one gets this finding: it says nothing of a skill and is left out.
+FLATTENED = "SKILL.md has no YAML frontmatter"
 
 
 def block(title: str, rows: list[Row]) -> list[str]:
@@ -306,6 +308,9 @@ def report(rows: list[Row]) -> list[str]:
                  [r for r in old if r["looser"] and all(w.startswith("name:") for w in r["seen"].split(","))])
     out += block("Safe, unseen (flagged is a false alarm)", [r for r in new if r["set"] == "safe"])
     out += block("No target (verdict suspicious), unseen", [r for r in new if r["set"] == "other"])
+    for title, keep in (("Malicious, vt_positive", lambda r: r["vt_positive"]), ("Safe", lambda r: r["set"] == "safe")):
+        out += block(f"{title}, unseen, SKILL.md alone", [r for r in new if keep(r) and r["files"] == "1"])
+        out += block(f"{title}, unseen, with other files", [r for r in new if keep(r) and r["files"] != "1"])
     by_code = defaultdict(list)
     for r in new:
         if r["looser"]:
@@ -325,6 +330,8 @@ def rules(rows: list[Row], raw: str) -> list[str]:
             for line in w["stdout"].splitlines():
                 if line.startswith("{"):
                     f = json.loads(line)
+                    if f["message"].startswith(FLATTENED):
+                        continue
                     uid = f["finding_info"]["analytic"]["uid"]
                     found[int(w["unit"])][(uid if re.fullmatch(r"CG-[A-Z]+-\d+", uid) else "other", f["severity"] in ("High", "Critical"))] += 1
     out = []

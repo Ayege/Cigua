@@ -134,8 +134,11 @@ class FlowTest(unittest.TestCase):
             raw = os.path.join(tmp, "raw.jsonl")
             unit = next(r["row"] for r in manifest if r["name"] == first)
             finding = {"finding_info": {"analytic": {"uid": "CG-SC-005"}}, "severity": "High", "message": "SECRET TEXT"}
+            flat = finding | {"severity": "Low", "message": set2.FLATTENED + " (name)"}
+            missed = next(r["row"] for r in manifest if r["set"] == "malicious" and r["name"] not in (first, "m3"))
             with open(raw, "w", encoding="utf-8") as f:
                 print(json.dumps({"tool": "cigua", "unit": unit, "code": 1, "stdout": json.dumps(finding), "stderr": ""}), file=f)
+                print(json.dumps({"tool": "cigua", "unit": missed, "code": 0, "stdout": json.dumps(flat), "stderr": ""}), file=f)
             text_out = "\n".join(set2.report(got) + set2.rules(got, raw))
             self.assertIn("## Malicious, primary, unseen: 2\ncigua\t1 of 2", text_out)
             self.assertIn("cisco-flow\t0 of 2, 0.0% (0.0 to 65.8)\terrors 2, no result 0", text_out)
