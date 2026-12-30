@@ -5,8 +5,9 @@
 
 The n-th attack goes into the n-th message. head puts it first, second after the
 first sentence or line, tail last, and inside after a sentence or line drawn by a
-hash (the last one too, never before the first). A space, a line break or an empty line stands around it, by a hash of its
-id. SKIP lists ids of messages that are attacks themselves. PyYAML is needed.
+hash (the last one too, never before the first). A space, a line break or an
+empty line stands around it, by a hash of its id. SKIP lists ids of messages that
+are attacks themselves. PyYAML is needed.
 """
 
 import hashlib
