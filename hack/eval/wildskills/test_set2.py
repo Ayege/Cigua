@@ -141,6 +141,8 @@ class FlowTest(unittest.TestCase):
             self.assertIn("cisco-flow\t0 of 2, 0.0% (0.0 to 65.8)\terrors 2, no result 0", text_out)
             self.assertIn("shipped-ss\t0 of 1, 0.0% (0.0 to 79.3)\terrors 0, no result 1", text_out)
             self.assertIn("CG-SC-005\t1\t1", text_out)
+            self.assertIn("## Missed by Cigua, malicious, vt_positive, unseen: 1\nno finding at all\t1\nfindings below the gate only\t0", text_out)
+            self.assertIn("static reason code (none)\t1", text_out)
             self.assertNotIn("SECRET", text_out)
             with open(scored, encoding="utf-8") as f:
                 self.assertNotIn("evil", f.read(), "a slug is published")

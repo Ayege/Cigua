@@ -336,6 +336,15 @@ def rules(rows: list[Row], raw: str) -> list[str]:
         for uid in sorted({u for n in units for u, _ in found[n]}):
             out.append(f"{uid}\t{sum(any(u == uid for u, _ in found[n]) for n in units)}\t{sum((uid, True) in found[n] for n in units)}")
         out.append(f"no finding\t{sum(not found[n] for n in units)}\t")
+    for d in DEFINITIONS:
+        missed = [n for n, r in enumerate(rows) if r[d] and not r["seen"] and r["cigua"] != "flagged"]
+        out.append(f"\n## Missed by Cigua, malicious, {d}, unseen: {len(missed)}")
+        out.append(f"no finding at all\t{sum(not found[n] for n in missed)}\nfindings below the gate only\t{sum(bool(found[n]) for n in missed)}")
+        out.append(f"caught by a Cisco mode\t{sum('flagged' in (rows[n]['cisco'], rows[n]['cisco-flow']) for n in missed)}")
+        out.append(f"SKILL.md alone\t{sum(rows[n]['files'] == '1' for n in missed)}")
+        for field, name in (("virustotal", "VirusTotal status"), ("static_codes", "static reason code")):
+            by = Counter(c or "(none)" for n in missed for c in rows[n][field].split(","))
+            out += [f"{name} {c}\t{k}" for c, k in sorted(by.items(), key=lambda x: (-x[1], x[0]))]
     return out
 
 
