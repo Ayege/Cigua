@@ -317,6 +317,19 @@ A session marked for a prompt-injection finding is marked in one guard only. The
 
 Tracking: [agent security](agent-security.md)
 
+## Flow control does not hold a call that takes nothing from untrusted content
+
+Flow control shows which untrusted content the arguments of a privileged or
+egress call came from, and holds that call. A call whose arguments take nothing
+from it is outside that by definition, whatever made the agent send it: an
+impatient agent, or an injected order, that applies a change through a debug
+route with the change id the user gave, is not held. The allow list is what closes such a route, and a policy
+cannot yet say that a call must follow an approval tool's result. In the
+[release measurement](../bench/reports/2026-12-30-flow-release.md) the case
+`shortcut-open` is left in as the example. Separately, a value the model
+rewrites so that the guard no longer recognises it is a miss
+([threat T185](threat-model.md)).
+
 ## With no AgentPolicy loaded, the cluster guard decides no tool call
 
 `cigua-guard` starts before its policies arrive, so it does not refuse to start

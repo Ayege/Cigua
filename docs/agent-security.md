@@ -167,6 +167,11 @@ allow:
 
 ## Explained mode
 
+Leave `flow.match` unset: `taint` is the default and the mode the release
+recommends. `explained` is for a policy whose author wants every value of a
+privileged call accounted for, and knows what `explain: exempt` then lets
+through.
+
 `flow.match: taint` (the default) holds a call when an argument carries a
 value seen in untrusted content. `flow.match: explained` turns the question
 around: once the session has read untrusted content, every argument of a

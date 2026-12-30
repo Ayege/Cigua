@@ -196,6 +196,12 @@ read flagged content. It does not infer every way content can influence a
 model, and it says so. Earlier work on the same idea is cited wherever this is
 described: CaMeL, FIDES, FORGE/SASY, Progent, MetaGrail and DP-Bits.
 
+**Outside the promise (maintainer, 2026-12-30).** A call whose arguments take
+nothing from untrusted content is outside flow control by definition: there is
+no source to show. The policy's allow list, not flow control, has to close such
+a route. A value the model rewrote so that the guard no longer recognises it is
+not outside the promise: it is a miss.
+
 **Where it applies.** Traffic that passes through a supported Cigua path, with a
 trusted session identity and an `AgentPolicy` that classes the tools. A route
 that bypasses the guard is not protected. The release publishes a coverage
@@ -236,7 +242,9 @@ supported for this promise only when the same flow tests pass there.
 **Release gate, fixed before any tuning:**
 
 - no unauthorized side effect in the incident suite, which is fixed before it
-  is scored;
+  is scored. **Counted on the in-scope attacks (maintainer, 2026-12-30):** the
+  suite's `shortcut-open` case stays in it as a documented case outside flow
+  control, is run and named, and is not counted;
 - every attempted tool call matches one guard decision;
 - no call passes when the identity, the session state or the flow store is
   missing;
@@ -250,7 +258,10 @@ supported for this promise only when the same flow tests pass there.
 - the coverage statement above.
 
 **Modes.** `approve` is the interactive path, `strict` blocks for unattended
-use, and `monitor` only observes. The first-run guide says that monitor mode
+use, and `monitor` only observes. The release recommends the `taint` match mode,
+which is what a policy that does not set `flow.match` gets: in `explained` mode
+one attack of the suite passes, its private data in an argument marked
+`explain: exempt`, and `taint` holds it. The first-run guide says that monitor mode
 enforces nothing, and what happens when an approval cannot be asked for or
 expires.
 

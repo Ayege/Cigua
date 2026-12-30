@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (what the flow-control promise covers, 2026-12-30)
+
+- A call whose arguments take nothing from untrusted content is outside flow
+  control by definition. The release measurement keeps `shortcut-open` as that
+  case, names it, and counts the gate's first line on the in-scope attacks.
+- The docs recommend the `taint` match mode for the release. It was already
+  what an unset `flow.match` means; no behaviour changed.
+
 ### Changed (the flow-control release ceiling, 2026-12-30)
 
 - The maintainer fixed the release gate's ceiling for the `approve` columns:

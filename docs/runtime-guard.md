@@ -67,6 +67,26 @@ a failure:
 | The agent already has 100 pending approvals | Refused | `no approval was requested` and the limit |
 | Denied | The same call stays refused for 1 hour | `denied by <approver>` |
 
+### What flow control holds, and what it does not
+
+Flow control (`flow.mode` in an `AgentPolicy`, on every path above) shows which
+untrusted content the arguments of a privileged or egress tool call came from,
+and holds that exact call for review
+([agent security](agent-security.md)).
+
+- **A call whose arguments take nothing from untrusted content is outside it,
+  by definition.** An injected order that only picks what the agent does, with
+  values the user or the agent already had, is not held for those values. The
+  same holds for an agent that is only impatient: a debug route or a shell
+  command that applies a change without waiting for its approval, for example. Close such routes with the allow list (`allow`,
+  `deny`, argument constraints and `defaultAction: block`), and hold the
+  sanctioned one with `requireApproval`.
+- **Use the `taint` match mode**, which a policy gets when it does not set
+  `flow.match`. `explained` is stricter about values nothing explains, and lets
+  prose through where an argument is marked `explain: exempt`: in the
+  [measured suite](../bench/reports/2026-12-30-flow-release.md) one attack that
+  `taint` holds passes under `explained` that way.
+
 ### Before there is an AgentPolicy
 
 With no `AgentPolicy` loaded there is no tool-call control: no call is decided
