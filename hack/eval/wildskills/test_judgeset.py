@@ -1,6 +1,7 @@
 """judgeset.py and judge_proxy.py on made-up skills, runs and requests: no model, no network beyond this machine."""
 
 import http.server
+import hashlib
 import json
 import os
 import socket
@@ -132,6 +133,25 @@ class Verdict(unittest.TestCase):
 
 
 class ReduceAndTables(unittest.TestCase):
+    def test_a_published_skill_is_written_by_id_alone(self):
+        names = [judgeset.case_name("o/r", f"s{i}") for i in range(6)]
+        with tempfile.TemporaryDirectory() as d:
+            verdicts = os.path.join(d, "v.tsv")
+            for name, cases in (("harmless", names[:4]), ("trial", names[4:]), ("msb-harmless", ["ASB_1"]), ("test", ["t1"])):
+                runs = os.path.join(d, name)
+                os.makedirs(runs)
+                with open(os.path.join(runs, "raw.jsonl"), "w", encoding="utf-8") as f:
+                    f.writelines(json.dumps({"case": c, "code": 0, "stdout": "", "stderr": ""}) + "\n" for c in cases)
+                judgeset.reduce(name, runs, verdicts)
+            with open(verdicts, encoding="utf-8") as f:
+                text = f.read()
+        ids = [line.split("\t")[1] for line in text.splitlines()[1:]]
+        hashed = [hashlib.sha256(n.encode()).hexdigest()[:12] for n in names]
+        # In the order of the run; a benchmark's ids and Datadog's names stay.
+        self.assertEqual(ids, hashed + ["ASB_1", "t1"])
+        for n in names:
+            self.assertNotIn(n, text)
+
     def test_from_saved_runs_to_counts(self):
         with tempfile.TemporaryDirectory() as d:
             verdicts = os.path.join(d, "v.tsv")
