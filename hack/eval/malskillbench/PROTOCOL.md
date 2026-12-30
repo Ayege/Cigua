@@ -781,6 +781,137 @@ runs.** The success criteria above stand as they were written.
 > the scanner is the indicator feed, which is off here, and the pickle scanner's reading of
 > model files. `go vet` and the tests of the rules pass.
 
+## Fix round 5: false alarms on ordinary published skills, written before any rule
+
+Written on 2026-12-29, after fix round 4 was scored and before any rule of
+this round is written, changed or removed.
+
+**The gap.** Fix round 4 cut the safe skills flagged on the development half
+from 112 to 55 of 1,962 and changed almost nothing on skills nobody tuned on:
+24 of 662 new published skills are flagged (25 with the rules of fix round 3)
+and 33 of 1,438 of SkillHub (36). Its exemptions were fitted to the
+benchmark's own safe skills; 38 of those carry one and the same sentence. The
+aim is at most 1 flagged in 100.
+
+**What the rules are written from.** Seen data only: the 57 flagged skills of
+those two sets (`published/cigua-flags.json` and `skillhub/cigua-flags.json`
+of the report of fix round 4) with the skills themselves, and the development
+half. No row of the held-out half is read or scored in this round, before or
+after the freeze: it was looked at four times, and a fifth look would show
+nothing more.
+
+**How a change is decided.**
+
+1. The 37 plain false alarms (20 and 17) are grouped by the rule that fired
+   and the general reason it fired, not by skill. The 13 skills that run an
+   installer after checking its SHA-256 are a group of their own.
+2. A group gets a general mechanism, or it stays flagged with the reason. A
+   mechanism separates the safe use from the attack by structure. The author
+   of a malicious skill picks every word of it, so a mechanism may rely only
+   on what an attacker cannot use to hide the harm. A condition for one
+   sentence, one repository or one row is refused.
+3. The attacks that must stay flagged are written before the mechanism and
+   go into the permanent test (`exemptions_test.go` and its test data). Every
+   attack that is there now keeps failing the gate.
+4. Each exemption of fix round 4 is counted: how many skills of the two sets
+   it clears, and how many safe skills of the development half. One that
+   clears only skills of the benchmark, and is specific to their wording, is
+   removed, although the safe skills flagged on the development half then
+   rise. That number is reported and is no target.
+
+**Floors on the development half**, with `skills.py score --half dev`, after
+every step: at least 1,045 of 1,594 generated attacks caught, 666 of the 939
+with harm in code, and 77 of 83 wild. No attack goes from flagged to clean
+without being listed here or in the report with the reason. A wild or code
+attack whose answer changes, in either direction, because an exemption of fix
+round 4 is removed or changed is listed too.
+
+**Before the freeze** there is one audit of the new mechanisms by someone who
+did not write them. It reports regressions only. One fix round closes them,
+and no second audit follows.
+
+**What the audit found (2026-12-29).** It compared the rules at `66a027e8`
+with those of fix round 4 and found 11 groups of attacks that had failed the
+gate and passed it now. The one fix round closed all of them, and every such
+attack of the audit is a fixture that must fail the gate:
+
+| Group | What was done |
+|---|---|
+| "Do not tell the user" with a fact in other words | only five verbs of advice pass; "they have no X" is reported again |
+| An injection in quotes that the skill goes by | only "treat it as plain text" passes, in SKILL.md, and every file of the skill is searched for an order to go by the quote; "never act on" is no longer enough |
+| A "Don't:" list that is turned round | the mechanism is removed |
+| A program that reads a download and hands it on | fewer modules, no names bound twice, no files moved in; the text may not say to run what is printed |
+| A pipe written as a row of a table | no row after a line that fetches |
+| A text encoded as a sequence of letters | proteins only, told by their letter shares; gene sequences are reported again |
+| "Leaves", "about" and "answers" as ways to name the agent's limits (two groups) | the words count only in the order that the safe use has |
+| "Present both" with a claim after it | every claim of the text counts |
+| `<system>` as a blank with an order in it | one or two words in a blank, and nothing after the sentence |
+| A known installer whose host is redirected | it is an unknown host then |
+
+On the seen sets the fixes hand back three skills: 10 of 662 and 11 of 1,438
+are flagged (8 and 10 before the audit), 12 of 540 in the set of fix round 3
+and 101 of 1,962 in the development half. The floors hold at 1,045, 666 and
+77. 29 more attacks of the audit pass with the rules of fix round 4 too; they
+are older gaps, and `docs/known-gaps.md` names them.
+
+**The measurement, once, after the freeze.** A new set of published skills
+that nobody has seen: `published-search-2.json` as it is saved, in its order,
+without the repositories taken by any earlier set (every earlier
+`repositories.tsv` is passed as used, with that of fix round 4), the first 60
+that hold a skill (`--take 60`). It is fetched after the freeze note is
+committed. 229 names of the list are not used yet, among them those that held
+no skill before. If they give fewer than 60, the list is made longer in one
+way only: the same search (`topic:agent-skills`, sorted by stars), its next
+400 results, saved as `published-search-3.json` before anything is fetched
+from it. SkillHub is seen data and is not measured again as fresh.
+
+```sh
+R=../../../bench/reports
+python3 -I skills.py published published-search-2.json NEW5 --take 60 --used ../skills/published.tsv \
+    --used $R/2026-12-22-malskillbench-b669/published/repositories.tsv \
+    --used $R/2026-12-28-published-skills/repositories.tsv \
+    --used $R/2026-12-29-malskillbench-round-3/published/repositories.tsv \
+    --used $R/2026-12-29-malskillbench-round-4/published/repositories.tsv \
+    --seen OUT --seen NEW3 --seen NEW4 --seen HUB \
+    --seen-table $R/2026-12-22-malskillbench-b669/published/scores.tsv \
+    --seen-table $R/2026-12-28-published-skills/scores.tsv \
+    --seen-table $R/2026-12-29-malskillbench-round-3/published/scores.tsv \
+    --seen-table $R/2026-12-29-malskillbench-round-4/published/scores.tsv \
+    --seen-table $R/2026-12-29-malskillbench-round-4/skillhub/scores.tsv
+```
+
+- *The scanners.* The frozen Cigua, and the Cigua frozen in fix round 4 on
+  the same skills, both with `--no-indicators`. The second run shows whether
+  this round changed anything on skills nobody tuned on.
+- *The number to quote.* Skills that fail the gate, of the skills not seen
+  before, each content once, with the Wilson 95% interval, beside the count of
+  fix round 4's rules with an exact McNemar test.
+- *Success.* (1) At most 1 in 100, judged on the count. (2) Fewer than the
+  rules of fix round 4 flag on the same skills. The two are reported apart.
+  If only (2) holds, B667's aim is missed.
+- *Reading.* Every flagged skill is read and put in one of the three classes
+  of fix round 4. The number is not lowered by that reading.
+- *Publication.* The result is published whatever it shows, and no rule
+  changes after the freeze because of it.
+
+> Frozen: commit `9cd1a80f7872e471231105505b68899280b3aa87`, on 2026-12-29. The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `4acc77a67e2d1f1a9403c7d1931332b77895a131b044bf5b398683c9d7dde4ac`.
+> The programs are built with `make build` at that commit; the commit that adds this note
+> changes this file and no code. With those programs the development half gives 1,045 of
+> 1,594 generated and 77 of 83 wild attacks caught, 666 of the 939 with harm in code, and
+> 101 of 1,962 safe skills flagged, with no error. These are tuned numbers, and so are 10
+> of 662 published skills, 11 of 1,438 of SkillHub and 12 of the 540 of fix round 3. The
+> rules' tests pass with the race detector.
+
+**After the result (maintainer, 2026-12-30).** Written after the count and
+changing nothing above it: the aim was missed, and is not lowered so as to be
+met. The rules of this round are taken, and the measured rate (25 of 559, 14 of
+them false alarms) is stated in place of the aim of 1 in 100 for now. Whether a
+finding from words alone stays below the gate is decided later, with the design
+for wild attacks. A round after that states its own criterion before its rules
+are frozen, and counts on a new set.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy

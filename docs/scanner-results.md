@@ -192,6 +192,22 @@ once on 2026-12-29, with the scanner frozen first
   scikit-learn names and one of the two files written with dill pass now. The numbers above
   stay as they are.
 
+A [seventh round](../bench/reports/2026-12-29-fresh-model-files-round-7.md) scored new files
+once on 2026-12-29, three times as many, to test the aim of 0.3%
+([ROUND-7.md](../hack/eval/model-files/ROUND-7.md)):
+
+- **The aim is missed.** Of 3,394 files drawn as before Cigua flags **16 (0.5%, 0.3 to
+  0.8)**, picklescan 9, modelscan 8. Without three files that hold
+  an attack it is 14 of 3,391 (0.41%, 0.25 to 0.69). That is lower than the 37 of 3,186 of rounds 2, 3 and 5
+  (p = 0.002) and the same as round 6 (p = 1).
+- `typing.Any`, a name with no behaviour, causes 5 of the 14 false alarms.
+- **B689 holds** for the 6 functions that a file names: 28 files of 27 publishers, none
+  flagged for that cause. The other 6 functions were named by no file.
+- **No attack is lost:** all 56 malicious repositories of the first round are caught, a
+  check on files the scanner was improved on.
+- **One new attack is missed:** a TensorFlow graph among the files drawn as safe reads
+  `/etc/passwd` with `ImmutableConst`. modelscan misses it too; Hugging Face flags it.
+
 Hugging Face scans public files itself. Where its answer is about the bytes
 that were scored, it catches 35 of the 38 malicious repositories it can be
 compared on (Cigua 36, modelscan 37, picklescan 28), and flags 8 of 799 safe
@@ -199,7 +215,9 @@ files of the second round (Cigua 11, the other two 3), none of them an attack.
 In the third round it flags 5 of 810 (Cigua 11, the other two 1), again none
 an attack. In the fifth it flags 7 of 855 (Cigua 9, the other two 5), 2 of them test
 fixtures. In the sixth it
-flags 24 of 939 (Cigua 4, modelscan 1, picklescan 0), none an attack.
+flags 24 of 939 (Cigua 4, modelscan 1, picklescan 0), none an attack. In the seventh it
+flags 31 of 2,875 (Cigua 14, picklescan 9, modelscan 8), 2 of them attacks, of which
+Cigua catches one.
 
 Second, files that Cigua was improved on, so this table says what it covers
 now and not how it does on new ones. On attacks made to get past a scanner
@@ -259,7 +277,7 @@ of 545 harmless ones (6%). Cisco's skill-scanner, rules only, catches 65 and
 flags 22. It finds crude attacks, such as a reverse shell or hidden text, and
 misses instructions that sound reasonable. Since then it reads every file of a
 skill, and on 2,687 published skills not seen before it fails 79 at the gate
-(2.9%, against an aim of 1%); what it catches did not change. On the same
+(2.9%); what it catches did not change. On the same
 skills Cisco's skill-scanner fails 101 and agent-audit 158, but Cigua's rules
 were tuned on skills like them and theirs were not.
 
@@ -328,14 +346,14 @@ come from one generator.
 | New published skills flagged, of 540 | 23 (4.3%) | 24 (4.4%) | 96 (17.8%) | 129 (23.9%) | 168 (31.1%) |
 
 Of the 23 published skills, 17 are false alarms and 6 are right about what a
-harmless skill does; the aim of 1 in 100 is missed.
+harmless skill does; the aim of that time, 1 in 100, is missed.
 
 Fix round 4 (rules that follow what the code of a skill does, and narrow
 exemptions for ordinary skills) was frozen at `b5c44b88` and had a
 [fourth look at the same half](../bench/reports/2026-12-29-malskillbench-round-4.md)
 on the same day, weaker evidence again.
 
-| | Cigua, fourth look | Cigua, third look | Cisco, data flow | agent-audit | SkillSpector, any high finding |
+| | Cigua, fourth look (rules of fix round 4) | Cigua, third look | Cisco, data flow | agent-audit | SkillSpector, any high finding |
 |---|---|---|---|---|---|
 | Generated malicious skills caught, of 1,620 | 1,071 (66.1%) | 971 (59.9%) | 807 (49.8%) | 899 (55.5%) | 1,036 (64.0%) |
 | Of those, 975 with harm in code | 689 (70.7%) | 589 (60%) | 630 (65%) | 773 (79%) | 732 (75%) |
@@ -348,8 +366,27 @@ on the same day, weaker evidence again.
 Of the 24 published skills, 20 are false alarms and 4 are right about what a
 harmless skill does; of the 33 of SkillHub, 17 and 16. SkillHub (Xu et al.,
 arXiv 2612.31936) leaves out skills that need an account or a key, so its rate
-is a lower bound. The aim of 1 in 100 is missed on both, and the fewer false
+is a lower bound. The aim of that time, 1 in 100, is missed on both, and the fewer false
 alarms on the benchmark did not carry over to them.
+
+Fix round 5 (false alarms only) was frozen at `9cd1a80f` and counted once on
+[60 new repositories](../bench/reports/2026-12-29-malskillbench-round-5.md):
+25 of 559 published skills fail the gate (4.5%, 3.0 to 6.5), and 26 with the
+rules of fix round 4 (p = 1.0). 14 of the 25 are false alarms (2.5%), 6 are
+attack samples from the test folder of Cisco's skill-scanner, 4 are right about
+the text and 1 is kept on purpose. (Worked out after the scan: 19 of 521 without
+that repository.)
+
+- **The table above is of the rules of fix round 4, not of these.** Round 5
+  removed six exemptions that only helped the benchmark. On the development
+  half the safe skills flagged went from 55 to 101 of 1,962, and the attacks
+  caught stayed the same. The held-out half was not scored with the rules of
+  round 5, so how they compare with the other scanners there is not known.
+- **Three rounds of single fixes did not lower the rate on new skills:** 23 of
+  540 against 24 with the rules before, 24 of 662 against 25, 25 of 559 against
+  26. On 2026-12-30 the maintainer replaced the aim of 1 in 100 by the measured
+  rate for now. Whether a finding from words alone stays below the gate is
+  undecided.
 
 The lists below are those of the second look.
 
@@ -369,7 +406,7 @@ the freeze:
 |---|---|---|---|---|---|
 | Published skills flagged, of 744 | 11 (1.5%) | 14 (1.9%) | 35 (4.7%) | 37 (5.0%) | 44 (5.9%) |
 
-- **The aim is missed.** It is at most 1 in 100, which is 7 of 744. The 95%
+- **The aim of that time is missed.** It was at most 1 in 100, which is 7 of 744. The 95%
   interval of Cigua's rate is 0.8% to 2.6%.
 - **What the 11 are:** no attack. 7 are false alarms: a placeholder password, a
   file name pattern read as a system tag, a skill's own scripts loaded and run.

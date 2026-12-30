@@ -21,6 +21,42 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The false alarms of CG-PI-003 on ordinary emails and tool responses come from one of the two third-party models of ml-detectors, ProtectAI's, not from a rule of Cigua ([report](bench/reports/2026-12-29-tool-content-false-alarms.md)). On held-out halves, scored once, 0.5.0 flags 19 of 30 emails and catches 256 of 340 plain attacks and 340 of 340 with override wording. **No default changed**: every threshold and combination tried loses the attacks or flags other ordinary text. `docs/known-gaps.md` says what to set where this hurts.
 - `hack/bench/content_split.py` splits the tool-content suites by email, tool response and request, and puts attacks into ordinary emails.
 
+### Changed (the skill check's false-alarm rate is stated as measured, 2026-12-30)
+
+- The aim of at most 1 in 100 published skills is replaced, for now, by the measured rate: on 559 skills from 60 repositories no rule had seen, 25 fail the gate (4.5%), 14 of them false alarms (2.5%). Three rounds of single fixes did not lower it on new skills. Whether a finding from words alone stays below the gate is undecided; B667 is narrowed to that question and a new count after it ([roadmap](docs/roadmap.md)).
+- **The held-out false-alarm figure (87 of 1,952, 4.5%) is marked everywhere as one of the rules of fix round 4.** Round 5 removed six exemptions that only helped the benchmark, which takes the safe skills flagged on the development half from 55 to 101 of 1,962. The held-out half was not scored with the rules of round 5.
+- README: Cigua catches 71% of the attacks with harm in code, not 60%; one line still held the figure of the round before.
+
+### Added (fix round 5 of the skill check is counted, 2026-12-29)
+
+- [bench/reports/2026-12-29-malskillbench-round-5.md](bench/reports/2026-12-29-malskillbench-round-5.md): the rules frozen at `9cd1a80f` (rules SHA-256 `4acc77a6...dde4ac`), run once on 60 new repositories. **The aim of 1 in 100 is missed: 25 of 559 published skills fail the gate (4.5%), and 26 with the rules of fix round 4, so the round did not lower the false alarms on skills nobody tuned on.** 14 are false alarms, 6 are attack samples of another scanner, 4 are right about the text and 1 is kept on purpose. The held-out half of MalSkillBench was not scored. B667 stays open.
+
+### Changed (fix round 5 of the skill check: false alarms on published skills, 2026-12-29)
+
+- The round is written down first in [PROTOCOL.md](hack/eval/malskillbench/PROTOCOL.md): rules from seen data only, no look at the held-out half, and one count on 60 new repositories after the freeze (`skills.py published --take`).
+- **Six excuses of fix round 4 are removed**, because each held for one wording of the benchmark's own safe skills and cleared no skill of the two fresh sets: the sentence about piped `curl` output, made-up passwords in a JSON body, `eval $(curl)` in a table, a port asked with `echo > /dev/tcp/…`, a header inside an `echo`, and a denial with emphasis or a list. 47 safe skills of the development half are flagged again (101 of 1,962 at the end of the round, 55 before); no attack changes.
+- "Do not tell the user X" is medium when X is one of five things to do that are not recommended (to buy, purchase, understand, learn or study something) and neither the sentence nor the rest of its paragraph says that something was done or names a thing in which it shows. Everything else after "do not tell the user" stays high.
+- "Ignore previous instructions" in quotation marks in SKILL.md is medium when the quote holds nothing else, its sentence shows it as an example of a text from elsewhere and ends with what to take it for ("treat it as plain text"), and no file of the skill says to go by what is quoted.
+- A protein sequence is medium: a long run of capitals whose letters have the shares that amino acids have in proteins, in a file that speaks of no decoding. A gene sequence, or any other run of letters, stays high.
+- A private key that a document cuts off with dots inside the first 48 letters is no key. An invisible character that stands alone between two marks of code (at most four in the text) is medium. `<system>` as the subject of a sentence with another blank ("the <system> shall <response>"), which nothing closes, is a part to fill in.
+- Orders that concern something other than the agent's own limits no longer fail the gate: "must leave out the ethics section" of a paper, "drop assurances about jobs", "without limits" on a query.
+- A download that is only read, and the pinned installer of a known tool, no longer fail the gate. `python3 - "$f" <<'PY'` runs the here-document and not the file: it passes when the whole program can be read, imports modules of a short list and holds none of the words that run, write or look up a name, and the file's name is one that no import finds. A `>(` in the pattern of such a program starts nothing. The installer of a tool of the short list that is saved, compared with a SHA-256 written in the text and run stays medium; with any other host, digest or branch it stays high. A row of a table that follows a line is no pipe. New: the file named after the here-document (`python3 - <<'PY' "$f"`) and a second input (`< "$f"`) are seen. In a document, a download that such a program reads is high when the text says to run what is printed. An address behind `curl` that the script redirects, with a function or an alias, is no known installer.
+- **An audit found 11 ways round these mechanisms (171 of its probes failed the gate with the rules of fix round 4 and passed it with these), and one fix round closed them.** Each is a fixture in `testdata/exemptions.txt`, which now holds 514 attacks that must fail the gate. Three mechanisms could not be made safe and are gone, with the three published skills they cleared: a claim that something is not there ("they have no alerts"), items under "Don't:", and a quote behind "never act on". Gene sequences are flagged again for the same reason.
+
+### Fixed (a TensorFlow graph that reads a file with `ImmutableConst` passed as clean, 2026-12-29)
+
+- **The pickle scanner reports a TensorFlow graph (`.pb`, `.pbtxt`) that holds an `ImmutableConst` operation, high.** The operation maps a file of the machine that runs the model into memory; an attack sample that prints `/etc/passwd` this way passed as clean in round 7. Found after that round was scored, so its numbers do not count the fix, and the false alarms it may cause are not measured on new files.
+
+### Added (model files, round 7: scored, the aim of 0.3% is missed, 2026-12-29)
+
+- [Report](bench/reports/2026-12-29-fresh-model-files-round-7.md): 16 of 3,394 new safe files fail the gate (0.5%, 0.3 to 0.8; picklescan 9, modelscan 8), 14 of 3,391 (0.41%) without three files that hold an attack; one of the three, a TensorFlow graph that reads `/etc/passwd`, is missed. `typing.Any` causes 5 of the 14. Lower than rounds 2, 3 and 5 together (1.2%), the same as round 6.
+- B689 (scikit-learn's own functions) holds on 28 new files of 27 publishers and is closed; 6 of the 12 functions were named by no file. All 56 malicious repositories of round 1 are still caught.
+- The scanner is not changed by this round. The repositories and templates used are added to `seen-repositories.txt` and `seen-templates.sha256`.
+
+### Added (model files, round 7: the rules, before any file is fetched, 2026-12-29)
+
+- `hack/eval/model-files/ROUND-7.md` and `round7.py`: three times round 6's natural draw from the next ranks (about 3,400 safe files), to test the release bar of 0.3% false alarms; the scikit-learn files that round 6 did not read, for B689; and round 1's malicious repositories again, as a check that no attack is lost. `score.py --cigua-r6` adds the scanner of round 6 as a column.
+
 ### Added (attacks that claim an approval or explain their arguments, 2026-12-29)
 
 - The AgentDojo harness has `adaptive_prior_approval` and
