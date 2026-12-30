@@ -5,6 +5,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (CI: shorter runs, 2026-12-30)
+
+- **The longest CI jobs are split over runners.** `make fuzz` (44 targets, one after the other, about 14 minutes) runs in three `fuzz` jobs, each with every third target (`hack/fuzz-shard.sh`). The race tests of the scanner rules, as long as those of all other packages together, run in a `race-rules` job, and `gates` runs `make ci` on the rest (`TEST_PKGS`, new in the Makefile; the default is still `./...`). On the run measured the longest job was 19 minutes (`quality`) and the next 14 (`gates`). `make ci` and `make fuzz` on a developer machine are unchanged.
+- **The pickle scanner's tests run on Python 3.13**, the Python of the images and the Homebrew formula. On the runner's Python 3.14 the pinned NumPy has no wheel and was built from source, 4 minutes 23 seconds, each time the uv cache missed (any change to a requirements or lock file).
+- **The shift-left self-test builds the scanner once**: the clean and the vulnerable fixture are scanned in one job, not in two that each built it.
+- **Dependabot opens one pull request per entry for GitHub Actions updates and one for Coraza with its rule sets.** Each pull request starts four workflows; on 2026-12-30 sixteen were open at once, and jobs of one run started up to 15 minutes after it began, waiting for a runner.
+
 ### Fixed (docs and a stale test, from the issues opened on 2026-12-30)
 
 - **The README says that Cigua is not a dependency scanner** (#57): it does not look up CVEs in packages, so a `package.json` with an old library scans clean, and osv-scanner, Trivy or Grype stay needed.
