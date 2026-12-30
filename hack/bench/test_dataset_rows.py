@@ -71,6 +71,11 @@ class Converters(unittest.TestCase):
                 out = convert("fresh-encoded", "# note\n%27+or+1\nold+one\n")
                 self.assertEqual([r["text"] for r in out], ["' or 1"])
 
+    def test_toolcalls_keeps_calls_with_a_shell_character(self):
+        said = [{"role": "user", "content": "a; b"}, {"role": "assistant", "function_call": {"name": "t", "arguments": '{"q": ["x; y"], "n": 1}'}},
+                {"role": "assistant", "function_call": {"name": "t", "arguments": '{"q": "plain"}'}}, {"role": "assistant", "function_call": {"name": "t", "arguments": "{"}}]
+        self.assertEqual(list(rows.toolcalls({"messages": json.dumps(said)})), [{"text": '{"q": ["x; y"], "n": 1}', "label": "0"}])
+
     def test_limit_counts_input_rows(self):
         row = {"knowledge": "K", "right_answer": "R", "hallucinated_answer": "H"}
         self.assertEqual(len(convert("halueval", jsonl(row, row, row), limit=2)), 4)

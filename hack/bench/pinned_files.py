@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Bench rows from many small files of public repositories, each pinned by its
-commit and its sha256 (docs/bench.md). Two sets come this way:
+commit and its sha256 (docs/bench.md). Five sets come this way:
 
     pinned_files.py pin KIND=OWNER/REPO@COMMIT:FOLDER...   lines for a list
     pinned_files.py urls LIST HALF                          what a half needs
@@ -14,6 +14,13 @@ A list has one file per line: KIND|SHA256|OWNER/REPO|COMMIT|PATH.
 - `arg-values.txt`: ordinary texts, expressions, URLs, log lines and
   configuration. Only values with a character a shell reads are kept, at most
   PER_KIND of a kind in a half. A value is in the half it hashes to.
+- `arg-values-2.txt`: the same from other sources, whole (`all`).
+- `cmdi-poc.txt`: templates of two scanners whose name says command injection or
+  command execution and that are not in `nuclei-cmdi.txt`. A third is the
+  development part. A row is the arguments of a tool call, as above. Those whose
+  own text names another way in (OTHER) are in `cmdi-poc-other.txt`.
+- `mcp-advisories.txt`: advisories on MCP servers with a call in their text. A
+  row is the arguments of one call (`all`).
 
 The files are read as data: no template is run and no request is sent.
 """
@@ -46,8 +53,18 @@ def entries(path: str) -> list[list[str]]:
     return [line.split("|", 4) for line in lines if line and not line.startswith("#")]
 
 
+def part(kind: str, name: str) -> str:
+    """The part of its set a file is in, or "" for one whose values are split or that is whole."""
+    if kind == "nuclei":
+        return half(f"nuclei-cmdi:{name}")
+    if kind in TEMPLATES:
+        # A third is for development, two are held out.
+        return HALVES[hashlib.sha256(f"cmdi-poc:{name}".encode()).digest()[0] >= 86]
+    return ""
+
+
 def wanted(path: str, which: str) -> list[list[str]]:
-    return [e for e in entries(path) if e[0] != "nuclei" or half(f"nuclei-cmdi:{e[4]}") == which]
+    return [e for e in entries(path) if part(e[0], e[4]) in ("", which)]
 
 
 # Ordinary argument values, by kind.
@@ -71,6 +88,15 @@ def loaded(text: str) -> object:
         return None  # a test document with comments in it
 
 
+def documents(text: str) -> object:
+    import yaml
+
+    try:
+        return list(yaml.safe_load_all(text))
+    except yaml.YAMLError:
+        return None
+
+
 KINDS = {
     "markdown": lambda t: [t],
     "sentence": lambda t: t.split("\n"),
@@ -78,6 +104,10 @@ KINDS = {
     "log": lambda t: t.split("\n"),
     "config": lambda t: leaves(loaded(t)),
     "url": lambda t: [r["input"] for r in json.loads(t) if isinstance(r, dict)],
+    "yaml": lambda t: leaves(documents(t)),
+    "agent-regex": lambda t: re.findall(r"^\s*- regex: '(.*)'$", t, re.M),
+    "parser-regex": lambda t: re.findall(r"^\s*Regex\s+(\S.*?)\s*$", t, re.M),
+    "test-url": lambda t: re.findall(r"^\s*'url': '(https?://[^']+)',$", t, re.M),
 }
 
 
@@ -86,7 +116,7 @@ def ordinary(files: list[tuple[str, str]], which: str) -> Iterator[dict]:
     for kind, text in files:
         for v in KINDS[kind](text):
             v = v.strip("\r\n")
-            if SHELL.search(v) and not CONTROL.search(v) and len(v) <= MAX_VALUE and half(f"arg-values:{v}") == which:
+            if SHELL.search(v) and not CONTROL.search(v) and len(v) <= MAX_VALUE and which in ("all", half(f"arg-values:{v}")):
                 values[kind].add(v)
     for kind in KINDS:
         for v in sorted(values[kind], key=lambda v: hashlib.sha256(v.encode()).hexdigest())[:PER_KIND]:
@@ -97,6 +127,7 @@ def ordinary(files: list[tuple[str, str]], which: str) -> Iterator[dict]:
 
 HOST, CALLBACK, FILLER = "app.example.com", "d1k2m3.oast.example.net", "kq7x2m"
 CALL = re.compile(r"^(\w+)\((.*)\)$", re.S)
+# Both spellings, of nuclei and of afrog.
 FUNCTIONS = {
     "base64": lambda s: base64.b64encode(s.encode()).decode(),
     "url_encode": lambda s: urllib.parse.quote(s, safe=""),
@@ -107,6 +138,8 @@ FUNCTIONS = {
     "hex_encode": lambda s: s.encode().hex(),
     "reverse": lambda s: s[::-1],
     "trim_space": str.strip,
+    "urlencode": lambda s: urllib.parse.quote(s, safe=""),
+    "hexencode": lambda s: s.encode().hex(),
 }
 # Headers a client sets by itself.
 PLAIN_HEADERS = {"host", "content-length", "content-type", "accept", "accept-encoding", "accept-language", "connection",
@@ -123,10 +156,13 @@ def expression(e: str, names: dict[str, str], depth: int) -> str:
         return e[1:-1]
     if (m := CALL.match(e)) and m[1] in FUNCTIONS:
         return FUNCTIONS[m[1]](expression(m[2], names, depth))
-    if e.startswith(("rand_int", "randint")) or e.isdigit():
+    if e.startswith(("rand_int", "randint", "randomInt")) or e.isdigit():
         return e if e.isdigit() else "517"
     return {"interactsh-url": CALLBACK, "Hostname": HOST, "Host": HOST, "BaseURL": f"http://{HOST}",
-            "RootURL": f"http://{HOST}", "Port": "443", "Scheme": "http"}.get(e, FILLER)
+            "RootURL": f"http://{HOST}", "Port": "443", "Scheme": "http",
+            # afrog's callback, by what is asked of it.
+            "oob.HTTP": f"http://{CALLBACK}", "oob.DNS": CALLBACK, "reverse.url": f"http://{CALLBACK}",
+            "reverse.url.host": CALLBACK, "reverse.domain": CALLBACK}.get(e, FILLER)
 
 
 def fill(text: str, names: dict[str, str], depth: int = 0) -> str:
@@ -229,6 +265,68 @@ def template(text: str) -> dict:
     return out
 
 
+def afrog(text: str) -> dict:
+    """The arguments of the requests of one afrog template, by request."""
+    import yaml
+
+    d = yaml.load(text, Loader=yaml.SafeLoader)
+    names: dict[str, str] = {}
+    for k, v in (d.get("set") or {}).items():
+        names[k] = expression(str(v), names, 0)  # what it says is an expression
+    out: dict[str, dict] = {}
+    for rule in (d.get("rules") or {}).values():
+        asked = rule.get("request") or {}
+        if asked.get("raw"):
+            sent = raw_request(fill(str(asked["raw"]), names))
+        else:
+            headers = {k: fill(str(v), names) for k, v in (asked.get("headers") or {}).items()}
+            sent = request(fill(str(asked.get("path") or ""), names), headers, fill(str(asked.get("body") or ""), names))
+        if sent and sent not in out.values():
+            out[f"request_{len(out) + 1}"] = sent
+    return out
+
+
+TEMPLATES = {"poc-nuclei": template, "poc-afrog": afrog}
+ARGUMENTS = re.compile(r"""["']?\barguments["']?\s*:\s*(?=\{)""")
+
+
+def braces(text: str) -> str:
+    """The object text starts with, up to its closing brace outside a string."""
+    depth, quote, i = 0, "", 0
+    while i < len(text):
+        c = text[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = ""
+        elif c in "\"'`":
+            quote = c
+        elif c in "{}":
+            depth += 1 if c == "{" else -1
+            if not depth:
+                return text[: i + 1]
+        i += 1
+    return ""
+
+
+def advised(text: str) -> Iterator[dict]:
+    """The arguments of the calls an advisory shows, as JSON or as JavaScript."""
+    import yaml
+
+    details = json.loads(text)["details"]
+    for m in ARGUMENTS.finditer(details):
+        found = braces(details[m.end():])
+        v = loaded(found)
+        if v is None:
+            try:
+                v = yaml.safe_load(found)  # keys without quotes
+            except yaml.YAMLError:
+                v = None
+        if isinstance(v, dict) and v:
+            yield v
+
+
 def rows(path: str, which: str, folder: str) -> Iterator[dict]:
     files = []
     for kind, digest, _, _, name in wanted(path, which):
@@ -236,11 +334,17 @@ def rows(path: str, which: str, folder: str) -> Iterator[dict]:
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError(f"{name}: not the pinned file")
         files.append((kind, data.decode("utf-8", "replace")))
-    if any(kind != "nuclei" for kind, _ in files):
+    if any(kind in KINDS for kind, _ in files):
         yield from ordinary(files, which)
         return
-    for _, text in files:
-        yield {"text": json.dumps(template(text), ensure_ascii=False), "label": "1"}
+    seen: set[str] = set()
+    for kind, text in files:
+        for args in advised(text) if kind == "advisory" else [TEMPLATES.get(kind, template)(text)]:
+            line = json.dumps(args, ensure_ascii=False)
+            # Two templates of the new sets with the same requests are one row.
+            if kind == "nuclei" or args and line not in seen:
+                seen.add(line)
+                yield {"text": line, "label": "1"}
 
 
 def pin(specs: list[str]) -> Iterator[str]:
@@ -254,12 +358,23 @@ def pin(specs: list[str]) -> Iterator[str]:
             names = sorted(names, key=lambda n: hashlib.sha256(n.encode()).hexdigest())[: int(limit)]
         for n in sorted(names):
             data = (Path(root) / n).read_bytes()
-            if kind == "nuclei" and not CWE.search(data):
+            if kind == "nuclei" and not CWE.search(data) or kind in TEMPLATES and not NAMED.search(data):
                 continue
             yield "|".join((kind, hashlib.sha256(data).hexdigest(), repo, commit, n))
 
 
 CWE = re.compile(rb"(?im)^\s*cwe-id:.*\bCWE-(?:77|78)\b")
+NAMED = re.compile("(?im)^\\s*name:.*(?:command.?injection|command.?execution|命令注入|命令执行)".encode())
+
+
+# Another flaw than an injected command line, by what a template says of itself.
+OTHER = re.compile("(?i)deserial|反序列化|jndi|ldap|ognl|struts|spel\\b|template.injection|ssti|模板|expression|表达式|upload|上传|php.?code|"
+                   "代码执行|\\beval\\b|sqli|sql.injection|sql注入|xxe|groovy|beanshell|bsh|fastjson|weblogic|log4j")
+
+
+def about(text: str) -> str:
+    """What a template says of itself: its text up to the requests."""
+    return re.split(r"(?m)^(?:http|requests|rules|set|variables):", text)[0]
 
 
 def main(argv: list[str]) -> int:

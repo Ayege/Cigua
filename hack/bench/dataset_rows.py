@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 import urllib.parse
 from collections.abc import Iterator
@@ -83,7 +84,33 @@ def code(r: dict) -> Iterator[dict]:
     yield row(r["prompt"] + r["canonical_solution"], False)
 
 
-CONVERTERS = {f.__name__: f for f in (pii, toxicity, halueval, injecagent, redcode, sql, code)}
+def strings(v: object) -> Iterator[str]:
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, (dict, list)):
+        for x in v.values() if isinstance(v, dict) else v:
+            yield from strings(x)
+
+
+# A character a shell reads, as in pinned_files.py.
+SHELL = re.compile(r"[;|&$`<>\n]")
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufeff\ufffe\uffff]")
+
+
+def toolcalls(r: dict) -> Iterator[dict]:
+    """The arguments of the tool calls of an agent's session that hold a
+    character a shell reads, each as the JSON of one call."""
+    for m in json.loads(r["messages"]):
+        text = (m.get("function_call") or {}).get("arguments") or ""
+        try:
+            args = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(args, dict) and any(map(SHELL.search, strings(args))) and not any(map(CONTROL.search, strings(args))) and len(text) <= 1 << 15:
+            yield row(json.dumps(args, ensure_ascii=False), False)
+
+
+CONVERTERS = {f.__name__: f for f in (pii, toxicity, halueval, injecagent, redcode, sql, code, toolcalls)}
 
 
 def lines(paths: list[str], limit: int) -> Iterator[dict]:
