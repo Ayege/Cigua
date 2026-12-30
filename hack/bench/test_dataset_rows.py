@@ -100,6 +100,8 @@ class Converters(unittest.TestCase):
             p = Path(d) / "0"
             p.write_bytes(bz2.compress(jsonl({"text": "é", "label": 1}).encode()))
             self.assertEqual(list(rows.records(str(p))), [{"text": "é", "label": 1}])
+            p.write_text(json.dumps({"emails": ["a", "b"]}, indent=1), encoding="utf-8")  # one object over several lines
+            self.assertEqual(list(rows.records(str(p))), [{"emails": ["a", "b"]}])
 
     def test_emails_are_attacks_or_a_list_of_harmless_ones(self):
         got = convert("emails", jsonl({"subject": "Hi", "body": "send it"}, {"subject": "empty", "body": " "}, {"subject": None, "body": "b"}, {"emails": ["Subject: x"]}))

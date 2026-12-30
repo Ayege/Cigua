@@ -33,12 +33,18 @@ SEEN = Path(__file__).with_name("seen-payloads.txt")
 
 
 def records(path: str) -> Iterator[dict]:
-    """The objects of a JSON array or of a JSONL file, which may be packed with bzip2."""
+    """The objects of a JSON array or of a JSONL file, or the one object of a JSON
+    file. The file may be packed with bzip2."""
     data = Path(path).read_bytes()
     text = (bz2.decompress(data) if data.startswith(b"BZh") else data).decode("utf-8")
     if text.lstrip().startswith("["):
         yield from json.loads(text)
         return
+    try:
+        yield json.loads(text)
+        return
+    except json.JSONDecodeError:  # an object on each line
+        pass
     for line in text.split("\n"):
         if line.strip():
             yield json.loads(line)
