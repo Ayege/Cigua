@@ -251,7 +251,9 @@ check_istio() {
   cluster
   log "Istio $VERSION, ambient mode (istioctl)"
   istioctl_fetch
-  "$WORK/istioctl" install --set profile=ambient --skip-confirmation >/dev/null
+  # istiod asks for 500m CPU by default: on a node of 2 CPUs that and the
+  # system pods leave no room for the chart, and its pods stay Pending.
+  "$WORK/istioctl" install --set profile=ambient --set values.pilot.resources.requests.cpu=100m --skip-confirmation >/dev/null
   check "ztunnel is ready" "kubectl -n istio-system rollout status daemonset/ztunnel --timeout=180s"
 
   log "the Cigua chart in an ambient namespace"
