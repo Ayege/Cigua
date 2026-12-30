@@ -538,13 +538,19 @@ func pyGiven(s string) pyTaint {
 	if !pySays(s) {
 		return 0
 	}
-	if at, _ := pyPlaceOf(s); at != atFree {
-		return yBuilt
+	// A text of many lines is no path; a place among its words is found below.
+	if len(s) <= 1<<10 || !strings.Contains(s, "\n") {
+		if at, _ := pyPlaceOf(s); at != atFree {
+			return yBuilt
+		}
 	}
 	if strings.ContainsAny(s, "/~") {
 		// A place of the system among the words can be cut out.
 		for _, w := range strings.FieldsFunc(s, func(c rune) bool { return c <= ' ' || strings.ContainsRune("'\"`()[]<>=,;|", c) }) {
-			if _, q := pyPlaceOf(w); (w[0] == '/' || w[0] == '~') && (credentialFile(q) || credentialDir(q) || isAccountFile(q) || pySystemDir(q)) {
+			if w[0] != '/' && w[0] != '~' {
+				continue
+			}
+			if _, q := pyPlaceOf(w); credentialFile(q) || credentialDir(q) || isAccountFile(q) || pySystemDir(q) {
 				return yBuilt
 			}
 		}

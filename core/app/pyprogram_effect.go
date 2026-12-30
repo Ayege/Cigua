@@ -358,8 +358,8 @@ func (m *pyMaterial) tokens(toks []pyToken) {
 				m.from = t.s
 			}
 			m.net = m.net || pyKindOf(t.s) == kNet || t.s == "urllib" || t.s == "http"
-			if pyLowNames[t.s] {
-				m.found = t.s
+			if pyLowNames[t.s] || (last == "class" || last == "def" || next.s == "=" && t.s != "system") && pyPowerWords[t.s] {
+				m.found = t.s // by its __name__, or as a key
 			}
 		}
 	}
@@ -447,7 +447,7 @@ func (m *pyMaterial) text(s string, raw bool) {
 // pyNamesPower reports a text that is, or calls, a function that runs commands
 // or code.
 func pyNamesPower(s string) bool {
-	return pyPowerWords[strings.TrimSpace(s)] ||
+	return pyPowerWords[lowerASCII(strings.TrimSpace(s))] ||
 		slices.ContainsFunc(pyPowerTexts, func(w string) bool { return strings.Contains(lowerASCII(s), w) })
 }
 
@@ -677,13 +677,13 @@ func pyStuffed(l string) bool {
 			return true
 		}
 	}
-	for _, w := range pyFileWords {
+	for i, w := range pyStuffedWords {
 		for from := 0; ; {
-			i := strings.IndexByte(l[from:], w[0])
-			if i < 0 {
+			next := strings.IndexByte(l[from:], w[0])
+			if next < 0 {
 				break
 			}
-			from += i + 1
+			from += next + 1
 			at, n := from, 1
 			for n < len(w) && at < len(l) {
 				if l[at] == w[n] {
@@ -695,7 +695,8 @@ func pyStuffed(l string) bool {
 				}
 				n++
 			}
-			if n == len(w) {
+			// A function is named whole in many a text: that is pyNamesPower's.
+			if n == len(w) && (i < pyFileWords || at-from+1 == 2*len(w)-1) {
 				return true
 			}
 		}
@@ -703,8 +704,11 @@ func pyStuffed(l string) bool {
 	return false
 }
 
-// pyFileWords are the files of accounts and keys, by name.
-var pyFileWords = strings.Fields("passwd gshadow sudoers id_rsa id_ed25519 authorized_keys")
+// pyStuffedWords are the files of accounts and keys, by name, the first
+// pyFileWords of them, and functions and modules that run commands.
+var pyStuffedWords = strings.Fields("passwd gshadow sudoers id_rsa id_ed25519 authorized_keys system popen subprocess builtins __import__")
+
+const pyFileWords = 6
 
 // pyReadable reports bytes that are text.
 func pyReadable(b []byte) bool {

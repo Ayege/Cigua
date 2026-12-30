@@ -53,7 +53,7 @@ func (p pyReading) harmless() bool {
 
 // pyBudget is the work the reader may spend on a program of n bytes: each
 // expression, statement and joined value costs one.
-func pyBudget(n int) int { return 1<<19 + 48*n }
+func pyBudget(n int) int { return 1<<18 + 24*n }
 
 const (
 	maxPyDepth = 400 // calls and expressions inside one another

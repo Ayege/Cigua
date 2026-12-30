@@ -194,6 +194,35 @@ func TestInspectHidesHarmlessPrograms(t *testing.T) {
 	}
 }
 
+// What a program was only noted for is recorded with a score no profile acts on
+// by default, though the reader of commands is not shown the program.
+func TestInspectRecordsNotes(t *testing.T) {
+	const noted = "import requests\ndef f():\n    requests.post('https://example.org/x', data='union')\n"
+	for name, tc := range map[string]struct {
+		program string
+		score   float64
+	}{
+		"nothing": {calmProgram, 0},
+		"noted":   {noted, noteScore},
+		"harm":    {noted + harmProgram, codeSafetyScore},
+	} {
+		uc := &InspectContent{Detectors: &BuiltinDetectors{}, Clock: &stepClock{}}
+		c := domain.Content{Direction: domain.DirectionToolCall, Body: []byte(`{"code":` + jsonText(tc.program) + `}`)}
+		score := 0.0
+		for _, o := range uc.runSelected(t.Context(), domain.Profile{}, c, []ports.DetectorRef{{Name: DetectorCodeSafety}}) {
+			for _, d := range o.result.Detections {
+				score = max(score, d.Score)
+			}
+		}
+		if score != tc.score {
+			t.Errorf("%s: score %v, want %v", name, score, tc.score)
+		}
+	}
+	if floor := (domain.SessionPolicy{}).WithDefaults().Floor; noteScore >= floor || noteScore >= DefaultReportFloor {
+		t.Errorf("a note at %v counts in a session from %v", noteScore, floor)
+	}
+}
+
 func TestProgramNamesAreFolded(t *testing.T) {
 	for k := range programArgs {
 		if normKey(k) != k {

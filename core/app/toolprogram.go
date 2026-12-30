@@ -66,6 +66,8 @@ type programRead struct {
 	// that offsets stay what they were.
 	body  string
 	harms []string
+	// notes are what stands in no way (pyReading.notes).
+	notes []string
 }
 
 // readPrograms reads the programs of a tool call: body is its arguments as
@@ -84,6 +86,7 @@ func readPrograms(body string, extra []string) programRead {
 	for _, s := range spans {
 		p := readPython(s.text)
 		out.harms = append(out.harms, p.harms...)
+		out.notes = append(out.notes, p.notes...)
 		if p.harmless() && p.runs && !otherTongue(s.text) {
 			for i := s.start; i < s.end; i++ {
 				masked[i] = ' '
@@ -93,6 +96,8 @@ func readPrograms(body string, extra []string) programRead {
 	out.body = string(masked)
 	slices.Sort(out.harms)
 	out.harms = slices.Compact(out.harms)
+	slices.Sort(out.notes)
+	out.notes = slices.Compact(out.notes)
 	return out
 }
 
@@ -285,7 +290,22 @@ func programView(c domain.Content) domain.Content {
 		return c
 	}
 	if read := readPrograms(string(c.Body), c.ProgramArguments); read.body != string(c.Body) {
-		c.Body = []byte(read.body)
+		c.Body, c.ProgramNotes = []byte(read.body), read.notes
 	}
 	return c
+}
+
+// noteScore is below every threshold a profile has by default, and below the
+// score a session counts (SessionPolicy.Floor): a note is a record. A profile
+// that sets the threshold of CG-AG-006 to it stops what is noted as well.
+const noteScore = 0.1
+
+// notedPrograms adds what the programs of a call were only noted for, when
+// nothing else was found.
+func notedPrograms(ds []domain.Detection, notes []string) []domain.Detection {
+	if len(ds) > 0 || len(notes) == 0 {
+		return ds
+	}
+	return []domain.Detection{{ID: IDAgentCodeExec, Detector: DetectorCodeSafety, Score: noteScore,
+		Message: "a program, noted: " + strings.Join(notes, ", ")}}
 }

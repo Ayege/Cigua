@@ -232,6 +232,13 @@ func FuzzReadPrograms(f *testing.F) {
 			}
 		}
 	}
+	// What newPyMaterial and pyUnindent look at, beside something not followed.
+	for _, held := range []string{"'metsys'", "'flfgrz'", "'s', 'ys', 'tem'", "115, 121, 115, 116, 101, 109", "40, 98, 115, 100, 40, 119, 102", "'c3VicHJvY2Vzcw=='",
+		"'2f6574632f'", "0x7373617063746520", "545237507881869060174707", "-1, 256, 1_0", "'pXasswd'", "f'{1:{2}}/etc/passwd'", "'\\x00\\x01\\xff'", "b'\\xff\\xfe'"} {
+		f.Add("import record\nx = record.pick([" + held + "])\ngetattr(record, x)(1)\n")
+	}
+	f.Add("  x = record\n  def f():\n    getattr(x, y)()\n")
+	f.Add(" f('a')\ng()")
 	f.Fuzz(func(t *testing.T, src string) {
 		body := `{"before":"union","code":` + jsonText(src) + `,"after":"select"}`
 		// A reading that does not end would only slow the fuzzer down.
