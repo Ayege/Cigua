@@ -11,6 +11,9 @@ import (
 // a route, a token issuer, a tool name) is capped where it enters a record,
 // so it can neither flood the record nor forge a line of it.
 const (
+	// MaxLibraryVersion bounds the attack library version read from a
+	// campaign report: the CRD's bound on status.libraryVersion.
+	MaxLibraryVersion = 64
 	// MaxFieldBytes bounds one request value.
 	MaxFieldBytes = 256
 	// MaxTextBytes bounds a text that joins several values: a decision
@@ -132,7 +135,7 @@ func (f Finding) Capped() Finding {
 // names to MaxFieldBytes, reasons and flow hits to MaxTextBytes each.
 func (e DecisionEvent) Capped() DecisionEvent {
 	for _, p := range []*string{&e.RequestID, &e.Session, &e.Agent, &e.Route, &e.Profile, &e.DecisionID, &e.Server, &e.Tool,
-		&e.Actor, &e.Detector, &e.GrantID, &e.ApprovalID, &e.Control, &e.FlowMode, &e.FlowMatch, &e.Provenance,
+		&e.Actor, &e.DecidedBy, &e.Detector, &e.GrantID, &e.ApprovalID, &e.Control, &e.FlowMode, &e.FlowMatch, &e.Provenance,
 		&e.ProvenanceError, &e.CoverageStatus, &e.ArgsDigest, &e.ParentAgent, &e.ParentSession, &e.RootSession, &e.A2ADelegatedBy} {
 		*p = CapField(*p)
 	}

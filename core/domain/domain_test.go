@@ -198,3 +198,13 @@ func TestPinnedByDigest(t *testing.T) {
 		}
 	}
 }
+
+// A sweep over attacks only says nothing about false alarms, so it
+// recommends no threshold: the lowest would win on recall alone.
+func TestSweepWithoutBenignSamples(t *testing.T) {
+	sw := Sweep{MaxFPR: 0.01, Points: []ThresholdPoint{{Threshold: 0.05, DetectionScore: DetectionScore{TP: 10, Recall: 1}}}}
+	sw.Recommend()
+	if sw.Found {
+		t.Errorf("recommended %+v without a benign sample", sw.Recommended)
+	}
+}

@@ -187,7 +187,7 @@ func a2aListedRefs(m map[string]any) []domain.A2ARef {
 // in the exchange m names in direction d.
 func (e *Engine) a2aCaller(m Meta, d domain.Direction) app.A2ACaller {
 	pol, ok := e.agentPolicy(m.Agent)
-	return app.A2ACaller{Agent: m.Agent, Session: m.Session, PerSession: ok && pol.A2ABinding == domain.A2ABindSession,
+	return app.A2ACaller{Agent: m.Agent, Session: m.Session, PerSession: ok && pol.A2ABinding == domain.A2ABindSession, Lineage: m.Lineage,
 		Exchange: domain.Content{RequestID: m.RequestID, Direction: d, Protocol: domain.ProtocolA2A,
 			Attributes: map[string]string{app.AttrAgent: m.Agent, app.AttrSession: m.Session, "route": m.Route, "server": m.Peer}, UntrustedInputs: m.Untrusted}}
 }
@@ -195,7 +195,7 @@ func (e *Engine) a2aCaller(m Meta, d domain.Direction) app.A2ACaller {
 // bindA2A claims the A2A ids an exchange names for its caller and blocks
 // it when one of them, or of the ids it lists (checked, not bound), belongs
 // to another identity (or, bound per session, another session) whose
-// AgentPolicy does not list the caller as a delegate, when a per-session
+// AgentPolicy does not let the caller use it as a delegate, when a per-session
 // caller has no verified session, or when the check cannot be made (fail
 // closed, ADR-0040).
 func (e *Engine) bindA2A(ctx context.Context, m Meta, refs, listed []domain.A2ARef, d domain.Direction, out *Outcome) {
@@ -204,7 +204,7 @@ func (e *Engine) bindA2A(ctx context.Context, m Meta, refs, listed []domain.A2AR
 	}
 	c := e.a2aCaller(m, d)
 	unverified := c.PerSession && !m.SessionSource.Verified()
-	var others []domain.A2ABinding
+	var others []app.A2ARefused
 	var err error
 	if !unverified {
 		if others, err = e.A2A.Check(ctx, c, listed); err == nil && len(others) == 0 {
@@ -223,6 +223,9 @@ func (e *Engine) bindA2A(ctx context.Context, m Meta, refs, listed []domain.A2AR
 		reason = fmt.Sprintf("A2A %s %q belongs to another agent identity", o.Ref.Kind, domain.CapField(o.Ref.ID))
 		if c.PerSession {
 			reason += " or session"
+		}
+		if o.Delegate != "" {
+			reason += ", and " + o.Delegate
 		}
 	default:
 		return

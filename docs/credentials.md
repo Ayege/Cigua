@@ -25,8 +25,8 @@ agent ──(SVID only)──► guard ──mTLS──► cigua-broker ──�
 > checks its own `grants` list, not AgentPolicy grants (task grants, 17.5,
 > apply to tool calls in the guard); mint audit is a JSON-lines stream per
 > replica. The in-cluster path (Envoy, guard, broker over mTLS, Kubernetes
-> Secret) runs in `hack/e2e/phase17-containment.sh`, by hand and not in CI
-> (B290).
+> Secret) runs in `hack/e2e/phase17-containment.sh`, nightly in the `e2e`
+> workflow's `containment` job.
 
 ## Rules the broker enforces
 
@@ -155,7 +155,7 @@ become U+FFFD (B174).
 ## Deployment
 
 ```sh
-helm upgrade --install cigua deploy/helm/cigua --set broker.enabled=true -f broker-values.yaml
+helm upgrade --install cigua deploy/helm/cigua --reuse-values --set broker.enabled=true -f broker-values.yaml
 ```
 
 - Its own Deployment and service account; no detectors run in its pods.

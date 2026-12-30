@@ -3,6 +3,8 @@ package httpapi
 import (
 	"net/http"
 	"time"
+
+	"github.com/ayege/cigua/internal/httpjson"
 )
 
 // DeploymentStatus is how the guard is deployed (GET /v1/status,
@@ -27,6 +29,10 @@ type DeploymentStatus struct {
 	RequireAgentPolicy bool   `json:"require_agent_policy"`
 	ResponseInspection bool   `json:"response_inspection"`
 	BrokerEnabled      bool   `json:"broker_enabled"`
+	// ApprovalDecidedBy: an approval decision takes decided_by. The API
+	// sets it; a client reads it before it relies on the field, since a
+	// guard without it ignores the field.
+	ApprovalDecidedBy bool `json:"approval_decided_by"`
 }
 
 // ExtprocStatus is how ext_proc trusts its peer (ADR-0042, ADR-0043).
@@ -88,9 +94,9 @@ const ReasonDraining = "draining"
 func (a *API) readyz(w http.ResponseWriter, _ *http.Request) {
 	select {
 	case <-a.Draining:
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not_ready", "reason": ReasonDraining})
+		httpjson.Write(w, http.StatusServiceUnavailable, map[string]string{"status": "not_ready", "reason": ReasonDraining})
 	default:
-		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+		httpjson.Write(w, http.StatusOK, map[string]string{"status": "ready"})
 	}
 }
 
@@ -100,7 +106,7 @@ func (a *API) readyz(w http.ResponseWriter, _ *http.Request) {
 func (a *API) statusAuth(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if len(a.principals()) == 0 {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "the deployment status needs a query key (CIGUA_QUERY_KEYS) or an approver key"})
+			httpjson.Write(w, http.StatusUnauthorized, map[string]any{"error": "the deployment status needs a query key (CIGUA_QUERY_KEYS) or an approver key"})
 			return
 		}
 		r, ok := a.authenticated(w, r)
@@ -108,7 +114,7 @@ func (a *API) statusAuth(h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		if p, _ := principalOf(r); !p.Query && !p.Approver {
-			writeJSON(w, http.StatusForbidden, map[string]any{"error": "the deployment status needs a query key (CIGUA_QUERY_KEYS) or an approver key"})
+			httpjson.Write(w, http.StatusForbidden, map[string]any{"error": "the deployment status needs a query key (CIGUA_QUERY_KEYS) or an approver key"})
 			return
 		}
 		h(w, r)
@@ -117,8 +123,9 @@ func (a *API) statusAuth(h http.HandlerFunc) http.HandlerFunc {
 
 func (a *API) status(w http.ResponseWriter, _ *http.Request) {
 	s := a.Status()
+	s.ApprovalDecidedBy = true
 	if s.Policy.Bundles == nil {
 		s.Policy.Bundles = []PolicyBundleStatus{}
 	}
-	writeJSON(w, http.StatusOK, s)
+	httpjson.Write(w, http.StatusOK, s)
 }

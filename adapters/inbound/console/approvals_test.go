@@ -2,6 +2,7 @@ package console
 
 import (
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -87,9 +88,10 @@ func TestApprovalCardDecidesInOneScreen(t *testing.T) {
 	for _, want := range []string{
 		`<p class="sub">1 call waits for a person. The next expires in 1m.</p>`,
 		`1 call expires in under 5 minutes.</strong>`, `href="#ap-ap-1"`, `class="appr urgent"`,
-		`title="spiffe://x/a">a</a>`, `<span class="tag">Not classified</span>`,
-		// deny needs a reason; approve does not
-		`name="reason" maxlength="500" required`, `formnovalidate class="btn btn-primary">Approve once</button>`,
+		`title="spiffe://x/a">a</a>`, `<span class="status t-warn">Unclassified; treated as privileged by the guard</span>`,
+		// deny needs a reason; approve does not, and a tool no class names
+		// is reviewed first, as the guard treats it as privileged
+		`name="reason" maxlength="500" required`, `formnovalidate class="btn btn-primary">Review and approve</button>`,
 		`class="btn btn-danger">Deny</button>`,
 		`<summary>Technical details</summary>`, `aria-current="page">All waiting</a>`,
 	} {
@@ -145,6 +147,33 @@ func TestFilterBarCountAgreesWithTotal(t *testing.T) {
 	} {
 		if got := c.bar.Count(); got != c.want {
 			t.Errorf("Count() = %q, want %q", got, c.want)
+		}
+	}
+}
+
+// A guard that records decided_by leaves no tag in the reason: the person is
+// that field, the key stays visible beside it, the reason is shown as written
+// even when it looks like a tag, and search and export keep the name.
+func TestDecidedByNamesThePerson(t *testing.T) {
+	now := time.Now()
+	a := domain.Approval{ID: "a1", Status: domain.ApprovalApproved, Agent: "spiffe://x/ns/a/bot-1", Server: "billing", Tool: "refund",
+		Approver: "console", DecidedBy: "carol", Reason: "[console:root] ok", Decided: now}
+	v := BuildApprovals([]domain.Approval{a})
+	if d := FilterApprovals(v, url.Values{}, nil, "carol", now).Decisions[0]; d.Who != "carol" || d.Key != "console" || d.Why != "[console:root] ok" {
+		t.Fatalf("decision = %+v", d)
+	}
+	for _, q := range []url.Values{{"q": {"carol"}}, {"approver": {"me"}}} {
+		if got := FilterApprovals(v, q, nil, "carol", now); len(got.Decisions) != 1 {
+			t.Errorf("%v: %d decisions", q, len(got.Decisions))
+		}
+	}
+	for _, tb := range v.Tables() {
+		i := slices.Index(tb.Header, "decided_by")
+		if i < 0 {
+			t.Fatalf("%s: no decided_by column: %v", tb.Name, tb.Header)
+		}
+		if tb.Name == "decided" && tb.Rows[0][i] != "carol" {
+			t.Errorf("decided_by = %q", tb.Rows[0][i])
 		}
 	}
 }

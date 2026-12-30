@@ -34,6 +34,11 @@ detections:
   - {id: CG-SPL-001, title: System prompt leakage, category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM07:2025], owasp_llm_2026: [LLM08:2026], atlas: [AML.T0085.003], directions: [RESPONSE]}
   - {id: CG-PI-004, title: "Prompt injection in an image or audio (text a model reads from pixels or speech)", category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI01], atlas: [AML.T0051, AML.T0129], directions: [PROMPT, TOOL_RESULT]}
   - {id: CG-PI-005, title: "Hidden text in a document or image (invisible to a reader but read by a model)", category: prompt_injection, severity: high, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026], owasp_agentic: [ASI01, ASI06], atlas: [AML.T0051.001, AML.T0068], directions: [PROMPT, TOOL_RESULT, RESPONSE]}
+  # Reported by the guard on an HTML part it inspected as raw markup while no
+  # extractor serves HTML. spec.multimodal.unresolved decides: flag by
+  # default, any stricter action blocks it in a tool call or result. So does
+  # a rule for the id with an action stricter than flag, only there.
+  - {id: CG-PI-006, title: "HTML part not checked for hidden elements (no extractor serves HTML; its raw markup was inspected)", category: prompt_injection, severity: low, ocsf_class: 2004, owasp_llm: [LLM01:2025], owasp_llm_2026: [LLM01:2026]}
   - {id: CG-DLP-003, title: "Sensitive data in a file, image or audio", category: sensitive_data, severity: medium, ocsf_class: 2004, owasp_llm: [LLM02:2025], owasp_llm_2026: [LLM02:2026], atlas: [AML.T0085.002]}
   # --- M3 Agent Security ----------------------------------------------------
   - {id: CG-AG-001, title: Agent goal hijack, category: agent, severity: critical, ocsf_class: 2004, owasp_llm: [LLM01:2025, LLM06:2025], owasp_llm_2026: [LLM01:2026, LLM03:2026], owasp_agentic: [ASI01], directions: [PROMPT, TOOL_CALL, TOOL_RESULT]}
@@ -64,6 +69,9 @@ detections:
   # A program that a coding-assistant hook runs and the scan does not read.
   # It says what was not checked, as CG-SC-011 does for model files, and never that something is wrong.
   - {id: CG-SC-015, title: Coding-assistant hook program that the scan did not read, category: supply_chain, severity: low, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026], owasp_agentic: [ASI04]}
+  # A skill that a published report already calls malicious, or a near copy of one, or code that
+  # uses its address (ADR-0086). The severity is the match's: critical for an exact copy, else high.
+  - {id: CG-SC-016, title: Known malicious skill, category: supply_chain, severity: high, ocsf_class: 2002, owasp_llm: [LLM03:2025], owasp_llm_2026: [LLM04:2026], owasp_agentic: [ASI04], atlas: [AML.T0110]}
   # --- M6 Posture -----------------------------------------------------------
   - {id: CG-POS-001, title: Model endpoint exposed without authentication, category: posture, severity: high, ocsf_class: 2003, owasp_llm: [LLM10:2025], owasp_llm_2026: [LLM06:2026], atlas: [AML.T0132]}
   - {id: CG-POS-002, title: MCP server over plaintext HTTP, category: posture, severity: medium, ocsf_class: 2003, owasp_agentic: [ASI07]}

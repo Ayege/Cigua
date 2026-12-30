@@ -1,7 +1,7 @@
 # AI packages Cigua tracks for known vulnerabilities and malicious releases
 # (CG-POS-012 / CG-POS-013). `cigua intel sync` always refreshes advisories
 # for these, and the filesystem inventory reports them from requirements,
-# pyproject, lock and package.json files. Every package an MCP server config
+# pyproject, lock, package.json and go.mod files. Every package an MCP server config
 # launches (npx, uvx, pipx, ...) is tracked too, watchlisted or not.
 #
 # General application dependencies are out of scope: use osv-scanner, Trivy or
@@ -24,6 +24,14 @@ pypi:
   - smolagents
   - openai-agents
   - pydantic-ai
+  - claude-agent-sdk
+  - google-adk
+  - langchain-openai
+  - langchain-anthropic
+  - langchain-ollama
+  - langchain-huggingface
+  - langchain-chroma
+  - langchain-text-splitters
   # MCP
   - mcp
   - fastmcp
@@ -38,6 +46,7 @@ pypi:
   - transformers
   - huggingface-hub
   - safetensors
+  - scikit-learn
   - torch
   - tensorflow
   - keras
@@ -64,6 +73,9 @@ pypi:
 npm:
   - "@modelcontextprotocol/sdk"
   - "@modelcontextprotocol/inspector"
+  - "@modelcontextprotocol/server"
+  - "@modelcontextprotocol/client"
+  - "@modelcontextprotocol/node"
   - mcp-remote
   - fastmcp
   - langchain
@@ -74,8 +86,19 @@ npm:
   - ai
   - openai
   - "@anthropic-ai/sdk"
+  - "@anthropic-ai/claude-agent-sdk"
   - "@google/genai"
   - "@openai/agents"
   - "@mastra/core"
   - ollama
   - chromadb
+# A later major version of a module (.../v3) is found by the name here.
+go:
+  - github.com/modelcontextprotocol/go-sdk
+  - github.com/mark3labs/mcp-go
+  - github.com/anthropics/anthropic-sdk-go
+  - github.com/openai/openai-go
+  - github.com/sashabaranov/go-openai
+  - github.com/tmc/langchaingo
+  - github.com/ollama/ollama
+  - google.golang.org/genai

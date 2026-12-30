@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"strconv"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/ayege/cigua/core/domain"
@@ -45,6 +44,10 @@ const (
 	// call. The ml-detectors NLI pipeline reads less than this anyway: the
 	// head of the context that fits beside a response window in 512 tokens.
 	GroundingBytes = WindowBytes
+	// QueryBytes is the longest query sent with one detector call, its head.
+	// A question is short, and every window carries it. Bedrock reads 1,000
+	// characters of it, at most 4,000 bytes.
+	QueryBytes = 8 << 10
 	// AttributeBytes is the longest attribute value sent with one detector
 	// call: a longer one goes as its head (capAttributes). Every
 	// window carries the attributes, so a long value, such as a model or
@@ -105,8 +108,8 @@ func deadlineFactor(n int) int {
 	return min(maxDeadlineFactor, (n+step-1)/step)
 }
 
-// capGrounding cuts the grounding context of c to its first GroundingBytes,
-// on a UTF-8 boundary, and then sets AttrGroundingTruncated to the full
+// capGrounding cuts the query of c to QueryBytes and its grounding context
+// to its first GroundingBytes, each on a UTF-8 boundary, and then sets AttrGroundingTruncated to the full
 // length; a value of the attribute that c already holds is dropped. The
 // attributes are copied before a change: detectors share them.
 //
@@ -114,6 +117,7 @@ func deadlineFactor(n int) int {
 // cut short supports fewer responses, so a grounding check flags more, not
 // less (ADR-0015 amendment).
 func capGrounding(c domain.Content) domain.Content {
+	c.Query = domain.CutUTF8(c.Query, QueryBytes)
 	_, claimed := c.Attributes[AttrGroundingTruncated]
 	cut := len(c.Grounding) > GroundingBytes
 	if !cut && !claimed {
@@ -166,7 +170,7 @@ var errWindowFailed = errors.New("a window failed")
 // inspection is not reported as a clean result, but the detections of the
 // other windows are returned with the error. Coverage gaps (ADR-0046) merge
 // too: skipped ranges move to body offsets, and an id left unchecked in any
-// window is unchecked.
+// window is unchecked. An id is checked when every window says so.
 func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c domain.Content, normalize bool) (ports.DetectResult, error) {
 	c = capAttributes(capGrounding(c))
 	bounds := windowBounds(c.Body)
@@ -174,26 +178,14 @@ func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c 
 		return detectNormalized(ctx, r, name, c, normalize)
 	}
 	results := make([]ports.DetectResult, len(bounds))
-	errs := make([]error, len(bounds))
-	sem := make(chan struct{}, windowParallel)
-	var wg sync.WaitGroup
-	for i, b := range bounds {
-		wg.Add(1)
-		go func(i int, b [2]int) {
-			defer wg.Done()
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				errs[i] = ctx.Err()
-				return
-			}
-			w := c
-			w.Body = c.Body[b[0]:b[1]]
-			results[i], errs[i] = detectNormalized(ctx, r, name, w, normalize)
-		}(i, b)
-	}
-	wg.Wait()
+	// A window that did not start before the deadline failed.
+	errs := forEachUntil(ctx, len(bounds), windowParallel, stopOnDone, func(i int) (err error) {
+		w := c
+		w.Body = c.Body[bounds[i][0]:bounds[i][1]]
+		w.Origins = originsWithin(c.Origins, bounds[i][0], bounds[i][1])
+		results[i], err = detectNormalized(ctx, r, name, w, normalize)
+		return err
+	})
 	var out ports.DetectResult
 	var failed error
 	idx := map[domain.DetectionID]int{}
@@ -205,6 +197,11 @@ func detectWindowed(ctx context.Context, r ports.DetectorRunner, name string, c 
 			continue
 		}
 		out.Unchecked = unionIDs(out.Unchecked, res.Unchecked)
+		if i == 0 {
+			out.Checked = res.Checked
+		} else {
+			out.Checked = commonIDs(out.Checked, res.Checked)
+		}
 		out.Uninspected = append(out.Uninspected, shiftUninspected(res.Uninspected, bounds[i][0])...)
 		for _, d := range res.Detections {
 			for j := range d.Spans {

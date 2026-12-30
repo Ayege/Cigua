@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	trendGood  = domain.DetectionScore{ID: "CG-PI-001", TP: 95, FN: 5, F1: 0.95, Recall: 0.95, FPR: 0.005}
-	trendBelow = domain.DetectionScore{ID: "CG-TOX-001", TP: 60, FN: 40, F1: 0.7, Recall: 0.6, FPR: 0.02}
+	trendGood  = domain.DetectionScore{ID: "CG-PI-001", TP: 95, FN: 5, FP: 1, TN: 199, F1: 0.95, Recall: 0.95, FPR: 0.005}
+	trendBelow = domain.DetectionScore{ID: "CG-TOX-001", TP: 60, FN: 40, FP: 2, TN: 98, F1: 0.7, Recall: 0.6, FPR: 0.02}
 	trendDay   = time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
 )
 

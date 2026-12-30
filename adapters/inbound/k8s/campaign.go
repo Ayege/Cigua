@@ -274,7 +274,7 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 		if rep, err := parseReport(r.report); err == nil {
 			history = recordRun(history, v1alpha1.CampaignRun{Finished: metav1.NewTime(r.finished), Generation: c.Generation,
 				RiskScore: min(max(*rep.Risk, 0), 100), Passed: *rep.Passed, Attempted: rep.Attempted, Succeeded: rep.Succeeded,
-				Errored: rep.Errored, LibraryVersion: domain.CapFieldN(rep.Library, maxLibraryVersion)})
+				Errored: rep.Errored, LibraryVersion: domain.CapFieldN(rep.Library, domain.MaxLibraryVersion)})
 		}
 	}
 	cond := metav1.Condition{Type: lastRunCondition, ObservedGeneration: c.Generation}
@@ -285,7 +285,7 @@ func (r *RedTeamCampaignReconciler) observeRuns(ctx context.Context, c *v1alpha1
 	} else {
 		c.Status.RiskScore, c.Status.Passed = rep.Risk, rep.Passed
 		c.Status.Attempted, c.Status.Succeeded, c.Status.Errored = rep.Attempted, rep.Succeeded, rep.Errored
-		c.Status.LibraryVersion = domain.CapFieldN(rep.Library, maxLibraryVersion)
+		c.Status.LibraryVersion = domain.CapFieldN(rep.Library, domain.MaxLibraryVersion)
 		cond.Status, cond.Reason = metav1.ConditionTrue, "Reported"
 		if !*rep.Passed {
 			cond.Status, cond.Reason, cond.Message = metav1.ConditionFalse, "GateFailed", fmt.Sprintf("risk score %d failed the gate", *rep.Risk)
@@ -313,9 +313,6 @@ type campaignReport struct {
 	Library   string   `json:"library_version"`
 	Reasons   []string `json:"reasons"`
 }
-
-// maxLibraryVersion is the CRD's bound on status.libraryVersion.
-const maxLibraryVersion = 64
 
 // parseReport reads a run's report. Valid JSON without a risk score or a
 // verdict ({} or null) is no report, not a failed gate with risk 0.

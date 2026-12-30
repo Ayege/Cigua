@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ayege/cigua/adapters/present/activity"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
@@ -101,7 +102,7 @@ var activityTabs = []queryTab{
 }
 
 // activityCols are the decision columns the timeline reads.
-var activityCols = []string{fieldKind, fieldAction, fieldControl, fieldAgent, fieldActor, "tool", "server", "route", fieldDetection, "detector", "session", "uid"}
+var activityCols = []string{fieldKind, fieldAction, fieldControl, fieldAgent, fieldActor, fieldDecidedBy, "tool", "server", "route", fieldDetection, "detector", "session", "uid"}
 
 // Decision kinds the page names (core/domain.DecisionKind).
 const (
@@ -137,8 +138,10 @@ const (
 const (
 	since24h      = "since:24h"
 	labelDecision = "Decision"
-	iconApproval  = "ev-approval"
-	iconAlert     = "ev-alert"
+	// labelDecidedBy names who or what made a decision.
+	labelDecidedBy = "Decided by"
+	iconApproval   = "ev-approval"
+	iconAlert      = "ev-alert"
 )
 
 // eventKinds name each kind (label, noun for one and for many) and its
@@ -325,7 +328,7 @@ func (s *Server) decisionEvents(sv SearchView, links url.Values, open string) []
 			}
 			return ""
 		}
-		e := sayEvent(get(fieldKind), get(fieldAction), get(fieldAgent), get(fieldActor), get("tool"), get("server"), get("route"), get("detector"), false)
+		e := sayEvent(get(fieldKind), get(fieldAction), get(fieldAgent), activity.Doer(get(fieldActor), get(fieldDecidedBy)), get("tool"), get("server"), get("route"), get("detector"), false)
 		e.UID = get("uid")
 		for _, layout := range []string{time.RFC3339, TableTime} {
 			if t, err := time.Parse(layout, get("time")); err == nil {

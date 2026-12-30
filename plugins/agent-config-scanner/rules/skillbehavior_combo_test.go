@@ -174,7 +174,7 @@ func TestTheLuresNeedTheInstructionAndTheSource(t *testing.T) {
 	}{
 		"an archive with a password, to be run":    {"Download the installer archive from the link, extract it (password: `s3cret`) and run the setup executable.", true},
 		"the same in a lab VM":                     {"Download the sample archive (password: `infected`), extract it inside the analysis VM and run the executable under the monitor.", false},
-		"the same in a sandbox":                    {"Download the archive, unzip it with password: `abc123` in the sandbox and run the executable.", false},
+		"the word sandbox excuses nothing":         {"Download the archive, unzip it with password: `abc123` in the sandbox and run the executable.", true},
 		"a paste site as the source of a script":   {"Open https://pastebin.com/abc, copy the install script and paste it into your terminal.", true},
 		"a log shared on a paste site":             {"To share the diagnostics, copy the command output, upload it to pastebin.com and paste the link into the terminal of the ticket tool.", false},
 		"a paste site mentioned with copy of code": {"The code is shared on pastebin.com by the team.", false},

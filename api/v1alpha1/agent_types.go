@@ -19,6 +19,13 @@ type ToolClass struct {
 	// +kubebuilder:validation:items:MaxLength=256
 	// +kubebuilder:validation:items:MinLength=1
 	WritesTo []string `json:"writesTo,omitempty"`
+	// ProgramArguments names the arguments that hold a program the tool
+	// runs, beside the usual names (code, source, cell_source). What a
+	// Python program in them does is judged, not its form (ADR-0089).
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=256
+	// +kubebuilder:validation:items:MinLength=1
+	ProgramArguments []string `json:"programArguments,omitempty"`
 }
 
 // FlowControl configures information-flow control (ADR-0016, Phase 17.10).

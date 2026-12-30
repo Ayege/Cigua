@@ -69,7 +69,7 @@ from disk. Indexed fields are answered from in-memory postings.
 **Decisions:**
 - Indexed: `kind`, `action`, `control`, `agent`, `session`, `route`, `tool`,
   `server`, `class`, `detection`, `coverage`, `untrusted`, `off_plan`,
-  `actor`, `detector`, `direction`, `flow_mode`, `flow_match`,
+  `actor`, `decided_by`, `detector`, `direction`, `flow_mode`, `flow_match`,
   `provenance`, `provenance_error`, `session_source`, `parent_source`,
   `parent_agent`, `parent_session`, `root_session`, `a2a_delegated_by`.
 - Not indexed: `live_action`, `protocol`, `profile`, `tainted_name`,
@@ -131,6 +131,9 @@ Defined once in `catalog/views.yaml`:
 - `blocked-tool-calls`
 - `kill-switch`
 - `playbook-runs`: response playbook runs, dry runs and rate-limited triggers (Phase 18.6)
+- `a2a-delegated`: A2A contexts and tasks used by a delegate of their owner
+  in the last seven days (ADR-0048). No alert rule watches it by default; add
+  one that names the view to be told ([alerts](#alerts-and-suppressions))
 - `shadow-disagreements`: a shadow detector would have decided differently (ADR-0035)
 - `bench-regressions`: a scheduled Bench check failed its gate (ADR-0035)
 - `scan-failures`: a scan the worker was asked for did not complete (B519)
@@ -263,6 +266,15 @@ cigua suppressions list
 cigua suppressions remove ID
 cigua alerts                     # rules and when each last fired
 ```
+
+Every `cigua` command that sends a key to an API (`findings`, `decisions`,
+`suppressions`, `alerts`, `feedback`, `approvals`, `agent quarantine`,
+`release` and `grant`, `coverage --scan-api`, `ui`) takes an `https` URL, or
+`http` to a loopback host. It refuses `http` to any other host, because the
+key would cross the network in clear text, and it never follows a redirect.
+Where the network encrypts for you (a service mesh with mTLS), set
+`CIGUA_ALLOW_INSECURE_HTTP=1` to allow `http`; the Helm chart sets it for the
+console, which reaches the guard and the store at their Services.
 
 | Route | Access |
 |---|---|

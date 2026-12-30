@@ -46,7 +46,7 @@ PLUGIN_KIND_INVENTORY_SOURCE: PluginKind
 PLUGIN_KIND_EXTRACTOR: PluginKind
 
 class DetectRequest(_message.Message):
-    __slots__ = ("request_id", "direction", "protocol", "content", "grounding_context", "attributes", "reads_coverage")
+    __slots__ = ("request_id", "direction", "protocol", "content", "grounding_context", "attributes", "reads_coverage", "query")
     class AttributesEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -61,6 +61,7 @@ class DetectRequest(_message.Message):
     GROUNDING_CONTEXT_FIELD_NUMBER: _ClassVar[int]
     ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
     READS_COVERAGE_FIELD_NUMBER: _ClassVar[int]
+    QUERY_FIELD_NUMBER: _ClassVar[int]
     request_id: str
     direction: Direction
     protocol: Protocol
@@ -68,7 +69,8 @@ class DetectRequest(_message.Message):
     grounding_context: bytes
     attributes: _containers.ScalarMap[str, str]
     reads_coverage: bool
-    def __init__(self, request_id: _Optional[str] = ..., direction: _Optional[_Union[Direction, str]] = ..., protocol: _Optional[_Union[Protocol, str]] = ..., content: _Optional[bytes] = ..., grounding_context: _Optional[bytes] = ..., attributes: _Optional[_Mapping[str, str]] = ..., reads_coverage: bool = ...) -> None: ...
+    query: bytes
+    def __init__(self, request_id: _Optional[str] = ..., direction: _Optional[_Union[Direction, str]] = ..., protocol: _Optional[_Union[Protocol, str]] = ..., content: _Optional[bytes] = ..., grounding_context: _Optional[bytes] = ..., attributes: _Optional[_Mapping[str, str]] = ..., reads_coverage: bool = ..., query: _Optional[bytes] = ...) -> None: ...
 
 class Span(_message.Message):
     __slots__ = ("start", "end")

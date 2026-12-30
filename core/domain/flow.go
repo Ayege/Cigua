@@ -27,6 +27,10 @@ type ToolClass struct {
 	// location becomes an untrusted value of the session (ADR-0016
 	// amendment 5).
 	WritesTo []string
+	// ProgramArguments names the arguments that hold a program the tool runs,
+	// beside the usual names (code, source): what the program does is judged,
+	// not its form (ADR-0089).
+	ProgramArguments []string
 }
 
 // Flow modes.
@@ -45,6 +49,10 @@ const (
 	ProvUser      Provenance = "user"      // authenticated principal input
 	ProvModel     Provenance = "model"     // model output and assistant history: never explains a value
 	ProvUntrusted Provenance = "untrusted" // tool results, retrieval, files, other agents, extracted media
+	// ProvUnknown is a prompt that holds text whose author the request does not
+	// say. Flow control reads it as user input; a prompt-injection finding in it
+	// counts as one in untrusted content (ADR-0088).
+	ProvUnknown Provenance = "unknown"
 )
 
 // Flow match modes (ADR-0016 amendment, ADR-0040).
@@ -73,7 +81,7 @@ const (
 // mean.
 type Origin struct {
 	Start, End int
-	Kind       string // OriginModel or OriginDefinition
+	Kind       string // OriginModel, OriginDefinition or OriginUnknown
 }
 
 // modelRoles are the roles of model-written history across APIs (OpenAI,
@@ -94,6 +102,9 @@ const (
 	// Its values taint arguments (tool poisoning) but reading it does not
 	// make the session untrusted: every request with tools carries one.
 	OriginDefinition = "definition"
+	// OriginUnknown is prompt text whose author the request does not say: a
+	// body in no known format, or a role the guard does not know.
+	OriginUnknown = "unknown"
 )
 
 // ProvenanceKey names one agent session's flow state.
@@ -114,6 +125,10 @@ const (
 	LabelExplains
 	// LabelDefinition: seen in a tool definition.
 	LabelDefinition
+	// LabelFlagged marks a session that read content a detector reported as a
+	// prompt injection (ADR-0088). It carries no values, is always recorded
+	// after LabelUntrusted, and is not agent-wide (ProvenanceView.AgentLive).
+	LabelFlagged
 )
 
 // ProvenanceRecord is the values seen in one piece of content, under one
@@ -121,6 +136,10 @@ const (
 type ProvenanceRecord struct {
 	Label  ProvenanceLabel
 	Values []ValueHash
+	// Sources say where values came from, for the explanation of a held
+	// call. No decision reads them: a store keeps the first source of a
+	// value, up to MaxSources per session and label.
+	Sources []SourcedValues
 }
 
 // ProvenanceView is a session's flow state as a store reports it.
@@ -133,8 +152,13 @@ type ProvenanceView struct {
 	// Labels holds, for each looked-up hash seen under a live label, those
 	// labels. A hash never seen is absent.
 	Labels map[ValueHash]ProvenanceLabel
+	// Sources holds, for a looked-up hash seen in untrusted content or a
+	// tool definition, where it was first seen, when that was kept.
+	Sources map[ValueHash]ContentSource
+	// Flagged are the sources whose findings marked the session.
+	Flagged []ContentSource
 	// AgentLive has the labels live in any session of the key's agent, this
-	// one included: a session the store has never seen (Live 0) still learns
+	// one included, but for LabelFlagged: a session the store has never seen (Live 0) still learns
 	// that its agent read untrusted content elsewhere (ADR-0044).
 	AgentLive ProvenanceLabel
 }

@@ -43,6 +43,9 @@
           },
           "type": "array"
         },
+        "flagged": {
+          "type": "boolean"
+        },
         "match": {
           "type": "string"
         },
@@ -98,6 +101,7 @@
       "required": [
         "class",
         "destinations",
+        "flagged",
         "match",
         "mode",
         "off_allowlist",

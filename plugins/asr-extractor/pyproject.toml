@@ -3,7 +3,7 @@ name = "cigua-asr-extractor"
 version = "0.1.0"
 description = "Cigua Extractor plugin: audio transcription via faster-whisper (CTranslate2), with an audio-seconds budget checked before decoding"
 requires-python = ">=3.12,<3.14"
-license = "AGPL-3.0-only"
+license = "Apache-2.0"
 dependencies = [
   "cigua-sdk",
   "faster-whisper==1.2.1",

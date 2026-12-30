@@ -58,7 +58,12 @@ func explainStatus(d DetectorDetail, t domain.QualityTarget, snap Snapshot) []st
 			}
 		}
 		got := misses(t, domain.DetectionScore{F1: r.F1, Recall: r.Recall, FPR: r.FPR})
-		if len(got) == 0 { // the numbers meet it: another version's scorecard, or a direction nothing handles
+		// The rate of an attack-only suite comes from another one, which
+		// the reason names.
+		borrowed := slices.ContainsFunc(d.Scores, func(s ScoreRow) bool {
+			return s.NoNegatives && s.Suite == r.Suite && s.Detector == r.Detector
+		})
+		if len(got) == 0 || borrowed { // the numbers meet it: another version's scorecard, or a direction nothing handles
 			why = append(why, fmt.Sprintf("Below its target with %s on %s: %s.", r.Detector, r.Suite, r.Reason))
 			break
 		}

@@ -35,6 +35,9 @@ type Format string
 // keyFunctionCall is the OpenAI function-call key and Responses item type.
 const keyFunctionCall = "function_call"
 
+// keyToolUse holds a Bedrock Converse tool call.
+const keyToolUse = "toolUse"
+
 // keyDocument is a document block type (Anthropic, Bedrock Converse) and
 // a Cohere citation source's type and field.
 const keyDocument = "document"
@@ -121,8 +124,14 @@ type segment struct {
 	ofPart int
 	// origin is a fact for information-flow control, not part of the
 	// grouping: domain.OriginModel for assistant history in a request,
-	// domain.OriginDefinition for tool definitions.
+	// domain.OriginDefinition for tool definitions, domain.OriginUnknown for
+	// a prompt's text whose author the request does not name.
 	origin string
+	// answer marks text of the result member of one JSON-RPC reply, not of
+	// an error, a batch or a message the server started.
+	answer bool
+	// result is the call a tool result answers, when its text says.
+	result callRef
 }
 
 // toolCall is a tool invocation found in traffic.
@@ -140,17 +149,28 @@ type claim struct {
 
 // parsed is a decoded message.
 type parsed struct {
-	format   Format
-	doc      any
-	segments []segment
-	calls    []toolCall
-	model    string
-	stream   bool
-	rpcID    any  // JSON-RPC id for error replies
-	batch    bool // JSON-RPC batch: the error reply is an array
-	rpcIDs   []any
-	usageIn  int
-	usageOut int
+	// result is the call the walk is inside the result of, names the tools
+	// of the document's call ids (read once, when first needed), and
+	// sensitive the text of the calls' arguments that detectors reported as
+	// sensitive data.
+	result       callRef
+	names        map[string]string
+	sensitive    []string
+	sensitiveAll bool
+	format       Format
+	doc          any
+	segments     []segment
+	calls        []toolCall
+	model        string
+	stream       bool
+	rpcID        any  // JSON-RPC id for error replies
+	batch        bool // JSON-RPC batch: the error reply is an array
+	rpcIDs       []any
+	usageIn      int
+	usageOut     int
+	// usageCacheRead and usageCacheWrite are the tokens of usageIn read
+	// from and written to the provider's prompt cache.
+	usageCacheRead, usageCacheWrite int
 	// a2aRefs are the A2A contexts and tasks the document names;
 	// a2aListed those a ListTasks reply lists, checked but not bound.
 	a2aRefs, a2aListed []domain.A2ARef
@@ -166,11 +186,17 @@ type parsed struct {
 	// turned into text by the extractor pre-pass (ADR-0014) and inspected
 	// like any other text; remote references are never fetched (SEC-05).
 	parts []domain.Part
+	// unread says, by part index, why the guard could not read the markup
+	// of an HTML part whole (readMarkup).
+	unread map[int]string
 
 	claimed map[claim]bool
 	skip    map[uintptr]bool // containers already turned into one segment
 	// origin is the origin of the strings being walked (walkOpts.origin).
 	origin string
+	// answer is set while the result of one JSON-RPC reply is walked
+	// (segment.answer).
+	answer bool
 	// argsErr is set when a call's arguments string repeats a key or nests
 	// too deeply (ambiguousArgs): the message is refused.
 	argsErr error
@@ -498,7 +524,7 @@ var protocolKeys = func() map[string]string {
 	}
 	for _, k := range []string{"params", "name", "arguments", "input", "args", "result", "error",
 		"messages", "message", "content", "contents", "parts", "text", "tools", "tool_calls",
-		"function", keyFunctionCall, "functionCall", "toolUse", "custom", "output", "choices",
+		roleFunction, keyFunctionCall, "functionCall", keyToolUse, "custom", "output", "choices",
 		"delta", "system", "prompt", "instructions", "action", "operation", "candidates"} {
 		add(k)
 	}
@@ -667,16 +693,19 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 	}
 	b, mt, isBlob := decodeBlob(s, mediaType != "")
 	if !isBlob {
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin})
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, set: set, origin: p.origin, answer: p.answer, result: p.result})
 		return
 	}
-	if !p.addDecoded(dir, role, cmp.Or(mt, mediaType), b) && (len(b) == 0 || len(s) < blobMin && !knownFormat(b)) {
+	if mt == "" || mt[0] == ';' {
+		mt = mediaType + mt // a data: URL that names no type, perhaps a charset
+	}
+	if !p.addDecoded(dir, role, mt, b) && (len(b) == 0 || len(s) < blobMin && !knownFormat(b)) {
 		// Decoding as base64 does not prove a payload: a string that does
 		// not decode (a data: URL whose payload is not base64), or a short
 		// one whose bytes are neither text nor a format a sniffer knows, is
 		// inspected as written too. The guard cannot tell text from
 		// payload there, so nothing is written back.
-		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin})
+		p.segments = append(p.segments, segment{dir: dir, role: role, text: s, origin: p.origin, answer: p.answer, result: p.result})
 	}
 }
 
@@ -687,11 +716,7 @@ func (p *parsed) leafTyped(s string, dir domain.Direction, role, mediaType strin
 // in the text it reads: only an extractor that parses HTML tells hidden text
 // from visible (CG-PI-005).
 func markup(data []byte, mediaType string) bool {
-	switch app.SniffMediaType(data, mediaType) {
-	case "text/html", "application/xhtml+xml":
-		return true
-	}
-	return false
+	return domain.IsHTML(app.SniffMediaType(data, mediaType))
 }
 
 // knownFormat reports bytes a content sniffer recognizes as a binary file
@@ -703,20 +728,31 @@ func knownFormat(b []byte) bool {
 }
 
 // addDecoded adds decoded bytes and reports whether they are text (UTF-8).
+// mediaType is the declared type, with its parameters.
 // Text is inspected as text, anything else is a part for the extractors,
 // and text under a binary media type, or in a binary format a sniffer
 // knows, is both, so a label neither hides text from the detectors nor
 // keeps a document (an SVG, an ASCII PDF, an image with long text chunks)
 // from its extractor. HTML (markup) is both too: its hidden
-// elements are an extractor's to find. Bytes that are UTF-16 or UTF-32 text as
+// elements are an extractor's to find, and readMarkup says whether the
+// detectors read all of it without one. Bytes that are UTF-16 or UTF-32 text as
 // wideText reads them are a part whose text is inspected decoded;
 // they are not reported as text, so the callers that read bytes of no known
 // format as written still do. Decoded bytes cannot be written back in
 // place: no setter, so a redaction of them becomes a block.
 func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data []byte) bool {
-	text := isText(data)
-	part := !text || binaryMedia(mediaType) || knownFormat(data) || markup(data, mediaType)
-	seg := segment{dir: dir, role: role, text: string(data), origin: p.origin}
+	declared, _, _ := strings.Cut(mediaType, ";")
+	declared = strings.TrimSpace(declared)
+	text, html := isText(data), markup(data, mediaType)
+	part := !text || binaryMedia(declared) || knownFormat(data) || html
+	seg := segment{dir: dir, role: role, text: string(data), origin: p.origin, result: p.result}
+	unread := ""
+	if html {
+		var asRead string
+		if asRead, unread = readMarkup(data, mediaType); text && unread == "" {
+			seg.text = asRead
+		}
+	}
 	if part {
 		seg.ofPart = len(p.parts) + 1 // the part added below
 	}
@@ -731,7 +767,13 @@ func (p *parsed) addDecoded(dir domain.Direction, role, mediaType string, data [
 		if len(data) == 0 {
 			data = nil // nothing to extract: unresolved ("empty part")
 		}
-		p.addPart(domain.Part{Direction: dir, Role: role, MediaType: mediaType, Data: data})
+		if unread != "" {
+			if p.unread == nil {
+				p.unread = map[int]string{}
+			}
+			p.unread[len(p.parts)] = unread
+		}
+		p.addPart(domain.Part{Direction: dir, Role: role, MediaType: declared, Data: data, Read: html && unread == ""})
 	}
 	return text
 }
@@ -758,7 +800,7 @@ const blobMin = 512
 
 // decodeBlob recognizes data: URLs and base64 payloads: long ones anywhere,
 // any length when typed (a sibling field declares a media type). It returns
-// the decoded bytes and the media type of a data: URL.
+// the decoded bytes and the media type of a data: URL, with its parameters.
 func decodeBlob(s string, typed bool) (data []byte, mediaType string, isBlob bool) {
 	payload := s
 	if strings.HasPrefix(s, "data:") {
@@ -767,7 +809,6 @@ func decodeBlob(s string, typed bool) (data []byte, mediaType string, isBlob boo
 			return nil, "", false // textual data: URL, inspected as is
 		}
 		mediaType = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(head, "data:"), ";base64"))
-		mediaType, _, _ = strings.Cut(mediaType, ";")
 		payload = rest
 	} else if (!typed && len(s) < blobMin) || len(s) < 8 || strings.ContainsAny(s, " \t") {
 		return nil, "", false
@@ -860,6 +901,15 @@ func converseType(kind, format string) string {
 		return "application/octet-stream"
 	}
 	return kind + "/" + format
+}
+
+// resourceContents reports MCP resource contents ({uri, mimeType, blob} or
+// {uri, mimeType, text}): the content is there, and the uri every such
+// object must carry only names it. A link without content stays a reference.
+func resourceContents(m map[string]any) bool {
+	blob, _ := str(m["blob"])
+	text, _ := str(m["text"])
+	return strings.TrimSpace(blob) != "" || strings.TrimSpace(text) != ""
 }
 
 // isRef reports a remote reference value.
@@ -1000,9 +1050,24 @@ type walkOpts struct {
 	media     bool
 	mediaType string
 	mediaKind domain.PartKind
-	// origin is set below assistant history (domain.OriginModel) and inside
-	// tool definitions (domain.OriginDefinition).
+	// origin is set below assistant history (domain.OriginModel), inside
+	// tool definitions (domain.OriginDefinition) and where no message with a
+	// known role names the author (domain.OriginUnknown).
 	origin string
+	// schema is set inside the JSON Schema of a tool definition, where the
+	// type names (schemaTypes) are not text.
+	schema bool
+}
+
+// schemaKeys hold the JSON Schema of a tool's arguments or result.
+var schemaKeys = map[string]bool{"inputSchema": true, "input_schema": true, "parameters": true, "outputSchema": true}
+
+// schemaTypes are the values JSON Schema gives the keyword type. A tool
+// definition repeats them for every argument; read as text beside the
+// description, they lower a classifier's score for an instruction hidden in it.
+// Any other value of type is inspected.
+var schemaTypes = map[string]bool{
+	"string": true, "number": true, "integer": true, "boolean": true, "object": true, "array": true, "null": true,
 }
 
 // walk adds a segment for every unclaimed string under v.
@@ -1019,8 +1084,8 @@ func (p *parsed) walk(v any, dir domain.Direction, role string, o walkOpts) {
 
 // walkIn is walk with the key under which v sits (media part detection).
 func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, parentKey string) {
-	prev := p.origin
-	defer func() { p.origin = prev }()
+	prev, prevResult := p.origin, p.result
+	defer func() { p.origin, p.result = prev, prevResult }()
 	p.origin = o.origin
 	switch t := v.(type) {
 	case map[string]any:
@@ -1028,6 +1093,7 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 		if p.skip[ptr] {
 			return
 		}
+		p.enterResult(t, parentKey)
 		media, mediaType, mediaKind := mediaContext(t, parentKey)
 		if o.media {
 			media = true
@@ -1054,20 +1120,24 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				// explains a value.
 				dir, role, o.origin = domain.DirectionPrompt, "", domain.OriginModel
 			case hasRole && (r == "system" || r == "developer") && !o.authored:
-				dir, role = domain.DirectionPrompt, roleSystem
+				dir, role, o.origin = domain.DirectionPrompt, roleSystem, ""
 			case hasRole:
 				// user, assistant history, any role the guard does not
 				// know and a system role below another author: untrusted
 				// prompt content. Assistant history is the model's own
-				// text: an origin fact, so it never explains a value.
+				// text: an origin fact, so it never explains a value. A
+				// role inside another author's message is that author's text.
 				dir, role = domain.DirectionPrompt, ""
-				if domain.IsModelRole(r) {
-					o.origin = domain.OriginModel
+				if origin := roleOrigin(r); !o.authored || origin == domain.OriginModel {
+					o.origin = origin
 				}
 			}
 			o.authored = o.authored || hasRole
 		}
 		p.origin = o.origin
+		if o.schema {
+			p.claimRequired(t)
+		}
 		keys := make([]string, 0, len(t))
 		for k := range t {
 			keys = append(keys, k)
@@ -1079,15 +1149,16 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				co := o
 				co.media, co.mediaType, co.mediaKind = media && (o.media || k == "source"), mediaType, mediaKind
 				co.strict = o.strict || o.result
+				co.schema = o.schema || schemaKeys[k]
 				p.walkIn(t[k], dir, role, co, k)
 				continue
 			}
 			c := claim{ptr, k}
-			if p.isClaimed(c) || (!o.strict && isConstant(k, s)) {
+			if p.isClaimed(c) || (!o.strict && isConstant(k, s)) || (o.schema && k == "type" && schemaTypes[s]) {
 				continue
 			}
 			p.claimSlot(c)
-			if media && refKeys[k] && isRef(s) {
+			if media && refKeys[k] && isRef(s) && (k != "uri" || p.format != FormatMCP || !resourceContents(t)) {
 				// A remote image or file: never fetched, so unresolved. The
 				// URL itself is still inspected as text. With no declared
 				// type, the block names its kind: a remote image_url is an
@@ -1102,7 +1173,11 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				p.leafTyped(s, dir, role, mediaType, func(v string) { t[k] = v })
 				continue
 			}
+			if o.origin == domain.OriginUnknown && isSetting(k, s) {
+				p.origin = ""
+			}
 			p.leaf(s, dir, role, func(v string) { t[k] = v })
+			p.origin = o.origin
 		}
 	case []any:
 		if len(t) == 0 {
@@ -1119,11 +1194,24 @@ func (p *parsed) walkIn(v any, dir domain.Direction, role string, o walkOpts, pa
 				continue
 			}
 			c := claim{ptr, strconv.Itoa(i)}
-			if p.isClaimed(c) {
+			if p.isClaimed(c) || (o.schema && parentKey == "type" && schemaTypes[s]) {
 				continue
 			}
 			p.claimSlot(c)
 			p.leaf(s, dir, role, func(v string) { t[i] = v })
+		}
+	}
+}
+
+// claimRequired leaves out the entries of a schema's required list that repeat
+// the name of one of its properties: like the type names, they are not text. An
+// entry that names no property is inspected.
+func (p *parsed) claimRequired(schema map[string]any) {
+	names, _ := schema["required"].([]any)
+	props := obj(schema["properties"])
+	for i, n := range names {
+		if s, ok := str(n); ok && props[s] != nil {
+			p.claimSlot(claim{ptrOf(names), strconv.Itoa(i)})
 		}
 	}
 }
@@ -1258,7 +1346,7 @@ func (p *parsed) findCalls(v any) {
 			return
 		}
 		handled := map[string]bool{}
-		for _, k := range []string{"function", keyFunctionCall, "functionCall", "toolUse", "custom"} {
+		for _, k := range []string{roleFunction, keyFunctionCall, "functionCall", keyToolUse, "custom"} {
 			fn := obj(t[k])
 			name, ok := str(fn["name"])
 			if !ok || name == "" {
@@ -1424,7 +1512,7 @@ func parseDoc(f Format, doc any) (*parsed, error) {
 // claims JSON-RPC is refused: its tool call would be read as generic JSON.
 // Nothing is written back, so a redaction blocks.
 func jsonLines(body []byte, lines [][]byte) (*parsed, error) {
-	p := &parsed{format: FormatJSON, segments: []segment{{dir: domain.DirectionPrompt, text: string(body)}}}
+	p := &parsed{format: FormatJSON, segments: []segment{{dir: domain.DirectionPrompt, text: string(body), origin: domain.OriginUnknown}}}
 	for _, line := range lines {
 		doc, err := decodeJSON(line)
 		if err != nil {
@@ -1455,6 +1543,9 @@ func (p *parsed) requestDoc(doc any) {
 		p.providerState(root)
 	}
 	req := walkOpts{request: true, strict: strictFormat(f)}
+	if authorless(f, root) {
+		req.origin = domain.OriginUnknown
+	}
 	switch f {
 	case FormatMCP, FormatA2A:
 		dir := domain.DirectionToolCall
@@ -1732,7 +1823,9 @@ func (p *parsed) responseDoc(doc any) {
 		}
 		// Results, errors and server-to-client requests (sampling,
 		// elicitation) are all content the agent will read.
+		p.answer = !isBatch && root["method"] == nil && root["error"] == nil && root["result"] != nil
 		p.walk(doc, dir, "", walkOpts{strict: true})
+		p.answer = false
 		return
 	}
 	p.addReasoning(doc)
@@ -1750,6 +1843,33 @@ func (p *parsed) responseDoc(doc any) {
 	}
 	p.hostedResults(doc)
 	p.walkRoot(doc, domain.DirectionResponse, "", walkOpts{strict: strictFormat(p.format)})
+}
+
+// listingMethods are the MCP requests a client makes before any tool runs, whose
+// answer is what the server says of itself: the handshake of either protocol
+// generation, its tool list, and a ping. The lists of prompts and resources are
+// not here: their names and descriptions can come from other people's content.
+var listingMethods = map[string]bool{"initialize": true, "server/discover": true, "tools/list": true, "ping": true}
+
+// mcpListing reports a request that is one message with one of listingMethods.
+// The request decides, never the shape of the reply: a server could give the
+// result of a tool call the shape of a handshake.
+func mcpListing(doc any) bool {
+	method, _ := str(obj(doc)["method"])
+	return listingMethods[method]
+}
+
+// answersDefine makes the answer to a listing request a definition for flow
+// control: a tool call that reuses a value of it is still held, but it does not
+// mark the session as having read untrusted content. Every MCP client starts
+// with these requests, so otherwise no session would be clean. An error, a
+// notification or a request in the same reply keeps its label.
+func (p *parsed) answersDefine() {
+	for i := range p.segments {
+		if s := &p.segments[i]; s.answer && s.dir == domain.DirectionToolResult && s.source == "" && s.ofPart == 0 {
+			s.origin = domain.OriginDefinition
+		}
+	}
 }
 
 // hostedResultFields are the fields that hold what a tool returned, by the
@@ -1819,9 +1939,11 @@ func (p *parsed) hostedResults(v any) {
 }
 
 func (p *parsed) addUsage(u map[string]any) {
-	in, out := usageOf(u)
-	p.usageIn += in
-	p.usageOut += out
+	n := usageOf(u)
+	p.usageIn += n.in
+	p.usageOut += n.out
+	p.usageCacheRead += n.cacheRead
+	p.usageCacheWrite += n.cacheWrite
 }
 
 // usageFields name the token counts of a usage object, whatever the
@@ -1829,34 +1951,59 @@ func (p *parsed) addUsage(u map[string]any) {
 // and the cost: prompt-cache reads and writes, which Anthropic and
 // Bedrock report beside the input instead of in it, Gemini's thinking and
 // tool-use prompt tokens, and Ollama's counts, which sit at the root of its
-// reply. Counts that are part of another are not listed: Gemini's
-// cachedContentTokenCount (in promptTokenCount), OpenAI's cached and
-// reasoning tokens (in prompt_tokens and completion_tokens).
-var usageFields = struct{ in, out []string }{
+// reply. Counts that are part of another are not listed in in and out:
+// Gemini's cachedContentTokenCount (in promptTokenCount), OpenAI's cached and
+// reasoning tokens (in prompt_tokens and completion_tokens). The cache reads
+// among them are named apart (cachedUsage), for their price.
+var usageFields = struct{ in, out, cacheRead, cacheWrite []string }{
 	in: []string{"prompt_tokens", "input_tokens", "promptTokenCount", "inputTokens", "inputTokenCount",
-		"cache_creation_input_tokens", "cache_read_input_tokens", // Anthropic
-		"cacheReadInputTokens", "cacheWriteInputTokens", "cacheReadInputTokenCount", "cacheWriteInputTokenCount", // Bedrock
 		"toolUsePromptTokenCount", "prompt_eval_count"}, // Gemini, Ollama
 	out: []string{"completion_tokens", "output_tokens", "candidatesTokenCount", "outputTokens", "outputTokenCount",
 		"thoughtsTokenCount", "eval_count"}, // Gemini, Ollama
+	// Beside the input, so counted into it too: Anthropic, then Bedrock.
+	cacheRead:  []string{"cache_read_input_tokens", "cacheReadInputTokens", "cacheReadInputTokenCount"},
+	cacheWrite: []string{"cache_creation_input_tokens", "cacheWriteInputTokens", "cacheWriteInputTokenCount"},
 }
 
+// cachedUsage is the cache reads a usage object counts inside its input:
+// OpenAI's Chat Completions and Responses details, and Gemini.
+func cachedUsage(u map[string]any) int {
+	return tokensOf(obj(u["prompt_tokens_details"])["cached_tokens"]) +
+		tokensOf(obj(u["input_tokens_details"])["cached_tokens"]) +
+		tokensOf(u["cachedContentTokenCount"])
+}
+
+// tokenUsage is the token counts of a message: in every input token,
+// cacheRead and cacheWrite those among them of the provider's prompt cache.
+type tokenUsage struct{ in, out, cacheRead, cacheWrite int }
+
 // usageOf reads the token counts of a usage object (usageFields).
-func usageOf(u map[string]any) (in, out int) {
+func usageOf(u map[string]any) tokenUsage {
 	if u == nil {
-		return 0, 0
+		return tokenUsage{}
 	}
-	for _, k := range usageFields.in {
-		in += intOf(u[k])
+	sum := func(keys []string) (n int) {
+		for _, k := range keys {
+			n += tokensOf(u[k])
+		}
+		return n
 	}
-	for _, k := range usageFields.out {
-		out += intOf(u[k])
-	}
-	if in == 0 && out == 0 {
+	read, write := sum(usageFields.cacheRead), sum(usageFields.cacheWrite)
+	// A read reported both beside and inside the input is one read.
+	n := tokenUsage{in: sum(usageFields.in) + read + write, out: sum(usageFields.out), cacheRead: max(read, cachedUsage(u)), cacheWrite: write}
+	if n.in == 0 && n.out == 0 {
 		return usageOf(obj(u["tokens"])) // Cohere v2: usage.tokens.{input,output}_tokens
 	}
-	return in, out
+	return n
 }
+
+// maxTokens bounds one count an upstream reports, far past any message's, so
+// that a sum of them cannot overflow.
+const maxTokens = 1 << 40
+
+// tokensOf is a token count an upstream reports, between 0 and maxTokens: a
+// count below zero would lower a counter, which stops the process.
+func tokensOf(v any) int { return min(max(intOf(v), 0), maxTokens) }
 
 func intOf(v any) int {
 	switch n := v.(type) {
@@ -2199,8 +2346,9 @@ func (s *stream) finish() (*parsed, error) {
 // same tokens again (running totals, a final summary, invocation metrics),
 // so adding them up would count a token more than once.
 func (s *stream) usage(u map[string]any) {
-	in, out := usageOf(u)
-	s.p.usageIn, s.p.usageOut = max(s.p.usageIn, in), max(s.p.usageOut, out)
+	n := usageOf(u)
+	s.p.usageIn, s.p.usageOut = max(s.p.usageIn, n.in), max(s.p.usageOut, n.out)
+	s.p.usageCacheRead, s.p.usageCacheWrite = max(s.p.usageCacheRead, n.cacheRead), max(s.p.usageCacheWrite, n.cacheWrite)
 }
 
 func (s *stream) dir() domain.Direction {
@@ -2295,7 +2443,7 @@ func (s *stream) event(ev any) {
 	// contentBlockStart; its input arrives as string fragments in
 	// contentBlockDelta, both keyed by contentBlockIndex.
 	if cbs := obj(m["contentBlockStart"]); cbs != nil {
-		if tu := obj(obj(cbs["start"])["toolUse"]); tu != nil {
+		if tu := obj(obj(cbs["start"])[keyToolUse]); tu != nil {
 			sc := s.call("bedrock/" + strconv.Itoa(intOf(cbs["contentBlockIndex"])))
 			sc.name, _ = str(tu["name"])
 			p.skipTree(cbs["start"])
@@ -2305,7 +2453,7 @@ func (s *stream) event(ev any) {
 		d := obj(cbd["delta"])
 		// The block key is built only for a tool use or reasoning delta, not
 		// for each text delta.
-		if tu, rc := obj(d["toolUse"]), obj(d["reasoningContent"]); tu != nil || rc != nil {
+		if tu, rc := obj(d[keyToolUse]), obj(d["reasoningContent"]); tu != nil || rc != nil {
 			block := "bedrock/" + strconv.Itoa(intOf(cbd["contentBlockIndex"]))
 			if in, ok := str(tu["input"]); ok {
 				s.call(block).args.WriteString(in)

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 
 	"github.com/ayege/cigua/core/domain"
 	"github.com/ayege/cigua/core/ports"
@@ -36,43 +35,56 @@ func (uc *ExtractParts) Extract(ctx context.Context, pol domain.MultimodalPolicy
 		n = 4
 	}
 	out := make([]domain.Extraction, len(parts))
-	sem := make(chan struct{}, n)
-	var wg sync.WaitGroup
+	type job struct {
+		i    int // the part's index
+		name string
+		part domain.Part
+	}
+	var jobs []job
 	for i, p := range parts {
-		name, why := uc.route(&p, lim, refs)
+		name, why, unserved := uc.route(&p, lim, refs)
 		if why != "" {
 			out[i] = unresolved(p, why)
+			out[i].Unserved, out[i].Failed = unserved, name != ""
 			continue
 		}
-		wg.Go(func() {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			out[i] = uc.run(ctx, lim, name, p)
-		})
+		jobs = append(jobs, job{i, name, p})
 	}
-	wg.Wait()
+	// A part whose extractor fails is unresolved; the others still run, and
+	// run gives up on its own when the context ends.
+	ForEach(len(jobs), n, func(k int) {
+		j := jobs[k]
+		out[j.i] = uc.run(ctx, lim, j.name, j.part)
+	})
 	return out
 }
 
 // route sniffs the media type and picks an extractor, or says why the part
-// cannot be extracted.
-func (uc *ExtractParts) route(p *domain.Part, lim domain.MultimodalLimits, refs []ports.ExtractorRef) (name, why string) {
+// cannot be extracted. unserved is domain.Extraction.Unserved: an extractor
+// that lists no media types is down or has not described itself yet, so
+// whether it serves the part is not known; it is named beside why.
+func (uc *ExtractParts) route(p *domain.Part, lim domain.MultimodalLimits, refs []ports.ExtractorRef) (name, why string, unserved bool) {
 	switch {
 	case p.Data == nil && p.Ref != "":
-		return "", "remote reference not fetched"
+		return "", "remote reference not fetched", false
 	case p.Data == nil:
-		return "", "empty part"
+		return "", "empty part", false
 	case int64(len(p.Data)) > lim.MaxBytes:
-		return "", fmt.Sprintf("part of %d bytes exceeds the %d byte budget", len(p.Data), lim.MaxBytes)
+		return "", fmt.Sprintf("part of %d bytes exceeds the %d byte budget", len(p.Data), lim.MaxBytes), false
 	}
 	p.MediaType = SniffMediaType(p.Data, p.MediaType)
 	if uc.Extractors == nil {
-		return "", "no extractor configured"
+		return "", "no extractor configured", true
 	}
 	if name = pickExtractor(refs, p.MediaType); name == "" {
-		return "", "no extractor for " + p.MediaType
+		for _, r := range refs {
+			if len(r.MediaTypes) == 0 {
+				return r.Name, "no extractor for " + p.MediaType + " (" + r.Name + " has not answered yet)", false
+			}
+		}
+		return "", "no extractor for " + p.MediaType, true
 	}
-	return name, ""
+	return name, "", false
 }
 
 // run calls one extractor with the per-part timeout.
@@ -97,7 +109,9 @@ func (uc *ExtractParts) run(ctx context.Context, lim domain.MultimodalLimits, na
 		r.err = cctx.Err()
 	}
 	if r.err != nil {
-		return unresolved(p, "extractor "+name+": "+r.err.Error())
+		ex := unresolved(p, "extractor "+name+": "+r.err.Error())
+		ex.Failed = true
+		return ex
 	}
 	ex := r.ex
 	p.Data = nil

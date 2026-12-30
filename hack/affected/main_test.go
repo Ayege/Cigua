@@ -73,7 +73,7 @@ func TestBuildNestedModule(t *testing.T) {
 	}
 	var inModule bool
 	for _, s := range p.steps("", nil) {
-		inModule = inModule || s.dir == "plugins/coraza" && strings.Join(s.argv, " ") == "go test -race ./..."
+		inModule = inModule || s.dir == "plugins/coraza" && strings.Join(s.argv, " ") == "go test -race -timeout 20m ./..."
 	}
 	if !inModule {
 		t.Error("the nested module's tests are not run in its directory")
@@ -95,13 +95,26 @@ func TestBuildRules(t *testing.T) {
 		{"actions/install-cigua.sh", "make actions-test"},
 		{".github/workflows/ci.yml", "make actions-test"},
 		{"hack/ci-changes.sh", "make actions-test"},
+		{"hack/lib/e2e.sh", "make actions-test"},
+		{"hack/e2e/siem-k8s.sh", "make actions-test"},
+		{"hack/e2e/phase3-admission.sh", "make actions-test"},
+		{"hack/e2e/streaming.sh", "make actions-test"},
 		{"deploy/helm/cigua/values.yaml", "hack/chart-a-test.sh"},
 		{"deploy/helm/cigua/values.yaml", "make reference-check sdk-check"},
 		{"deploy/helm/cigua/Chart.yaml", "make maturity-gate"},
-		{"sdk/python/src/cigua_sdk/x.py", "uv run pytest -q tests"},
+		{"sdk/python/src/cigua_sdk/x.py", "uv run --extra dev pytest -q tests"},
 		{"plugins/pickle-scanner/scanner.py", "python3 -m unittest plugins/pickle-scanner/test_scanner.py"},
+		{"hack/bench/fetch-datasets.sh", "python3 -m unittest hack/bench/test_dataset_rows.py"},
+		{"hack/bench/dataset_rows.py", "python3 -m unittest hack/bench/test_dataset_rows.py"},
+		{"hack/bench/split_suite.py", "python3 -m unittest hack/bench/test_split_suite.py"},
+		{"hack/bench/content_split.py", "uv run --no-project --with pyyaml==6.0.3 python -m unittest hack/bench/test_content_split.py"},
+		{"hack/bench/pypi_files.py", "python3 -m unittest hack/bench/test_programs.py"},
+		{"hack/bench/program_calls.py", "python3 -m unittest hack/bench/test_programs.py"},
+		{"hack/eval/flow-release/run.py", "python3 -m unittest hack/eval/flow-release/test_harness.py"},
+		{"hack/bench/program_calls.py", "python3 -m unittest hack/bench/test_pinned_files.py"},
+		{"hack/bench/nuclei-cmdi.txt", "python3 -m unittest hack/bench/test_pinned_files.py"},
 		{"bench/reports/2026-12-22-malskillbench-b669.md", "go run ./hack/benchcharts -check"},
-		{"docs/assets/charts/malskillbench-b669.svg", "go run ./hack/benchcharts -check"},
+		{"docs/assets/charts/wild-skills-set-1.svg", "go run ./hack/benchcharts -check"},
 		{"catalog/detections.yaml", "make docs-test"},
 		{"docs/guides/01-getting-started.md", "make docs-test"},
 		{"hack/docs/guides/lib.sh", "make docs-test"},
@@ -137,7 +150,7 @@ func TestStepsOrderAndLint(t *testing.T) {
 	want := []string{
 		"go run ./hack/arch-lint",
 		"go vet m/adapters/http m/core/app",
-		"go test -race m/adapters/http m/core/app",
+		"go test -race -timeout 20m m/adapters/http m/core/app",
 		"/r/bin/tools/golangci-lint run ./core/app",
 	}
 	if !reflect.DeepEqual(got, want) {

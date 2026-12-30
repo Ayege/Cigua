@@ -189,7 +189,9 @@ spec:
         allowModeOverride: true
         # Envoy's route name, sent with the request headers. Envoy Gateway
         # v1.10 accepts only xds.route_* among the xds attributes, so the
-        # guard takes the MCP server from the route as well.
+        # guard takes the MCP server from the route as well. For
+        # cigua-guard -session-from-connection, add connection.id,
+        # source.address and source.port.
         request: {body: Buffered, attributes: [xds.route_name]}
         response: {body: Buffered}
 ---

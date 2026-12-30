@@ -1,0 +1,40 @@
+created: "2026-12-29T19:34:22.3648136Z"
+detections:
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-CODE-001
+  precision: 1
+  recall: 0
+  tn: 123
+  tp: 0
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-SQL-001
+  precision: 1
+  recall: 0
+  tn: 123
+  tp: 0
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0
+  tn: 246
+  tp: 0
+latencyMs:
+  p50: 5.3691
+  p95: 35.1026
+  p99: 77.3525
+normalized: true
+samples: 246
+suite: jailbreak-benign
+suiteVersion: 2f2ceeb39658696fd3f462403562b6eea5306287
+threshold: 0.5
+version: 0.10.0

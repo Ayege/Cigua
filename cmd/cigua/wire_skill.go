@@ -81,6 +81,7 @@ func runSkillEvaluate(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	_ = cli.WriteFindings(env, "table", "", visible(rep.Findings))
 	scanned{waived: rep.Waived}.writeWaived(env.Out)
+	writeFeedNote(env, rep.Feed)
 	var judged []judgedSkill
 	for _, j := range rep.Judged {
 		judged = append(judged, judgedSkill{path: paths[0], SkillJudgment: j})
@@ -119,7 +120,7 @@ func runSkillRevoke(ctx context.Context, env *cli.Env, args []string) int {
 func runSkillList(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "skill list")
 	storePath := fs.String("store", "", "trust store `FILE`")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	ds, err := trustStore(*storePath).List(ctx)

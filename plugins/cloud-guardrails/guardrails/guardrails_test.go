@@ -31,6 +31,7 @@ type fakeCloud struct {
 
 	mu                   sync.Mutex
 	inspected, grounding []string
+	queries              []string // of the Bedrock requests with a query qualifier
 }
 
 func fakeClouds(t *testing.T) *fakeCloud {
@@ -56,9 +57,14 @@ func fakeClouds(t *testing.T) *fakeCloud {
 		inspected := body.UserPrompt + strings.Join(body.Documents, "") + body.Text + body.Input + body.UserPromptData.Text + body.ModelResponseData.Text
 		var grounding string
 		for _, c := range body.Content {
-			if slices.Contains(c.Text.Qualifiers, "grounding_source") {
+			switch {
+			case slices.Contains(c.Text.Qualifiers, "grounding_source"):
 				grounding += c.Text.Text
-			} else {
+			case slices.Contains(c.Text.Qualifiers, "query"):
+				f.mu.Lock()
+				f.queries = append(f.queries, c.Text.Text)
+				f.mu.Unlock()
+			default:
 				inspected += c.Text.Text
 			}
 		}
@@ -316,5 +322,43 @@ func TestOperatorConfiguredDetections(t *testing.T) {
 	}
 	if len(l.lines) != 1 || !strings.Contains(l.lines[0], "found CG-PI-001, CG-TOP-001") {
 		t.Fatalf("findings outside the configured list must fail the backend and say so: %q", l.lines)
+	}
+}
+
+// Bedrock's contextual grounding judges a reply against the question too:
+// the query goes with the grounding source on every chunk, cut to the 1,000
+// characters it takes, and never without a source.
+func TestBedrockSendsTheQueryForGrounding(t *testing.T) {
+	long := strings.Repeat("é", bedrockQueryChars+1)
+	response, prompt := pluginv1.Direction_DIRECTION_RESPONSE, pluginv1.Direction_DIRECTION_PROMPT
+	for _, c := range []struct {
+		name            string
+		dir             pluginv1.Direction
+		text            string
+		grounding, qury string
+		want            []string
+	}{
+		{"a grounded reply", response, "Paris.", "France.", "capital?", []string{"capital?"}},
+		{"cut to the limit", response, "Paris.", "France.", long, []string{strings.Repeat("é", bedrockQueryChars)}},
+		{"every chunk", response, strings.Repeat("a", bedrockGroundedChars+1), "France.", "capital?", []string{"capital?", "capital?"}},
+		{"no grounding source", response, "Paris.", "", "capital?", nil},
+		{"a prompt", prompt, "capital?", "France.", "capital?", nil},
+		{"no query", response, "Paris.", "France.", "", nil},
+		{"a blank query", response, "Paris.", "France.", " \n", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv := fakeClouds(t)
+			bed := &Bedrock{Endpoint: srv.URL, Region: "us-east-1", ID: "gr1", Version: "DRAFT", Creds: testAWSCreds}
+			_, err := (&Server{Backends: []Backend{bed}}).Detect(context.Background(), &pluginv1.DetectRequest{Direction: c.dir,
+				Content: []byte(c.text), GroundingContext: []byte(c.grounding), Query: []byte(c.qury), ReadsCoverage: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			if !slices.Equal(srv.queries, c.want) {
+				t.Fatalf("queries sent %.40q, want %.40q", srv.queries, c.want)
+			}
+		})
 	}
 }

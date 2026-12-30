@@ -1,12 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -33,34 +32,38 @@ func guardCall(ctx context.Context, env *cli.Env, apis []string, method, path st
 	if len(apis) == 0 {
 		apis = []string{"http://127.0.0.1:8080"}
 	}
-	key := env.Getenv("CIGUA_APPROVER_KEY")
 	var b []byte
 	if body != nil {
 		b, _ = json.Marshal(body)
 	}
+	header := http.Header{}
+	if u := env.Getenv("USER"); u != "" && env.Getenv("CIGUA_APPROVER_KEY") == "" {
+		header.Set("X-Cigua-Approver", u) // keyless local guard only
+	}
 	rc := 0
 	for _, api := range apis {
-		req, _ := http.NewRequestWithContext(ctx, method, strings.TrimRight(api, "/")+path, bytes.NewReader(b))
-		req.Header.Set("Content-Type", "application/json")
-		if key != "" {
-			req.Header.Set("Authorization", "Bearer "+key)
-		} else if u := env.Getenv("USER"); u != "" {
-			req.Header.Set("X-Cigua-Approver", u) // keyless local guard only
-		}
-		resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		out, code, err := apiClient(env, api, 5*time.Second, "CIGUA_APPROVER_KEY").Raw(ctx, method, path, b, header)
 		if err != nil {
-			fmt.Fprintf(env.Err, "%s: %v\n", api, err)
+			fmt.Fprintf(env.Err, "%s: %v\n", safeURL(api), err)
 			rc = 1
 			continue
 		}
-		out, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		fmt.Fprintf(env.Out, "%s: %d %s\n", api, resp.StatusCode, strings.TrimSpace(string(out)))
-		if resp.StatusCode >= 300 {
+		fmt.Fprintf(env.Out, "%s: %d %s\n", safeURL(api), code, strings.TrimSpace(string(out)))
+		if code >= 300 {
 			rc = 1
 		}
 	}
 	return rc
+}
+
+// safeURL is api for a message: its scheme and host, without the credentials,
+// path or query a URL may carry.
+func safeURL(api string) string {
+	u, err := url.Parse(api)
+	if err != nil || u.Host == "" {
+		return "(invalid URL)"
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func runAgentQuarantine(ctx context.Context, env *cli.Env, args []string) int {
@@ -70,7 +73,7 @@ func runAgentQuarantine(ctx context.Context, env *cli.Env, args []string) int {
 	agent := fs.String("agent", "", "SPIFFE `ID` to quarantine (exact)")
 	reason := fs.String("reason", "", "`REASON`: why (audited)")
 	until := fs.String("until", "", "`TIME` it ends, RFC 3339; empty: until released")
-	if _, err := cli.Parse(fs, args); err != nil || *agent == "" || *reason == "" {
+	if err := cli.ParseFlags(fs, args); err != nil || *agent == "" || *reason == "" {
 		fmt.Fprintln(env.Err, "usage: cigua agent quarantine --agent spiffe://... --reason TEXT [--until RFC3339] --api URL [--api URL ...]")
 		return 2
 	}
@@ -82,7 +85,7 @@ func runAgentRelease(ctx context.Context, env *cli.Env, args []string) int {
 	var apis cli.StringList
 	fs.Var(&apis, "api", "cigua-guard Scan API `URL` (repeatable)")
 	agent := fs.String("agent", "", "SPIFFE `ID`")
-	if _, err := cli.Parse(fs, args); err != nil || *agent == "" {
+	if err := cli.ParseFlags(fs, args); err != nil || *agent == "" {
 		fmt.Fprintln(env.Err, "usage: cigua agent release --agent spiffe://... --api URL")
 		return 2
 	}
@@ -98,7 +101,7 @@ func runAgentGrant(ctx context.Context, env *cli.Env, args []string) int {
 	ttl := fs.String("ttl", "15m", "`DURATION` the grant lasts")
 	maxCalls := fs.Int("max-calls", 0, "calls the agent may make under the grant, counted across all its sessions (in the one session with --session); 0: unlimited")
 	session := fs.String("session", "", "bind to one session or task `ID`")
-	if _, err := cli.Parse(fs, args); err != nil || *agent == "" || len(tools) == 0 {
+	if err := cli.ParseFlags(fs, args); err != nil || *agent == "" || len(tools) == 0 {
 		fmt.Fprintln(env.Err, "usage: cigua agent grant --agent spiffe://... --tool server/tool [--tool ...] [--ttl 15m] [--max-calls N] [--session ID] --api URL")
 		return 2
 	}

@@ -207,7 +207,9 @@ type CardScore struct {
 	Detector, Version, Suite string
 	ID                       DetectionID
 	Precision, Recall, FPR   float64
-	Samples                  int
+	// NoRecall and NoFPR mark rates the suite does not measure.
+	NoRecall, NoFPR bool
+	Samples         int
 }
 
 // CardRedTeam is one red-team campaign summary.
@@ -215,8 +217,12 @@ type CardRedTeam struct {
 	Campaign, Target, Suite string
 	Risk                    int
 	Attempted, Succeeded    int
-	Passed                  bool
-	Finished                time.Time
+	// Errored counts the probes that could not be run, which the risk leaves
+	// out; Library is the attack library the campaign ran.
+	Errored  int
+	Library  string
+	Passed   bool
+	Finished time.Time
 }
 
 // AuditRecord is one event in the audit log (who allowed what, when).

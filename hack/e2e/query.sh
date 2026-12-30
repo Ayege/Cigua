@@ -8,14 +8,13 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
+CHECK_WIDTH=56
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$WORK"; }
+cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; rm -rf "$WORK"; }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
-fail=0
-check() { if [ "$2" = "$3" ]; then printf '  PASS %-56s %s\n' "$1" "$3"; else printf '  FAIL %-56s want %s, got %s\n' "$1" "$2" "$3"; fail=1; fi; }
 wait_http() { for _ in $(seq 100); do curl -sf "$1" >/dev/null 2>&1 && return 0; sleep 0.2; done; echo "timeout: $1"; exit 1; }
 
 log "build"

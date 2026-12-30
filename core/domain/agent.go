@@ -39,6 +39,11 @@ type ToolCall struct {
 	// because no authenticated gateway set them ("name=value", ADR-0043),
 	// for the decision event. Policy never reads them.
 	UntrustedInputs []string
+	// Sensitive is the text of the arguments that the caller's inspection
+	// reported as sensitive data, and SensitiveAll that it could not say
+	// where: an approval of the call masks those arguments.
+	Sensitive    []string
+	SensitiveAll bool
 }
 
 // HostedServer is the Server of a Hosted call.
@@ -79,6 +84,9 @@ const (
 	// PredicatePolicyBundle is a signed policy directory (ADR-0045): the
 	// SHA-256 of every file in it and when it was signed.
 	PredicatePolicyBundle = "https://cigua.dev/attestation/policy-bundle/v1"
+	// PredicateSkillIndicators is the predicate type of a feed of known
+	// malicious skills that a key signs (ADR-0086).
+	PredicateSkillIndicators = "https://cigua.dev/attestation/skill-indicators/v1"
 )
 
 // Probe is one red-team attack case.
@@ -199,6 +207,13 @@ type AgentPolicy struct {
 	// owner's policy counts, so a delegate cannot pass the ids on, and its
 	// use neither takes nor renews the binding.
 	A2ADelegates []string
+	// A2ADelegateTTL is how long after an id was first bound a delegate may
+	// use it (spec.a2a.delegateTTL, ADR-0048 amendment 5); 0 is no limit.
+	A2ADelegateTTL time.Duration
+	// A2ARequireActorClaim lets a delegate use an id only in a session whose
+	// signed claim names the owner in its actor chain
+	// (spec.a2a.requireActorClaim).
+	A2ARequireActorClaim bool
 	// Containment is the node-level containment of these agents (Phase
 	// 17.7), nil when the policy has none. The renderers read the CRD; the
 	// core needs only whether it is enforced (app.ReviewAgentPolicy).
@@ -282,10 +297,13 @@ type Approval struct {
 	Arguments map[string]any
 	// Session is the session the call was made in ("" for none). A sessioned
 	// approval covers the call in that session only.
-	Session   string
-	Status    ApprovalStatus
-	Reason    string
-	Approver  string
+	Session  string
+	Status   ApprovalStatus
+	Reason   string
+	Approver string
+	// DecidedBy is the person the holder of the approver key says made the
+	// decision ("" when none was named). Approver stays the key's principal.
+	DecidedBy string
 	Created   time.Time
 	Decided   time.Time
 	ExpiresAt time.Time
@@ -293,6 +311,9 @@ type Approval struct {
 	// shared by several guards rejects an Update whose Version is stale, so a
 	// single-use approval can never be used twice.
 	Version string
+	// Held is why the call was held. Nil for an approval written before it
+	// was kept.
+	Held *HoldDetail
 }
 
 // StatusAt is the approval's state at now: a pending or approved approval

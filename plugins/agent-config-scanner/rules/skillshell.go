@@ -116,6 +116,7 @@ const (
 	wordEval     = "eval"
 	wordExec     = "exec"
 	wordCommand  = "command"
+	wordOpen     = "open"
 	wordStartCmd = "start"
 	wordEcho     = "echo"
 	wordPrintf   = "printf"
@@ -590,11 +591,15 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 				fed = f.group(s, whole, cmd, args, k == 0 || opener)
 				kind = max(kind, fed)
 			}
+			held := seg.text // what the shell itself reads: a ">(" in the pattern of a program that only reads is no process
+			if max(given, kind) > fromNothing && readsAsData(cmd, args) {
+				held = strings.Replace(held, args[1], "", 1)
+			}
 			if given > fromNothing && !f.tableRow {
-				f.pipedSubstitutions(s, seg.text, cmd, given)
+				f.pipedSubstitutions(s, held, cmd, given)
 			}
 			if t := max(upstream, kind); t > fromNothing {
-				for _, m := range procSubst.FindAllStringSubmatch(seg.text, -1) {
+				for _, m := range procSubst.FindAllStringSubmatch(held, -1) {
 					if c, a := shellCommand(m[1], lang); stdinScript(pipeProgram(c), a) || runsInput(c, a, lang) {
 						f.hit(s, t) // tee >(bash): the shell starts the program and gives it what is written to the name
 					}
@@ -650,7 +655,13 @@ func (f *flow) pipeline(s flowStmt, segs []shellSeg, lang flowLang) {
 				f.hit(s, upstream)
 			}
 		}
-		if t := f.runsArgument(cmd, args, seg.text); t >= madeMark {
+		if lang == langSh && k == len(segs)-1 && f.parsesFile(cmd, args, s) {
+			// the program in the here-document reads the file and shows something of it
+			if f.shown == nil {
+				f.shown = map[int]flowHit{}
+			}
+			f.shown[s.line] = flowHit{line: s.line, from: f.worstPath, evidence: clip(s.text), statement: s.text, shell: true, shown: true}
+		} else if t := f.runsArgument(cmd, args, seg.text); t >= madeMark {
 			f.hitAs(s, t-madeMark, true)
 		} else if t > fromNothing {
 			f.hit(s, t)
@@ -2075,6 +2086,12 @@ func (f *flow) runsArgument(cmd string, args []string, seg string) taint {
 			}
 			if strings.Contains(a, "<(") {
 				return f.shellKind(a)
+			}
+			if strings.HasPrefix(a, "<<") && !strings.HasPrefix(a, "<<<") {
+				if strings.TrimLeft(a, "<-") == "" {
+					library = i + 1 // the word that ends the here-document
+				}
+				continue
 			}
 			if a == "<" && i+1 < len(args) {
 				return f.scriptTaint(args[i+1]) // sh < file: the file is the script

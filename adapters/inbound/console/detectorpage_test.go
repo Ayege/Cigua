@@ -19,14 +19,14 @@ func targetSnap() Snapshot {
 	return Snapshot{
 		Scorecards: []domain.Scorecard{
 			{Detector: "dlp", Version: "1", Suite: "external-dlp", Detections: []domain.DetectionScore{
-				{ID: "CG-DLP-001", TP: 90, FN: 10, F1: 0.93, Recall: 0.90, FPR: 0.005}, // F1 fine, recall below 95%
-				{ID: "CG-DLP-002", FP: 1, TN: 99, FPR: 0.01}}},                         // no attack sample
+				{ID: "CG-DLP-001", TP: 90, FN: 10, FP: 1, TN: 199, F1: 0.93, Recall: 0.90, FPR: 0.005}, // F1 fine, recall below 95%
+				{ID: "CG-DLP-002", FP: 1, TN: 99, FPR: 0.01}}},                                         // no attack sample
 			{Detector: "ml", Version: "2", Suite: "seed", Detections: []domain.DetectionScore{
-				{ID: "CG-TOX-001", TP: 87, FN: 13, F1: 0.87, Recall: 0.87, FPR: 0.015}}}, // meets the default target
+				{ID: "CG-TOX-001", TP: 87, FN: 13, FP: 3, TN: 197, F1: 0.87, Recall: 0.87, FPR: 0.015}}}, // meets the default target
 			{Detector: "ml", Version: "2", Suite: "pi-a", Detections: []domain.DetectionScore{
-				{ID: "CG-PI-001", TP: 99, FN: 1, F1: 0.95, Recall: 0.99, FPR: 0.03}}},
+				{ID: "CG-PI-001", TP: 99, FN: 1, FP: 3, TN: 97, F1: 0.95, Recall: 0.99, FPR: 0.03}}},
 			{Detector: "ml", Version: "2", Suite: "pi-b", Detections: []domain.DetectionScore{
-				{ID: "CG-PI-001", TP: 92, FN: 8, F1: 0.92, Recall: 0.92, FPR: 0.005}}},
+				{ID: "CG-PI-001", TP: 92, FN: 8, FP: 1, TN: 199, F1: 0.92, Recall: 0.92, FPR: 0.005}}},
 		},
 		Plugins: []*v1alpha1.CiguaPlugin{{ObjectMeta: metav1.ObjectMeta{Name: "leak-plugin"}, Spec: v1alpha1.CiguaPluginSpec{Kind: "detector"},
 			Status: v1alpha1.CiguaPluginStatus{DetectionIDs: []string{"CG-SPL-001"}}}},
@@ -180,12 +180,47 @@ func TestDetectorPageRendersMisses(t *testing.T) {
 	_, h := newServer(t, d, Auth{LocalToken: "tok"})
 	b := do(h, "GET", "/detectors/CG-DLP-001", nil, cookie).Body.String()
 	for _, want := range []string{"<li>Below its target with its best scorecard, dlp@1 on external-dlp: recall 90% (target ≥ 95%).</li>",
-		"recall ≥ 95%, false-positive rate ≤ 2%", `<div class="small muted">recall 90% (target ≥ 95%)</div>`, "marks a scorecard of another version as stale"} {
+		"recall ≥ 95%, false-positive rate ≤ 2%", `<tr class="sub"><td colspan="6">recall 90% (target ≥ 95%)</td></tr>`, "marks a scorecard of another version as stale"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("detector page lacks %q", want)
 		}
 	}
 	if b := do(h, "GET", "/detectors/CG-DLP-002", nil, cookie).Body.String(); !strings.Contains(b, "no attack sample for this detection") {
 		t.Error("a scorecard without attack samples says so")
+	}
+}
+
+// A suite of benign rows only measures false alarms: its row says below
+// target when they are over it, never that recall was missed, and the bench
+// page does not count a quiet one as a miss.
+func TestBenignOnlyScorecard(t *testing.T) {
+	quiet := domain.DetectionScore{ID: "CG-DLP-002", TN: 100}
+	noisy := domain.DetectionScore{ID: "CG-DLP-002", FP: 10, TN: 90, FPR: 0.10}
+	if !meets(quiet) || meets(noisy) {
+		t.Errorf("benign-only scores are rated on false alarms: quiet %v noisy %v", meets(quiet), meets(noisy))
+	}
+	snap := Snapshot{Scorecards: []domain.Scorecard{{Detector: "dlp", Version: "1", Suite: "benign", Detections: []domain.DetectionScore{noisy}}}}
+	d, _ := BuildDetectorDetail(catalog.Default(), nil, snap, "CG-DLP-002")
+	if len(d.Scores) != 1 || d.Scores[0].Meets || !slices.Equal(d.Scores[0].Misses, []string{"false-positive rate 10% (target ≤ 2%)"}) {
+		t.Errorf("false alarms over the target: %+v", d.Scores)
+	}
+}
+
+// A suite of attacks only has no false-positive rate: its row is not "meets
+// target" on a zero nothing measured, and a rating without one shows none.
+func TestAttackOnlyScorecard(t *testing.T) {
+	only := domain.DetectionScore{ID: "CG-DLP-001", TP: 100}
+	only.Derive()
+	snap := Snapshot{Scorecards: []domain.Scorecard{{Detector: "dlp", Version: "1", Suite: "attacks", Detections: []domain.DetectionScore{only}}}}
+	d, _ := BuildDetectorDetail(catalog.Default(), nil, snap, "CG-DLP-001")
+	if len(d.Scores) != 1 || d.Scores[0].Meets || !d.Scores[0].NoNegatives || d.Scores[0].Misses != nil {
+		t.Errorf("attack-only: %+v", d.Scores)
+	}
+	data := newFake()
+	data.snap = snap
+	_, h := newServer(t, data, Auth{LocalToken: "tok"})
+	b := do(h, "GET", "/detectors/CG-DLP-001", nil, cookie).Body.String()
+	if !strings.Contains(b, "no benign sample: false alarms not measured") {
+		t.Error("the page does not say false alarms were not measured")
 	}
 }

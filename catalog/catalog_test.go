@@ -241,7 +241,7 @@ func TestAIPackages(t *testing.T) {
 		}
 		seen[p.Key()] = true
 	}
-	if !seen["PyPI/langchain-community"] || !seen["npm/@modelcontextprotocol/sdk"] {
+	if !seen["PyPI/langchain-community"] || !seen["npm/@modelcontextprotocol/sdk"] || !seen["PyPI/claude-agent-sdk"] || !seen["Go/github.com/modelcontextprotocol/go-sdk"] {
 		t.Fatal("watchlist misses core AI packages")
 	}
 }

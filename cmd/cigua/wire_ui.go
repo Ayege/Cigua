@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -34,6 +33,7 @@ import (
 	"github.com/ayege/cigua/internal/commalist"
 	"github.com/ayege/cigua/internal/wiring"
 	"github.com/ayege/cigua/redteam"
+	sdk "github.com/ayege/cigua/sdk/go/scanapi"
 )
 
 func init() { registry = append(registry, uiCommands) }
@@ -65,7 +65,7 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 	idHeader := fs.String("identity-header", "", "trusted user `HEADER` set by the gateway (OIDC); enables non-loopback listening")
 	groupsHeader := fs.String("groups-header", "X-Auth-Request-Groups", "trusted groups `HEADER` set by the gateway")
 	approvers := fs.String("approver-groups", "", "comma-separated `GROUPS` allowed to decide approvals (gateway mode)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	if *idHeader == "" && !loopback(*listen) {
@@ -127,16 +127,16 @@ func runUI(ctx context.Context, env *cli.Env, args []string) int {
 		src.Discover, src.InventoryPaths = localDiscoverer(env, pol, invPaths, *trustFile, src.IntelDir), invPaths
 	}
 	if *scan != "" {
-		src.ScanAPI = &scanapi.Client{BaseURL: strings.TrimRight(*scan, "/"), Token: env.Getenv("CIGUA_CONSOLE_APPROVER_KEY")}
+		src.ScanAPI = &scanapi.Client{BaseURL: strings.TrimRight(*scan, "/"), Token: env.Getenv("CIGUA_CONSOLE_APPROVER_KEY"), AllowInsecureHTTP: allowInsecureHTTP(env)}
 	}
 	// Coverage is rated as `cigua coverage --scan-api` rates it without
 	// --probe: the built-in rules, the reference scanners and the plugins
 	// file, and whether the guard binds reasoning items. A plugin the
 	// console does not ask counts as configured only; the scorecards are
 	// the snapshot's.
-	src.Coverage = guardCoverage{files: wiring.CoverageFiles{Plugins: *plugins, Index: wiring.PluginIndexPath(*pluginIndex)}, guard: src.ScanAPI}
+	src.Coverage = guardCoverage{files: wiring.CoverageFiles{Plugins: *plugins, Index: wiring.PluginIndexPath(*pluginIndex)}, status: src.GuardStatus}
 	if *storeAPI != "" {
-		src.Store = &scanapi.Client{BaseURL: strings.TrimRight(*storeAPI, "/"), Token: env.Getenv("CIGUA_CONSOLE_QUERY_KEY"), HTTP: &http.Client{Timeout: 20 * time.Second}}
+		src.Store = &scanapi.Client{BaseURL: strings.TrimRight(*storeAPI, "/"), Token: env.Getenv("CIGUA_CONSOLE_QUERY_KEY"), HTTP: &http.Client{Timeout: 20 * time.Second}, AllowInsecureHTTP: allowInsecureHTTP(env)}
 	}
 
 	// Read-only API tokens (e.g. for the Backstage plugin's proxy) can read
@@ -216,50 +216,33 @@ func probeLibrary(cat *domain.Catalog) []console.Probe {
 	return out
 }
 
-// guardCoverage is the console's coverage input: files, with whether the
-// guard behind --scan-api binds encrypted reasoning items, read from its
-// GET /v1/status each time coverage is rated, as `cigua coverage
-// --scan-api` reads it. Without --scan-api the guard's default (binding
-// on) is assumed, as `cigua coverage` assumes it; a status that cannot be
+// guardCoverage is the console's coverage input: files, with the guard's
+// settings applied as `cigua coverage --scan-api` applies them
+// (guardSettingsOf), from the status the console's pages read
+// (consoledata.Source.GuardStatus). Without --scan-api the guard's defaults
+// are assumed, as `cigua coverage` assumes them; a status that cannot be
 // read leaves CG-AG-009 without a control.
 type guardCoverage struct {
 	files wiring.CoverageFiles
-	guard *scanapi.Client // nil: no --scan-api
+	// status is nil, or answers nil and no error, without --scan-api.
+	status func(context.Context) (*sdk.DeploymentStatus, error)
 }
 
 // Inputs implements console.CoverageInputs.
 func (g guardCoverage) Inputs(ctx context.Context, b *v1alpha1.Bundle) (app.CoverageInput, app.ProtectionConfig, error) {
-	f := g.files
-	var unread error
-	if g.guard != nil {
-		bind, err := reasoningBind(ctx, g.guard)
-		f.NoReasoningBinding, unread = !bind, err
+	settings, unread := assumedGuard, error(nil)
+	if g.status != nil {
+		var st *sdk.DeploymentStatus
+		if st, unread = g.status(ctx); unread == nil && st != nil {
+			settings, unread = guardSettingsOf(st)
+		}
 	}
+	f := g.files
+	settings.rate(&f)
 	in, pc, err := f.Inputs(ctx, b)
 	if err == nil && unread != nil {
 		delete(in.Deterministic, "CG-AG-009")
 		in.Unresolved["CG-AG-009"] = "the guard's status (GET /v1/status) could not be read, so whether it binds reasoning items is not known: " + unread.Error()
 	}
 	return in, pc, err
-}
-
-// reasoningBind reads -reasoning-bind from the guard's GET /v1/status.
-func reasoningBind(ctx context.Context, c *scanapi.Client) (bool, error) {
-	b, code, err := c.Raw(ctx, http.MethodGet, "/v1/status", nil, nil)
-	if err != nil {
-		return false, err
-	}
-	if code != http.StatusOK {
-		return false, fmt.Errorf("HTTP %d", code)
-	}
-	var st struct {
-		ReasoningBind *bool `json:"reasoning_bind"`
-	}
-	if err := json.Unmarshal(b, &st); err != nil {
-		return false, err
-	}
-	if st.ReasoningBind == nil {
-		return false, errors.New("the status does not say")
-	}
-	return *st.ReasoningBind, nil
 }

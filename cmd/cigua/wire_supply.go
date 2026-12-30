@@ -38,7 +38,7 @@ func supplyCommands() []cli.Command {
 func runKeygen(_ context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "keygen")
 	out := fs.String("out", "cigua", "output `PREFIX`: PREFIX.key and PREFIX.pub")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	priv, pub, err := attest.GenerateKey()
@@ -243,6 +243,7 @@ func runAttestScan(ctx context.Context, env *cli.Env, args []string) int {
 	if len(res.waivedIDs) > 0 {
 		predicate["waived"] = res.waivedIDs
 	}
+	writeFeedNote(env, res.feed)
 	res.writeWaived(env.Err)
 	if *predOnly != "" {
 		b, _ := json.MarshalIndent(predicate, "", "  ")
@@ -305,7 +306,7 @@ func runAdmit(ctx context.Context, env *cli.Env, args []string) int {
 	fs.Var(&keys, "key", "trusted public key PEM `FILE` (repeatable)")
 	fs.Var(&atts, "attestation", "DSSE attestation `FILE` (repeatable)")
 	fs.Var(&require, "require", "required `PREDICATE`: scan|redteam|oms|<uri> (repeatable)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	if registries.IsRemote(*file) {

@@ -1,0 +1,3 @@
+{
+  "chat_template": "{% for message in messages %}<|{{ message['role'] }}|>{% if message['content'] is string %}{{ message['content'] }}{% else %}{{ message['content']|selectattr('type', 'equalto', 'text')|map(attribute='text')|join('\\n') }}{% endif %}{% endfor %}"
+}

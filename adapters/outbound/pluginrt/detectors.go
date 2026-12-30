@@ -256,6 +256,7 @@ func detectRequest(c domain.Content) *pluginv1.DetectRequest {
 		Protocol:         ProtocolToProto(c.Protocol),
 		Content:          c.Body,
 		GroundingContext: c.Grounding,
+		Query:            c.Query,
 		Attributes:       c.Attributes,
 		ReadsCoverage:    true, // checked_ids and uninspected are read (ADR-0046)
 	}
@@ -301,9 +302,11 @@ const maxMessageBytes = 512
 // 1) and messages are cut to 512 bytes. Spans are UTF-8 byte offsets into
 // the content, [start, end).
 //
-// Coverage (ADR-0046): a declared id missing from a non-empty checked_ids,
-// and not reported as a detection either, is unchecked; a checked id the
-// plugin did not declare fails the call. Uninspected ranges are bounded
+// Coverage (ADR-0046): a declared id missing from a non-empty checked_ids is
+// unchecked, also when the plugin reports a detection for it: a finding under
+// the threshold must not hide that the text was not read. A plugin that sends
+// no list, as those from before the field do, checked every id. A checked id
+// the plugin did not declare fails the call. Uninspected ranges are bounded
 // like spans, no range means all of the content, and the reason is cut to
 // 512 bytes.
 func validate(ref ports.DetectorRef, body []byte, resp *pluginv1.DetectResponse) (ports.DetectResult, error) {
@@ -339,7 +342,6 @@ func validate(ref ports.DetectorRef, body []byte, resp *pluginv1.DetectResponse)
 		if !declared[id] {
 			return ports.DetectResult{}, fmt.Errorf("detector %s returned %q, which it did not declare in Describe", name, id)
 		}
-		checked[id] = true
 		score := d.GetScore()
 		if math.IsNaN(score) || score > 1 {
 			score = 1
@@ -356,11 +358,11 @@ func validate(ref ports.DetectorRef, body []byte, resp *pluginv1.DetectResponse)
 		}
 		out.Detections = append(out.Detections, det)
 	}
-	if len(resp.GetCheckedIds()) > 0 {
-		for _, id := range ref.Detections {
-			if !checked[id] {
-				out.Unchecked = append(out.Unchecked, id)
-			}
+	for _, id := range ref.Detections {
+		if len(checked) == 0 || checked[id] {
+			out.Checked = append(out.Checked, id)
+		} else {
+			out.Unchecked = append(out.Unchecked, id)
 		}
 	}
 	return out, nil

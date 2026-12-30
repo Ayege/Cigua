@@ -8,6 +8,8 @@ same check in a pre-commit hook and in GitHub Actions.
 The same profile file works on your laptop, in CI and in the cluster, so a
 change that passes locally passes in CI for the same reasons.
 
+> **Status:** part of v0.1, the scanner and the CI gate. v0.1 is not tagged yet.
+>
 > **Time:** 20 minutes
 >
 > **You need:** Cigua built (`make build`, see [Get started](01-getting-started.md)); for step 8, [pre-commit](https://pre-commit.com) or [uv](https://docs.astral.sh/uv/) to run it
@@ -19,6 +21,12 @@ change that passes locally passes in CI for the same reasons.
 > - how to turn the gate on in a repository that already has findings
 
 Run every command from the root of your Cigua clone.
+
+**Short path.** For a first read, follow steps 1 to 4 (without the section on
+the LLM judge), then step 9. At the end you have a scan that fails on a
+threshold you chose, a finding you fixed and a GitHub Actions workflow that
+runs the gate on every pull request. Step 10 is for a repository that already
+has findings. The other steps are optional.
 
 ## 1. Create a sample repository
 
@@ -83,6 +91,17 @@ You should see:
 > `cigua ci .` from the repository root so that code scanning can link each
 > result to a file.
 
+A finding at its detection's catalog severity has the detection id as its
+`ruleId`. One that is more or less severe has a rule of its own,
+`CG-SC-006.critical` for example, because GitHub ranks an alert by its
+rule. Code scanning takes a rule with another id for another alert, so the
+alert of such a finding is new when its severity changes, and after an
+upgrade from a release that used one rule per detection the old alert closes
+as fixed and a new one opens, without the old one's dismissal. A
+[baseline or an exception](#10-turn-the-gate-on-in-an-existing-repository)
+names the detection (`CG-SC-006`, without the severity), and fingerprints do
+not change.
+
 ## 3. Tighten the gate with a SecurityProfile
 
 Your team may want unpinned MCP servers to fail the build. The gate
@@ -118,7 +137,8 @@ runtime behavior for the guard, which the
 [runtime guard reference](../runtime-guard.md) describes.
 
 A scan also lists the model files that no scanner read (a Core ML or
-TensorFlow Lite model, a `.bin` that is neither a pickle nor an archive) as
+TensorFlow Lite model, a `pytorch_model.bin` that is neither a pickle nor an
+archive) as
 `CG-SC-011`, severity `low`: the default gate passes it, and `strict.yaml`
 raises it to `medium` with `severity`, which fails the scan.
 `{id: CG-SC-011, severity: medium}` does the same in a profile of your own.
@@ -153,6 +173,8 @@ have a second person review it.
 scan, at admission and in the guard.
 
 ### An opt-in LLM judge for skills
+
+*Optional: not part of the short path.*
 
 The skill check has an opt-in second pass, an LLM judge
 ([ADR-0077](../adr/0077-llm-skill-judge.md)). It has never called the API, so
@@ -255,6 +277,8 @@ exit code: 0
 
 ## 5. Add a custom rule
 
+*Optional: not part of the short path.*
+
 Some rules don't fit a severity threshold. Say your team requires every MCP
 server to be pinned, including container images, which Cigua reports as
 `low`. Write the rule in Rego.
@@ -328,6 +352,8 @@ For another example, see
 which allowlists the Python globals a pickle model may import.
 
 ## 6. Unit-test the rule
+
+*Optional: not part of the short path.*
 
 A rule that silently matches nothing is worse than no rule. Add a test next
 to it:
@@ -410,6 +436,8 @@ pull request cannot weaken the gate that checks it.
 
 ## 7. Choose your outputs
 
+*Optional: not part of the short path.*
+
 `cigua ci` always prints a table and exits `0` (pass), `1` (fail) or `2`
 (could not run). Add outputs as you need them:
 
@@ -447,6 +475,8 @@ Profile `default`, fail on `high`.
 ```
 
 ## 8. Scan before each commit
+
+*Optional: not part of the short path.*
 
 Cigua ships two [pre-commit](https://pre-commit.com) hooks in
 [`.pre-commit-hooks.yaml`](../../.pre-commit-hooks.yaml):
@@ -582,6 +612,8 @@ Pin both actions to a full commit SHA, not a tag. The action's inputs:
 > `examples/vulnerable-agent-repo` and passes on `examples/clean-agent-repo`.
 
 ## 10. Turn the gate on in an existing repository
+
+*For an existing repository: not part of the short path.*
 
 A repository that has run for a year already has findings. Turn the gate on
 and every pull request fails on something it did not write, and the gate is

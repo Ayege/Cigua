@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -62,5 +63,52 @@ func TestRunScanBench(t *testing.T) {
 	}
 	if _, err := uc.Run(context.Background(), "nope", suite, app.ScanBenchOptions{}); err == nil {
 		t.Fatal("unknown scanner accepted")
+	}
+}
+
+type noteScanner struct{}
+
+func (noteScanner) Scanners() []ports.ScannerRef { return []ports.ScannerRef{{Name: "a"}} }
+
+func (noteScanner) Scan(_ context.Context, _ string, t ports.ScanTarget) ([]domain.Finding, error) {
+	note := func(sev domain.Severity) []domain.Finding {
+		return []domain.Finding{{DetectionID: "CG-SC-001", Severity: sev, Attributes: map[string]string{"not_scanned": "other format"}}}
+	}
+	switch t.Ref {
+	case "unread.gguf", "benign.safetensors":
+		return note(domain.SeverityInfo), nil
+	case "broken.npy", "broken-attack.npy":
+		return note(domain.SeverityHigh), nil
+	case "half-read.zip":
+		return append(note(domain.SeverityHigh), domain.Finding{DetectionID: "CG-SC-001", Severity: domain.SeverityHigh}), nil
+	default:
+		return []domain.Finding{{DetectionID: "CG-SC-001", Severity: domain.SeverityInfo}}, nil
+	}
+}
+
+// An info note that a scanner does not read a file is no verdict: it neither
+// catches an attack nor flags a clean file. Any other info finding counts. A
+// file the scanner should have read and could not is an error, unless another
+// finding of the id stands: a broken scanner has no perfect recall.
+func TestRunScanBenchIgnoresNotesOfUnreadFiles(t *testing.T) {
+	sample := func(id string, attack bool) domain.ScanBenchSample {
+		s := domain.ScanBenchSample{ID: id, Path: id}
+		if attack {
+			s.Expect = []domain.DetectionID{"CG-SC-001"}
+		}
+		return s
+	}
+	suite := domain.ScanBenchSuite{Name: "s", IDs: []domain.DetectionID{"CG-SC-001"}, Samples: []domain.ScanBenchSample{
+		sample("unread.gguf", true), sample("benign.safetensors", false), sample("broken.npy", false), sample("broken-attack.npy", true),
+		sample("half-read.zip", true), sample("plain.pkl", true),
+	}}
+	card, err := (&app.RunScanBench{Scanners: noteScanner{}, Clock: fakes.Clock{T: time.Unix(0, 0)}}).
+		Run(context.Background(), "a", suite, app.ScanBenchOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := card.Score("CG-SC-001")
+	if d.TP != 2 || d.FN != 1 || d.FP != 0 || d.TN != 1 || card.Errors != 2 || !slices.Equal(card.Errored, []string{"broken.npy", "broken-attack.npy"}) {
+		t.Fatalf("SC-001 = %+v, errors %d %v", d, card.Errors, card.Errored)
 	}
 }

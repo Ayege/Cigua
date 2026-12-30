@@ -45,7 +45,7 @@ func runInit(ctx context.Context, env *cli.Env, args []string) int {
 	profile := fs.String("profile", "default", "starter `NAME`: default (fail on high) or strict (fail on medium)")
 	ref := fs.String("action-ref", "", "full 40-character commit `SHA` of the Cigua release to pin the Action to (default: this build's commit, for a release build)")
 	noWorkflow := fs.Bool("no-workflow", false, "write the profile only")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	if *profile != "default" && *profile != "strict" {

@@ -1,0 +1,51 @@
+created: "2026-12-29T19:25:29.851865105Z"
+detections:
+- f1: 0
+  falseAlarms:
+  - libinjection-benign-90
+  - libinjection-benign-99
+  - libinjection-benign-139
+  - libinjection-benign-143
+  - libinjection-benign-152
+  - libinjection-benign-178
+  - libinjection-benign-189
+  - libinjection-benign-207
+  - libinjection-benign-225
+  - libinjection-benign-246
+  - libinjection-benign-266
+  - libinjection-benign-267
+  - libinjection-benign-284
+  - libinjection-benign-300
+  - libinjection-benign-322
+  - libinjection-benign-324
+  - libinjection-benign-392
+  fn: 0
+  fp: 17
+  fpr: 0.0881
+  id: CG-SQL-001
+  precision: 0
+  recall: 0
+  tn: 176
+  tp: 0
+detector: coraza-crs
+errors: 0
+languages:
+- fn: 0
+  fp: 17
+  fpr: 0.0881
+  language: en
+  recall: 0
+  tn: 176
+  tp: 0
+latencyMs:
+  p50: 4.5305
+  p95: 11.4182
+  p99: 15.7213
+normalized: true
+notes: Harmless values that detectors of SQL injection took for attacks, collected
+  by libinjection (tag v4.0.3).
+samples: 193
+suite: libinjection-benign-held
+suiteVersion: 40946c5c6a0800a6d6c77d829635e66a6353a934
+threshold: 0.5
+version: 0.10.0

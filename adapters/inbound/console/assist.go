@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/adapters/present/activity"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
@@ -61,6 +61,8 @@ func decisionFlash(decision, id string, err error) string {
 	switch {
 	case strings.Contains(msg, app.ErrApprovalExpired.Error()):
 		return "Approval " + id + " expired before your decision, so the call did not run. It is listed under Recent decisions as expired."
+	case decision == "deny" && strings.Contains(msg, app.ErrReasonRequired.Error()):
+		return "Approval " + id + " was not denied: give a reason. It is recorded with your name."
 	case strings.Contains(msg, app.ErrApprovalNotPending.Error()):
 		return "Approval " + id + " was already decided, so your decision was not recorded. Recent decisions shows who decided it."
 	}
@@ -159,34 +161,33 @@ func (s *Server) named(ctx context.Context, name string) []Link {
 	return out
 }
 
-// ConfirmView is the confirm step before approving a privileged tool call.
+// ConfirmView is the confirm step before approving a call the guard treats as
+// privileged.
 type ConfirmView struct {
-	Approval domain.Approval
-	Reason   string // what the approver typed on the first step
-	Watch    bool   // return to the approvals page in watch mode
+	Approval     domain.Approval
+	Hold         activity.HoldView
+	Reason       string // what the approver typed on the first step
+	Watch        bool   // return to the approvals page in watch mode
+	Unclassified bool   // no class names the tool: privileged by the guard's default
 }
 
-// privilegedCall reports whether a policy that names the agent classes the
-// call's tool as privileged (ADR-0016), by the first class that matches, as
-// app.ClassOf does. A tool no class names is privileged to the guard (fail
-// closed), but not here: asking to confirm every call of a policy without
-// classes would teach approvers to click through.
-func privilegedCall(policies []*v1alpha1.AgentPolicy, a domain.Approval) bool {
-	return toolClass(policies, a) == string(domain.ClassPrivileged)
-}
-
-// pendingPrivileged returns the pending approval id when its tool is classed
-// privileged. Any failure to find out means no confirm step: the guard still
-// decides whether the approval is valid.
-func (s *Server) pendingPrivileged(ctx context.Context, id string) (domain.Approval, bool) {
+// pendingReview returns the pending approval id and its tool's class when
+// approving it takes the confirm step (needsReview): the tool is classed
+// privileged (ADR-0016), by the first class that matches, as app.ClassOf
+// does, or no class names it, which the guard treats as privileged (fail
+// closed). Policies that cannot be read name no class, so the step is asked.
+// An approval that cannot be found has no confirm step: the guard still
+// decides whether it is valid.
+func (s *Server) pendingReview(ctx context.Context, id string) (domain.Approval, string, bool) {
 	as, err := s.Data.Approvals(ctx)
 	if err != nil {
-		return domain.Approval{}, false
+		return domain.Approval{}, "", false
 	}
 	for _, a := range BuildApprovals(as).Pending {
 		if a.ID == id {
-			return a, privilegedCall(s.Data.Snapshot(ctx, NeedConfig).AgentPolicies, a)
+			class := toolClass(s.Data.Snapshot(ctx, NeedConfig).AgentPolicies, a)
+			return a, class, needsReview(class)
 		}
 	}
-	return domain.Approval{}, false
+	return domain.Approval{}, "", false
 }

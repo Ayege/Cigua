@@ -90,7 +90,7 @@ func TestStatusNeedsAQueryOrApproverKey(t *testing.T) {
 		code, body := raw(t, u, "GET", "Bearer "+tok)
 		var got DeploymentStatus
 		if err := json.Unmarshal([]byte(body), &got); code != http.StatusOK || err != nil || got.DefaultProfile != "strict" ||
-			got.Policy.LastRejected == nil || got.Policy.Bundles[0].Signer != "key 0123abcd" {
+			got.Policy.LastRejected == nil || got.Policy.Bundles[0].Signer != "key 0123abcd" || !got.ApprovalDecidedBy {
 			t.Errorf("%s: %d %v %s", tok, code, err, body)
 		}
 		if code, body := raw(t, u, "HEAD", "Bearer "+tok); code != http.StatusOK || body != "" {

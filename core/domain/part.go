@@ -36,6 +36,10 @@ type Part struct {
 	// Ref is a remote URL. Cigua never fetches it (SEC-05): a part with
 	// only a Ref is unresolved.
 	Ref string
+	// Read reports that the detectors get all of the part's own bytes as
+	// text, decoded as its reader decodes them. An adapter sets it only on
+	// HTML whose charset it could decode (HTMLUnchecked).
+	Read bool
 }
 
 // ExtractedSegment is text recovered from a part.
@@ -59,6 +63,25 @@ type Extraction struct {
 	// reference not fetched", "no extractor for image/tiff", "over budget",
 	// an extractor error). Unresolved parts follow MultimodalPolicy.Unresolved.
 	Unresolved string
+	// Unserved is true when the part is unresolved because no configured
+	// extractor reads its media type, and for no other reason: not a budget,
+	// not an extractor that failed or has not said yet what it reads.
+	Unserved bool
+	// Failed is true when the part is unresolved because its extractor failed,
+	// timed out or has not said yet what it reads.
+	Failed bool
+}
+
+// HTMLUnchecked reports an HTML part no extractor serves whose raw markup
+// (tags, attributes, comments and the text of hidden elements) the detectors
+// read: only the check that tells hidden text from visible is missing.
+func (e Extraction) HTMLUnchecked() bool {
+	return e.Unserved && e.Part.Read && IsHTML(e.Part.MediaType)
+}
+
+// IsHTML reports a sniffed media type that is HTML.
+func IsHTML(mediaType string) bool {
+	return mediaType == "text/html" || mediaType == "application/xhtml+xml"
 }
 
 // MultimodalLimits bound extraction per part (ADR-0012 SEC-04).
@@ -98,9 +121,22 @@ func (l MultimodalLimits) WithDefaults() MultimodalLimits {
 type MultimodalPolicy struct {
 	Limits MultimodalLimits
 	// Unresolved is the action for parts that cannot be inspected in PROMPT
-	// and RESPONSE (default flag). TOOL_RESULT parts that cannot be
-	// inspected are always blocked (SEC-01).
+	// and RESPONSE (default flag). TOOL_CALL and TOOL_RESULT parts that
+	// cannot be inspected are always blocked (SEC-01); HTML inspected as raw
+	// markup is flagged there while Unresolved is flag, and blocked under any
+	// stricter action (HTMLUncheckedAction).
 	Unresolved Action
+}
+
+// HTMLUncheckedAction returns the action for an HTML part whose raw markup
+// was inspected but which no extractor checked for hidden elements
+// (Extraction.HTMLUnchecked). In a tool call or result only the flag setting
+// lets it through: nothing can be redacted in it or approved.
+func (m MultimodalPolicy) HTMLUncheckedAction(d Direction) Action {
+	if act := m.UnresolvedAction(DirectionPrompt); act == ActionFlag {
+		return act
+	}
+	return m.UnresolvedAction(d)
 }
 
 // UnresolvedAction returns the action for an unresolved part in direction d.

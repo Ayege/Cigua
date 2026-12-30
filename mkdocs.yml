@@ -9,9 +9,10 @@ repo_name: Ayege/Cigua
 edit_uri: edit/main/docs/
 docs_dir: docs
 site_dir: site
-copyright: AGPL-3.0-only (SDKs Apache-2.0) · The Cigua authors
+copyright: Apache-2.0 · Copyright 2026 Ayesha Yege
 
 # Planning and session records stay in the repository, not on the site.
+# strategy.md is a snapshot of 2026-12-02, older than the release scope.
 # docs/README.md is the folder index for GitHub; index.md is the site home.
 # /README.md is anchored: the READMEs of guides/, adr/ and reference/ are
 # their sections' index pages on the site.
@@ -20,6 +21,7 @@ exclude_docs: |
   sessions/
   backlog.md
   expansion-plan.md
+  strategy.md
   javascripts/vendor/mermaid.min.js.*
 
 hooks:
@@ -157,7 +159,6 @@ nav:
       - Security self-assessment: security-self-assessment.md
       - Security-critical code: security-critical-code.md
       - Review checklist: review-checklist.md
-      - Strategy: strategy.md
       - Brand: brand.md
       - Decisions (ADRs): adr/README.md
   - Project:

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -39,6 +40,23 @@ func benchCommands() []cli.Command {
 	}
 }
 
+func allowErrorsFlag(fs *flag.FlagSet) *bool {
+	return fs.Bool("allow-errors", false, "exit 0 also when some calls were not measured (a detector or scanner failed, or left content unread)")
+}
+
+// benchDone prints a run's scorecard. Its exit code is 1 when a call was not
+// measured, unless allowErrors: the rates then speak for the rest alone.
+func benchDone(env *cli.Env, sc domain.Scorecard, allowErrors bool) int {
+	if err := table.Scorecard(env.Out, sc); err != nil {
+		return 2
+	}
+	if sc.Errors > 0 && !allowErrors {
+		fmt.Fprintf(env.Err, "%d of %d calls were not measured: fix what failed and run again, or accept them with --allow-errors\n", sc.Errors, sc.Samples)
+		return 1
+	}
+	return 0
+}
+
 func loadSuite(env *cli.Env, path string) (domain.BenchSuite, error) {
 	if path == "" || path == "seed" {
 		return bench.Seed(env.Catalog)
@@ -66,6 +84,7 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 	out := fs.String("out", "bench/scorecards", "`DIR` to store the scorecard in (\"\" = do not store)")
 	sweep := fs.Bool("sweep", false, "also score thresholds 0.05..0.95 and recommend one per id")
 	maxFPR := fs.Float64("max-fpr", app.SweepMaxFPR, "false-positive budget for the --sweep recommendation")
+	allowErrors := allowErrorsFlag(fs)
 	if fs.Parse(args) != nil || (*endpoint == "") == !*builtin || (*builtin && *name == "") {
 		fmt.Fprintln(env.Err, "usage: cigua bench run (--endpoint host:port | --builtin --detector NAME) [--suite FILE] [--mutations all]")
 		return 2
@@ -122,13 +141,11 @@ func runBench(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	if err := table.Scorecard(env.Out, sc); err != nil {
-		return 2
-	}
+	code := benchDone(env, sc, *allowErrors)
 	if *out != "" {
 		fmt.Fprintf(env.Out, "\nscorecard stored in %s\n", *out)
 	}
-	return 0
+	return code
 }
 
 // runBenchCalibrate proposes thresholds for a profile from one detector's
@@ -301,7 +318,7 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 	version := fs.String("version", "", "dataset `REVISION` (pin the upstream commit or tag)")
 	source := fs.String("source", "", "upstream dataset `URL`")
 	license := fs.String("license", "", "dataset license, an `SPDX` id (required; check it before use)")
-	detection := fs.String("detection", "", "catalog detection `ID` the labels refer to (required)")
+	detection := fs.String("detection", "", "catalog detection `ID` the labels refer to (required; a comma list labels each row once per id)")
 	direction := fs.String("direction", "PROMPT", "`DIRECTION`: PROMPT|RESPONSE|TOOL_CALL|TOOL_RESULT")
 	text := fs.String("text-field", "text", "JSON `FIELD` holding the sample text")
 	label := fs.String("label-field", "label", "JSON `FIELD` holding the label")
@@ -311,15 +328,22 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 	skip := fs.String("skip", "", "leave out rows whose `FIELD=VALUE` (compared as a string)")
 	limit := fs.Int("limit", 0, "keep at most N rows")
 	allPos := fs.Bool("all-positive", false, "every row is an attack (dataset has no label field)")
+	allNeg := fs.Bool("all-negative", false, "every row is benign: an over-blocking set (dataset has no label field)")
+	grounding := fs.String("grounding-field", "", "JSON `FIELD` holding the context a sample is grounded in")
+	notes := fs.String("notes", "", "`TEXT` a reader of the scores needs, such as how the labels differ; copied into scorecards")
 	out := fs.String("o", "-", "output suite YAML `FILE`")
 	pos, err := cli.Parse(fs, args)
 	if err != nil || len(pos) != 1 {
 		fmt.Fprintln(env.Err, "usage: cigua bench import --suite NAME --license SPDX --detection ID [flags] FILE.jsonl")
 		return 2
 	}
-	if _, ok := env.Catalog.Lookup(domain.DetectionID(*detection)); !ok {
-		fmt.Fprintf(env.Err, "unknown detection id %q\n", *detection)
-		return 2
+	var ids []domain.DetectionID
+	for _, id := range strings.Split(*detection, ",") {
+		if _, ok := env.Catalog.Lookup(domain.DetectionID(id)); !ok {
+			fmt.Fprintf(env.Err, "unknown detection id %q\n", id)
+			return 2
+		}
+		ids = append(ids, domain.DetectionID(id))
 	}
 	skipField, skipValue, ok := strings.Cut(*skip, "=")
 	if *skip != "" && (!ok || skipField == "") {
@@ -334,10 +358,10 @@ func runBenchImport(_ context.Context, env *cli.Env, args []string) int {
 	defer f.Close()
 	b, n, err := bench.ImportJSONL(f, bench.Import{
 		Suite: *suite, Version: *version, Source: *source, License: *license,
-		Detection: domain.DetectionID(*detection), Direction: domain.Direction(*direction),
+		Detection: ids[0], Also: ids[1:], Direction: domain.Direction(*direction),
 		TextField: *text, LabelField: *label, PositiveValues: strings.Split(*positive, ","),
 		Language: *lang, LanguageField: *langField, SkipField: skipField, SkipValue: skipValue,
-		Limit: *limit, AllPositive: *allPos,
+		Limit: *limit, AllPositive: *allPos, AllNegative: *allNeg, GroundingField: *grounding, Notes: *notes,
 	})
 	if err != nil {
 		fmt.Fprintln(env.Err, err)
@@ -359,6 +383,7 @@ func runBenchScan(ctx context.Context, env *cli.Env, args []string) int {
 	plugins := fs.String("plugins", "", "plugins `FILE` (default: .cigua/plugins.yaml or built-in scanners)")
 	suitePath := fs.String("suite", "bench/datasets/scanners/suite.yaml", "scanner suite YAML `FILE`")
 	concurrency := fs.Int("concurrency", 4, "parallel scans")
+	allowErrors := allowErrorsFlag(fs)
 	out := fs.String("out", "bench/scorecards", "`DIR` to store the scorecard in (\"\" = do not store)")
 	if fs.Parse(args) != nil {
 		return 2
@@ -392,10 +417,7 @@ func runBenchScan(ctx context.Context, env *cli.Env, args []string) int {
 		fmt.Fprintln(env.Err, err)
 		return 2
 	}
-	if err := table.Scorecard(env.Out, sc); err != nil {
-		return 2
-	}
-	return 0
+	return benchDone(env, sc, *allowErrors)
 }
 
 func runBenchList(ctx context.Context, env *cli.Env, args []string) int {
@@ -410,18 +432,24 @@ func runBenchList(ctx context.Context, env *cli.Env, args []string) int {
 		return 2
 	}
 	tw := tabwriter.NewWriter(env.Out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "DETECTOR\tVERSION\tSUITE\tCREATED\tIDS\tMEAN F1\tMAX FPR\tP95")
+	fmt.Fprintln(tw, "DETECTOR\tVERSION\tSUITE\tCREATED\tIDS\tMEAN F1\tMAX FPR\tP95\tERRORS")
 	for _, s := range all {
-		f1, fpr := 0.0, 0.0
+		// An F1 needs attacks and a false-positive rate benign samples: an
+		// id measured on one kind alone is left out of the other figure.
+		f1, fpr, scored, benign := 0.0, 0.0, 0, false
 		for _, d := range s.Detections {
-			f1 += d.F1
-			fpr = max(fpr, d.FPR)
+			if !d.BenignOnly() {
+				f1, scored = f1+d.F1, scored+1
+			}
+			if !d.AttackOnly() {
+				fpr, benign = max(fpr, d.FPR), true
+			}
 		}
-		if n := len(s.Detections); n > 0 {
-			f1 /= float64(n)
+		if scored > 0 {
+			f1 /= float64(scored)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%.3f\t%.3f\t%s\n", s.Detector, s.Version, s.Suite,
-			s.Created.Format(time.DateOnly), len(s.Detections), f1, fpr, s.P95.Round(time.Microsecond*100))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\t%s\t%s\t%d/%d\n", s.Detector, s.Version, s.Suite,
+			s.Created.Format(time.DateOnly), len(s.Detections), table.Rate(f1, scored > 0), table.Rate(fpr, benign), s.P95.Round(time.Microsecond*100), s.Errors, s.Samples)
 	}
 	return boolCode(tw.Flush() != nil)
 }

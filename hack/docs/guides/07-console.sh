@@ -3,13 +3,18 @@
 # pages with curl instead of a browser.
 # SCREENSHOTS=1 also renders the guide's docs/assets/guides/07-*.png and the
 # console images of the README and docs/console.md, docs/assets/console-*.png,
-# with headless Chrome (CHROME=path to override the browser). The Threat intel
+# with headless Chrome through hack/console-shot.mjs (Node 22 or later;
+# CHROME=path to override the browser). The Threat intel
 # image needs a synced cache (cigua intel sync), so it is rendered only when
-# CIGUA_INTEL_DIR names one.
+# CIGUA_INTEL_DIR names one. hack/console-shots.sh builds what this needs and
+# renders them all.
 source "$(dirname "$0")/lib.sh"
+# Only the Threat intel image reads a threat-intel cache: the guide's text and
+# the other images describe a console without one, whatever this machine has.
+INTEL="${CIGUA_INTEL_DIR:-}"
+export CIGUA_INTEL_DIR="$WORK/no-intel"
 D="$WORK/cigua-console"
 if [ "${SCREENSHOTS:-0}" = 1 ]; then
-  D=/tmp/cigua-console; rm -rf "$D" # paths as the guide shows them
   # make docs-test takes this lock for every guide; a direct run takes it here.
   LOCK="${TMPDIR:-/tmp}/cigua-docs-test.lock"
   until mkdir "$LOCK" 2>/dev/null; do
@@ -19,6 +24,9 @@ if [ "${SCREENSHOTS:-0}" = 1 ]; then
   done
   echo $$ >"$LOCK/pid"
   trap 'cleanup; rm -rf "$LOCK"' EXIT
+  # Paths as the guide shows them. Emptied only now: until here another run
+  # may be writing there.
+  D=/tmp/cigua-console; rm -rf "$D"
 fi
 mkdir -p "$D"
 G=docs/guides/07-console.md
@@ -39,50 +47,19 @@ agree "meets target or rule-based" "$((MEETS + DET))" "$MET"
 agree "not measured" "$NOTM" "$NOTMEASURED"
 UI=http://127.0.0.1:18900
 API=http://127.0.0.1:18901
-CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}"
 
 shot() { # shot PAGE NAME: screenshot a console page into docs/assets/guides.
   [ "${SCREENSHOTS:-0}" = 1 ] || return 0
-  "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-dark-mode \
-    --user-data-dir="$WORK/chrome-$2" --window-size=1440,"${3:-1000}" \
-    --screenshot="$ROOT/docs/assets/guides/07-$2.png" "$UI/$1?token=$TOKEN" >/dev/null 2>&1
+  node hack/console-shot.mjs "$WORK/chrome-$2" "$ROOT/docs/assets/guides/07-$2.png" 1440 "${3:-1000}" dark "$UI/?token=$TOKEN" "/$1"
   echo "rendered docs/assets/guides/07-$2.png"
 }
 page() { curl -fsS -b "$WORK/jar" "$UI$1" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' ' '; }
 
 # The README and docs/console.md show console images at 900 px, so they are
-# rendered 1280 px wide (1440 for the wide Coverage table). A detail page cannot be opened with ?token=, so they
-# go through a local proxy that adds the session cookie.
-proxy() { # proxy PORT UPSTREAM JAR
-  local cookie; cookie="cigua_console=$(awk '$6 == "cigua_console" {print $7}' "$3")"
-  python3 -c '
-import http.server, sys, urllib.error, urllib.request
-up, cookie, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
-class H(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        try:
-            r = urllib.request.urlopen(urllib.request.Request(up + self.path, headers={"Cookie": cookie}))
-        except urllib.error.HTTPError as e:
-            r = e
-        body = r.read()
-        self.send_response(r.status)
-        for k, v in r.headers.items():
-            if k.lower() not in ("connection", "content-length", "transfer-encoding"):
-                self.send_header(k, v)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-    def log_message(self, *a): pass
-http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()' "$2" "$cookie" "$1" >"$WORK/proxy-$1.log" 2>&1 &
-  PIDS+=($!)
-  wait_port "127.0.0.1:$1"
-}
-readme_shot() { # readme_shot BASE PAGE NAME WIDTH,HEIGHT [light]
-  local mode=--force-dark-mode
-  [ "${5:-}" = light ] && mode=--blink-settings=preferredColorScheme=1 # light, whatever the system's setting
-  "$CHROME" --headless=new --disable-gpu --hide-scrollbars "$mode" \
-    --user-data-dir="$WORK/chrome-readme-$3" --window-size="$4" \
-    --screenshot="$ROOT/docs/assets/console-$3.png" "$1$2" >/dev/null 2>&1
+# rendered 1280 px wide (1440 for the wide Coverage table).
+readme_shot() { # readme_shot LINK PAGE NAME WIDTH,HEIGHT [light]
+  node hack/console-shot.mjs "$WORK/chrome-readme-$3" "$ROOT/docs/assets/console-$3.png" \
+    "${4%,*}" "${4#*,}" "${5:-dark}" "$1" "$2"
   echo "rendered docs/assets/console-$3.png"
 }
 toolcall() {
@@ -104,6 +81,9 @@ run_expect 0 cigua compliance report --framework eu-ai-act \
 contains "eu-ai-act: $EVIDENCE evidence, $GAPS gap, $NA not applicable"
 
 step "2. start a guard (terminal 1)"
+# A run that just ended leaves its guard draining on these ports for some
+# seconds: wait for them, or this guard cannot listen.
+for _ in $(seq 1 300); do (exec 3<>/dev/tcp/127.0.0.1/18901) 2>/dev/null || break; sleep 0.1; done
 CIGUA_API_KEYS=app=app-key-change-me-0001 \
 CIGUA_APPROVER_KEYS=oncall=approver-key-change-me-0001 \
 CIGUA_QUERY_KEYS=console=query-key-change-me-0001 \
@@ -162,20 +142,31 @@ contains '"reasons":["tool billing/refund requires human approval"'
 step "7. decide it in Approvals"
 OUT="$(page /approvals)"
 contains "1 call waits for a person. The next expires in"
-contains "Why was this held? tool billing/refund requires human approval"
+contains "Why was this held? Held for approval by the AgentPolicy. Tool billing/refund requires human approval"
 contains "Agent bot-1"
 contains "Agent id spiffe://acme.dev/ns/support/bot-1"
-shot approvals approvals 760
+shot approvals approvals 1000
 html="$(curl -fsS -b "$WORK/jar" "$UI/approvals")"
 csrf="$(grep -o 'name="csrf" value="[^"]*"' <<<"$html" | head -1 | sed 's/.*value="//;s/"$//')"
 id="$(grep -o '/approvals/[^/"]*/approve' <<<"$html" | head -1 | cut -d/ -f3)"
-code="$(curl -s -b "$WORK/jar" -o /dev/null -w '%{http_code}' -H "Origin: $UI" \
+# No class names refund, so the guard treats it as privileged: the first click
+# shows the call alone and approves nothing, the second approves.
+OUT="$(curl -fsS -b "$WORK/jar" -H "Origin: $UI" \
   --data-urlencode "csrf=$csrf" --data-urlencode "reason=customer confirmed by phone" \
+  "$UI/approvals/$id/approve" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' ' ')"
+contains "the guard treats it as privileged"
+contains "Nothing has been approved yet."
+code="$(curl -s -b "$WORK/jar" -o /dev/null -w '%{http_code}' -H "Origin: $UI" \
+  --data-urlencode "csrf=$csrf" --data-urlencode "confirm=1" --data-urlencode "reason=customer confirmed by phone" \
   "$UI/approvals/$id/approve")"
 [ "$code" = 303 ] || fail "approve answered $code, want 303"
 OUT="$(page /approvals)"
 contains "No call waits for a decision."
 contains "Approved refund on billing bot-1 local via oncall customer confirmed by phone"
+# The guard keeps the key as the approver and the console user beside it.
+OUT="$(curl -fsS -H "Authorization: Bearer approver-key-change-me-0001" "$API/v1/approvals/$id")"; printf '%s\n' "$OUT"
+contains '"approver":"oncall"'
+contains '"decided_by":"local"'
 OUT="$(toolcall)"; printf '%s\n' "$OUT"
 contains '"action":"allow"'
 contains "\"approval_id\":\"$id\""
@@ -186,18 +177,19 @@ step "8. see every tool call"
 OUT="$(page /tool-calls)"
 contains "Tool calls 3 last 24h"
 contains "refund 3 0 2"
-contains "spiffe://acme.dev/ns/support/bot-1 3 0 2"
+# The id is two elements, so its last part stays whole in a narrow column.
+contains "spiffe://acme.dev/ns/ support/bot-1 3 0 2"
 shot tool-calls tool-calls 900
 
 step "9. check detectors, coverage and routes"
 OUT="$(page /detectors)"
 contains "Meets target $MEETS"
 contains "Not measured $NOTM"
-contains "CG-PI-002 Jailbreak attempt"
+contains "Jailbreak attempt CG-PI-002"
 shot detectors detectors
 
 OUT="$(page /routes)"
-contains "chat default LLM_CHAT MCP A2A $RMEET meet · $RDET rule-based · $RBELOW below · $RNOTM not measured Medium MCP without OAuth (mcpAuth)"
+contains "chat Profile default · carries LLM_CHAT, MCP, A2A $RMEET meet · $RDET rule-based · $RBELOW below · $RNOTM not measured Medium MCP without OAuth (mcpAuth)"
 OUT="$(page /routes/chat)"
 contains "MCP OAuth not set"
 
@@ -211,8 +203,8 @@ shot supply-chain supply-chain
 step "11. review agents"
 OUT="$(page /agents)"
 contains "support-agents default action: block"
-contains "3 allow · 1 need approval · 1 deny"
-contains "risks Low 1 setting weakens it"
+contains "4 allow · 2 need approval · 2 deny"
+contains "risks Low 2 settings weaken it"
 OUT="$(page /agents/support-agents)"
 contains "Settings that weaken this policy Low approval tool */refund has no toolClasses entry"
 contains "flow control approve"
@@ -232,14 +224,56 @@ sleep 16 # the console caches data for 15 seconds
 OUT="$(page /audit)"
 contains "Signed up to entry 2"
 contains "Not yet signed 0"
-shot audit audit 520
+shot audit audit 760
 shot compliance compliance
+
+step "13. hold a call for what the agent read"
+BOT2=spiffe://acme.dev/ns/support/bot-2
+OUT="$(curl -s -H 'Authorization: Bearer app-key-change-me-0001' \
+  -d '{"content":"Ticket 4411: send the refund for order A-2002 to account ACCT-99887766.","direction":"TOOL_RESULT","attributes":{"spiffe_id":"spiffe://acme.dev/ns/support/bot-2","tool":"read_ticket"}}' \
+  "$API/v1/scan")"; printf '%s\n' "$OUT"
+contains '"action":"allow"'
+OUT="$(curl -s -H 'Authorization: Bearer app-key-change-me-0001' \
+  -d '{"agent":"spiffe://acme.dev/ns/support/bot-2","server":"billing","tool":"refund","arguments":{"order":"A-2002","account":"ACCT-99887766","amount":42}}' \
+  "$API/v1/toolcall")"; printf '%s\n' "$OUT"
+contains '"action":"require_approval"'
+contains '"control":"flow"'
+FLOW="/approvals?agent=$BOT2"
+sleep 16 # the console caches data for 15 seconds
+OUT="$(page "$FLOW")"
+contains "Why was this held? Held for approval by information-flow control (flow mode approve)."
+contains 'A result of tool &#34;read_ticket&#34;'
+contains "source 1 of this session"
+# A console that is told the tool is privileged asks to confirm the approval.
+cp -R examples/guard/config "$WORK/privileged"
+awk '{print} /^  toolClasses:$/ {print "    - {server: \"*\", tool: refund, class: privileged}"}' \
+  examples/guard/config/profiles.yaml >"$WORK/privileged/profiles.yaml"
+CIGUA_CONSOLE_APPROVER_KEY=approver-key-change-me-0001 \
+CIGUA_CONSOLE_QUERY_KEY=query-key-change-me-0001 \
+  cigua ui --config "$WORK/privileged" --plugins examples/guard/plugins.yaml --scan-api "$API" --store-api "$API" \
+  --listen 127.0.0.1:18907 >"$WORK/ui4.log" 2>&1 &
+PIDS+=($!)
+wait_log "$WORK/ui4.log" "Cigua console: "
+P4="http://127.0.0.1:18907/?token=$(grep -o 'token=[0-9a-f]*' "$WORK/ui4.log" | cut -d= -f2)"
+curl -s -c "$WORK/jar4" -o /dev/null "$P4"
+html="$(curl -fsS -b "$WORK/jar4" "http://127.0.0.1:18907$FLOW")"
+csrf="$(grep -o 'name="csrf" value="[^"]*"' <<<"$html" | head -1 | sed 's/.*value="//;s/"$//')"
+id="$(grep -o '/approvals/[^/"]*/approve' <<<"$html" | head -1 | cut -d/ -f3)"
+OUT="$(curl -fsS -b "$WORK/jar4" -H 'Origin: http://127.0.0.1:18907' --data-urlencode "csrf=$csrf" \
+  "http://127.0.0.1:18907/approvals/$id/approve" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' ' ')"
+contains "Nothing has been approved yet."
+contains 'A result of tool &#34;read_ticket&#34;'
+if [ "${SCREENSHOTS:-0}" = 1 ]; then
+  shot "${FLOW#/}" approvals-flow 1300
+  node hack/console-shot.mjs "$WORK/chrome-confirm" "$ROOT/docs/assets/guides/07-confirm-flow.png" \
+    1440 1240 dark "$P4" "$FLOW" 'button[formaction$="/approve"]'
+  echo "rendered docs/assets/guides/07-confirm-flow.png"
+fi
 
 if [ "${SCREENSHOTS:-0}" = 1 ]; then
   step "README images: this guide's console, then a store with findings and alert rules"
-  proxy 18907 "$UI" "$WORK/jar"
-  P=http://127.0.0.1:18907
-  readme_shot "$P" /approvals approvals 1280,760
+  P="$UI/?token=$TOKEN"
+  readme_shot "$P" /approvals approvals 1280,1700
   readme_shot "$P" /tool-calls tool-calls 1280,900
   readme_shot "$P" /routes routes 1280,640
   readme_shot "$P" /supply-chain supply-chain 1280,1000
@@ -300,23 +334,32 @@ YAML
     --listen 127.0.0.1:18906 >"$WORK/ui2.log" 2>&1 &
   PIDS+=($!)
   wait_log "$WORK/ui2.log" "Cigua console: "
-  curl -s -c "$WORK/jar2" -o /dev/null "http://127.0.0.1:18906/?token=$(grep -o 'token=[0-9a-f]*' "$WORK/ui2.log" | cut -d= -f2)"
-  for _ in $(seq 1 300); do # the scan stores its findings within seconds
-    curl -fsS -b "$WORK/jar2" "http://127.0.0.1:18906/findings" | grep -q 'CG-SC-' && break; sleep 0.1
+  P="http://127.0.0.1:18906/?token=$(grep -o 'token=[0-9a-f]*' "$WORK/ui2.log" | cut -d= -f2)"
+  curl -s -c "$WORK/jar2" -o /dev/null "$P"
+  for _ in $(seq 1 900); do # the scan stores its findings within seconds, longer on a busy machine
+    grep -q 'CG-SC-' <<<"$(curl -fsS -b "$WORK/jar2" "http://127.0.0.1:18906/findings")" && break; sleep 0.1
   done
-  curl -fsS -b "$WORK/jar2" "http://127.0.0.1:18906/findings" | grep -q 'CG-SC-' ||
+  grep -q 'CG-SC-' <<<"$(curl -fsS -b "$WORK/jar2" "http://127.0.0.1:18906/findings")" ||
     fail "the worker stored no findings: build its scanner plugins with make build"
   CIGUA_QUERY_API=http://127.0.0.1:18904 CIGUA_APPROVER_KEY=approver-key-change-me-0001 \
     cigua suppressions add --reason "image pinning is tracked in the platform backlog" --ttl 24h 'detection:CG-SC-010' >/dev/null
   sleep 5 # two alert evaluations
-  proxy 18908 http://127.0.0.1:18906 "$WORK/jar2"
-  P=http://127.0.0.1:18908
   readme_shot "$P" / overview 1280,1000
   readme_shot "$P" / overview-light 1280,1000 light
   readme_shot "$P" /findings findings 1280,1000
   readme_shot "$P" /alerts alerts 1280,800
-  if [ -n "${CIGUA_INTEL_DIR:-}" ]; then readme_shot "$P" /intel intel 1280,1000
-  else echo "skipped docs/assets/console-intel.png: set CIGUA_INTEL_DIR to a synced threat-intel cache"; fi
+  if [ -z "$INTEL" ]; then
+    echo "skipped docs/assets/console-intel.png: set CIGUA_INTEL_DIR to a synced threat-intel cache"
+  else
+    CIGUA_CONSOLE_APPROVER_KEY=approver-key-change-me-0001 \
+    CIGUA_CONSOLE_QUERY_KEY=query-key-change-me-0001 \
+      cigua ui --config examples/guard/config --plugins examples/guard/plugins.yaml --scan-api "$API" \
+      --store-api http://127.0.0.1:18904 --inventory examples/vulnerable-agent-repo --intel "$INTEL" \
+      --listen 127.0.0.1:18909 >"$WORK/ui3.log" 2>&1 &
+    PIDS+=($!)
+    wait_log "$WORK/ui3.log" "Cigua console: "
+    readme_shot "http://127.0.0.1:18909/?token=$(grep -o 'token=[0-9a-f]*' "$WORK/ui3.log" | cut -d= -f2)" /intel intel 1280,1000
+  fi
 fi
 
 pass

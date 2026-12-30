@@ -20,7 +20,7 @@ spec:
 Y
 ./bin/mockllm -listen 127.0.0.1:18661 >/dev/null 2>&1 &
 ./bin/cigua guard --local --listen 127.0.0.1:18660 --upstream http://127.0.0.1:18661 \
-  --config /tmp/cigua-intel/config --profile packages >/dev/null 2>&1 &
+  --config /tmp/cigua-intel/config --profile packages --allow-no-agent-policy >/dev/null 2>&1 &
 sleep 2
 chat() {
   curl -s http://127.0.0.1:18660/v1/chat/completions \

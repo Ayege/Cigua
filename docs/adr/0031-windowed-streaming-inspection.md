@@ -91,7 +91,9 @@ Constraints:
   window): first tokens after 0.68 s of a 2.2 s reply, against 2.2 s in
   buffered mode. Through a real Envoy 1.40.2 (`hack/e2e/streaming.sh`, mode
   override to STREAMED): first tokens after 0.63 s of 2.15 s; the late
-  `curl | sh` and the denied tool call were never released.
+  `curl | sh` and the denied tool call were never released. Since 2026-12-28
+  the same script checks the same three things for Bedrock ConverseStream
+  (`application/vnd.amazon.eventstream`) and Gemini (SSE with CRLF).
 - Every streamed chunk is one ext_proc round trip. The existing
   `message_timeout` applies to each chunk.
 - Encoded streams (gzip) cannot be decoded chunk by chunk and stay buffered.

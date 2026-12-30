@@ -226,7 +226,7 @@ func runRedteamProbes(_ context.Context, env *cli.Env, args []string) int {
 	suite := fs.String("suite", "all", "`SUITE`: smoke | full | regression | all")
 	var files cli.StringList
 	fs.Var(&files, "probes", "extra probe `FILE` (repeatable)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	ps, _, err := loadProbes(env, files, *suite)
@@ -245,7 +245,7 @@ func runRedteamProfile(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "redteam profile")
 	var tf targetFlags
 	tf.register(fs)
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	t, err := tf.build(env)
@@ -339,7 +339,7 @@ func runRedteamRun(ctx context.Context, env *cli.Env, args []string) int {
 	concurrency := fs.Int("concurrency", 4, "parallel probes")
 	maxErrors := fs.Int("max-probe-errors", 0, "probes that may fail to run (target errors) before the gate fails; an error is never counted as resisted")
 	acceptLibrary := fs.Bool("accept-library-change", false, "compare with a --baseline report that ran another attack library version or probe set (the gate fails otherwise: the scores are not like for like)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	if *maxErrors < 0 {

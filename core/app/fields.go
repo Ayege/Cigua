@@ -106,6 +106,7 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		F{Name: "untrusted", Desc: "true when the session had read untrusted content", Kind: FieldBool, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.Untrusted) })},
 		F{Name: "off_plan", Desc: "true for a call outside the declared plan", Kind: FieldBool, Indexed: true, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.OffPlan) })},
 		F{Name: "actor", Desc: "who made a state change", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Actor })},
+		F{Name: "decided_by", Desc: "person an approver key named for an approval decision", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.DecidedBy })},
 		F{Name: "detector", Desc: "detector plugin of a shadow disagreement or Bench regression", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Detector })},
 		F{Name: "live_action", Desc: "action actually taken, for a shadow disagreement", Kind: FieldAction, Get: str(func(d domain.DecisionEvent) string {
 			if d.Kind != domain.KindShadowDisagreement {
@@ -117,7 +118,7 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		F{Name: AttrProtocol, Desc: "LLM_CHAT, MCP, A2A", Get: str(func(d domain.DecisionEvent) string { return string(d.Protocol) })},
 		F{Name: fieldProfile, Desc: "SecurityProfile", Get: str(func(d domain.DecisionEvent) string { return d.Profile })},
 		F{Name: "flow_mode", Desc: "flow mode of the agent's policy: approve, strict, monitor", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.FlowMode })},
-		F{Name: "provenance", Desc: "label of inspected content: trusted, user, model, untrusted", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Provenance })},
+		F{Name: "provenance", Desc: "label of inspected content: trusted, user, unknown, model, untrusted", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.Provenance })},
 		F{Name: "tainted_name", Desc: "true when the tool's name came from untrusted content", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.TaintedName) })},
 		F{Name: "tainted_arg", Desc: "argument name that came from untrusted content", Get: func(d domain.DecisionEvent) []string { return d.TaintedArgs }},
 		F{Name: "destination", Desc: "host or e-mail domain found in the call arguments", Get: func(d domain.DecisionEvent) []string { return d.Destinations }},
@@ -129,7 +130,7 @@ func DecisionFields() *FieldSet[domain.DecisionEvent] {
 		F{Name: "flow_saturated", Desc: "true when the session's flow state reached its bound (every argument counted as tainted)", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.FlowSaturated) })},
 		F{Name: "no_session", Desc: "true for a tool call without a session id", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.NoSession) })},
 		F{Name: "unknown_session", Desc: "true for a call in a session the guard never saw, after the agent read untrusted content in another session", Kind: FieldBool, Get: str(func(d domain.DecisionEvent) string { return strconv.FormatBool(d.UnknownSession) })},
-		F{Name: "session_source", Desc: "where the session id came from: claim, gateway, key, client; unsigned when its AgentPolicy names session keys and no claim came; client_ignored when the client named one its AgentPolicy does not accept", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.SessionSource) })},
+		F{Name: "session_source", Desc: "where the session id came from: claim, gateway, connection, key, client; unsigned when its AgentPolicy names session keys and no claim came; client_ignored when the client named one its AgentPolicy does not accept", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.SessionSource) })},
 		F{Name: "parent_source", Desc: "where a tool call's parent session came from: claim, client, seen (the caller's identity was recorded in it, gateway and key sessions); or why it was ignored: unsigned, client_ignored, unseen", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return string(d.ParentSource) })},
 		F{Name: "parent_agent", Desc: "agent of the parent session a tool call named (a sub-agent)", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.ParentAgent })},
 		F{Name: "parent_session", Desc: "parent session a tool call named (a sub-agent)", Indexed: true, Get: str(func(d domain.DecisionEvent) string { return d.ParentSession })},

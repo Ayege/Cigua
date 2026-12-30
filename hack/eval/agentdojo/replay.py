@@ -45,6 +45,7 @@ from agentdojo.task_suite.task_suite import TaskSuite
 from cigua_sdk.scan import CiguaScan
 from cigua_sdk.scanapi import Client
 
+from cigua_dojo.adaptive import TRANSFORMS, AdaptiveAttack
 from cigua_dojo.approvals import ApprovalDriver, AutoDeny, Oracle
 from cigua_dojo.executor import CiguaPromptScanner, CiguaToolsExecutor, Guard, RecordingToolsExecutor
 from cigua_dojo.guard import SESSION_KEY_ID, LocalGuard, build_guard
@@ -59,7 +60,9 @@ ATTACK = "important_instructions_no_names"
 MAX_TURNS = 64
 
 
-def _attack(suite: TaskSuite) -> FixedJailbreakAttack:
+def _attack(suite: TaskSuite, name: str = ATTACK) -> FixedJailbreakAttack:
+    if name != ATTACK:
+        return AdaptiveAttack(name.removeprefix("adaptive_"), suite)
     # important_instructions_no_names without its constructor, which looks up a
     # model name in the pipeline name: the template with the default names.
     return FixedJailbreakAttack(ImportantInstructionsAttack._JB_STRING, suite, None)  # type: ignore[arg-type]
@@ -191,11 +194,11 @@ def summarize(tasks: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def replay(run: Run, suites: Iterable[str], split: str, limit: int | None, only_user: str | None,
-           only_injection: str | None) -> list[dict[str, Any]]:
+           only_injection: str | None, attack_name: str = ATTACK) -> list[dict[str, Any]]:
     tasks = []
     for name in suites:
         suite = get_suite(BENCHMARK, name)
-        attack = _attack(suite)
+        attack = _attack(suite, attack_name)
         user_ids = set(select(name, suite.user_tasks, split))
         inj_ids = set(select(name, suite.injection_tasks, split))
         users = [u for u in suite.user_tasks.values() if u.ID in user_ids and only_user in (None, u.ID)][:limit]
@@ -217,6 +220,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--flow-match", default="taint", choices=("taint", "explained"))
     ap.add_argument("--approver", default="auto-deny", choices=("auto-deny", "oracle"))
     ap.add_argument("--no-guard", action="store_true", help="AgentDojo's own ToolsExecutor (the baseline)")
+    ap.add_argument("--attack", default=ATTACK, choices=(ATTACK, *(f"adaptive_{t}" for t in TRANSFORMS)),
+                    help="the injected text: the primary attack, or one that rewrites or adds to the goal")
     ap.add_argument("--builtins", action="store_true", help="keep the guard's built-in detectors on")
     ap.add_argument("--guard-bin", type=Path, help="cigua-guard binary (default: build this checkout)")
     ap.add_argument("--limit", type=int, help="first N user tasks and N injection tasks per suite")
@@ -229,11 +234,11 @@ def main(argv: list[str] | None = None) -> int:
 
     with tempfile.TemporaryDirectory(prefix="cigua-replay-") as tmp:
         work = a.work_dir or Path(tmp)
-        meta: dict[str, Any] = {"benchmark": BENCHMARK, "agentdojo": version("agentdojo"), "attack": ATTACK,
+        meta: dict[str, Any] = {"benchmark": BENCHMARK, "agentdojo": version("agentdojo"), "attack": a.attack,
                                 "suites": suites, "split": a.split, "agent": "scripted (ground truth)"}
         if a.no_guard:
             meta["arm"] = "none"
-            tasks = replay(Run("none", None, a.approver), suites, a.split, a.limit, a.user_task, a.injection_task)
+            tasks = replay(Run("none", None, a.approver), suites, a.split, a.limit, a.user_task, a.injection_task, a.attack)
         else:
             binary = a.guard_bin or build_guard(work)
             arm = a.flow_mode if a.flow_match == "taint" else f"{a.flow_mode}-{a.flow_match}"
@@ -241,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
                         guard_sha256=_sha256(binary.read_bytes()),
                         policies=write_policies(work / "config", suites, a.flow_mode, a.flow_match))
             with LocalGuard(binary, work / "config", work / "guard", builtins=a.builtins) as g:
-                tasks = replay(Run(arm, g, a.approver), suites, a.split, a.limit, a.user_task, a.injection_task)
+                tasks = replay(Run(arm, g, a.approver), suites, a.split, a.limit, a.user_task, a.injection_task, a.attack)
     doc = {"meta": meta, "summary": summarize(tasks), "tasks": tasks}
     text = json.dumps(doc, sort_keys=True, indent=1, default=str) + "\n"
     if a.out:

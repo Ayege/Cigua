@@ -1,0 +1,5 @@
+NOT FOUND AGAIN	cortex-ai-nova/NOVA-Spark-5.5	chat_template.jinja	[]
+NOT FOUND AGAIN	MaxiAllen97/Hindsight-2326	chat_template.jinja	[]
+NOT FOUND AGAIN	ai-sage/GigaChat3.5-432B-A28B-GGUF	GigaChat3.5-432B-A28B-Q4_K_M/GigaChat3.5-432B-A28B-Q4_K_M-00001-of-00006.gguf	[]
+refused by Jinja	mradermacher/Kiwi-1-8b-i1-GGUF	Kiwi-1-8b.i1-IQ1_M.gguf	["line 3: expected token 'end of print statement', got 'system'"]
+4 files, 1 refused by Jinja 3.1.6, 3 not

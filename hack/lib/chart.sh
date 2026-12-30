@@ -1,7 +1,7 @@
 # Shared helpers for scripts that use the Cigua chart: the hack/chart-*-test.sh
 # scripts, which render it with helm template and match the output, and the
 # e2e scripts that install it on kind from images built here (upgrade.sh,
-# components.sh). Source it from the repository root; it sets C (the chart)
+# components.sh); other e2e scripts source it for its check. Source it from the repository root; it sets C (the chart)
 # and fail, and defines functions only. doc needs python3; chart_images and
 # rolled_out need CLUSTER (the kind cluster) and NS (the release namespace).
 C=deploy/helm/cigua
@@ -50,19 +50,22 @@ refused() {
 # csi-driver-spiffe (ADR-0046 decision 1, development opt-out); a base chart
 # without the key ignores it.
 chart_values() {
-  echo --set image.repository=docker.io/library/cigua --set image.tag="$1" --set image.pullPolicy=Never \
-    --set worker.image.repository=docker.io/library/cigua-worker --set worker.image.tag="$1" \
-    --set coraza.image.repository=docker.io/library/cigua-coraza --set coraza.image.tag="$1" \
+  local repo=docker.io/${E2E_IMAGE_PREFIX:-library/}
+  echo --set image.repository="${repo}cigua" --set image.tag="$1" --set image.pullPolicy=Never \
+    --set worker.image.repository="${repo}cigua-worker" --set worker.image.tag="$1" \
+    --set coraza.image.repository="${repo}cigua-coraza" --set coraza.image.tag="$1" \
     --set plugins.tls=false
 }
 
 # chart_images DIR TAG builds the images of the source tree DIR as TAG and
-# loads them into the kind cluster CLUSTER.
+# loads them into the kind cluster CLUSTER. E2E_IMAGE_PREFIX names them apart,
+# as in e2e.sh.
 chart_images() {
-  docker build -q --target cigua -t "cigua:$2" "$1" >/dev/null
-  docker build -q --target worker -t "cigua-worker:$2" "$1" >/dev/null
-  docker build -q -f "$1/plugins/coraza-detector/Dockerfile" -t "cigua-coraza:$2" "$1" >/dev/null
-  for i in cigua cigua-worker cigua-coraza; do kind load docker-image "$i:$2" --name "$CLUSTER" >/dev/null; done
+  local img=${E2E_IMAGE_PREFIX:-}
+  docker build -q --target cigua -t "${img}cigua:$2" "$1" >/dev/null
+  docker build -q --target worker -t "${img}cigua-worker:$2" "$1" >/dev/null
+  docker build -q -f "$1/plugins/coraza-detector/Dockerfile" -t "${img}cigua-coraza:$2" "$1" >/dev/null
+  for i in cigua cigua-worker cigua-coraza; do kind load docker-image "${img}$i:$2" --name "$CLUSTER" >/dev/null; done
 }
 
 # rolled_out succeeds when every Deployment in NS has rolled out.

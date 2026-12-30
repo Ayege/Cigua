@@ -45,7 +45,8 @@ resolve is recorded as ``<unknown>``. Files are selected by content, not by name
   operators, filters and statements to the places that read an attribute by a
   computed name, and what cannot be followed there is reported (high),
   ONNX external data that points outside the model directory, a TensorFlow
-  graph (``.pb``, ``.pbtxt``) that holds a WriteFile or ReadFile operation
+  graph (``.pb``, ``.pbtxt``) that holds a WriteFile, ImmutableConst or
+  ReadFile operation
 * safetensors headers (any ``.safetensors`` file, or a file whose head reads
   as one): the length, JSON, dtypes, shapes and offsets the loader checks,
   every byte after the header in exactly one tensor, and ``__metadata__``
@@ -58,7 +59,7 @@ Output: scanner findings as JSON lines (contracts/schemas/scanner-finding.schema
                       text passed to a class or a container as described
                       above; an import of a module shipped with the model;
                       bytes after a joblib array that could not be read;
-                      ONNX path traversal; TensorFlow WriteFile; invalid safetensors header; not
+                      ONNX path traversal; TensorFlow WriteFile or ImmutableConst; invalid safetensors header; not
                       scanned (attributes.not_scanned: too large, encrypted,
                       unreadable, nested too deep): an unscanned file fails the
                       gate, it is never read as clean
@@ -103,7 +104,7 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__"}
 MAX_BYTES = 2 * 1024**3
 MAX_DECOMPRESSED = 512 * 1024**2  # per compressed stream or archive member
 MAX_DEPTH = 3                     # nested containers (gz in zip in tar ...)
-MAX_MEMBERS = 10000
+MAX_MEMBERS = 50000               # of an archive: a checkpoint has one for each tensor, tens of thousands in a large one
 MAX_LEVELS = 64                   # directories above an archive member, for the modules shipped with a model
 
 # module -> names ("*" = every name; names may be fnmatch globs). An entry
@@ -159,6 +160,7 @@ SAFE_EXACT = {
     "datetime.datetime", "datetime.date", "datetime.time", "datetime.timedelta", "datetime.timezone",
     "io.BytesIO", "_io.BytesIO", "io.StringIO", "_io.StringIO",
     "numpy.core.multiarray._reconstruct", "numpy._core.multiarray._reconstruct",
+    "numpy.core._internal._reconstruct",  # the same function under the module that Python 2 wrote
     "numpy.core.multiarray.scalar", "numpy._core.multiarray.scalar",
     "numpy.core.numeric._frombuffer", "numpy._core.numeric._frombuffer",
     "numpy.ndarray", "numpy.dtype", "numpy.ma.core.MaskedArray", "numpy.ma.MaskedArray", "numpy.ma.core._mareconstruct",
@@ -171,6 +173,8 @@ SAFE_EXACT = {
     "scipy.optimize._optimize.OptimizeResult", "scipy.optimize.optimize.OptimizeResult", "scipy.optimize.OptimizeResult",
     # plain holders of values that training code pickles with its arguments
     "argparse.Namespace", "accelerate.utils.deepspeed.HfDeepSpeedConfig",
+    # an OrderedDict that keeps its items as attributes too and refuses changes: the configuration of a diffusers scheduler
+    "diffusers.configuration_utils.FrozenDict",
     # functions that a metric keeps by name: each reduces the tensor it is given
     "torchmetrics.utilities.data.dim_zero_cat", "torchmetrics.utilities.data.dim_zero_max",
     "torchmetrics.utilities.data.dim_zero_mean", "torchmetrics.utilities.data.dim_zero_min",
@@ -180,13 +184,23 @@ SAFE_EXACT = {
     # (`generate.py check` refuses one)
     "tensorflow.python.keras.metrics.CategoricalAccuracy", "tensorflow.python.keras.metrics.Mean",
 }
+# The image transforms of torchvision, which a classifier keeps with its weights (Ultralytics does). Read by hand in the
+# source of 0.15.2, 0.18.1, 0.20.1, 0.23.0 and 0.29.2: each is defined in all five, none has a hook that a load runs of
+# its own (__reduce__, __setstate__, __new__, __setattr__), and the constructors only check and store what they are given.
+# `Lambda` is left out, as it holds a function, and so are `RandomTransforms`, the bare base, and torchvision.transforms.v2.
+SAFE_EXACT |= {"torchvision.transforms.functional.InterpolationMode"} | {"torchvision.transforms.transforms." + n for n in (
+    "CenterCrop ColorJitter Compose ConvertImageDtype ElasticTransform FiveCrop GaussianBlur Grayscale "
+    "LinearTransformation Normalize PILToTensor Pad RandomAdjustSharpness RandomAffine RandomApply RandomAutocontrast "
+    "RandomChoice RandomCrop RandomEqualize RandomErasing RandomGrayscale RandomHorizontalFlip RandomInvert RandomOrder "
+    "RandomPerspective RandomPosterize RandomResizedCrop RandomRotation RandomSolarize RandomVerticalFlip Resize TenCrop "
+    "ToPILImage ToTensor").split()}
 # BEGIN GENERATED SAFE CLASSES (hack/safelist/generate.py)
 # Classes of scikit-learn and Keras by the module and name a pickle gives them, from the releases
-#   scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
+#   scikit-learn 1.0.2, 1.1.3, 1.2.2, 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
 #   keras 3.5.0, 3.8.0, 3.10.0, 3.12.4, 3.14.1, 3.16.0
 # each class read in the source of every release that defines it, with what a load runs of it
-# 771 names, SHA-256 of the names one to a line, sorted: 574f414d8ef530337f579552e1383344bd32c674d560d8081e5a390178f03b81
-# records: hack/safelist/records/{sklearn,keras}.jsonl, SHA-256 of the files one after the other: ff2e75841a43f404f900a2d701cf32b25e05709a75b74149c688d4c543c786aa
+# 838 names, SHA-256 of the names one to a line, sorted: 3e326cdec6ad4bbd3a92e51fc3140aa90bc9b2cfab778aebcc90ac5ae1d05551
+# records: hack/safelist/records/{sklearn,keras}.jsonl, SHA-256 of the files one after the other: a3bbf803697abb4e6ad42feabe30529521edead770ddca3f2b26d9ea82a2beb8
 SAFE_CLASSES = frozenset("""
     _loss.CyAbsoluteError
     _loss.CyExponentialLoss
@@ -257,6 +271,13 @@ SAFE_CLASSES = frozenset("""
     sklearn._loss._loss.__pyx_unpickle_CyHuberLoss
     sklearn._loss._loss.__pyx_unpickle_CyLossFunction
     sklearn._loss._loss.__pyx_unpickle_CyPinballLoss
+    sklearn._loss.glm_distribution.DistributionBoundary
+    sklearn._loss.glm_distribution.ExponentialDispersionModel
+    sklearn._loss.glm_distribution.GammaDistribution
+    sklearn._loss.glm_distribution.InverseGaussianDistribution
+    sklearn._loss.glm_distribution.NormalDistribution
+    sklearn._loss.glm_distribution.PoissonDistribution
+    sklearn._loss.glm_distribution.TweedieDistribution
     sklearn._loss.link.BaseLink
     sklearn._loss.link.HalfLogitLink
     sklearn._loss.link.IdentityLink
@@ -292,6 +313,8 @@ SAFE_CLASSES = frozenset("""
     sklearn.base.OutlierMixin
     sklearn.base.RegressorMixin
     sklearn.base.TransformerMixin
+    sklearn.base._ClassNamePrefixFeaturesOutMixin
+    sklearn.base._OneToOneFeatureMixin
     sklearn.base._UnstableArchMixin
     sklearn.calibration.CalibratedClassifierCV
     sklearn.calibration.CalibrationDisplay
@@ -346,6 +369,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.covariance._graph_lasso.BaseGraphicalLasso
     sklearn.covariance._graph_lasso.GraphicalLasso
     sklearn.covariance._graph_lasso.GraphicalLassoCV
+    sklearn.covariance._graph_lasso._DictWithDeprecatedKeys
     sklearn.covariance._robust_covariance.MinCovDet
     sklearn.covariance._shrunk_covariance.LedoitWolf
     sklearn.covariance._shrunk_covariance.OAS
@@ -414,6 +438,12 @@ SAFE_CLASSES = frozenset("""
     sklearn.ensemble._hist_gradient_boosting.grower.TreeNode
     sklearn.ensemble._hist_gradient_boosting.histogram.HistogramBuilder
     sklearn.ensemble._hist_gradient_boosting.histogram.__pyx_unpickle_HistogramBuilder
+    sklearn.ensemble._hist_gradient_boosting.loss.BaseLoss
+    sklearn.ensemble._hist_gradient_boosting.loss.BinaryCrossEntropy
+    sklearn.ensemble._hist_gradient_boosting.loss.CategoricalCrossEntropy
+    sklearn.ensemble._hist_gradient_boosting.loss.LeastAbsoluteDeviation
+    sklearn.ensemble._hist_gradient_boosting.loss.LeastSquares
+    sklearn.ensemble._hist_gradient_boosting.loss.Poisson
     sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor
     sklearn.ensemble._hist_gradient_boosting.splitting.SplitInfo
     sklearn.ensemble._hist_gradient_boosting.splitting.Splitter
@@ -428,6 +458,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.ensemble._weight_boosting.AdaBoostClassifier
     sklearn.ensemble._weight_boosting.AdaBoostRegressor
     sklearn.ensemble._weight_boosting.BaseWeightBoosting
+    sklearn.exceptions.ChangedBehaviorWarning
     sklearn.exceptions.ConvergenceWarning
     sklearn.exceptions.DataConversionWarning
     sklearn.exceptions.DataDimensionalityWarning
@@ -435,6 +466,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.exceptions.EstimatorCheckFailedWarning
     sklearn.exceptions.FitFailedWarning
     sklearn.exceptions.InconsistentVersionWarning
+    sklearn.exceptions.NonBLASDotWarning
     sklearn.exceptions.NotFittedError
     sklearn.exceptions.PositiveSpectrumWarning
     sklearn.exceptions.SkipTestWarning
@@ -520,9 +552,14 @@ SAFE_CLASSES = frozenset("""
     sklearn.linear_model._glm._newton_solver.NewtonCholeskySolver
     sklearn.linear_model._glm._newton_solver.NewtonSolver
     sklearn.linear_model._glm.glm.GammaRegressor
+    sklearn.linear_model._glm.glm.GeneralizedLinearRegressor
     sklearn.linear_model._glm.glm.PoissonRegressor
     sklearn.linear_model._glm.glm.TweedieRegressor
     sklearn.linear_model._glm.glm._GeneralizedLinearRegressor
+    sklearn.linear_model._glm.link.BaseLink
+    sklearn.linear_model._glm.link.IdentityLink
+    sklearn.linear_model._glm.link.LogLink
+    sklearn.linear_model._glm.link.LogitLink
     sklearn.linear_model._huber.HuberRegressor
     sklearn.linear_model._least_angle.Lars
     sklearn.linear_model._least_angle.LarsCV
@@ -582,48 +619,81 @@ SAFE_CLASSES = frozenset("""
     sklearn.manifold._mds.MDS
     sklearn.manifold._spectral_embedding.SpectralEmbedding
     sklearn.manifold._t_sne.TSNE
+    sklearn.metrics._dist_metrics.BrayCurtisDistance
     sklearn.metrics._dist_metrics.BrayCurtisDistance32
     sklearn.metrics._dist_metrics.BrayCurtisDistance64
+    sklearn.metrics._dist_metrics.CanberraDistance
     sklearn.metrics._dist_metrics.CanberraDistance32
     sklearn.metrics._dist_metrics.CanberraDistance64
+    sklearn.metrics._dist_metrics.ChebyshevDistance
     sklearn.metrics._dist_metrics.ChebyshevDistance32
     sklearn.metrics._dist_metrics.ChebyshevDistance64
+    sklearn.metrics._dist_metrics.DatasetsPair
+    sklearn.metrics._dist_metrics.DenseDenseDatasetsPair
+    sklearn.metrics._dist_metrics.DiceDistance
     sklearn.metrics._dist_metrics.DiceDistance32
     sklearn.metrics._dist_metrics.DiceDistance64
     sklearn.metrics._dist_metrics.DistanceMetric
     sklearn.metrics._dist_metrics.DistanceMetric32
     sklearn.metrics._dist_metrics.DistanceMetric64
+    sklearn.metrics._dist_metrics.EuclideanDistance
     sklearn.metrics._dist_metrics.EuclideanDistance32
     sklearn.metrics._dist_metrics.EuclideanDistance64
+    sklearn.metrics._dist_metrics.HammingDistance
     sklearn.metrics._dist_metrics.HammingDistance32
     sklearn.metrics._dist_metrics.HammingDistance64
+    sklearn.metrics._dist_metrics.HaversineDistance
     sklearn.metrics._dist_metrics.HaversineDistance32
     sklearn.metrics._dist_metrics.HaversineDistance64
+    sklearn.metrics._dist_metrics.JaccardDistance
     sklearn.metrics._dist_metrics.JaccardDistance32
     sklearn.metrics._dist_metrics.JaccardDistance64
+    sklearn.metrics._dist_metrics.KulsinskiDistance
     sklearn.metrics._dist_metrics.KulsinskiDistance32
     sklearn.metrics._dist_metrics.KulsinskiDistance64
+    sklearn.metrics._dist_metrics.MahalanobisDistance
     sklearn.metrics._dist_metrics.MahalanobisDistance32
     sklearn.metrics._dist_metrics.MahalanobisDistance64
+    sklearn.metrics._dist_metrics.ManhattanDistance
     sklearn.metrics._dist_metrics.ManhattanDistance32
     sklearn.metrics._dist_metrics.ManhattanDistance64
+    sklearn.metrics._dist_metrics.MatchingDistance
     sklearn.metrics._dist_metrics.MatchingDistance32
     sklearn.metrics._dist_metrics.MatchingDistance64
+    sklearn.metrics._dist_metrics.MinkowskiDistance
     sklearn.metrics._dist_metrics.MinkowskiDistance32
     sklearn.metrics._dist_metrics.MinkowskiDistance64
+    sklearn.metrics._dist_metrics.PyFuncDistance
     sklearn.metrics._dist_metrics.PyFuncDistance32
     sklearn.metrics._dist_metrics.PyFuncDistance64
+    sklearn.metrics._dist_metrics.RogersTanimotoDistance
     sklearn.metrics._dist_metrics.RogersTanimotoDistance32
     sklearn.metrics._dist_metrics.RogersTanimotoDistance64
+    sklearn.metrics._dist_metrics.RussellRaoDistance
     sklearn.metrics._dist_metrics.RussellRaoDistance32
     sklearn.metrics._dist_metrics.RussellRaoDistance64
+    sklearn.metrics._dist_metrics.SEuclideanDistance
     sklearn.metrics._dist_metrics.SEuclideanDistance32
     sklearn.metrics._dist_metrics.SEuclideanDistance64
+    sklearn.metrics._dist_metrics.SokalMichenerDistance
     sklearn.metrics._dist_metrics.SokalMichenerDistance32
     sklearn.metrics._dist_metrics.SokalMichenerDistance64
+    sklearn.metrics._dist_metrics.SokalSneathDistance
     sklearn.metrics._dist_metrics.SokalSneathDistance32
     sklearn.metrics._dist_metrics.SokalSneathDistance64
+    sklearn.metrics._dist_metrics.WMinkowskiDistance
+    sklearn.metrics._dist_metrics.WMinkowskiDistance32
+    sklearn.metrics._dist_metrics.__pyx_unpickle_DatasetsPair
+    sklearn.metrics._dist_metrics.__pyx_unpickle_DenseDenseDatasetsPair
     sklearn.metrics._dist_metrics.__pyx_unpickle_DistanceMetric
+    sklearn.metrics._pairwise_distances_reduction.FastEuclideanPairwiseDistancesArgKmin
+    sklearn.metrics._pairwise_distances_reduction.FastEuclideanPairwiseDistancesRadiusNeighborhood
+    sklearn.metrics._pairwise_distances_reduction.GEMMTermComputer
+    sklearn.metrics._pairwise_distances_reduction.PairwiseDistancesArgKmin
+    sklearn.metrics._pairwise_distances_reduction.PairwiseDistancesRadiusNeighborhood
+    sklearn.metrics._pairwise_distances_reduction.PairwiseDistancesReduction
+    sklearn.metrics._pairwise_distances_reduction.__pyx_unpickle_GEMMTermComputer
+    sklearn.metrics._pairwise_distances_reduction.__pyx_unpickle_PairwiseDistancesReduction
     sklearn.metrics._pairwise_distances_reduction._argkmin.ArgKmin32
     sklearn.metrics._pairwise_distances_reduction._argkmin.ArgKmin64
     sklearn.metrics._pairwise_distances_reduction._argkmin.EuclideanArgKmin32
@@ -686,6 +756,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.metrics._plot.precision_recall_curve.PrecisionRecallDisplay
     sklearn.metrics._plot.regression.PredictionErrorDisplay
     sklearn.metrics._plot.roc_curve.RocCurveDisplay
+    sklearn.metrics._scorer._DeprecatedScorers
     sklearn.metrics._scorer._MultimetricScorer
     sklearn.metrics._scorer._PassthroughScorer
     sklearn.mixture._base.BaseMixture
@@ -760,6 +831,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.neighbors._base.RadiusNeighborsMixin
     sklearn.neighbors._classification.KNeighborsClassifier
     sklearn.neighbors._classification.RadiusNeighborsClassifier
+    sklearn.neighbors._distance_metric.DistanceMetric
     sklearn.neighbors._graph.KNeighborsTransformer
     sklearn.neighbors._graph.RadiusNeighborsTransformer
     sklearn.neighbors._kd_tree.BinaryTree
@@ -849,6 +921,8 @@ SAFE_CLASSES = frozenset("""
     sklearn.tree._partitioner.__pyx_unpickle_SparsePartitioner
     sklearn.tree._reingold_tilford.DrawTree
     sklearn.tree._reingold_tilford.Tree
+    sklearn.tree._splitter.BaseDenseSplitter
+    sklearn.tree._splitter.BaseSparseSplitter
     sklearn.tree._splitter.BestSparseSplitter
     sklearn.tree._splitter.BestSplitter
     sklearn.tree._splitter.DensePartitioner
@@ -867,13 +941,17 @@ SAFE_CLASSES = frozenset("""
     sklearn.tree._tree._PathFinder
     sklearn.tree._tree.__pyx_unpickle_TreeBuilder
     sklearn.tree._tree.__pyx_unpickle__CCPPruneController
+    sklearn.tree._utils.PriorityHeap
     sklearn.tree._utils.PytestWeightedFenwickTree
+    sklearn.tree._utils.Stack
     sklearn.tree._utils.WeightedFenwickTree
     sklearn.tree._utils.WeightedMedianCalculator
     sklearn.tree._utils.WeightedPQueue
+    sklearn.utils.Bunch
     sklearn.utils._array_api.NamespaceAndDevice
     sklearn.utils._array_api._ArrayAPIWrapper
     sklearn.utils._array_api._NumPyAPIWrapper
+    sklearn.utils._array_api._NumPyApiWrapper
     sklearn.utils._bunch.Bunch
     sklearn.utils._cython_blas.BLAS_Order
     sklearn.utils._cython_blas.BLAS_Trans
@@ -911,6 +989,7 @@ SAFE_CLASSES = frozenset("""
     sklearn.utils._param_validation._Constraint
     sklearn.utils._param_validation._InstancesOf
     sklearn.utils._param_validation._IterablesNotString
+    sklearn.utils._param_validation._MissingValues
     sklearn.utils._param_validation._NanConstraint
     sklearn.utils._param_validation._NoneConstraint
     sklearn.utils._param_validation._PandasNAConstraint
@@ -920,6 +999,8 @@ SAFE_CLASSES = frozenset("""
     sklearn.utils._plotting._BinaryClassifierCurveDisplayMixin
     sklearn.utils._pprint.KeyValTuple
     sklearn.utils._pprint.KeyValTupleParam
+    sklearn.utils._readonly_array_wrapper.ReadonlyArrayWrapper
+    sklearn.utils._readonly_array_wrapper.__pyx_unpickle_ReadonlyArrayWrapper
     sklearn.utils._repr_html.base.ReprHTMLMixin
     sklearn.utils._repr_html.base._HTMLDocumentationLinkMixin
     sklearn.utils._repr_html.base._IDCounter
@@ -963,12 +1044,12 @@ SAFE_CLASSES = frozenset("""
 # END GENERATED SAFE CLASSES
 # BEGIN GENERATED SAFE FUNCTIONS (hack/safelist/generate.py)
 # Module-level functions that the pickles of ordinary scikit-learn estimators name, found in the releases
-#   scikit-learn 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
+#   scikit-learn 1.0.2, 1.1.3, 1.2.2, 1.3.2, 1.4.2, 1.5.2, 1.6.1, 1.7.2, 1.8.0, 1.9.1, 1.10.0
 # and read by hand in their source (the reasons are in FUNCTIONS of the generator).
 # SAFE_FUNCTIONS: a pickle only names them; a call of one is reported. NEWOBJ_FUNCTIONS: a pickle calls them
 # with exactly one class; a call with anything else is reported.
 # 12 names (9 named, 3 called), SHA-256 of the lines `mode name`, sorted: 836f6b782084b480462fc97b00bf8622ad6a9e261e50e06f4fcf2f920558268b
-# records: hack/safelist/records/{sklearn,keras}.jsonl, SHA-256 of the files one after the other: ff2e75841a43f404f900a2d701cf32b25e05709a75b74149c688d4c543c786aa
+# records: hack/safelist/records/{sklearn,keras}.jsonl, SHA-256 of the files one after the other: a3bbf803697abb4e6ad42feabe30529521edead770ddca3f2b26d9ea82a2beb8
 SAFE_FUNCTIONS = frozenset("""
     numpy.mean
     sklearn.cluster._kmeans._kmeans_single_elkan
@@ -986,8 +1067,11 @@ NEWOBJ_FUNCTIONS = frozenset("""
     sklearn.neighbors._kd_tree.newObj
 """.split())
 # END GENERATED SAFE FUNCTIONS
+# What a pickle may name and do nothing with: those functions, and the marker typing.Any, which a saved OmegaConf
+# configuration keeps as the declared type of its values. It has no behaviour; a call of it raises.
+NAMED_ONLY = SAFE_FUNCTIONS | {"typing.Any"}
 for _b in ("set", "frozenset", "slice", "complex", "bytearray", "range", "dict", "list", "tuple", "bytes",
-           "int", "float", "str", "bool", "object", "long", "unicode"):
+           "int", "float", "str", "bool", "object", "long", "unicode", "xrange"):
     SAFE_EXACT.add("builtins." + _b)
     SAFE_EXACT.add("__builtin__." + _b)
 
@@ -1110,6 +1194,10 @@ BORROWED = frozenset("""
 STRING_OPS = {"SHORT_BINUNICODE", "BINUNICODE", "BINUNICODE8", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"}
 MODELLED_PROTOCOL = 5   # opcodes added by a later protocol are not modelled: fail closed
 UNKNOWN = "<unknown>"
+
+
+DILL_TYPE = "dill._dill._load_type"
+DILL_TYPES = frozenset({"set", "frozenset", "slice", "dict", "list", "tuple", "int", "float", "bool", "complex"})
 
 
 class _Mute:
@@ -1287,7 +1375,7 @@ class Walk:
     """What one walk over pickle bytes found. followed is true when every
     appearance of the loader on the stack ended in a call on a bytes literal;
     those literals are in payloads."""
-    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths", "shown", "built", "unread", "arrays", "members", "member_misused", "torchscript")
+    __slots__ = ("imports", "error", "payloads", "seen", "called", "kept", "given", "misused", "ratings", "paths", "shown", "built", "unread", "arrays", "members", "member_misused", "torchscript", "types")
 
     def __init__(self, torchscript: bool = False):
         self.torchscript = torchscript     # the pickle is one that torch.jit.load unpickles in a TorchScript archive
@@ -1307,6 +1395,7 @@ class Walk:
         self.arrays = 0                    # joblib arrays whose bytes were skipped
         self.members: dict[str, int] = {}  # getattr global -> its calls that make an enum member
         self.member_misused = False        # an enum member was called, or given to a call or to BUILD
+        self.types = 0                     # calls of DILL_TYPE that give a built-in type of DILL_TYPES
 
     @property
     def followed(self) -> bool:
@@ -1413,24 +1502,24 @@ class Walk:
         return out
 
     def function_use(self, func, args: tuple) -> None:
-        """Records what a pickle does that no genuine one does with a function of SAFE_FUNCTIONS or NEWOBJ_FUNCTIONS:
-        calls a function that estimators only keep as a value, calls the helper that makes an instance with anything but
+        """Records what a pickle does that no genuine one does with a name of NAMED_ONLY or NEWOBJ_FUNCTIONS:
+        calls one that is only kept as a value, calls the helper that makes an instance with anything but
         one class of the safe list, or hands a function to a call."""
         if isinstance(func, _Ref):
-            if func.name in SAFE_FUNCTIONS:
-                self.misused[func.name] = "calls {}, a function that genuine pickles only name"
+            if func.name in NAMED_ONLY:
+                self.misused[func.name] = "calls {}, which genuine pickles only name"
             elif func.name in NEWOBJ_FUNCTIONS and not (len(args) == 1 and isinstance(args[0], _Box) and self.is_class(args[0].lone)):
                 self.misused[func.name] = "calls {} with something other than one class of the safe list"
         for a in args:
             if isinstance(a, _Box):
                 for name in a.refs:
-                    if name in SAFE_FUNCTIONS or name in NEWOBJ_FUNCTIONS:
+                    if name in NAMED_ONLY or name in NEWOBJ_FUNCTIONS:
                         self.misused[name] = "hands {} to a call"
 
     def function_made(self, func: "_Ref") -> None:
-        """NEWOBJ and NEWOBJ_EX make an object of a class; a function of the lists is not one."""
-        if func.name in SAFE_FUNCTIONS or func.name in NEWOBJ_FUNCTIONS:
-            self.misused[func.name] = "makes an object of {}, which is a function and not a class"
+        """NEWOBJ and NEWOBJ_EX make an object of a class; a name of the lists is not one that has objects."""
+        if func.name in NAMED_ONLY or func.name in NEWOBJ_FUNCTIONS:
+            self.misused[func.name] = "makes an object of {}, which genuine pickles only name"
 
     def is_class(self, full: "str | None") -> bool:
         """Whether the global is a class of the safe list that is not denied."""
@@ -1484,12 +1573,15 @@ class Walk:
     def enum_member(self, func, args) -> bool:
         """Whether this call is getattr(Class, NAME) with a class of the safe
         list and a plain name that is not private: how Python 3.12 pickles an
-        enum member (protocols below 3 write __builtin__). Its result is data
+        enum member (protocols below 3 write __builtin__), or a pair of KEPT_METHODS. Its result is data
         while nothing calls it or gives it to a call."""
         if not (isinstance(func, _Ref) and func.name in GETATTRS and isinstance(args, _Box) and args.pair):
             return False
         cls, attr = args.pair
         mod, name = self.split(cls)
+        if args.pair in KEPT_METHODS:
+            self.members[func.name] = self.members.get(func.name, 0) + 1
+            return True
         if not (_MEMBER_NAME.match(attr) and _is_class(name) and is_safe(mod, name) and not is_dangerous(mod, name)):
             return False
         self.members[func.name] = self.members.get(func.name, 0) + 1
@@ -1512,6 +1604,20 @@ class Walk:
         return ((value is _EMPTY or type(value) is _Box and not value.member and not value.made)
                 and torchscript_type(text))
 
+    def dill_type(self, func, args) -> "_Ref | None":
+        """The built-in type that this call of dill gives, when it is `dill._dill._load_type(name)` with a name of
+        DILL_TYPES alone: dill writes a type it does not name by its module this way, and the function only looks the
+        name up in dill's own table. The call is then that type, and what the pickle does with it is judged as if the
+        pickle had named it. Any other name (the table also holds the types of code and functions) stays critical."""
+        if not (isinstance(func, _Ref) and func.name == DILL_TYPE and isinstance(args, _Literal) and args.text in DILL_TYPES):
+            return None
+        self.types += 1
+        return _Ref("builtins." + args.text)
+
+    def only_types(self, full: str) -> bool:
+        """Whether all the pickle does with DILL_TYPE is look up types of DILL_TYPES."""
+        return full == DILL_TYPE and not self.error and not self.unread and 0 < self.shown.get(full, 0) == self.types
+
     def only_members(self, full: str) -> bool:
         """Whether all the pickle does with getattr is make enum members of
         classes on the safe list, and never calls one."""
@@ -1531,6 +1637,8 @@ class Walk:
 
 
 GETATTRS = frozenset({"builtins.getattr", "__builtin__.getattr"})
+# The method that a YOLO pose model keeps as an attribute, under both module names of the class.
+KEPT_METHODS = frozenset({("ultralytics.nn.modules.head.Detect", "forward"), ("ultralytics.nn.modules.Detect", "forward")})
 _MEMBER_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 
 
@@ -1596,7 +1704,7 @@ def _is_class(name: str) -> bool:
 
 def is_safe(module: str, name: str) -> bool:
     full = f"{module}.{name}"
-    if full in SAFE_EXACT or full in SAFE_CLASSES or full in SAFE_FUNCTIONS or full in NEWOBJ_FUNCTIONS:
+    if full in SAFE_EXACT or full in SAFE_CLASSES or full in NAMED_ONLY or full in NEWOBJ_FUNCTIONS:
         return True
     ours = _in_class_packages(module) and BORROWED.isdisjoint(name.split("."))
     outer, _, last = name.rpartition(".")
@@ -2189,6 +2297,8 @@ def _one_pickle(w: Walk, stream, size: int, arrays: bool, inner: bool = False) -
                     w.function_made(func)
                 if name == "REDUCE" and w.type_tag(func, args):
                     stack.append(args.tag[0])  # restore_type_tag returns its first argument
+                elif name == "REDUCE" and (made := w.dill_type(func, args)):
+                    stack.append(made)
                 else:
                     stack.append(_MEMBER if name == "REDUCE" and w.enum_member(func, args) else w.call(func, args))
             elif name == "NEWOBJ_EX":
@@ -2369,8 +2479,8 @@ def walk_findings(location: str, w: Walk, strict: bool, member: str, named_only:
         text = shown(w.given.get(full, ""))
         unknown = "high" if not lower else unknown_severity(mod, name, w.only_built(full))
         if is_dangerous(mod, name):
-            if w.only_members(full):
-                continue  # enum members of classes on the safe list, never called
+            if w.only_members(full) or w.only_types(full):
+                continue  # enum members of classes on the safe list, never called; built-in types that dill looks up
             add("critical", f"pickle imports {imp}: arbitrary code execution when loaded", evidence=imp)
         elif text and is_safe(mod, name):
             add("high", f"pickle calls {imp} with text ({text}), which no genuine pickle does: "
@@ -2552,7 +2662,12 @@ TEMPLATE_TOO_LONG = f"is longer than the {MAX_TEMPLATE}-byte limit: it was read 
 GGUF_MAX_STRINGS = 1 << 24  # GGUF keys and strings walked per file: about 3 s
 TEMPLATE_AFTER_STRINGS = (f"follows GGUF metadata that was not read (more than {GGUF_MAX_STRINGS} keys and strings, "
                           "or an entry that does not parse): it was not read whole")
-TEMPLATE_NOT_READ = (TEMPLATE_UNREAD, TEMPLATE_UNSURE, TEMPLATE_TOO_LONG, TEMPLATE_AFTER_STRINGS)
+# A template that Jinja itself refuses, by one of the exact forms of
+# _Reader.refused, renders nothing: a warning (medium). A block the reader
+# alone cannot parse stays TEMPLATE_UNSURE.
+TEMPLATE_REFUSED = ("is not valid Jinja, so Jinja refuses to render it (a Go template of Ollama, or a quote that ends a "
+                    "string early): a program that reads another template language may still render it")
+TEMPLATE_NOT_READ = (TEMPLATE_UNREAD, TEMPLATE_UNSURE, TEMPLATE_TOO_LONG, TEMPLATE_AFTER_STRINGS, TEMPLATE_REFUSED)
 _JSON_KEY = re.compile(rb'"\s*:\s*')
 _JSON_STRING = re.compile(rb'"[^"\\]*(?:\\.[^"\\]*)*"', re.S)
 _JSON_MARK = re.compile(rb'["\[\]{}]')
@@ -2575,6 +2690,7 @@ SAFETENSORS_DTYPES = {"BOOL": 8, "U8": 8, "I8": 8, "F8_E5M2": 8, "F8_E4M3": 8, "
                       "F6_E3M2": 6, "I16": 16, "U16": 16, "F16": 16, "BF16": 16, "I32": 32, "U32": 32, "F32": 32,
                       "I64": 64, "U64": 64, "F64": 64, "C64": 64}
 SAFETENSORS_KEYS = re.compile(rb'"(?:dtype|data_offsets|__metadata__)"')
+SAFETENSORS_CUT = "the file ends with its header"
 SAFETENSORS_MESSAGES = {
     "high": "safetensors header is invalid: the loader refuses the file, "
             "and bytes outside its tensors can carry another format",
@@ -2772,9 +2888,24 @@ _JINJA_GLOBALS = frozenset(("lipsum", "cycler", "joiner", "namespace", "dict", "
 _LOOP_NUMBERS = frozenset(("index", "index0", "revindex", "revindex0", "length", "depth", "depth0", "first", "last",
                            "changed"))
 _JINJA_CONSTS = frozenset(("true", "false", "none", "True", "False", "None"))
+# A name that may follow a string in an expression; any other is a syntax error.
+_JINJA_AFTER_STRING = frozenset(("and", "or", "not", "in", "is", "if", "else"))
+# The statements that an end tag closes ("generation" is of transformers).
+_JINJA_PAIRED = frozenset(("if", "for", "set", "with", "macro", "call", "filter", "block", "autoescape", "generation"))
+_JINJA_ANY_RAW = re.compile(r"\{%[-+]?\s*raw\b")
 _JINJA_COMPARE = frozenset(("==", "!=", "<", ">", "<=", ">="))
 _JINJA_INTS = {"+": int.__add__, "-": int.__sub__, "*": int.__mul__, "//": int.__floordiv__, "%": int.__mod__}
 _JINJA_LEVEL = {"+": 1, "-": 1, "~": 2, "*": 3, "/": 3, "//": 3, "%": 3, "**": 4}
+
+
+def template_severity(esc: str) -> str:
+    """The severity of what template_escape or first_escape returned."""
+    return "critical" if esc not in TEMPLATE_NOT_READ else "medium" if esc == TEMPLATE_REFUSED else "high"
+
+
+def template_rank(esc: str) -> int:
+    """The order in which the templates of one file are reported: an escape, a template not read, one Jinja refuses."""
+    return ("critical", "high", "medium").index(template_severity(esc))
 
 
 class TemplateTooLong(Exception):
@@ -3018,6 +3149,7 @@ class _Reader:
         self.mutated: "set | None" = set()  # the keys of every dict a mutator is read on; None: any
         self.tables = self.called_any = False  # a table is looked up by a computed key; a value not known is called
         self.toks, self.pos, self.scope, self.sinks, self.unread, self.bodies = [], 0, [], 0, 0, {}
+        self.guard, self.literals = None, self.literal_dicts()  # (key, table) of the "if key in table" right before this block
         for name, vals in (_UNKNOWN_TOKENS if tokens is None else tokens).items():
             for x in vals:
                 self.given[name] = _join(self.given.get(name), _TEXT if x is None else _literal(x) or _ANY)
@@ -3043,6 +3175,7 @@ class _Reader:
         self.changed, self.sinks, self.unread, self.scope = False, 0, 0, []
         for n, b in enumerate(self.blocks):
             self.toks, self.pos = b.toks, 0
+            self.guard = self.guarded(n)
             try:
                 if b.statement:
                     self.statement(n)
@@ -3054,6 +3187,65 @@ class _Reader:
                 self.unread += 1
             except RecursionError:
                 raise TemplateTooLong from None
+
+    def refused(self) -> bool:
+        """Whether Jinja refuses the template, whatever it renders: Jinja parses all of it before it runs any, so one
+        syntax error anywhere, also in a branch that is never taken, is enough. Three exact forms count, each an
+        error in every release of Jinja 2 and 3, and nothing else the reader cannot parse: a "$" in a block outside
+        strings, which is no character of Jinja's; a "." where the expression of a {{ }} starts; and, in a {{ }}, set,
+        if or elif, a string with a name after it that is no operator. A template with a {% raw %} never counts, as
+        releases differ in where one ends, and what looks like a block in it is text."""
+        if _JINJA_ANY_RAW.search(self.text):
+            return False
+        for b in self.blocks:
+            if ("o", "$") in b.toks or not b.statement and b.toks[:1] == [("o", ".")]:
+                return True
+            if (not b.statement or b.toks[:1] and b.toks[0] in (("n", "set"), ("n", "if"), ("n", "elif"))) and any(
+                    a[0] == "s" and k == "n" and w not in _JINJA_AFTER_STRING for a, (k, w) in zip(b.toks, b.toks[1:])):
+                return True
+        return False
+
+    def literal_dicts(self) -> dict:
+        """The names whose only binding in the template is one {% set NAME = {...} %} outside every other statement, and
+        the number of that block: from there on the name is that dict. In a branch, a loop or a macro, or before the
+        block, the name may be what the renderer passes in."""
+        bound, dicts, depth = {}, {}, 0
+        for n, b in enumerate(self.blocks):
+            kw = b.toks[0][1] if b.statement and b.toks and b.toks[0][0] == "n" else ""
+            if kw.startswith("end"):
+                if kw[3:] not in _JINJA_PAIRED:
+                    return {}
+                depth -= 1
+            eq = b.toks.index(("o", "=")) if kw == "set" and ("o", "=") in b.toks else len(b.toks)
+            if kw in ("set", "for", "with", "macro", "call", "import", "from"):
+                for w in {_identifier(w) for k, w in b.toks[1:eq] if k == "n"}:
+                    bound[w] = bound.get(w, 0) + 1
+            if kw == "set" and eq == 2 and not depth and b.toks[3:4] == [("o", "{")] and b.toks[-1] == ("o", "}"):
+                dicts[_identifier(b.toks[1][1])] = n
+            depth += kw in _JINJA_PAIRED and (kw != "set" or eq == len(b.toks))
+        return {w: n for w, n in dicts.items() if bound[w] == 1}
+
+    def guarded(self, n: int) -> "tuple[str, str] | None":
+        """(key, table) when block n is a {{ }}, set or if right after {% if key in table %} or the same elif, both of
+        them plain names, alone or followed by "and" conditions: there table[key] is a value of the table and never an
+        attribute, as Jinja asks for the item first. Nothing stands between the test and the lookup, so neither name
+        can have changed."""
+        if not n or self.blocks[n].statement and self.blocks[n].toks[:1] not in ([("n", "set")], [("n", "if")]):
+            return None
+        b = self.blocks[n - 1]
+        t, depth = b.toks, 0
+        if not b.statement or len(t) < 4 or t[0] not in (("n", "if"), ("n", "elif")) or t[2] != ("n", "in") or \
+                t[1][0] != "n" or t[3][0] != "n" or len(t) > 4 and t[4] != ("n", "and"):
+            return None
+        for kind, tok in t[4:]:
+            if kind == "o" and tok in "([{":
+                depth += 1
+            elif kind == "o" and tok in ")]}":
+                depth -= 1
+            elif not depth and (kind, tok) in (("n", "or"), ("n", "if"), ("n", "else"), ("o", ",")):
+                return None
+        key, table = _identifier(t[1][1]), _identifier(t[3][1])
+        return (key, table) if self.literals.get(table, n) < n - 1 else None
 
     # Tokens.
 
@@ -3632,6 +3824,10 @@ class _Reader:
             self.pos += 2
             return self.attr(v, self.peek(-2)[1])
         parts, sliced, count, start = [None], False, 0, self.pos
+        # table[key] right after {% if key in table %}: the "[" is read, the name before it is the whole of v
+        safe = self.guard and start > 1 and self.toks[start - 2][0] == "n" and \
+            self.toks[start - 3:start - 2] != [("o", ".")] and self.peek()[0] == "n" and self.peek(1) == ("o", "]") and \
+            (_identifier(self.peek()[1]), _identifier(self.toks[start - 2][1])) == self.guard
         while not self.take("]"):
             if self.take(":"):
                 sliced = True
@@ -3650,6 +3846,10 @@ class _Reader:
         i = parts[0] if count == 1 and parts[0] else _NUMBER  # x[a, b]: a tuple is no name
         # A name in it that holds a number now may hold text in a later reading.
         self.sinks += any(kind == "n" for kind, _ in self.toks[start:self.pos])
+        if safe and (got := self.table(v, member=True)) is not None:
+            for s in i.text:
+                self.listed_name(s)
+            return got
         if i.more and (got := self.table(v)) is not None:
             self.charge(len(i.text))
             for s in i.text:  # the key may hold a listed name beside what the reader does not compute
@@ -3658,18 +3858,21 @@ class _Reader:
         self.sink(i)
         return _ANY if i.more else self.item(v, i)
 
-    def table(self, v: _Value) -> "_Value | None":
+    def table(self, v: _Value, member: bool = False) -> "_Value | None":
         """What v[key] gives for any key, when v is a dict or namespace that the template made and its values are
         plain: strings of the template, and values of the conversation (B682). It is one of those values, so it is
         read as that, and a key built from the template's text is not an attribute name of anything the reader
         does not see: it can reach an attribute of the table itself, and what is then done with that attribute is
         checked at its own step (a key or an attribute name it takes is read as any other). None where the table
         could hold more: a template that changes a dict in place, a value that holds text the reader does not
-        compute, a list or a dict (a second step), or a value that is not a table the template made."""
+        compute, a list or a dict (a second step), or a value that is not a table the template made. member: the key is
+        known to be one of the table's (guarded), so the value is one of the table's own, also a list or a dict."""
         if v is _ANY or not v.obj or v.more or v.text:
             return None
         if self.changes and (self.mutated is None or not v.keys or v.keys & self.mutated):
             return None  # a dict that may be this one is changed in place
+        if member:
+            return _outside(_join(v.val, v.item) or _OUTSIDE)
         for part in (v.val, v.item) if not v.table else ():
             if part is not None and (part is _ANY or part.more or part.item is not None or part.val is not None or
                                      part.obj or part.keys):
@@ -3855,7 +4058,8 @@ def template_escape(text, budget: list | None = None, tokens: "dict | None" = No
     attribute name (_Reader); TEMPLATE_UNREAD when the code runs past budget
     (template_budget, shared by the templates of one file), and
     TEMPLATE_UNSURE when it holds no escape but text of the template reaches
-    an attribute name the reader does not know. tokens maps each special
+    an attribute name the reader does not know, or TEMPLATE_REFUSED in its
+    place when Jinja refuses the template (_Reader.refused). tokens maps each special
     token the renderer passes in to the values it may hold
     (template_tokens); None when they are not known, and then each is a text
     the reader does not know. GGUF metadata, tokenizer JSON, .jinja files and
@@ -3872,7 +4076,7 @@ def template_escape(text, budget: list | None = None, tokens: "dict | None" = No
     except TemplateTooLong:
         if not reader or not reader.escape and not reader.unsure:
             return TEMPLATE_UNREAD
-    return reader.escape or (TEMPLATE_UNSURE if reader.unsure else "")
+    return reader.escape or (("" if not reader.unsure else TEMPLATE_REFUSED if reader.refused() else TEMPLATE_UNSURE))
 
 
 def gguf_metadata(data) -> "tuple[dict, list, int, str]":
@@ -4145,9 +4349,9 @@ def first_escape(templates, budget: list, tokens: "dict | None" = None) -> str:
             esc = template_escape(text, budget, tokens)
             if esc and esc not in TEMPLATE_NOT_READ:
                 return esc
-            unread = unread or why or esc
+            unread = min((u for u in (unread, why, esc) if u), key=template_rank, default="")
     except TemplateTooLong:
-        unread = unread or TEMPLATE_UNREAD
+        unread = min((u for u in (unread, TEMPLATE_UNREAD) if u), key=template_rank)
     return unread
 
 
@@ -4231,7 +4435,7 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         (meta, templates, unread, order), budget = gguf_metadata(data), template_budget()
         if esc := first_escape(gguf_templates(data, templates, unread, order, budget), budget,
                                template_tokens([gguf_tokens(data, meta, order)])):
-            add(*(("high", "GGUF chat template " + esc, "") if esc in TEMPLATE_NOT_READ else
+            add(*((template_severity(esc), "GGUF chat template " + esc, "") if esc in TEMPLATE_NOT_READ else
                   ("critical", "GGUF chat template " + TEMPLATE_ESCAPED, esc)))
     if low.endswith(".onnx"):
         for m in ONNX_LOCATION.finditer(data):
@@ -4248,6 +4452,11 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         if data.find(b"WriteFile") >= 0:
             add("high", "TensorFlow graph holds a WriteFile operation: running the model writes a file "
                         "the publisher chose", "WriteFile")
+        elif data.find(b"ImmutableConst") >= 0:
+            # Only the converter for memory-mapped mobile models writes this
+            # operation, and its output is a package, not a plain graph.
+            add("high", "TensorFlow graph holds an ImmutableConst operation: running the model maps a file "
+                        "the publisher chose into memory", "ImmutableConst")
         elif data.find(b"ReadFile") >= 0:
             add("medium", "TensorFlow graph holds a ReadFile operation: running the model reads a file "
                           "the publisher chose", "ReadFile")
@@ -4268,8 +4477,8 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         else:
             found = []
         # An escape in any template is reported before a template not read.
-        for tname, esc in sorted((f for f in found if f[1]), key=lambda f: f[1] in TEMPLATE_NOT_READ)[:1]:
-            add(*(("high", f"tokenizer chat template {tname}{esc}", "") if esc in TEMPLATE_NOT_READ else
+        for tname, esc in sorted((f for f in found if f[1]), key=lambda f: template_rank(f[1]))[:1]:
+            add(*((template_severity(esc), f"tokenizer chat template {tname}{esc}", "") if esc in TEMPLATE_NOT_READ else
                   ("critical", f"tokenizer chat template {tname}{TEMPLATE_ESCAPED}", esc)))
     if chat_template_file(name, member):
         if len(data) > MAX_TEMPLATE:
@@ -4278,7 +4487,7 @@ def structural(location: str, name: str, data, member: str = "") -> list[dict]:
         if esc == TEMPLATE_UNREAD:
             out.append(not_scanned(location, "chat template " + TEMPLATE_UNREAD, member))
         elif esc:
-            add(*(("high", "chat template file " + esc, "") if esc in TEMPLATE_NOT_READ else
+            add(*((template_severity(esc), "chat template file " + esc, "") if esc in TEMPLATE_NOT_READ else
                   ("critical", "chat template file " + TEMPLATE_ESCAPED, esc)))
     return out
 
@@ -4401,8 +4610,8 @@ def could_hold_code(name: str, head: bytes) -> bool:
     return False
 
 
-MAX_SOURCE = 128 << 10  # TorchScript source is kilobytes (the largest of a real archive measured: 1.5 KB); a larger member is walked as before
-MAX_PARSE = 1 << 20     # bytes of source parsed in one archive, all members: ast.parse of 128 KiB takes 0.15 s and 120 MB, of 4 MiB 3 s and 2 GB
+MAX_SOURCE = 256 << 10  # bytes of one source member that is parsed: the largest of a real archive measured is 193 KB; a larger one is walked as a pickle
+MAX_PARSE = 4 << 20     # bytes of source parsed in one archive, all members (a real one holds 1.1 MB): ast.parse of 128 KiB takes 0.15 s and 120 MB, and one member at a time is in memory
 
 
 def torchscript_sources(names: list[str]) -> set[str]:
@@ -4542,6 +4751,7 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
     tensors = raw_tensors([member_name(i)[0] for i in infos if not member_name(i)[1]])
     sources, parse = torchscript_sources([r for _, r, split in named if not split]), [MAX_PARSE]
     typed = torchscript_pickles([r for _, r, _ in named], sources)
+    debug = set()  # the pickles that torch writes beside the source it was compiled from, for error messages
     for info, raw, split in named:
         if split:
             out.append(two_names(location, raw, info.filename, member))
@@ -4567,11 +4777,12 @@ def scan_zip(location: str, name: str, z: zipfile.ZipFile, depth: int, member: s
             out.append(not_scanned(location, f"archive member could not be read ({type(exc).__name__})", inner))
             continue
         if raw in sources and python_source(data, parse):
+            debug.add(f"{inner}.debug_pkl")
             continue  # torch.jit.load compiles it and unpickles none of it
         out += each_check(location, [lambda: scan_bytes(
             location, raw, data, legacy or model_ext(raw), depth + 1, inner, raw=raw in tensors,
             torchscript=raw in typed and not split)], inner)
-    return out + shipped_in_archive(location, [r for _, r, split in named if split or not r.endswith("/")], member, out)
+    return out + shipped_in_archive(location, [r for _, r, split in named if split or not r.endswith("/")], member, out, debug)
 
 
 def scan_tar(location: str, name: str, t: tarfile.TarFile, depth: int, member: str) -> list[dict]:
@@ -4647,6 +4858,8 @@ def safetensors_problem(header: bytes, buffer: int) -> tuple[str, str]:
         if begin != end:
             return "high", ("tensors overlap" if begin < end else "bytes between tensors belong to none")
         end = stop
+    if end > buffer == 0:
+        return "medium", SAFETENSORS_CUT
     if end != buffer:
         return "high", ("bytes after the last tensor belong to none" if end < buffer else "a tensor ends past the file")
     budget = template_budget()
@@ -4657,6 +4870,7 @@ def safetensors_problem(header: bytes, buffer: int) -> tuple[str, str]:
             return "medium", f"__metadata__ {key[:64]!r} " + (
                 "holds template code longer than the read limit" if esc == TEMPLATE_UNREAD else
                 "holds template code that builds a name the reader does not compute" if esc == TEMPLATE_UNSURE else
+                "holds template code that is not valid Jinja" if esc == TEMPLATE_REFUSED else
                 "holds a Jinja sandbox escape")
     return "", ""
 
@@ -4692,7 +4906,8 @@ def safetensors_findings(path: str, f, size: int, head: bytes, member: str = "",
     if not severity:
         return []
     rec = {"detection_id": "CG-SC-001", "severity": severity, "location": path, "evidence": reason[:120],
-           "message": SAFETENSORS_MESSAGES[severity] + (f" (in {member})" if member else "")}
+           "message": ("safetensors file has no tensors after its header: the loader refuses it"
+                       if reason == SAFETENSORS_CUT else SAFETENSORS_MESSAGES[severity]) + (f" (in {member})" if member else "")}
     if member:
         rec["attributes"] = {"member": member}
     return [rec]
@@ -4946,11 +5161,13 @@ class ShippedInArchive(Shipped):
         yield from reversed(found)
 
 
-def shipped_in_archive(location: str, names: list[str], member: str, found: list[dict]) -> list[dict]:
+def shipped_in_archive(location: str, names: list[str], member: str, found: list[dict], debug: "set[str]" = frozenset()) -> list[dict]:
     """Findings for the pickles in an archive (found holds what was found in
     it) whose modules lie in the same archive, its files being names. member
-    is the archive's own place in the file at location."""
-    pickles = [f for f in found if f["detection_id"] == "CG-SC-009"]
+    is the archive's own place in the file at location. debug names the pickles that are not looked at: a TorchScript
+    archive holds `D/code/x/torch.py.debug_pkl` beside the source `torch.py`, which is no module of Python: torch reads
+    the pickle with its own unpickler, which imports nothing. What such a pickle imports is still judged by name."""
+    pickles = [f for f in found if f["detection_id"] == "CG-SC-009" and f["attributes"].get("member") not in debug]
     if not pickles or (member or location).lower().endswith(".whl"):  # a wheel is installed, not run where it lies
         return []
     paths = [member_parts(n) for n in names]

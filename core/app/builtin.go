@@ -31,6 +31,9 @@ const AttrAllowedRenderDomains = "allowed_render_domains"
 type BuiltinDetectors struct {
 	// Packages enables CG-CODE-002/003; nil disables the package detector.
 	Packages *PackageGuard
+	// ToolOrder says what a tool description tells the model that it has no
+	// reason to, or ""; nil disables the tool-description detector.
+	ToolOrder func(text string) string
 }
 
 // Detectors implements ports.DetectorRunner.
@@ -47,6 +50,10 @@ func (b *BuiltinDetectors) Detectors() []ports.DetectorRef {
 	refs = append(refs, ports.DetectorRef{Name: DetectorCodeSafety, Version: builtinVersion,
 		Detections: []domain.DetectionID{IDMaliciousCode, IDAgentCodeExec},
 		Directions: []domain.Direction{domain.DirectionResponse, domain.DirectionToolCall, domain.DirectionToolResult}})
+	if b.ToolOrder != nil {
+		refs = append(refs, ports.DetectorRef{Name: DetectorToolDescriptions, Version: builtinVersion,
+			Detections: []domain.DetectionID{IDIndirectInjection}, Directions: []domain.Direction{domain.DirectionToolResult}})
+	}
 	if b.Packages != nil {
 		refs = append(refs, ports.DetectorRef{Name: DetectorPackages, Version: builtinVersion,
 			Detections: []domain.DetectionID{IDMaliciousPackage, IDTyposquatPackage},
@@ -61,9 +68,11 @@ func (b *BuiltinDetectors) Detect(ctx context.Context, name string, c domain.Con
 	case name == DetectorExfil:
 		return ports.DetectResult{Detections: DetectExfil(string(c.Body), domainList(c.Attributes[AttrAllowedRenderDomains]))}, nil
 	case name == DetectorCodeSafety:
-		return ports.DetectResult{Detections: DetectCodeSafety(string(c.Body), c.Direction)}, nil
+		return ports.DetectResult{Detections: notedPrograms(detectCodeSafety(string(c.Body), c.Direction, c.ProgramArguments), c.ProgramNotes)}, nil
 	case name == DetectorPromptLeak:
 		return ports.DetectResult{Detections: DetectPromptLeak(string(c.Body), string(c.System))}, nil
+	case name == DetectorToolDescriptions && b.ToolOrder != nil:
+		return ports.DetectResult{Detections: detectToolOrders(c, b.ToolOrder)}, nil
 	case name == DetectorPackages && b.Packages != nil:
 		return ports.DetectResult{Detections: b.Packages.Detect(ctx, string(c.Body))}, nil
 	}

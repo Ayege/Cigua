@@ -2,6 +2,7 @@
 # Helm upgrade N-1 -> N and CRD version move (Phase 14, ADR-0038).
 # Installs the chart and images of BASE_REF on kind, creates objects the way
 # that release wrote them, upgrades to the working tree, and checks:
+#   - the chart refuses the upgrade while the CRDs do not serve v1beta1;
 #   - every Deployment rolls out on the new release;
 #   - objects created before the upgrade read back at v1beta1 and v1alpha1;
 #   - the operator renders them into the guard config;
@@ -12,17 +13,22 @@
 #   BASE_REF          previous release (default: the latest v* tag, else HEAD)
 #   KIND_NODE_IMAGE   Kubernetes version under test (default: kind's default)
 #   KEEP=1            keep the cluster
+# The cluster (CLUSTER) is reached through a kubeconfig in a temp dir; the
+# current kubectl context is not touched. One that was there before the run is
+# not deleted.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
 CLUSTER=${CLUSTER:-cigua-upgrade}
 NS=cigua-system
 BASE_REF=${BASE_REF:-$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo HEAD)}
 BASE=$(mktemp -d)
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
+WORK=$(mktemp -d)
 cleanup() {
   git worktree remove --force "$BASE" >/dev/null 2>&1 || rm -rf "$BASE"
-  [ -n "${KEEP:-}" ] || kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
+  if [ -n "${KEEP:-}" ]; then kind_kept; else kind_delete || true; fi
+  rm -rf "$WORK"
 }
 trap cleanup EXIT
 . "$ROOT/hack/lib/chart.sh"
@@ -33,7 +39,7 @@ OLD=$(grep -ho 'cigua.dev/v1[a-z0-9]*' "$BASE/examples/profiles/default.yaml" | 
 echo "  base writes $OLD"
 
 log "kind cluster ${KIND_NODE_IMAGE:-(default node image)}"
-kind get clusters 2>/dev/null | grep -qx "$CLUSTER" || kind create cluster --name "$CLUSTER" --wait 120s ${KIND_NODE_IMAGE:+--image "$KIND_NODE_IMAGE"} >/dev/null
+kind_reuse
 kubectl version -o json | python3 -c 'import json,sys; v=json.load(sys.stdin)["serverVersion"]; print("  Kubernetes", v["gitVersion"])'
 
 log "install the base release"
@@ -46,8 +52,21 @@ check "object created at $OLD" "kubectl -n $NS get securityprofile before-upgrad
 
 log "upgrade to the working tree"
 chart_images "$ROOT" dev
+# The chart must refuse the upgrade while the installed CRDs do not serve
+# v1beta1 (cigua.crdServes). A base that already serves it gets it switched
+# off for the check; applying the CRDs below switches it back on.
+v1beta1_served() { kubectl get crd securityprofiles.cigua.dev -o json | python3 -c 'import json,sys; sys.exit(not any(v["name"]=="v1beta1" and v["served"] for v in json.load(sys.stdin)["spec"]["versions"]))'; }
+if v1beta1_served; then
+  i=$(kubectl get crd securityprofiles.cigua.dev -o json | python3 -c 'import json,sys; print([v["name"] for v in json.load(sys.stdin)["spec"]["versions"]].index("v1beta1"))')
+  kubectl patch crd securityprofiles.cigua.dev --type=json -p "[{\"op\":\"replace\",\"path\":\"/spec/versions/$i/served\",\"value\":false}]" >/dev/null
+fi
+# shellcheck disable=SC2046
+if out=$(helm upgrade cigua "$C" -n $NS --dry-run=server $(chart_values dev) 2>&1); then out="not refused"; fi
+check "chart refuses to upgrade over CRDs that do not serve v1beta1" '[[ $out == *"do not serve v1beta1"*"kubectl apply --server-side"* ]] || { echo "$out" | tail -3; false; }'
 # Helm never upgrades CRDs in crds/: apply them first (docs/compatibility.md).
 kubectl apply --server-side --force-conflicts -f "$C/crds" >/dev/null
+# shellcheck disable=SC2046
+check "chart accepts the upgrade once they do" 'helm upgrade cigua "$C" -n $NS --dry-run=server $(chart_values dev) >/dev/null'
 # shellcheck disable=SC2046
 helm upgrade cigua "$C" -n $NS --wait --timeout 5m $(chart_values dev) >/dev/null
 check "new release rolled out" rolled_out

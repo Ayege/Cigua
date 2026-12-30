@@ -155,3 +155,34 @@ func TestPostureReadsKubescape(t *testing.T) {
 		t.Errorf("a missing report: exit %d, want 2:\n%s", code, out)
 	}
 }
+
+// A source tree is given as in cigua scan, before or after the flags. It is
+// not left out of the answer: "0 assets" would read as a clean result.
+func TestInventoryReadsAPositionalPath(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("# a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"inventory", dir}, {"inventory", dir, "--format", "json"}, {"bom", dir}} {
+		if code, out := runCLI(t, args...); code != 0 || !strings.Contains(out, "AGENTS.md") {
+			t.Errorf("cigua %s: exit %d:\n%s", strings.Join(args, " "), code, out)
+		}
+	}
+	for _, cmd := range []string{"inventory", "bom", "posture"} {
+		if code, out := runCLI(t, cmd, filepath.Join(dir, "missing")); code != 2 {
+			t.Errorf("cigua %s of a path that does not exist: exit %d:\n%s", cmd, code, out)
+		}
+	}
+	if code, out := runCLI(t, "posture", dir); code != 0 || !strings.Contains(out, "1 assets") {
+		t.Errorf("cigua posture DIR: exit %d:\n%s", code, out)
+	}
+}
+
+// A command that takes flags only refuses anything else.
+func TestCommandsRefuseAnArgumentTheyWouldIgnore(t *testing.T) {
+	for _, args := range [][]string{{"doctor", "x"}, {"skill", "list", "x"}, {"compliance", "frameworks", "x"}, {"intel", "list", "x"}} {
+		if code, out := runCLI(t, args...); code != 2 || !strings.Contains(out, `unexpected argument "x"`) {
+			t.Errorf("cigua %s: exit %d:\n%s", strings.Join(args, " "), code, out)
+		}
+	}
+}

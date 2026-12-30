@@ -11,11 +11,14 @@
 #   the first four and not the last two.
 # dirs: the same for a format that is a folder; the folder is one unit and the
 #   files in it are not listed.
+# shared: other programs use the extension too. A file is listed only when its
+#   name, its directory or the files beside it say that it is a model
+#   (core/domain/modelname.go), or when it is itself the target of the scan.
 formats:
   - {name: Python pickle, extensions: [.pkl, .pickle, .joblib, .dill]}
   - {name: PyTorch, extensions: [.pt, .pth, .ckpt]}
   # Firmware and raw weights use .bin too, so the name says both.
-  - {name: ".bin (PyTorch or raw weights)", extensions: [.bin]}
+  - {name: ".bin (PyTorch or raw weights)", extensions: [.bin], shared: true}
   - {name: NumPy array, extensions: [.npy, .npz]}
   - {name: safetensors, extensions: [.safetensors]}
   - {name: GGUF, extensions: [.gguf]}

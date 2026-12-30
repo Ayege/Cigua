@@ -50,11 +50,20 @@ Context Protocol (MCP), Agent2Agent (A2A), Agent Skills and `AGENTS.md`.
 
 ### Does Cigua send my prompts or data anywhere?
 
-No. Inspection happens in your environment, by detectors you run. No content
-leaves your network unless a profile explicitly enables it. The only outbound
-calls are the threat-intel sync, which sends package names and versions to
-OSV.dev when you run it ([how Cigua stays current](threat-intel.md)), and
-whatever upstream LLM you already call.
+Not by default. Inspection happens in your environment, by detectors you run,
+and a scan makes no network call. Content leaves your network only when you
+turn on something that sends it, such as:
+
+- **The LLM judge for skills**, off by default. `--judge claude` sends the
+  text files of each skill it rates, with what looks like a secret redacted,
+  and the rules' findings to the Anthropic API
+  ([what is sent and what is not](guides/02-scan-in-ci.md#an-opt-in-llm-judge-for-skills)).
+- **A profile** that explicitly enables a detector outside your network.
+
+Apart from content, the threat-intel sync sends package names and versions to
+OSV.dev when you run it, and downloads lists and feeds you ask for
+([how Cigua stays current](threat-intel.md)). The runtime guard also forwards
+your traffic to whatever upstream LLM you already call.
 
 ### Is it free? Is there a paid version I'll be pushed to?
 
@@ -65,23 +74,20 @@ See the [roadmap](roadmap.md) for what exists today.
 
 Paid offerings are planned beside it, not instead of it: a hosted service,
 features for teams and auditors, a faster detection feed, and support
-([ADR-0082](adr/0082-license-agpl-and-commercial-plan.md)). None exists yet.
+([strategy](strategy.md#commercial-plan)). None exists yet.
 
 ### Is Cigua open source? Can I put it in my product?
 
-Yes, it is open source: the license is the GNU Affero General Public
-License, version 3 (AGPL-3.0-only).
+Yes, and yes. The license is the Apache License, version 2.0
+([ADR-0095](adr/0095-apache-license-with-attribution.md)).
 
-- Running Cigua yourself is free, changed or unchanged: in your company, your
-  CI and in front of your own applications.
-- If you ship Cigua inside a product, or let others use a changed version
-  over a network, you must publish the complete source of that work under
-  AGPL-3.0.
-- To do that without publishing your source, buy a commercial license from
-  the copyright holder: contact Ayesha Yege on [LinkedIn](https://www.linkedin.com/in/ayesha-yege/).
-- The SDKs in `sdk/` are Apache-2.0, so your client code and plugins carry no
-  such condition. Calling Cigua over its API or command line does not make
-  your program part of it.
+- You may run Cigua, change it, ship it inside a product or offer it as a
+  service, free of charge and without publishing your source.
+- The condition is credit. If you distribute Cigua or something built from
+  it, keep the copyright notices, include the `NOTICE` file, which names
+  Cigua and its author, and mark the files you changed.
+- The SDKs in `sdk/` and the plugins carry the same license.
+- The license does not cover the name Cigua or its logo.
 
 ### Is it production-ready?
 
@@ -99,8 +105,11 @@ It depends on the check, so Cigua measures each one and publishes the numbers,
 losses included.
 
 - **Scanners.** Scored beside other open-source scanners on files Cigua was
-  not tuned on. Model files and MCP servers are about level with the best of
-  them; the Agent Skills check is behind, so do not rely on it alone yet
+  not tuned on. Model files are level with the best of them. On MCP servers it
+  catches about as many poisoned tool descriptions, with fewer false alarms.
+  The Agent Skills check is mixed: ahead on one benchmark's generated attacks
+  and on false alarms, behind on harm in code and on skills found in the wild
+  (16% caught, against 32%), so do not rely on it alone yet
   ([scanner results](scanner-results.md)).
 - **Runtime detectors.** [Cigua Bench](bench.md) scores every detector on
   public datasets, and `cigua coverage` shows for each threat whether it meets
@@ -111,11 +120,21 @@ losses included.
 
 ### What happens when a detector misses an attack?
 
-For agents, the most important controls don't depend on detection. An
-`AgentPolicy` decides which tools an agent may call, and information-flow
-control stops content from a tool result or a web page from driving a
-data-sending tool call. These are rules, so they hold even with every
-detector switched off ([Secure an agent](guides/04-secure-an-agent.md)).
+For agents, two controls don't depend on detection. An `AgentPolicy` decides
+which tools an agent may call. Information-flow control shows which untrusted
+content (a tool result, a web page) the arguments of a privileged or egress
+tool call came from, and holds that exact call for review. Both are rules, so
+they work with every detector switched off.
+
+They have limits. Flow control tracks where argument values came from and
+whether a session read flagged content; it does not infer every way content
+can influence a model, and a value the model rewrote so that the guard no
+longer recognises it is a miss. A call whose arguments take nothing from
+untrusted content is outside flow control, so the allow list has to close that
+route. Traffic that bypasses the guard is not protected
+([what it holds](runtime-guard.md#what-flow-control-holds-and-what-it-does-not),
+[Secure an agent](guides/04-secure-an-agent.md)). The idea is earlier work:
+CaMeL, FIDES, FORGE/SASY, Progent, MetaGrail and DP-Bits.
 
 ### How much latency does the guard add?
 

@@ -50,6 +50,28 @@ func (o Overview) Covered() int {
 
 // GateFailed reports whether the latest red-team gate failed; the attention
 // list then carries the risk, so the posture panel does not repeat it.
+// Answer is the overview's first sentence: how many things need a person and
+// how many of them cannot wait. It is empty when nothing needs anyone, and the
+// page then says so in its own words.
+func (o Overview) Answer() string {
+	n, urgent := len(o.Attention), 0
+	for _, a := range o.Attention {
+		if a.Level == lvlUrgent {
+			urgent++
+		}
+	}
+	switch {
+	case n == 0:
+		return ""
+	case urgent == 0:
+		return "Nothing is urgent. " + plural(n, "thing is", "things are") + " worth a look when you have time."
+	case urgent == n:
+		return plural(urgent, "thing needs", "things need") + " you now."
+	default:
+		return plural(urgent, "thing needs", "things need") + " you now, and " + plural(n-urgent, "more", "more") + " can wait. Work from the top."
+	}
+}
+
 func (o Overview) GateFailed() bool { return o.LatestPassed != nil && !*o.LatestPassed }
 
 // Posture is the share of evaluated posture checks that pass, and the

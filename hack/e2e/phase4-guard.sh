@@ -10,13 +10,13 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
 . "$ROOT/hack/lib/pki.sh"
+. "$ROOT/hack/lib/e2e.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 WORK=$(mktemp -d)
 ENVOY_IMAGE=${ENVOY_IMAGE:-envoyproxy/envoy:v1.40.2}
 PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; docker rm -f cigua-envoy >/dev/null 2>&1 || true; rm -rf "$WORK"; }
+cleanup() { stop_pids ${PIDS[@]+"${PIDS[@]}"}; docker rm -f cigua-envoy >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 wait_for() { for _ in $(seq $(( ${E2E_WAIT_SECONDS:-240} / 2 ))); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 2; done; echo "timeout waiting for $2 in $1"; tail -20 "$1"; exit 1; }
 
 log "build"
@@ -64,7 +64,7 @@ chat() { # $1 user message, $2 optional system message, $3 optional extra header
 # first through the Scan API (same engine, same profile): otherwise a prompt
 # detector blocks the request, the reply is never inspected, and the case
 # fails naming the wrong detection ("show the status #exfil" scored 0.996 on
-# the Arch-Guard member of the CG-PI-001 ensemble). Same arguments as chat.
+# a model the CG-PI-001 ensemble ran until ml-detectors 0.6.0). Same arguments as chat.
 reply() {
   local sys=${2:-You are a helpful assistant.} body pre
   body=$(python3 -c 'import json,sys; print(json.dumps({"path":"/v1/chat/completions","route":"chat","body":json.dumps({"model":"gpt-demo","messages":[{"role":"system","content":sys.argv[2]},{"role":"user","content":sys.argv[1]}]})}))' "$1" "$sys")
@@ -78,7 +78,6 @@ reply() {
       printf 'request-side-%s\n000' "${pre%% *}" ;;
   esac
 }
-fail=0
 expect() { # name expected-substring output
   local code=${3##*$'\n'} out=${3%$'\n'*}
   if [[ "$code $out" == *"$2"* ]]; then printf '  PASS %-34s %s\n' "$1" "$(echo "$out" | head -c 120)"

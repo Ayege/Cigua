@@ -267,20 +267,11 @@ type EvaluatePosture struct {
 
 // Evaluate returns posture findings for the given assets.
 func (uc *EvaluatePosture) Evaluate(ctx context.Context, assets []domain.Asset) ([]domain.Finding, error) {
-	in := make([]any, 0, len(assets))
 	byID := map[string]domain.Asset{}
 	for _, a := range assets {
 		byID[a.ID] = a
-		props := map[string]any{}
-		for k, v := range a.Properties {
-			props[k] = v
-		}
-		in = append(in, map[string]any{
-			"id": a.ID, "kind": string(a.Kind), "name": a.Name, "location": a.Location,
-			"digest": a.Digest, "source": a.Source, "properties": props,
-		})
 	}
-	dec, err := uc.Policy.Decide(ctx, RulePosture, map[string]any{"assets": in})
+	dec, err := uc.Policy.Decide(ctx, RulePosture, newPostureInput(assets).asMap())
 	if err != nil {
 		return nil, err
 	}

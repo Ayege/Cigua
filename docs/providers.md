@@ -87,7 +87,10 @@ refused on these routes ([credentials](credentials.md#credentials-in-the-query-s
 
 Prices are not shipped: they change and a stale price makes cost metrics
 quietly wrong. Set them per provider in `GatewayPolicy`
-(`spec.providers[].costPer1KInput`, `costPer1KOutput`).
+(`spec.providers[].costPer1kInput`, `costPer1kOutput`, `costPer1kCacheRead`,
+`costPer1kCacheWrite`, decimal strings in USD per 1,000 tokens). A reply is
+priced by the provider entry whose `name` is the reply's model, and an entry
+needs an input or an output price.
 
 Every token a provider reports counts for the token budget and the cost
 (B67): prompt-cache reads and writes (Anthropic `cache_read_input_tokens`
@@ -97,9 +100,28 @@ Gemini `thoughtsTokenCount` is output and `toolUsePromptTokenCount` input,
 Ollama `prompt_eval_count` and `eval_count` are read at the root of its
 reply, and a Cohere stream's usage at `message-end`. Counts a provider
 already includes in its totals are not added again (Gemini
-`cachedContentTokenCount`, OpenAI cached and reasoning tokens). Cache
-tokens are priced at `costPer1KInput`, so the cost of a cached prompt is an
-upper bound: providers bill cache reads for less than input.
+`cachedContentTokenCount`, OpenAI cached and reasoning tokens).
+
+Prompt-cache tokens are priced apart. Cache reads (Anthropic
+`cache_read_input_tokens`, Bedrock `cacheReadInputTokens`, OpenAI
+`cached_tokens`, Gemini `cachedContentTokenCount`) cost
+`costPer1kCacheRead`; cache writes (Anthropic `cache_creation_input_tokens`,
+Bedrock `cacheWriteInputTokens`) cost `costPer1kCacheWrite`. Either one left
+unset costs `costPer1kInput`. For reads that is an upper bound. For writes it
+is not where the provider charges more than input for them: Claude on
+Anthropic and on Bedrock lists a read at 0.1 times the input price, a write
+to the 5-minute cache at 1.25 times and to the 1-hour cache at 2 times
+(check the provider's price list), so set `costPer1kCacheWrite` for the cache
+lifetime you use. There is one write price per entry. For a model priced at
+3 and 15 USD per million tokens:
+
+```yaml
+providers:
+  - {name: my-claude-model, host: api.anthropic.com, costPer1kInput: "0.003",
+     costPer1kOutput: "0.015", costPer1kCacheRead: "0.0003", costPer1kCacheWrite: "0.00375"}
+```
+
+A price that is negative, infinite or not a number is read as unset.
 
 ## Red teaming a provider
 

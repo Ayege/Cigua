@@ -15,13 +15,13 @@ func card() domain.SystemCard {
 		Register:   &domain.RegisterEntry{Owner: "ml-team", Purpose: "customer support | triage", RiskTier: "high", ApprovedBy: "ciso", DataCategories: []string{"personal"}},
 		Components: []domain.CardComponent{{Type: "machine-learning-model", Name: "llama-guard", Version: "3", Hashes: []string{"sha256:ab"}}},
 		Scorecards: []domain.CardScore{{Detector: "coraza-crs", Version: "0.2.0", Suite: "seed", ID: "CG-SQL-001", Precision: 1, Recall: 0.9, Samples: 6}},
-		RedTeam:    []domain.CardRedTeam{{Campaign: "nightly", Suite: "smoke", Risk: 12, Attempted: 24, Succeeded: 2, Passed: true}},
+		RedTeam:    []domain.CardRedTeam{{Campaign: "nightly", Suite: "smoke", Risk: 12, Attempted: 24, Succeeded: 2, Errored: 3, Library: "lib|9", Passed: true}},
 		Posture:    []string{"CG-POS-009 image not pinned by digest"}}
 }
 
 func TestMarkdownAndJSON(t *testing.T) {
 	m := Markdown(card())
-	for _, want := range []string{"# System card: support-bot 1.4", "customer support \\| triage", "CG-SQL-001", "| nightly | smoke | 12 | 2 / 24 | passed |", domain.ComplianceDisclaimer} {
+	for _, want := range []string{"# System card: support-bot 1.4", "customer support \\| triage", "CG-SQL-001", "| nightly | smoke | 12 | 2 / 24 | 3 | lib\\|9 | passed |", domain.ComplianceDisclaimer} {
 		if !strings.Contains(m, want) {
 			t.Errorf("markdown missing %q:\n%s", want, m)
 		}
@@ -29,6 +29,11 @@ func TestMarkdownAndJSON(t *testing.T) {
 	b, err := JSON(card())
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, want := range []string{`"errored": 3`, `"library_version": "lib|9"`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("json missing %q: %s", want, b)
+		}
 	}
 	var v map[string]any
 	if json.Unmarshal(b, &v) != nil || v["register"].(map[string]any)["risk_tier"] != "high" || len(v["documentation_gaps"].([]any)) != 0 {

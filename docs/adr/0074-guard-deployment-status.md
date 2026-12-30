@@ -68,6 +68,7 @@ whether unsigned policy is accepted and where the files are.
    | `require_agent_policy` | `-require-agent-policy` | `GuardOptions` |
    | `response_inspection` | not `-no-response-inspection` | `cmd/cigua-guard` |
    | `broker_enabled` | `-broker` is set (not its URL) | `cmd/cigua-guard` |
+   | `approval_decided_by` | `true`: `POST /v1/approvals/{id}/{decision}` records `decided_by`. A client reads it before it relies on the field, since a guard without it ignores the field | the Scan API |
 
    Dropped from the list researched for O1: `scan_api_authenticated`. The
    route answers only an authenticated caller (decision 2), so the field
@@ -93,8 +94,8 @@ whether unsigned policy is accepted and where the files are.
 ## Consequences
 
 - `cigua coverage --scan-api URL` reads `default_profile` and
-  `reasoning_bind` from the guard (B309, B247); the console's deployment
-  trust card (B306) reads the same answer in a later change. The report
+  `reasoning_bind` from the guard (B309, B247); the console reads the same
+  answer for its deployment trust card on Settings (B306). The report
   trusts the guard it is pointed at, which https authenticates: a server
   that answers in its place can pick which profile of `--config` is rated,
   though never one `--config` does not hold, and `reasoning_bind: true`

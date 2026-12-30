@@ -7,11 +7,13 @@ malicious model file, a poisoned MCP tool, a leaked API key). The other is
 clean.
 
 Everything runs on your machine. You don't need Docker, Kubernetes or an
-LLM API key. A scan makes no network call.
+LLM API key. The scans in this guide make no network call.
 
+> **Status:** part of v0.1, the scanner and the CI gate. v0.1 is not tagged yet.
+>
 > **Time:** 20 minutes
 >
-> **You need:** one of the ways to install Cigua below, and a clone of this repository for the example repositories. Python 3.10 or later (`python3`) is needed to scan model files (the pickle scanner is a Python script; the `python3` of stock macOS is 3.9)
+> **You need:** a clone of this repository, Go 1.21 or later and `make`. Python 3.10 or later (`python3`) is needed to scan model files (the pickle scanner is a Python script; the `python3` of stock macOS is 3.9)
 >
 > **You'll learn:**
 > - how to install Cigua and check the install with `cigua doctor`
@@ -22,30 +24,17 @@ LLM API key. A scan makes no network call.
 
 ## 1. Install Cigua
 
-Pick one. Each gives the same `cigua` with both reference scanners.
-
-| Install | Command | Needs |
-|---|---|---|
-| Installer (Linux, macOS) | `CIGUA_VERSION=0.1.0 sh install-cigua.sh`, after downloading it from the release tag | `curl`, `cosign` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go 1.21 or later (it fetches the Go 1.27 toolchain `go.mod` pins), Python 3.10 or later |
-| Homebrew | `brew install Ayege/tap/cigua`, once the tap exists (not yet: see [guide 18](18-cut-a-release.md)) | Homebrew |
-| From a clone | `make build` | Go 1.21 or later (as above), `make` |
-
-The [README](../../README.md#start-here-scan-a-repository) has the exact
-installer commands. The installer installs nothing unless the download matches
-checksums that the release workflow signed. The Docker image runs as user
-65532: on Linux, give `docker run` your user (`--user "$(id -u):$(id -g)"`)
-for `cigua ci`, which writes `cigua.sarif` into the mounted folder. Until
-v0.1.0 is tagged, only the last row works.
-
-This guide scans the example repositories of a clone, so build from it. From
-the repository root:
+v0.1.0 is not tagged yet, so today the one way to install Cigua is to build it
+from a clone. This guide scans the example repositories of the clone, so you
+need it in any case. From the repository root:
 
 ```sh
 make build
 ./bin/cigua version
 ```
+
+You need Go 1.21 or later (it fetches the Go 1.27 toolchain that `go.mod`
+pins) and `make`.
 
 You should see the version, and the commit that the binary was built from
 (a binary built outside a git checkout prints the version alone):
@@ -55,8 +44,28 @@ cigua 0.0.0-dev (commit 0123456789abcdef0123456789abcdef01234567)
 ```
 
 `make build` writes `cigua` and its built-in scanners to `bin/`. The Go
-toolchain fetches the pinned Go version if yours is older. If you installed
-another way, use `cigua` where this guide says `./bin/cigua`.
+toolchain fetches the pinned Go version if yours is older.
+
+<details markdown="1">
+<summary>Other ways to install, once v0.1.0 is published (none works today)</summary>
+
+Each will give the same `cigua` with both reference scanners. If you install
+one of these ways, use `cigua` where this guide says `./bin/cigua`.
+
+| Install | Command | Needs |
+|---|---|---|
+| Installer (Linux, macOS) | `CIGUA_VERSION=0.1.0 sh install-cigua.sh`, after downloading it from the release tag | `curl`, `cosign` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go 1.21 or later (it fetches the Go 1.27 toolchain `go.mod` pins), Python 3.10 or later |
+| Homebrew | `brew install Ayege/tap/cigua`, once the tap exists (not yet: see [guide 18](18-cut-a-release.md)) | Homebrew |
+
+The [README](../../README.md#start-here-scan-a-repository) has the exact
+installer commands. The installer installs nothing unless the download matches
+checksums that the release workflow signed. The Docker image runs as user
+65532: on Linux, give `docker run` your user (`--user "$(id -u):$(id -g)"`)
+for `cigua ci`, which writes `cigua.sarif` into the mounted folder.
+
+</details>
 
 ## 2. Check that Cigua can run
 
@@ -151,7 +160,7 @@ The brackets map each detection to public frameworks:
   Definition and Instructions)
 
 Use these ids when you report a finding to your security team or map it to
-a control. Run `./bin/cigua catalog` without `grep` to list all 74 ids.
+a control. Run `./bin/cigua catalog` without `grep` to list all 77 ids.
 
 ## 5. Understand the gate
 
@@ -201,8 +210,14 @@ You should see:
 
 ```text
 No findings.
+note: there is no skill indicator feed in the cache: skills were checked by the rules alone, not against known malicious skills (docs/threat-intel.md)
 exit code: 0
 ```
+
+The note is normal, and does not change the result: no feed of
+[known malicious skills](../threat-intel.md#known-malicious-skills) is
+published yet. Cigua prints it once per scan, on stderr, and
+`--no-indicators` turns it off.
 
 ## 7. Read a finding in your own project, and fix it
 
@@ -369,6 +384,7 @@ You should see:
 Cigua 0.0.0-dev | profile default | plugins built-in | fail on high
 
 No findings.
+note: there is no skill indicator feed in the cache: skills were checked by the rules alone, not against known malicious skills (docs/threat-intel.md)
 
 RESULT: PASS
 ```
@@ -390,7 +406,7 @@ things. `cigua coverage` lists every detection id and says how it is covered:
 The last lines summarize the result:
 
 ```text
-2 deterministic, 10 covered, 9 below target, 26 not covered. Nothing is shown as protected without evidence (ADR-0018).
+3 deterministic, 10 covered, 10 below target, 27 not covered. Nothing is shown as protected without evidence (ADR-0018).
 ```
 
 With no configuration, many ids are `not-covered`. Most of them are runtime
@@ -402,14 +418,14 @@ difference:
 ./bin/cigua coverage --config examples/guard/config --plugins examples/guard/plugins.yaml
 ```
 
-![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 6 deterministic, 10 covered, 6 below target, 17 not covered](../assets/guides/01-coverage.png)
+![Terminal output of cigua coverage with the example guard configuration: one row per detection id with status deterministic, covered, below-target or not-covered, and a summary of 7 deterministic, 10 covered, 12 below target, 18 not covered](../assets/guides/01-coverage.png)
 
 Nothing runs the two plugins of that file here, so their ids read as
 configured only:
 
 ```text
-6 deterministic, 10 covered, 6 below target, 17 not covered. Nothing is shown as protected without evidence (ADR-0018).
-8 more are configured only: a plugin that is not known to answer is no coverage (pass --probe to ask the Detector plugins).
+7 deterministic, 10 covered, 12 below target, 18 not covered. Nothing is shown as protected without evidence (ADR-0018).
+3 more are configured only: a plugin that is not known to answer is no coverage (pass --probe to ask the Detector plugins).
 ```
 
 Each status means:

@@ -6,8 +6,10 @@ package proxy
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httputil"
@@ -46,13 +48,23 @@ func (p *Proxy) Handler() http.Handler {
 			pr.Out.Host = p.Upstream.Host
 		},
 		ModifyResponse: p.modifyResponse,
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
+			// The client shows the body and little else, so it says that the
+			// guard is up and what behind it is not.
+			slog.Warn("the upstream did not answer", "upstream", p.Upstream.Host, "err", err)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadGateway)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{
+				"message": "Cigua: the upstream " + p.Upstream.Host + " did not answer", "type": "upstream_error", "code": "upstream_unreachable"}})
+		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Every line of a list header is read, as the upstream reads them
 		// (RFC 9110 §5.3): Header.Get would see only the first.
 		m := guard.Meta{RequestID: p.IDs.NewID(), Path: r.URL.RequestURI(), Method: r.Method, Route: p.Route, Agent: p.Agent, Peer: p.Upstream.Host,
 			RequestEncoding: guard.HeaderList(r.Header.Values("Content-Encoding")), ContentType: r.Header.Get("Content-Type"),
-			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization")), BodyDigests: guard.BodyDigests(maps.Keys(r.Header))}
+			SignedBody: guard.SignsBody(r.URL.RequestURI(), r.Header.Values("Authorization")), BodyDigests: guard.BodyDigests(maps.Keys(r.Header)),
+			PromptOrigin: guard.PromptOrigin(r.Header.Values(guard.PromptOriginHeader)...)}
 		// One configuration for the request and its reply.
 		p.Engine.Resolve(&m)
 		// The session and its parent come from a signed claim, or from the
@@ -108,7 +120,9 @@ func (p *Proxy) Handler() http.Handler {
 			r.Header.Set(k, v)
 		}
 		m.System = out.System
+		m.Query = out.Query
 		m.Conversation = out.Conversation
+		m.Listing = out.Listing
 		m.Model = out.Model // reasoning items of the reply bind to it
 		if r.Header.Get("X-Cigua-Grounding") == "prompt" {
 			m.Grounding = out.Prompt

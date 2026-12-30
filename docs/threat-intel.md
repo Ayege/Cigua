@@ -13,7 +13,7 @@ speeds and carry different risks.
 
 | | Threat data | Detection logic |
 |---|---|---|
-| **What** | Advisories for AI packages and MCP servers; registry name lists | Detector plugins, rules, scanners, attack probes, the AI package watchlist |
+| **What** | Advisories for AI packages and MCP servers; registry name lists; indicators of known malicious skills (built, no feed published yet) | Detector plugins, rules, scanners, attack probes, the AI package watchlist |
 | **Changes** | Daily | Weekly to monthly |
 | **How it reaches you** | `cigua intel sync` writes a local cache. No Cigua upgrade | A new Cigua or plugin release, after a quality gate |
 | **Example** | A new malicious release of `litellm` is reported on Monday. Your next sync knows about it | The OWASP Core Rule Set adds a SQL-injection rule. A Cigua release ships it once Bench shows no loss in quality |
@@ -29,20 +29,24 @@ flowchart LR
   subgraph sources["Public sources"]
     OSV["OSV.dev<br/>GitHub advisories · PyPA · npm · CVE<br/>OpenSSF malicious packages"]
     REG["Registry name lists<br/>PyPI Simple API · npm"]
+    FEED["Skill indicator feed, signed<br/>(none published yet)"]
   end
   SYNC["cigua intel sync<br/>(daily, or on demand)"]
-  CACHE[("Local cache<br/>advisories.json · names/")]
+  CACHE[("Local cache<br/>advisories.json · names/<br/>skill-indicators.json")]
   subgraph uses["Read offline by"]
     POS["cigua posture · scan action<br/>CG-POS-012 / 013"]
     GRD["guard (local and in-cluster)<br/>CG-CODE-002 / 004"]
     INV["inventory · AI-BOM"]
+    SCN["cigua scan · cigua ci<br/>CG-SC-016"]
   end
   OSV --> SYNC
   REG --> SYNC
+  FEED -->|"signature checked"| SYNC
   SYNC --> CACHE
   CACHE --> POS
   CACHE --> GRD
   CACHE --> INV
+  CACHE --> SCN
 ```
 
 ### Sources
@@ -56,6 +60,10 @@ flowchart LR
   API and the npm `all-the-package-names` package. They are downloaded only
   when you ask for them (`--names`), because they are large: about 40 MB and
   25 MB.
+
+- **The skill indicator feed**: digests, near-copy signatures and addresses of
+  known malicious skills, with `--indicators`. See
+  [Known malicious skills](#known-malicious-skills).
 
 You can point each source at a mirror (`--osv-url`, `--pypi-names-url`,
 `--npm-names-url`) or give Cigua a name list you produce yourself
@@ -73,7 +81,7 @@ applications:
 - every package an MCP client config launches (`npx`, `uvx`, `pipx` and
   similar), watchlisted or not, when you sync with `--path`;
 - the watchlisted packages your repository pins in requirements files,
-  `pyproject.toml`, uv and Poetry locks, `package.json` and
+  `pyproject.toml`, uv and Poetry locks, `go.mod`, `package.json` and
   `package-lock.json`.
 
 For your other dependencies, use a general scanner such as osv-scanner, Trivy
@@ -90,6 +98,8 @@ your code, prompts or traffic leaves your network.
 - `advisories.json` holds the advisories, written atomically, so a reader
   never sees half a file.
 - `names/` holds the registry name snapshots.
+- `skill-indicators.json` holds the last good skill indicator feed, who signed
+  it, and the newest version seen from each signer.
 - Later syncs download only new or changed records. A daily sync takes
   seconds.
 - `--report FILE` writes what is new as Markdown, for a ticket or a channel.
@@ -159,10 +169,134 @@ How the guard keeps current:
 - It never looks a package up in a registry on the request path. That would
   add latency and leak the package names your users install.
 
+## Known malicious skills
+
+> **No feed is published yet.** The format, the checks and the matching are
+> built and tested with made-up skills. The first real indicators wait until
+> the [wild-skill test](../hack/eval/wildskills/PROTOCOL.md) is scored without
+> them, so nobody can say yet how much this catches. You can build and sign a
+> feed of your own today.
+
+Malicious skills in the wild are mostly copies of each other. A feed of
+indicators finds a copy, a slightly changed copy, and code that contacts an
+address of a known campaign. It says nothing of a new campaign: that is the
+work of the rules ([ADR-0086](adr/0086-skill-indicator-feed.md)).
+
+Every match is `CG-SC-016` and names the campaign and the source:
+
+| What matched | Severity |
+|---|---|
+| The whole skill, or one of its files (SHA-256 after line endings and trailing spaces are evened out) | Critical |
+| A text file with almost the same wording | High |
+| An address of the campaign, in code that opens a connection. An address that is only mentioned is not reported | High |
+
+Every command that scans files compares with the cached feed, offline, and
+prints one line that says which feed was used. With no feed, or one past its
+last day, the line says that the skills were checked by the rules alone. The
+line is a `note:` on stderr, once per run however many skills there are. It is
+never on stdout, in a report or in the step summary, it is no finding, and it
+does not change the exit code. `--no-indicators` on `cigua scan` and `cigua ci`
+leaves out the comparison and the line. `cigua attest scan` and `cigua skill
+evaluate` have no such flag, because others trust what they record.
+
+### Which feed is accepted
+
+`cigua intel sync --indicators` fetches the feed and its signature. It refuses
+a feed that is not signed by the expected signer, or that is expired, dated in the
+future, older than the last one, changed under the same version number, or
+suddenly more than a fifth smaller. Then it exits with `2` and the last good
+feed stays.
+
+| Whose feed | Flags | Needs |
+|---|---|---|
+| The project's (the default) | `--indicators` | `cosign` 3.1.6 or later on PATH |
+| A fork's, or an organisation's, signed by its own workflow | `--indicators-url`, `--indicators-identity`, `--indicators-issuer` | The same |
+| Your own, signed with a key | `--indicators-url`, `--indicators-key` | A key from `cigua keygen` |
+
+### Your own feed
+
+```sh
+go run ./hack/skill-feed record -campaign internal-0001 -date 2026-12-29 \
+  -source "security team" -source-url https://git.example.org/security/reports \
+  -licence computed-by-cigua -own SKILL.md -o records/internal-0001.json path/to/bad-skill
+go run ./hack/skill-feed build -records records -benign path/to/good-skills -o feed.json
+cigua keygen --out feed
+go run ./hack/skill-feed sign -key feed.key feed.json
+cigua intel sync --no-watchlist --indicators --indicators-url feed.json --indicators-key feed.pub
+```
+
+A record holds digests and no text of the skill. `-own` is for files the
+campaign wrote itself. `-benign` leaves out, and names, whatever a harmless
+skill has too. The cache holds one feed, so add your records to the project's
+in one build if you want both.
+
+### Publishing the project's feed
+
+This part is for the maintainer of the project, or of a fork that publishes its
+own feed. The maintainer reviews every record and issues every feed. The
+workflow `skill-feed` signs only in the GitHub environment `skill-feed`, where
+each run waits for a required reviewer.
+
+**Once, before the first feed** (needs administrator rights on the repository):
+
+1. Make the repository public first. On the Free, Pro and Team plans GitHub
+   offers required reviewers on public repositories only.
+2. Open **Settings**, **Environments**, **New environment**, and name it
+   `skill-feed`.
+3. Tick **Required reviewers**, add the maintainer, and save the protection
+   rules. Leave **Prevent self-review** off while one person both starts and
+   approves the runs; turn it on when there is a second reviewer.
+4. Untick **Allow administrators to bypass configured protection rules**.
+5. Under **Deployment branches and tags** choose **Selected branches and
+   tags** and add the branch `main`.
+
+Steps 2, 3 and 5 as a command. GitHub documents no field for step 4, so do that
+one on the page:
+
+```sh
+gh api --method PUT repos/Ayege/Cigua/environments/skill-feed --input - <<JSON
+{
+  "reviewers": [{"type": "User", "id": $(gh api users/Ayege --jq .id)}],
+  "prevent_self_review": false,
+  "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}
+}
+JSON
+gh api --method POST repos/Ayege/Cigua/environments/skill-feed/deployment-branch-policies \
+  -f name=main -f type=branch
+```
+
+**Check it**, at any time:
+
+```sh
+sh hack/skill-feed-protection.sh            # or: ... OWNER/REPO
+```
+
+It exits `0` when a reviewer is required and administrators cannot bypass it,
+`1` when not, with the reason, and `2` when it cannot tell. It needs `jq` and a
+signed-in `gh` with read access to the repository, not administrator rights. On
+a public repository anybody can read the same answer without an account, at
+`https://api.github.com/repos/Ayege/Cigua/environments/skill-feed`.
+
+**For each feed:**
+
+1. Merge the records, reviewed as
+   [the list for reviewers](../hack/skill-feed/records/README.md) says.
+2. Start the workflow: `gh workflow run skill-feed.yml --ref main -f days=90`.
+3. Open the run, check that its commit is the one you reviewed, and approve it
+   under **Review deployments**.
+4. Start it again before the last day of the feed. Clients stop using a feed
+   that is past it.
+
+The first step of the run makes the same check and stops the run when the job is
+not in the environment `skill-feed`, or no reviewer is required. That matters
+because GitHub creates an environment that a workflow names and nobody set up,
+with no protection at all. With one maintainer the approval is a second look by
+the same person, not by a second one.
+
 ## Keeping the cache fresh
 
 A cache is only as current as its last sync. `cigua intel list` shows the
-last sync time.
+last sync time, and the skill indicator feed when there is one.
 
 | Where Cigua runs | What refreshes it |
 |---|---|

@@ -85,6 +85,7 @@ func Decision(e domain.DecisionEvent) map[string]any {
 	put("coverage", e.CoverageStatus)
 	put("reasons", e.Reasons)
 	put("actor", e.Actor)
+	put("decided_by", e.DecidedBy)
 	put("detector", e.Detector)
 	if e.Kind == domain.KindShadowDisagreement {
 		put("live_action", e.LiveAction.String())
@@ -236,4 +237,16 @@ func renderColumns[T any](fs *app.FieldSet[T], recs []T, format string, cols []s
 		return buf.Bytes(), "text/plain", err
 	}
 	return nil, "", fmt.Errorf("%w: format %q for %s", ErrUsage, format, fs.Name)
+}
+
+// Doer names who did a recorded change: the person an approver key named,
+// with the key beside them, and otherwise the actor.
+func Doer(actor, person string) string {
+	switch {
+	case person == "" || person == actor:
+		return actor
+	case actor == "":
+		return person
+	}
+	return person + " via " + actor
 }

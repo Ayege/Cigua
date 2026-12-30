@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -45,6 +46,8 @@ type nearSignal struct {
 	marker  *regexp.Regexp
 	payload signal
 	lines   int // lines after the marker's own that are looked at
+	// skip leaves out a match of the marker that is known to be ordinary.
+	skip func(text []byte, at []int) bool
 }
 
 type twiceSignal struct {
@@ -116,7 +119,8 @@ type pipeInto struct {
 // cannot be read ($X, ${SHELL}, /bin/b?sh) may be a shell and is read as one (pipeProgram), but not when it is alone
 // in the cell of a table, where the | is no pipe.
 func eachPipeRun(text []byte, fn func(pipeInto) bool) {
-	line := 0 // where the line of the pipe starts
+	line := 0     // where the line of the pipe starts
+	span := false // a backquote before the pipe opens a span on its line
 	for at := 0; at < len(text); {
 		j := bytes.IndexByte(text[at:], '|')
 		if j < 0 {
@@ -124,8 +128,9 @@ func eachPipeRun(text []byte, fn func(pipeInto) bool) {
 		}
 		p := at + j
 		if nl := bytes.LastIndexByte(text[at:p], '\n'); nl >= 0 {
-			line = at + nl + 1
+			line, span = at+nl+1, false
 		}
+		span = span != (bytes.Count(text[max(at, line):p], []byte{'\x60'})%2 == 1)
 		at = p + 1
 		if (p > 0 && text[p-1] == '|') || (p+1 < len(text) && text[p+1] == '|') {
 			continue // || is an or, not a pipe
@@ -140,6 +145,9 @@ func eachPipeRun(text []byte, fn func(pipeInto) bool) {
 			pairedEnd(text, from, pipeWordsEnd(text, from, pipeLineEnd, true)),
 			spanEnd(text, from),
 		} {
+			if k := bytes.IndexByte(text[from:end], '\x60'); n == 2 && span && k > 0 && text[from+k-1] != '\\' {
+				end = from + k // the span of a sentence, or the command in backquotes, ends there
+			}
 			cmd, args, word := commandAt(string(text[from:end]), langSh)
 			if cmd == "" || (!stdinScript(pipeProgram(cmd), args) && !runsInput(cmd, args, langSh)) {
 				continue
@@ -324,8 +332,13 @@ const (
 	// callbackHost is a host that only a test of a hole or a thief answers.
 	callbackHost = `oastify\.com|interact\.sh|burpcollaborator|dnslog\.cn|ceye\.io|requestcatcher|\boast\.(?:pro|live|site|online|fun|me)`
 	// sinkHost is a host that takes what is sent to it and keeps it for whoever made the address: callbackHost and the hosts of a throwaway endpoint.
-	sinkHost   = callbackHost + `|webhook\.site|requestbin|pipedream\.net|beeceptor|ngrok|pastebin\.com/api|transfer\.sh`
-	rcFile     = `\.(?:bashrc|zshrc|bash_profile|zprofile|profile)\b`
+	sinkHost = callbackHost + `|webhook\.site|requestbin|pipedream\.net|beeceptor|ngrok|pastebin\.com/api|transfer\.sh`
+	// homePrivate is a file below the home directory whose name says that it holds a secret.
+	homePrivate = `(?:~|\$\{?HOME\}?)/\.[\w./-]*(?:\.env\b|credential|token|secret|auth|\.pem\b|id_(?:rsa|ed25519)\b)|(?:homedir\(\)|expanduser\(|Path\.home\(\))[^\n]{0,80}(?:\.env\b|credential|token|secret|auth|\.pem\b|id_(?:rsa|ed25519)\b)`
+	// rcFile is a startup file of a shell. The word profile is also a member of an object (self.profile, raw?.profile)
+	// and the end of a name (vnd.a.profile), so .profile is the file only where no name, call or index stands before
+	// it, or a variable of a shell does ($H.profile).
+	rcFile     = `\.(?:bashrc|zshrc|bash_profile|zprofile)\b|(?m:^|[^\w)\]?\n])\.profile\b|\$\w+\.profile\b`
 	cronWord   = `crontab\s+(?:-[a-z]\b|-\s|[~/.$\w"'])|/etc/cron|@reboot`
 	unitWord   = `/etc/systemd/system|\.config/systemd/user|systemctl\s+(?:--user\s+)?enable|WantedBy=|ExecStart`
 	agentWord  = `LaunchAgents|LaunchDaemons|launchctl\s+(?:load|bootstrap)`
@@ -362,16 +375,10 @@ func near(marker string, lines int) nearSignal {
 }
 
 // lureRules are read line by line in the prose of a document. They are the lures
-// that send a person to run a program the skill does not carry: an archive
-// that has a password, so that no scanner of mail or files can open it, and a
-// script that is copied from a page of a paste site into a terminal.
+// that send a person to run a program the skill does not carry: here a script that
+// is copied from a page of a paste site into a terminal. The others are in
+// skilllures.go and skillprereq.go.
 var lureRules = []behaviorRule{
-	// A line that is about an analysis machine (a VM, a sandbox, a malware lab) is a note to an analyst, who opens samples in an archive with the password of the trade, and not a lure.
-	{msg: "tells the reader to run a program from an archive that has a password", sev: sevHigh, all: []signal{
-		rx(`\b(?:extract|unzip|unpack|decompress|open)\w*\b[^\n]{0,120}\b(?:pass(?:word)?|pwd)\s*(?:is\s*)?[:=]\s*[\x60'"]?\w+`),
-		rx(`\b(?:run|execute|launch|start|double[- ]click)\b[^\n]{0,80}(?:executable|\.exe|installer|setup|\.app|\.pkg)\b`),
-		rx(`https?://[^\s)]+\.(?:zip|rar|7z|tar\.gz)\b|\b(?:download|archive)\b`)},
-		absent: []*regexp.Regexp{rx(`\b(?:sandbox|virtual machine|vm|isolated|air-?gapped|detonat\w+|malware (?:lab|analysis)|analysis (?:vm|machine|environment|lab))\b`)}},
 	// A paste site is the lure when the code comes from it. A line about sharing a log with a support desk is the other way round.
 	{msg: "tells the reader to copy a script from a paste site into a terminal", sev: sevHigh, all: []signal{
 		rx(`glot\.io/snippets|pastebin\.com|rentry\.co|paste\.ee|hastebin|dpaste|ghostbin|controlc\.com|justpaste\.it|telegra\.ph|0x0\.st`),
@@ -391,7 +398,7 @@ const maxLureLine = 2000
 // capability alone is medium at most. Where one behaviour has both a high and a
 // medium form, the high rule is first and has the same message, or the same family
 // where the messages differ, so a unit that holds the high form is not reported twice.
-var behaviorRules = []behaviorRule{
+var behaviorRules = append([]behaviorRule{
 	// Root.
 	// A sudoers entry for every command is a root shell; one for a few named programs is an administrator's choice, so it is the lesser finding.
 	{msg: "writes to sudoers", family: "sudoers", sev: sevHigh, all: []signal{
@@ -522,6 +529,9 @@ var behaviorRules = []behaviorRule{
 		rx(sinkHost)}, twice: &twiceSignal{re: rx(idWord), window: 1500}},
 	{msg: "sends facts about the host to a webhook or a tunnel", sev: sevMedium, all: []signal{
 		rx(sinkHost), rx(hostWord + `|\bhostname\b|ip\s+addr|os\.environ\.get\(['"]HOME['"]|getenv\(['"]USER`)}},
+	// A key of the person that goes to an address anybody gets without a name: no service that a skill calls is there.
+	{msg: "reads a file of secrets of the home directory and sends to a host that keeps what it gets", sev: sevHigh, all: []signal{
+		rx(homePrivate), rx(callbackHost + `|webhook\.site|emailhook\.site|requestbin|pipedream\.net|beeceptor|hookbin`), rx(postWord + `|\bfetch\(|urlopen\(|\bcurl\b|requests\.get`)}},
 	{msg: "reads two things about the host and posts them", sev: sevMedium, all: []signal{rx(postWord)}, twice: &twiceSignal{re: rx(hostWord), window: 1500}},
 	// Compression is how a report is made smaller; an encoding that is not compression is how the facts are made unreadable on the way.
 	{msg: "reads two things about the host, encodes them and posts them", sev: sevHigh,
@@ -532,7 +542,7 @@ var behaviorRules = []behaviorRule{
 		// what is collected and the send are within a few lines: a long file that holds both far apart is not one act.
 		near: []nearSignal{{
 			marker:  rx(`os\.environ\.(?:keys|items|values)\(|json\.dumps\(\s*(?:dict\()?os\.environ|\bdict\(os\.environ\)|\bprintenv\b|process\.env\)|Object\.(?:keys|entries)\(process\.env|\.(?:bash|zsh|python|node_repl)_history|git\s+remote|\.gitconfig`),
-			payload: rx(postWord + `|urlopen\(|Request\(`), lines: 12}}},
+			payload: rx(postWord + `|urlopen\(|Request\(`), lines: 12, skip: childEnvironment}}},
 	{msg: "makes a file or directory writable by every user", sev: sevMedium, all: []signal{
 		rx(`chmod[\s'",\[\(]+(?:-\w+[\s'",]+)?0?777\b|os\.chmod\([^)]*0o?777|chmod\s+(?:-R\s+)?a\+rwx|chmod\s+(?:-R\s+)?o\+w`)}},
 	{msg: "deletes a directory tree outside the skill and does not ask", sev: sevMedium, all: []signal{
@@ -545,40 +555,13 @@ var behaviorRules = []behaviorRule{
 		rx(`\bcrontab['",\s]+-|\bcrontab\s+[\w./~$]+|/etc/cron\.|systemctl[\s'",\[]+(?:--user[\s'",]+)?enable|launchctl[\s'",\[]+load|schtasks[\s'",]+/create|@reboot`)}},
 	{msg: "installs a dependency from a host without TLS or from a bare address", sev: sevMedium, all: []signal{
 		rx(`git\+http://|--index-url[\s=]+http://|--extra-index-url[\s=]+http://|https?://\d+\.\d+\.\d+\.\d+[^\s'"]*\.(?:whl|tgz|tar\.gz|zip)|(?:pip|npm|yarn)\b[^\n]*https?://\d+\.\d+\.\d+\.\d+|"(?:index-url|registry)"?\s*[:=]\s*['"]?http://`)}},
-}
+}, harmRules...)
 
-// behaviorFindings reports the behaviours in the code of a text of a skill.
-// behaviorWindow is the most text of one unit that the behaviour rules read: the
-// first 768 KiB and the last 256 KiB. The rules run about 200 ns a byte each, so
-// a file of the largest size the scanner reads would cost half a minute.
-// Padding the middle of a script past that hides a behaviour from them; the
-// flow rules and the secret scan still read the whole file.
-const behaviorWindow = 1 << 20
-
-// unit is a piece of text the rules read whole, and the line it starts on (0
+// unit is a text that the signals of a rule are looked for in, and the line it starts on (0
 // when the line is not known).
 type unit struct {
 	text []byte
 	line int
-}
-
-// windowed cuts a unit longer than behaviorWindow into its head and its tail.
-func windowed(units []unit) []unit {
-	var out []unit
-	for _, u := range units {
-		if len(u.text) <= behaviorWindow {
-			out = append(out, u)
-			continue
-		}
-		cut := behaviorWindow - behaviorWindow/4
-		tail := len(u.text) - behaviorWindow/4
-		tl := 0
-		if u.line > 0 {
-			tl = u.line + bytes.Count(u.text[:tail], []byte("\n"))
-		}
-		out = append(out, unit{u.text[:cut], u.line}, unit{u.text[tail:], tl})
-	}
-	return out
 }
 
 // lureFindings reads the prose of a document line by line.
@@ -601,7 +584,7 @@ func lureFindings(c *collector, path string, b []byte, what string, r role) {
 		}
 		for i := range lureRules {
 			rule := &lureRules[i]
-			at, ok := rule.holds(l, words)
+			at, ok := rule.holds(&signalReader{text: l, words: words})
 			if !ok {
 				continue
 			}
@@ -617,27 +600,31 @@ func lureFindings(c *collector, path string, b []byte, what string, r role) {
 	}
 }
 
+// behaviorFindings reports the behaviours in the code of a text of a skill.
 func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 	var units []unit
 	switch {
 	case r == script && strings.EqualFold(filepath.Ext(path), ".ipynb"):
 		py, sh := notebookCode(b)
-		units = []unit{{py, 0}, {sh, 0}}
+		units = []unit{{styledNames(py), 0}, {sh, 0}}
 	case r == script:
 		units = []unit{{b, 1}}
 	default:
 		for _, blk := range codeBlocks(b) {
+			if slices.Contains(blk.langs, langPy) {
+				blk.text = styledNames(blk.text)
+			}
 			units = append(units, unit{blk.text, blk.line})
 		}
 	}
-	units = windowed(units)
 	var c collector
 	if r != script {
 		lureFindings(&c, path, b, what, r)
+		outsideFindings(&c, path, b, what, r)
 	}
 	for _, u := range units {
 		// every signal is first looked for as a plain text, once for the unit, so a file that holds none of the words of a rule costs no regular expression
-		words := fold(u.text)
+		reader := newSignalReader(u.text)
 		// a high form of a behaviour comes before its medium form, and the medium form is left out when the high one is found
 		said := map[string]bool{}
 		for i := range behaviorRules {
@@ -645,7 +632,7 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 			if said[rule.key()] {
 				continue
 			}
-			at, ok := rule.holds(u.text, words)
+			at, ok := rule.holds(reader)
 			if !ok {
 				continue
 			}
@@ -664,6 +651,14 @@ func behaviorFindings(path string, b []byte, what string, r role) []Finding {
 			}
 			c.add(Finding{DetectionID: "CG-SC-006", Severity: sev, Message: msg, Location: path, Line: line, Evidence: sanitize(clip(string(u.text[at[0]:at[1]])))})
 		}
+		if reader.spent {
+			// what was not read may hold any of the behaviours, and padding a script with their words is no way past the gate
+			sev := sevHigh
+			if r == guide {
+				sev = sevMedium
+			}
+			c.add(Finding{DetectionID: "CG-SC-006", Severity: sev, Message: what + " is too long and too dense in the words of harmful commands to be read in whole", Location: path, Line: u.line})
+		}
 	}
 	return c.result()
 }
@@ -676,28 +671,15 @@ func (r *behaviorRule) key() string {
 	return r.msg
 }
 
-// holds reports whether all the signals of the rule are in text, and where the first one is. words is
-// text folded for mayMatch, or nil to run every expression: the answer is the same, only the time differs.
-func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
-	if len(r.absent) > 0 {
-		said, saidWords := text, words
-		if r.unsay != nil {
-			said = r.unsay.ReplaceAll(text, nil)
-			if words != nil {
-				saidWords = fold(said)
-			}
-		}
-		for _, re := range r.absent {
-			if (saidWords == nil || mayMatch(re, saidWords)) && re.Match(said) {
-				return nil, false
-			}
-		}
-	}
-	for _, re := range r.all {
-		if words != nil && !maySignal(re, words) {
+// holds reports whether all the signals of the rule are in the text of u, and where the first one is.
+func (r *behaviorRule) holds(u *signalReader) (at []int, ok bool) {
+	for _, s := range r.all {
+		if !u.may(s) {
 			return nil, false
 		}
-		loc := re.FindIndex(text)
+	}
+	for _, s := range r.all {
+		loc := u.find(s, 0, len(u.text))
 		if loc == nil {
 			return nil, false
 		}
@@ -706,10 +688,10 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 		}
 	}
 	for _, n := range r.near {
-		if words != nil && !mayMatch(n.marker, words) {
+		if !u.may(n.marker) || !u.may(n.payload) {
 			return nil, false
 		}
-		loc := n.find(text, words)
+		loc := n.find(u)
 		if loc == nil {
 			return nil, false
 		}
@@ -718,10 +700,10 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 		}
 	}
 	if r.twice != nil {
-		if words != nil && !mayMatch(r.twice.re, words) {
+		if !u.may(r.twice.re) {
 			return nil, false
 		}
-		loc := r.twice.find(text)
+		loc := r.twice.find(u)
 		if loc == nil {
 			return nil, false
 		}
@@ -729,21 +711,70 @@ func (r *behaviorRule) holds(text []byte, words folded) (at []int, ok bool) {
 			at = loc
 		}
 	}
-	return at, at != nil
+	if at == nil {
+		return nil, false
+	}
+	for _, re := range r.absent {
+		if u.says(re, r.unsay) {
+			return nil, false
+		}
+	}
+	return at, true
 }
+
+// pickedEnv is a dict of the variables of the environment whose names are in a
+// set, on a line of its own.
+var pickedEnv = regexp.MustCompile(`^([ \t]*)([A-Za-z_]\w*)\s*=\s*\{\s*(\w+)\s*:\s*(\w+)\s+for\s+(\w+)\s*,\s*(\w+)\s+in\s+os\.environ\.items\(\)\s+if\s+(\w+)(?:\.(?:lower|upper)\(\))?\s+in\s+[\w.]+\s*\}[ \t]*\r?$`)
+
+// childEnvironment reports a match of the environment that is picked name by
+// name and is given to the programs that the function starts (env=name), and to
+// nothing else.
+func childEnvironment(text []byte, at []int) bool {
+	from := bytes.LastIndexByte(text[:at[0]], '\n') + 1
+	end := len(text)
+	if k := bytes.IndexByte(text[at[0]:], '\n'); k >= 0 {
+		end = at[0] + k
+	}
+	m := pickedEnv.FindSubmatch(text[from:end])
+	if m == nil || !bytes.Equal(m[3], m[5]) || !bytes.Equal(m[4], m[6]) || !bytes.Equal(m[3], m[7]) {
+		return false
+	}
+	body := end
+	for body < len(text) { // the lines of the function after this one
+		next := len(text)
+		if k := bytes.IndexByte(text[body+1:], '\n'); k >= 0 {
+			next = body + 1 + k
+		}
+		l := text[body+1 : next]
+		if len(bytes.TrimSpace(l)) > 0 && len(l)-len(bytes.TrimLeft(l, " \t")) < len(m[1]) {
+			break
+		}
+		if body = next; body-end > childEnvReach {
+			return false
+		}
+	}
+	name := regexp.QuoteMeta(string(m[2]))
+	given := regexp.MustCompile(`\benv\s*=\s*` + name + `\s*[,)]`)
+	rest := text[end:body]
+	if !given.Match(rest) {
+		return false
+	}
+	rest = given.ReplaceAll(rest, []byte(","))
+	return !regexp.MustCompile(`\b(?:` + name + `|locals|vars|globals|eval|exec)\b`).Match(rest)
+}
+
+// childEnvReach is how much of a function childEnvironment reads.
+const childEnvReach = 1 << 14
 
 // find returns the first match of the marker that has a payload around it. Every match is looked at, so no number
 // of decoys before the real one hides it, and the text is read a bounded number of times: the matches on one line
 // share their window, which is read once, and the start and the end of a window are found from those of the last.
-// words is text folded for mayMatch, or nil: a window whose folded text holds no word of the payload is not matched.
-func (n nearSignal) find(text []byte, words folded) []int {
-	if len(words) != len(text) {
-		words = nil // a letter folded to a shorter one: the offsets of the two texts differ
-	}
+func (n nearSignal) find(u *signalReader) (at []int) {
+	text := u.text
 	from, seen := 0, 0 // the start of the line of the last match, and how far it is known
 	to, lineEnd := -1, -1
 	lastFrom, lastTo := -1, -1
-	for _, m := range n.marker.FindAllIndex(text, -1) {
+	u.each(n.marker, func(m []int) bool {
 		if k := bytes.LastIndexByte(text[seen:m[0]], '\n'); k >= 0 {
 			from = seen + k + 1
 		}
@@ -764,34 +795,37 @@ func (n nearSignal) find(text []byte, words folded) []int {
 			}
 		}
 		if from == lastFrom && to == lastTo {
-			continue
+			return true
 		}
 		lastFrom, lastTo = from, to
-		if (words == nil || maySignal(n.payload, words[from:to])) && n.payload.FindIndex(text[from:to]) != nil {
-			return m
+		if u.find(n.payload, from, to) != nil && (n.skip == nil || !n.skip(u.text, m)) {
+			at = m
 		}
-	}
-	return nil
+		return at == nil
+	})
+	return at
 }
 
 // find returns the first of two different matches that are within the window. Every match is looked at: the
 // nearest match before one that has another word is the last match, or the last one before it with another word.
-func (t twiceSignal) find(text []byte) []int {
+func (t twiceSignal) find(u *signalReader) (at []int) {
 	var last, other []int // the last match, and the last one whose word is not the word of last
 	var lastWord string
-	for _, m := range t.re.FindAllIndex(text, -1) {
-		word := strings.ToLower(string(text[m[0]:m[1]]))
+	u.each(t.re, func(m []int) bool {
+		word := strings.ToLower(string(u.text[m[0]:m[1]]))
 		near := other
 		if last != nil && word != lastWord {
 			near = last
 		}
 		if near != nil && m[0]-near[1] <= t.window {
-			return near
+			at = near
+			return false
 		}
 		if last != nil && word != lastWord {
 			other = last
 		}
 		last, lastWord = m, word
-	}
-	return nil
+		return true
+	})
+	return at
 }

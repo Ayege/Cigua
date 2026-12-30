@@ -62,10 +62,10 @@ heredoc config/profile.yaml > "$P/config/profile.yaml"
 bg ./bin/mockllm -listen "$U"
 wait_port "$U" # the guard forwards to it at once
 ./bin/cigua guard --local --listen "$G" --upstream "http://$U" \
-  --config "$P/config" --plugins "$P/plugins.yaml" --profile secrets >"$WORK/guard.log" 2>&1 &
+  --config "$P/config" --plugins "$P/plugins.yaml" --profile secrets --allow-no-agent-policy >"$WORK/guard.log" 2>&1 &
 PIDS+=($!); wait_port "$G"
 OUT="$(cat "$WORK/guard.log")"; printf '%s\n' "$OUT"
-contains "cigua local guard on http://$G -> http://$U (5 detector(s))"
+contains "cigua local guard on http://$G -> http://$U (6 detector(s))"
 chat() {
   curl -s "http://$G/v1/chat/completions" \
     -H 'content-type: application/json' \

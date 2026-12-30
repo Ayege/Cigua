@@ -118,6 +118,8 @@ def test_llamaindex_callback_handler(cigua, refused):
     assert h.on_event_start("llm", {"messages": [NS(role="system", content="be nice"), user(OK)]}, event_id="e") == "e"
     assert SEEN[-1]["_path"] == "/v1/scan/message" and SEEN[-1]["body"]["messages"] == [
         {"role": "system", "content": "be nice"}, {"role": "user", "content": OK}]  # one chat request
+    h.on_event_start("llm", {"formatted_prompt": OK}, event_id="e")
+    assert SEEN[-1]["attributes"]["provenance"] == "unknown"  # it may hold retrieved text
     li_llm(h, messages=[user(OK)], reply="fine")
     assert SEEN[-1]["direction"] == "response" and SEEN[-1]["_path"] == "/v1/scan/message"  # As a chat completion
     assert SEEN[-1]["body"]["choices"] == [{"index": 0, "message": {"role": "assistant", "content": "fine"}}]
@@ -455,6 +457,7 @@ def sk_auto(client, name, value, with_function_filter=True):
 
 def test_semantic_kernel_prompt_filter(cigua, refused):
     assert sk_prompt(cigua, OK) == OK and SEEN[-1]["direction"] == PROMPT
+    assert SEEN[-1]["attributes"]["provenance"] == "unknown"  # a template may hold retrieved text
     assert sk_prompt(cigua, MAIL) == REDACTED
     for text in (BAD, SSN):
         with pytest.raises(CiguaBlocked):
@@ -765,6 +768,7 @@ def test_semantic_kernel_text_service(cigua):
     service = guard_chat_service(cigua, Text())
     out = run(service._inner_get_text_contents(OK, None))
     assert service.asked == OK and out[0].text == "mail x[REDACTED]"
+    assert any(s.get("direction") == PROMPT and s["attributes"].get("provenance") == "unknown" for s in SEEN)
     run(service._inner_get_text_contents(MAIL, None))
     assert service.asked == REDACTED
     with pytest.raises(CiguaBlocked):

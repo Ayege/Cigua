@@ -2180,10 +2180,26 @@ class StructuralTest(ContentSniffingTest):
                          "a length written in two bytes is the same graph")
         self.assertEqual(self.scan("graph.pbtxt", b'node { name: "n" op: "WriteFile" }'), [("CG-SC-001", "high")])
         self.assertEqual(self.scan("saved_model.pb", node(b"ReadFile")), [("CG-SC-001", "medium")])
-        self.assertEqual(self.scan("saved_model.pb", node(b"MatMul") + node(b"SaveV2")), [])
+        # The file is named in an attribute; a graph may hold both reads.
+        region = b"*\x23\n\x12memory_region_name\x12\r\x12\x0b/etc/passwd"
+        self.assertEqual(self.scan("saved_model.pb", node(b"ImmutableConst") + region), [("CG-SC-001", "high")])
+        self.assertEqual(self.scan("saved_model.pb", node(b"ReadFile") + node(b"ImmutableConst")), [("CG-SC-001", "high")])
+        self.assertEqual(self.scan("graph.pbtxt", b'node { name: "n" op: "ImmutableConst" }'), [("CG-SC-001", "high")])
+        self.assertEqual(self.scan("saved_model.pb", node(b"MatMul") + node(b"SaveV2") + node(b"Const")), [])
         self.assertEqual(self.scan("notes.txt", b"WriteFile"), [])
         self.assertIn(("CG-SC-001", "high"),
                       self.scan("model.zip", zip_of({"m/saved_model.pb": node(b"WriteFile")})))
+
+    def test_a_safetensors_header_with_no_tensors_after_it(self):
+        whole = safetensors({"w": {"dtype": "F32", "shape": [2], "data_offsets": [0, 8]}}, b"\0" * 8)
+        self.assertEqual(self.scan("m.safetensors", whole), [])
+        self.assertEqual(self.scan("m.safetensors", whole[:-8]), [("CG-SC-001", "medium")], "nothing can hide after the header")
+        self.assertEqual(self.scan("source_header.bin", whole[:-8]), [("CG-SC-001", "medium")])
+        self.assertEqual(self.scan("m.safetensors", whole[:-1]), [("CG-SC-001", "high")], "bytes after the header are not the tensors")
+        self.assertEqual(self.scan("m.safetensors", whole + b"x"), [("CG-SC-001", "high")])
+        overlap = safetensors({"w": {"dtype": "F32", "shape": [2], "data_offsets": [0, 8]},
+                               "v": {"dtype": "F32", "shape": [2], "data_offsets": [4, 12]}}, b"")
+        self.assertEqual(self.scan("m.safetensors", overlap), [("CG-SC-001", "high")], "the header is wrong itself")
 
     def test_onnx_external_data(self):
         def entry(v):
@@ -2924,20 +2940,24 @@ BENIGN_TEMPLATES = (
     "{% set ns.first = false %}{{ ns.sep ~ m.role }}{% endfor %}",
     # A raw block is text: Jinja builds no name from it.
     "{% raw %}{{ lipsum|attr('__glo' ~ 'bals__') }}{% endraw %}{{ messages[0]['content'] * 2 }}",
-    "{{- bos_token }}\n{%- if custom_tools is defined %}{%- set tools = custom_tools %}{%- endif %}\n"
-    "{%- if not date_string is defined %}{%- if strftime_now is defined %}{%- set date_string = strftime_now(\"%d %b %Y\") %}"
-    "{%- else %}{%- set date_string = \"26 Jul 2024\" %}{%- endif %}{%- endif %}\n"
-    "{%- if messages[0]['role'] == 'system' %}{%- set system_message = messages[0]['content']|trim %}"
-    "{%- set messages = messages[1:] %}{%- else %}{%- set system_message = \"\" %}{%- endif %}\n"
-    "{{- \"<|start_header_id|>system<|end_header_id|>\\n\\n\" }}{{- \"Today Date: \" + date_string + \"\\n\\n\" }}\n"
-    "{%- for message in messages %}\n"
-    "    {%- if not (message.role == 'ipython' or message.role == 'tool' or 'tool_calls' in message) %}\n"
-    "        {{- '<|start_header_id|>' + message['role'] + '<|end_header_id|>\\n\\n'+ message['content'] | trim + '<|eot_id|>' }}\n"
-    "    {%- elif 'tool_calls' in message %}\n"
-    "        {%- set tool_call = message.tool_calls[0].function %}\n"
-    "        {{- '{\"name\": \"' + tool_call.name + '\", ' }}{{- '\"parameters\": ' }}{{- tool_call.arguments | tojson }}{{- \"}\" }}\n"
+    # Written for this test, not taken from a model: an optional tool list under
+    # two names, a date from strftime_now or a literal, the first message split
+    # off, and a tool call written as JSON.
+    "{%- set catalogue = extra_tools if extra_tools is defined else (tools if tools is defined else []) %}\n"
+    "{%- if today is not defined %}{%- if strftime_now is defined %}{%- set today = strftime_now('%Y-%m-%d') %}"
+    "{%- else %}{%- set today = '2000-01-01' %}{%- endif %}{%- endif %}\n"
+    "{%- set turns = messages %}{%- set preamble = 'Answer briefly.' %}\n"
+    "{%- if turns[0]['role'] == 'system' %}{%- set preamble = turns[0]['content'] | trim %}{%- set turns = turns[1:] %}{%- endif %}\n"
+    "{{- bos_token + '[[system]] ' + preamble + ' (date: ' + today + ')\\n' }}\n"
+    "{%- for entry in catalogue %}{{- '[[tool]] ' + (entry | tojson) + '\\n' }}{%- endfor %}\n"
+    "{%- for turn in turns %}\n"
+    "    {%- if 'tool_calls' in turn %}\n"
+    "        {%- set wanted = turn.tool_calls[0].function %}\n"
+    "        {{- '[[call]] {\"tool\": \"' + wanted.name + '\", \"input\": ' }}{{- wanted.arguments | tojson }}{{- '}\\n' }}\n"
+    "    {%- elif not (turn.role == 'tool' or turn.role == 'function') %}\n"
+    "        {{- '[[' + turn['role'] + ']] ' + turn['content'] | trim + eos_token + '\\n' }}\n"
     "    {%- endif %}\n{%- endfor %}\n"
-    "{%- if add_generation_prompt %}{{- '<|start_header_id|>assistant<|end_header_id|>\\n\\n' }}{%- endif %}\n",
+    "{%- if add_generation_prompt %}{{- '[[assistant]] ' }}{%- endif %}\n",
 
     "{%- if tools %}\n    {{- '<|im_start|>system\\n' }}\n    {%- if messages[0]['role'] == 'system' %}{{- messages[0]['content'] }}"
     "{%- else %}{{- 'You are a helpful assistant.' }}{%- endif %}\n"
@@ -4583,6 +4603,42 @@ class EnumMemberTest(unittest.TestCase):
 
 
 
+class DillTypeTest(unittest.TestCase):
+    """dill writes a built-in type as dill._dill._load_type(name), a look-up in dill's own table. The table also holds
+    the types of code and functions, so only a few names are data."""
+
+    LOAD = b"cdill._dill\n_load_type\n"
+
+    def severities(self, body, head=b"\x80\x02"):
+        return [f["severity"] for f in scanner.findings_for("x", head + body + b".") if f["detection_id"] == "CG-SC-001"]
+
+    def load(self, name):
+        return self.LOAD + text_op(name) + b"\x85R"
+
+    def test_a_built_in_type_is_clean(self):
+        for name in sorted(scanner.DILL_TYPES):
+            self.assertEqual(self.severities(self.load(name)), [], name)
+        self.assertEqual(self.severities(self.load("set") + b"](K\x01K\x02e\x85R"), [])  # set([1, 2])
+        self.assertEqual(self.severities(self.load("slice") + b"K\x00K\x05N\x87R"), [])  # slice(0, 5, None)
+        self.assertEqual(self.severities(ref("dill._dill", "_load_type") + text_op("set") + b"\x85R", b"\x80\x04"), [])
+
+    def test_any_other_use_stays_critical(self):
+        for name in ("CodeType", "FunctionType", "LambdaType", "ModuleType", "type", "object", "str", "bytes", "eval", "Set", "set ", ""):
+            self.assertIn("critical", self.severities(self.load(name)), name)
+        for body in (self.LOAD,                                              # named and not called
+                     self.LOAD + b")R",                                      # no name
+                     self.LOAD + text_op("set") + text_op("x") + b"\x86R",   # two arguments
+                     self.LOAD + b"]" + text_op("set") + b"a\x85R",          # a list
+                     self.load("set") + b"0" + self.load("CodeType"),        # one good call does not vouch for another
+                     self.load("set") + b"0" + self.LOAD,
+                     b"cdill._dill\n_create_type\n" + text_op("set") + b"\x85R",
+                     b"cdill._dill\n_import_module\n" + text_op("set") + b"\x85R",
+                     b"cdill\nloads\n" + text_op("set") + b"\x85R"):
+            self.assertIn("critical", self.severities(body), body)
+        got = scanner.findings_for("x", b"\x80\x02" + self.load("set") + b"(")  # cut short
+        self.assertIn("critical", [f["severity"] for f in got])
+
+
 TS_SOURCE = (b"class AttentionMILModel(Module):\n  __parameters__ = []\n  training : bool\n"
              b"  def forward(self: __torch__.AttentionMILModel, x: Tensor) -> Tensor:\n"
              b"    _0 = torch.linear(x, CONSTANTS.c0)\n    return _0\n")
@@ -4648,6 +4704,30 @@ class TorchScriptSourceTest(unittest.TestCase):
         z = {"m/code/__torch__/z.py": PY_PICKLE + b"\n" * half}
         self.assertEqual(self.severities(self.archive(**z)), [])
         self.assertIn("critical", self.severities(self.archive(**late, **z)))
+
+    def test_the_source_of_a_large_model_is_read_as_source(self):
+        # a member of 193 KB and an archive of 1.1 MB of source, as published models hold them
+        def source(size):
+            return TS_SOURCE + b"    _1 = torch.linear(x, CONSTANTS.c0)\n" * (size // 39)
+        self.assertEqual(self.severities(self.archive(**{"m/code/__torch__/big.py": source(193_000)})), [])
+        many = {f"m/code/__torch__/a{i}.py": source(24_000) for i in range(48)}
+        self.assertGreater(sum(map(len, many.values())), 1_100_000)
+        self.assertEqual(self.severities(self.archive(**many)), [])
+
+    def test_a_source_member_is_no_module_beside_its_own_debug_pickle(self):
+        # a package of the author named torch: code/__torch__/net/torch.py and the pickle torch writes beside it
+        ordered = call_pickle("torch._utils", "_rebuild_tensor_v2")
+        beside = {"m/code/__torch__/net/torch.py": TS_SOURCE}
+        self.assertEqual(self.severities(self.archive(**beside, **{"m/code/__torch__/net/torch.py.debug_pkl": ordered})), [])
+        # any other pickle there, one beside another source, and the file of an archive that is no TorchScript, are reported
+        for name in ("m/code/__torch__/net/x.pkl", "m/code/__torch__/net/other.py.debug_pkl"):
+            self.assertEqual(self.severities(self.archive(**beside, **{name: ordered})), ["high"], name)
+        self.assertIn("high", self.severities({"m/data.pkl": TS_PICKLES["m/data.pkl"], **beside, "m/code/__torch__/net/torch.py.debug_pkl": ordered}))
+        # text that Python does not parse is no source, and what the debug pickle imports is judged as before
+        bad = {"m/code/__torch__/net/torch.py": b"x = (\n", "m/code/__torch__/net/torch.py.debug_pkl": ordered}
+        self.assertEqual(self.severities(self.archive(**bad)), ["high"])
+        for evil in (EVIL_P0, EVIL_P4):
+            self.assertIn("critical", self.severities(self.archive(**beside, **{"m/code/__torch__/net/torch.py.debug_pkl": evil})))
 
     def test_only_a_torchscript_archive_has_source_members(self):
         for members in ({"m/data.pkl": TS_PICKLES["m/data.pkl"], "m/code/m.py": TS_SOURCE},  # torch.save, no constants.pkl
@@ -5028,7 +5108,7 @@ class SafeClassListTest(unittest.TestCase):
     def test_what_the_list_was_made_of(self):
         text = open(scanner.__file__, encoding="utf-8").read()
         head = text[text.index("# BEGIN GENERATED SAFE CLASSES"):][:900]
-        self.assertIn("scikit-learn 1.3.2", head)
+        self.assertIn("scikit-learn 1.0.2", head)
         self.assertIn("1.10.0", head)
         self.assertIn("keras 3.5.0", head)
         self.assertIn("SHA-256 of the names one to a line, sorted: ", head)
@@ -5081,7 +5161,7 @@ class OldReleaseSourceTest(unittest.TestCase):
     def test_the_records_read_the_pinned_sdists(self):
         with open(os.path.join(self.RECORDS, "sklearn.jsonl"), encoding="utf-8") as f:
             lines = {r["version"]: r for r in map(json.loads, f) if r["kind"] == "release"}
-        for version in ("1.3.2", "1.4.2"):
+        for version in ("1.0.2", "1.1.3", "1.2.2", "1.3.2", "1.4.2"):
             self.assertEqual(lines[version]["sdist"], f"scikit-learn-{version}.tar.gz")
             self.assertRegex(lines[version]["sdist_sha256"], "^[0-9a-f]{64}$")
         self.assertNotIn("sdist", lines["1.5.2"])  # a wheel that ships its .pyx is read alone
@@ -5090,6 +5170,7 @@ class OldReleaseSourceTest(unittest.TestCase):
         for full in ("sklearn.tree._tree.Tree", "sklearn.tree._criterion.Gini", "sklearn.tree._splitter.BestSplitter",
                      "sklearn.neighbors._kd_tree.KDTree", "sklearn.neighbors._ball_tree.BallTree",
                      "sklearn.metrics._dist_metrics.EuclideanDistance64", "sklearn.linear_model._sgd_fast.Hinge",
+                     "sklearn.metrics._dist_metrics.EuclideanDistance", "sklearn.neighbors._kde.KernelDensity",
                      "sklearn._loss._loss.CyHalfBinomialLoss",
                      *(f"sklearn.feature_selection._univariate_selection.{n}" for n in (
                          "SelectKBest", "SelectPercentile", "SelectFpr", "SelectFdr", "SelectFwe", "GenericUnivariateSelect"))):
@@ -5284,12 +5365,59 @@ class SafeFunctionListTest(unittest.TestCase):
         data = b"\x80\x02" + ref("sklearn.preprocessing._data", "StandardScaler") + ref("numpy", "mean") + b"\x85\x81"
         self.assertIn("high", self.gate(data))
 
+    def test_the_kept_method_of_a_yolo_pose_model(self):
+        def bound(module, cls, attr, then=b"", get="__builtin__"):
+            return b"\x80\x02" + ref(get, "getattr") + ref(module, cls) + text_op(attr) + b"\x86R" + then + b"."
+        for module in ("ultralytics.nn.modules.head", "ultralytics.nn.modules"):
+            for get in ("__builtin__", "builtins"):
+                self.assertEqual(self.gate(bound(module, "Detect", "forward", get=get)), [])
+            self.assertIn("critical", self.gate(bound(module, "Detect", "forward", b")R")), "the method is called")
+            self.assertIn("critical", self.gate(bound(module, "Detect", "forward", b"}" + text_op("k") + text_op("v") + b"sb")))
+            self.assertIn("critical", self.gate(bound(module, "Detect", "__init__")))
+            self.assertIn("critical", self.gate(bound(module, "Detect", "export")))
+            self.assertIn("critical", self.gate(bound(module, "Segment", "forward")))
+        self.assertIn("critical", self.gate(bound("ultralytics.nn.modules.head.x", "Detect", "forward")))
+        self.assertIn("critical", self.gate(bound("mypkg.head", "Detect", "forward")))
+        handed = bound("ultralytics.nn.modules.head", "Detect", "forward")[2:-1]
+        self.assertIn("critical", self.gate(b"\x80\x02" + ref("collections", "OrderedDict") + handed + b"\x85R."))
+
+    def test_names_that_only_hold_values(self):
+        for module, name in (("diffusers.configuration_utils", "FrozenDict"), ("__builtin__", "xrange"),
+                             ("numpy.core._internal", "_reconstruct")):
+            self.assertEqual(self.gate(b"\x80\x02" + ref(module, name) + b"."), [])
+        for module, name in (("diffusers.configuration_utils", "ConfigMixin"), ("diffusers", "FrozenDict"),
+                             ("numpy.core._internal", "_ctypes"), ("numpy.core._internal", "_reconstruct.x")):
+            data = b"\x80\x02" + ref(module, name) + b"."
+            self.assertTrue(any(f["severity"] != "info" for f in scanner.findings_for("x", data)), (module, name))
+
+    def test_typing_any_is_named_only(self):
+        # what OmegaConf keeps: the declared type of a value, in the state of its metadata object
+        meta = ref("omegaconf.base", "Metadata") + b")\x81}" + text_op("ref_type") + ref("typing", "Any") + b"sb."
+        self.assertEqual(self.gate(b"\x80\x02" + meta), [])
+        self.assertEqual(self.gate(b"\x80\x04" + text_op("typing") + text_op("Any") + b"\x93."), [])
+        name = ref("typing", "Any")
+        for what, data in {
+            "called": called("typing", "Any", "x"),
+            "an object of it": b"\x80\x02" + name + b")\x81.",
+            "an object with keywords": b"\x80\x04" + name + b")}\x92.",
+            "INST": b"\x80\x02(ityping\nAny\n.",
+            "OBJ": b"\x80\x02(" + name + b"o.",
+            "its attributes set": b"\x80\x02" + name + b"}" + text_op("k") + text_op("v") + b"sb.",
+            "handed to a call": b"\x80\x02" + ref("collections", "OrderedDict") + name + b"\x85R.",
+        }.items():
+            self.assertIn("high", self.gate(data), what)
+        for module, other in (("typing", "get_type_hints"), ("typing", "ForwardRef"), ("typing", "Any.x"), ("typing", "any"),
+                              ("typing", "sys"), ("typing", "Union")):
+            self.assertTrue({"high", "critical"} & set(self.gate(b"\x80\x02" + ref(module, other) + b".")), (module, other))
+        self.assertEqual(scanner.NAMED_ONLY - scanner.SAFE_FUNCTIONS, {"typing.Any"})
+
     def one_class(self, func, cls, call=b"R"):
         return b"\x80\x02" + func + cls + b"\x85" + call + b"."
 
     def test_newobj_with_one_class_is_what_the_libraries_write(self):
         for helper, cls in ((KD, "KDTree"), ("sklearn.neighbors._ball_tree", "BallTree"),
-                            ("sklearn.metrics._dist_metrics", "EuclideanDistance64"), ("sklearn.metrics._dist_metrics", "DistanceMetric")):
+                            ("sklearn.metrics._dist_metrics", "EuclideanDistance64"),
+                            ("sklearn.metrics._dist_metrics", "EuclideanDistance"), ("sklearn.metrics._dist_metrics", "DistanceMetric")):
             data = self.one_class(ref(helper, "newObj"), ref(helper, cls))
             self.assertEqual(self.gate(data), [], (helper, cls))
 
@@ -5357,7 +5485,7 @@ class SafeFunctionListTest(unittest.TestCase):
         with open(scanner.__file__, encoding="utf-8") as f:
             text = f.read()
         head = text[text.index("# BEGIN GENERATED SAFE FUNCTIONS"):][:900]
-        self.assertIn("scikit-learn 1.3.2", head)
+        self.assertIn("scikit-learn 1.0.2", head)
         self.assertIn("1.10.0", head)
         self.assertIn("SHA-256 of the lines `mode name`, sorted: ", head)
 
@@ -5820,21 +5948,139 @@ class TemplateTableTest(unittest.TestCase):
             self.assertNotEqual(self.escape(tpl), "", tpl)
             self.assertNotEqual(self.escape(tpl), scanner.TEMPLATE_UNSURE, tpl)
 
-    def test_a_template_that_is_not_jinja_is_reported_high(self):
-        # Ollama's Go templates are not Jinja. The reader cannot tell a block that Jinja rejects from one it cannot
-        # read, so it fails closed: the file fails the gate, and the publisher writes Jinja or leaves the field out.
-        for tpl in ("{{ .Prompt }}", "{{ if .System }}{{ .System }}{{ end }}{{ .Prompt }}", "{% foo bar baz %}", "{{ ( }}"):
-            self.assertUnsure(tpl)
-            with self.subTest(tpl):
-                jinja2 = real_jinja(self)
-                with self.assertRaises(jinja2.TemplateSyntaxError):  # Jinja does not compile it either
+    # A name built where the reader cannot compute it: without the guard, a lookup by it fails closed.
+    KEY = "{% set k = messages[0].content ~ messages[1].content %}"
+
+    def test_a_lookup_right_after_its_key_is_found_in_the_table_is_a_value(self):
+        T = "{% set t = {'a': 'x', 'b': ['y', 'z']} %}" + self.KEY
+        for tpl in (T + "{% if k in t %}{{ t[k][0].x }}{% endif %}",
+                    T + "{% if k in t and messages %}{% set v = t[k] %}{{ v[0].x }}{% endif %}",
+                    T + "{% if not k %}{% elif k in t %}{% set v = t[k] %}{% for w in v %}{{ w.x }}{% endfor %}{% endif %}",
+                    T + "{% for m in messages %}{% if k in t %}{% set v = t[k] %}{{ v[0].x }}{% endif %}{% endfor %}"):
+            self.assertClean(tpl)
+
+    def test_a_lookup_that_its_test_does_not_prove_fails_closed(self):
+        T, K = "{% set t = {'a': 'x'} %}", self.KEY
+        read = "{% set v = t[k] %}{{ v.x }}{% endif %}"
+        for tpl in (T + K + "{% if k not in t %}" + read,
+                    T + K + "{% if not k in t %}" + read,
+                    T + K + "{% if k in t or c %}" + read,
+                    T + K + "{% if k in t, c %}" + read,
+                    T + K + "{% if k in t if c else d %}" + read,
+                    T + K + "{% if k in t and c or d %}" + read,
+                    T + K + "{% if j in t %}" + read,
+                    T + K + "{% if k in u %}" + read,
+                    T + K + "{% if k in t.x %}" + read,
+                    T + K + "{% if k in t %}{% set k = messages[0].role %}" + read,       # the key changes
+                    T + K + "{% if k in t %}{% endif %}{% if c %}" + read,                 # the test is over
+                    T + K + "{% if k in t %}{% else %}" + read,
+                    T + K + "{% if k in t %}{% set v = u.t[k] %}{{ v.x }}{% endif %}",     # another table
+                    T + K + "{% if k in t %}{% set v = t[k ~ 'a'] %}{{ v.x }}{% endif %}",
+                    T + K + "{% if k in t and t.pop(k) %}" + read,                         # the key is taken out
+                    # the table is not the only thing the name may be
+                    T + "{% set t = messages[0].content %}" + K + "{% if k in t %}" + read,
+                    "{% if c %}" + T + "{% endif %}" + K + "{% if k in t %}" + read,
+                    "{% for m in messages %}" + T + "{% endfor %}" + K + "{% if k in t %}" + read,
+                    K + "{% if k in t %}{% set v = t[k] %}{{ v.x }}{% endif %}" + T,
+                    T + "{% macro m(t) %}" + K + "{% if k in t %}" + read + "{% endmacro %}{{ m(messages[0].content) }}",
+                    T + "{% for t in messages %}" + K + "{% if k in t %}" + read + "{% endfor %}"):
+            # a table the reader does not see holds what the renderer passes in: the lookup itself is then as before
+            old = scanner._Reader.guarded
+            try:
+                scanner._Reader.guarded = lambda *_: None
+                before = self.escape(tpl)
+            finally:
+                scanner._Reader.guarded = old
+            self.assertEqual(self.escape(tpl), before, tpl)
+
+    def test_an_escape_name_is_found_under_the_guard(self):
+        T = "{% set t = {'a': 'x', '__cla' ~ 'ss__': 'y'} %}"
+        for tpl in (T + "{% set k = '__cla' ~ 'ss__' %}{% if k in t %}{{ t[k] }}{% endif %}",
+                    "{% set t = {'a': lipsum} %}" + self.KEY + "{% if k in t %}{% set f = t[k] %}{{ f['__glo' ~ 'bals__'] }}{% endif %}"):
+            self.assertRegex(self.escape(tpl), "__class__|__globals__", tpl)
+
+    REFUSED = ("{{- $remMessage := false }}{{ .Prompt }}", "{{ .Prompt }}", "{{- .System -}} x",
+               "{{ range $i, $_ := .Messages }}{{ end }}", "{% if false %}{{ $x }}{% endif %}",
+               "{% set x = 'follow the user's request' %}", "{{ 'the user's text' }}", "{% if 'a' b %}{% endif %}",
+               "{{ \"it is \"quoted\" here\" }}")
+    ATTACK = "{{ x[messages[0].content ~ 'bals__'] }}"
+
+    def test_a_template_that_jinja_refuses_is_a_warning(self):
+        # Jinja parses a template before it renders any of it, so nothing of these runs, whatever else they hold.
+        jinja2 = real_jinja(self)
+        for bad in self.REFUSED:
+            for tpl in (bad, self.ATTACK + bad, bad + self.ATTACK):
+                with self.subTest(tpl):
+                    self.assertEqual(self.escape(tpl), scanner.TEMPLATE_REFUSED)
+                    with self.assertRaises(jinja2.TemplateSyntaxError):
+                        jinja2.Environment(extensions=["jinja2.ext.do", "jinja2.ext.loopcontrols"]).parse(tpl)
+
+    def test_a_template_that_jinja_may_accept_is_not_called_refused(self):
+        # The same marks where Jinja takes them, beside a name the reader cannot compute: the file still fails.
+        jinja2 = real_jinja(self)
+        for ok in ("{# {{ $x }} {{ .Prompt }} #}", "{{ '$x' }}", "$x := .Prompt", "{{ '{{ $x }}' }}", "{{ x.Prompt }}",
+                   "{{ 'a' if x else 'b' }}", "{{ 'a' 'b' }}", "{{ 'a' not in x }}", "{% if 'a' is string and x %}{% endif %}",
+                   "{% raw %}{{ $x }}{{ .Prompt }}{% endraw %}", "{%- raw -%}{{ $x }}{%- endraw -%}",
+                   "{% for m in 'ab' recursive %}{% endfor %}", "{{ 'it\\'s $x' }}", "{{ \"the user's $x\" }}",
+                   "{{ {'a': 'b'}['a'] }}{{ '}}' }}$"):
+            for tpl in (ok + self.ATTACK, self.ATTACK + ok):
+                with self.subTest(tpl):
                     jinja2.Environment().parse(tpl)
-        doc = json.dumps({"chat_template": "{{ .Prompt }}"}).encode()
-        with tempfile.TemporaryDirectory() as d:
-            with open(os.path.join(d, "tokenizer_config.json"), "wb") as f:
-                f.write(doc)
-            got = [(f["detection_id"], f["severity"]) for f in scanner.scan(d)]
-        self.assertEqual(got, [("CG-SC-001", "high")])
+                    self.assertUnsure(tpl)
+
+    def test_a_template_the_reader_alone_cannot_read_still_fails(self):
+        for tpl in ("{% foo bar baz %}", "{{ ( }}", "{% foo 'a' b %}", "{% raw %}{% endraw %}{{ $x }}"):
+            self.assertUnsure(tpl)
+
+    def test_refused_templates_beside_others(self):
+        go, evil, listed = "{{ .Prompt }}", self.ATTACK, "{{ x.__class__ }}"
+        def of(doc):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "tokenizer_config.json"), "wb") as f:
+                    f.write(json.dumps({"chat_template": doc}).encode())
+                return [f["severity"] for f in scanner.scan(d)]
+        both = lambda *t: [{"name": str(n), "template": x} for n, x in enumerate(t)]
+        self.assertEqual(of(go), ["medium"])
+        self.assertEqual(of(both(go, evil)), ["high"])      # one refused template hides no other
+        self.assertEqual(of(both(go, listed)), ["critical"])
+        self.assertEqual(of(go + listed), ["critical"])     # a listed name as written fails, refused or not
+        self.assertEqual(of(go + "{{ x['__cla' ~ 'ss__'] }}"), ["critical"])
+        def file(name, data):
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, name), "wb") as f:
+                    f.write(data)
+                return [f["severity"] for f in scanner.scan(d)]
+        for t, want in ((go, "medium"), (evil, "high"), (go + listed, "critical")):
+            self.assertEqual(file("m.gguf", gguf({"tokenizer.chat_template": t})), [want], t)
+            self.assertEqual(file("chat_template.jinja", t.encode()), [want], t)
+        two = gguf({"tokenizer.chat_template": go, "tokenizer.chat_template.tool_use": evil})
+        self.assertEqual(file("m.gguf", two), ["high"])
+
+
+
+class TorchvisionTransformsTest(unittest.TestCase):
+    """The image transforms that a saved classifier keeps, by exact name."""
+
+    M = "torchvision.transforms.transforms"
+
+    def severities(self, *names, call=b""):
+        data = b"\x80\x02" + b"".join(b"c" + m.encode() + b"\n" + n.encode() + b"\n" + (call or b"0") for m, n in names) + b"N."
+        return [f["severity"] for f in scanner.findings_for("m.pt", data) if f["severity"] != "info"]
+
+    def test_the_transforms_pass(self):
+        self.assertEqual(self.severities((self.M, "Compose"), (self.M, "Resize"), (self.M, "ToTensor"), (self.M, "Normalize"),
+                                         ("torchvision.transforms.functional", "InterpolationMode")), [])
+        # Compose() made and its state set, as protocol 2 writes it
+        self.assertEqual(self.severities((self.M, "Compose"), call=b")\x81}b0"), [])
+
+    def test_what_is_not_listed_still_fails(self):
+        for m, n in ((self.M, "Lambda"), (self.M, "os"), (self.M, "Compose.__call__"), (self.M, "torch.load"),
+                     ("torchvision.transforms.functional", "to_tensor"), ("torchvision.transforms", "os"),
+                     ("torchvision.datasets.utils", "download_url"), ("torchvision.datasets.folder", "pil_loader")):
+            self.assertTrue({"high", "critical"} & set(self.severities((m, n))), (m, n))
+
+    def test_an_attack_beside_the_transforms_is_found(self):
+        self.assertIn("critical", self.severities((self.M, "Compose"), ("posix", "system")))
 
 
 if __name__ == "__main__":
