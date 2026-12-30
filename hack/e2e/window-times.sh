@@ -100,7 +100,8 @@ if sys.argv[3]:
     c["volumeMounts"].append({"name": "chartconfig", "mountPath": config})
     spec["volumes"].append({"name": "chartconfig", "configMap": {"name": sys.argv[3]}})
 c["args"] = ["bench", "guard", "--suite=/suites/" + sys.argv[1], "--config=" + config,
-             "--plugins=/etc/cigua/plugins/plugins.yaml", "--concurrency=" + sys.argv[2], "--out=", "-v"]
+             "--plugins=/etc/cigua/plugins/plugins.yaml", "--concurrency=" + sys.argv[2], "--out=", "-v",
+             "--allow-errors"]  # a document past its window deadline is what the run counts
 c["volumeMounts"] += [{"name": "window-suites", "mountPath": "/suites"}, {"name": "plugins", "mountPath": "/etc/cigua/plugins"}]
 spec["volumes"] += [{"name": "window-suites", "configMap": {"name": "window-suites"}},
                     {"name": "plugins", "configMap": {"name": "cigua-guard-plugins"}}]

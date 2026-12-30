@@ -157,6 +157,9 @@ func TestUnresolvedParts(t *testing.T) {
 			} else {
 				out = e.Request(context.Background(), Meta{Path: "/v1/chat/completions"}, []byte(c.body))
 			}
+			if why := out.Unmeasured(); why != "" { // the guard's own decision about what it never reads
+				t.Errorf("Unmeasured = %q", why)
+			}
 			if out.Action != c.want || !strings.Contains(strings.Join(out.Reasons, ";"), c.reason) {
 				t.Fatalf("action %v reasons %v, want %v with %q", out.Action, out.Reasons, c.want, c.reason)
 			}

@@ -190,6 +190,17 @@ type Outcome struct {
 	RemoveHeaders []string
 }
 
+// Unmeasured says what failed while the exchange was inspected
+// (domain.Verdict.Unmeasured), or "" when nothing did.
+func (o Outcome) Unmeasured() string {
+	for _, v := range o.Verdicts {
+		if why := v.Unmeasured(); why != "" {
+			return why
+		}
+	}
+	return ""
+}
+
 // ActionHeader is the reply header that tells the client what the guard
 // decided on the exchange: the stricter of the request's and the reply's
 // actions. ext_proc and the local guard set it on replies only:
@@ -742,7 +753,7 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		}
 		v, err := e.Inspect.Inspect(ctx, prof, c)
 		if err != nil {
-			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{"inspection error: " + err.Error()}}
+			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{"inspection error: " + err.Error()}, Fault: "inspection"}
 			e.record(ctx, m, proto, d, v)
 		}
 		if d == domain.DirectionToolCall {
@@ -885,7 +896,7 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 		if err != nil {
-			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{err.Error()}}
+			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{err.Error()}, Fault: "tool-call decision"}
 			e.record(ctx, m, protocolOf(p.format), domain.DirectionToolCall, v)
 		}
 		if v.Action == domain.ActionRequireApproval && v.ApprovalID != "" {

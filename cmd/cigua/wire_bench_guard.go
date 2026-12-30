@@ -5,6 +5,7 @@ import (
 	"compress/flate"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -14,7 +15,6 @@ import (
 	"github.com/ayege/cigua/adapters/inbound/guard"
 	"github.com/ayege/cigua/adapters/outbound/store"
 	"github.com/ayege/cigua/adapters/outbound/sys"
-	"github.com/ayege/cigua/adapters/present/table"
 	"github.com/ayege/cigua/bench"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
@@ -36,7 +36,8 @@ func runBenchGuard(ctx context.Context, env *cli.Env, args []string) int {
 	concurrency := fs.Int("concurrency", 4, "parallel exchanges")
 	timeout := fs.Duration("timeout", 60*time.Second, "per-exchange timeout")
 	out := fs.String("out", "bench/scorecards", "`DIR` to store the scorecard in (\"\" = do not store)")
-	verbose := fs.Bool("v", false, "print the action of every sample")
+	verbose := fs.Bool("v", false, "print the action of every sample, and why one was not measured")
+	allowErrors := allowErrorsFlag(fs)
 	if fs.Parse(args) != nil || *plugins == "" {
 		fmt.Fprintln(env.Err, "usage: cigua bench guard --plugins plugins.yaml [--suite FILE] [--config DIR]")
 		return 2
@@ -62,12 +63,17 @@ func runBenchGuard(ctx context.Context, env *cli.Env, args []string) int {
 	// every one is ready so the first samples are not scored against a guard
 	// with missing detectors.
 	if err := g.WaitReady(ctx, 10*time.Second); err != nil {
-		cli.Warn(env, err.Error()+": samples for their detections score as if they found nothing")
+		cli.Warn(env, err.Error()+": the samples they should inspect count as errors")
 	}
-	actions := make([]domain.Action, len(raw.Samples))
+	rows := make([]string, len(raw.Samples))
 	eval := func(ctx context.Context, i int) (domain.Action, error) {
 		a, err := replay(ctx, g.Engine, raw.Samples[i])
-		actions[i] = a
+		if err == nil {
+			err = ctx.Err() // counted as an error by RunGuardBench too
+		}
+		if rows[i] = a.String(); err != nil {
+			rows[i] = "ERROR (" + err.Error() + ")"
+		}
 		return a, err
 	}
 	uc := &app.RunGuardBench{Clock: sys.Clock{}}
@@ -81,17 +87,16 @@ func runBenchGuard(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	if *verbose {
 		for i, s := range raw.Samples {
-			fmt.Fprintf(env.Out, "%-8s %-42s %-10s positive=%v\n", actions[i], s.ID, s.Detection, s.Positive)
+			fmt.Fprintf(env.Out, "%-8s %-42s %-10s positive=%v\n", rows[i], s.ID, s.Detection, s.Positive)
 		}
 		fmt.Fprintln(env.Out)
 	}
-	if err := table.Scorecard(env.Out, sc); err != nil {
-		return 2
-	}
-	return 0
+	return benchDone(env, sc, *allowErrors)
 }
 
-// replay sends one sample through the engine the way ext_proc does.
+// replay sends one sample through the engine the way ext_proc does. An answer
+// reached while a detector or another part of the guard failed is an error, in
+// a setup step too: the state it left is not a healthy guard's.
 func replay(ctx context.Context, e *guard.Engine, s bench.GuardSample) (domain.Action, error) {
 	body := []byte(s.Body)
 	if s.Pad > 0 {
@@ -105,11 +110,15 @@ func replay(ctx context.Context, e *guard.Engine, s bench.GuardSample) (domain.A
 	for i, st := range s.Setup { // unscored steps of the same session
 		sm := m
 		sm.RequestID, sm.Path = fmt.Sprintf("bench-%s-setup-%d", s.ID, i), st.Path
-		var got domain.Action
+		var out guard.Outcome
 		if st.Phase == "response" {
-			got = e.Response(ctx, sm, guard.DetectFormat(st.Path, nil), st.ContentType, []byte(st.Body)).Action
+			out = e.Response(ctx, sm, guard.DetectFormat(st.Path, nil), st.ContentType, []byte(st.Body))
 		} else {
-			got = e.Request(ctx, sm, []byte(st.Body)).Action
+			out = e.Request(ctx, sm, []byte(st.Body))
+		}
+		got := out.Action
+		if why := out.Unmeasured(); why != "" {
+			return got, fmt.Errorf("setup step %d: %s", i, why)
 		}
 		if st.Expect == "" {
 			continue
@@ -122,13 +131,18 @@ func replay(ctx context.Context, e *guard.Engine, s bench.GuardSample) (domain.A
 	if err != nil {
 		return 0, err
 	}
+	var out guard.Outcome
 	if s.Phase == "response" {
 		m.ResponseEncoding = s.Encoding
-		out := e.Response(ctx, m, guard.DetectFormat(s.Path, nil), s.ContentType, enc)
-		return out.Action, nil
+		out = e.Response(ctx, m, guard.DetectFormat(s.Path, nil), s.ContentType, enc)
+	} else {
+		m.RequestEncoding = s.Encoding
+		out = e.Request(ctx, m, enc)
 	}
-	m.RequestEncoding = s.Encoding
-	return e.Request(ctx, m, enc).Action, nil
+	if why := out.Unmeasured(); why != "" {
+		return out.Action, errors.New(why)
+	}
+	return out.Action, nil
 }
 
 func encode(enc string, b []byte) ([]byte, error) {
