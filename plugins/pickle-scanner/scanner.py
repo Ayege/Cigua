@@ -104,7 +104,7 @@ SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__"}
 MAX_BYTES = 2 * 1024**3
 MAX_DECOMPRESSED = 512 * 1024**2  # per compressed stream or archive member
 MAX_DEPTH = 3                     # nested containers (gz in zip in tar ...)
-MAX_MEMBERS = 10000
+MAX_MEMBERS = 50000               # of an archive: a checkpoint has one for each tensor, tens of thousands in a large one
 MAX_LEVELS = 64                   # directories above an archive member, for the modules shipped with a model
 
 # module -> names ("*" = every name; names may be fnmatch globs). An entry
@@ -160,6 +160,7 @@ SAFE_EXACT = {
     "datetime.datetime", "datetime.date", "datetime.time", "datetime.timedelta", "datetime.timezone",
     "io.BytesIO", "_io.BytesIO", "io.StringIO", "_io.StringIO",
     "numpy.core.multiarray._reconstruct", "numpy._core.multiarray._reconstruct",
+    "numpy.core._internal._reconstruct",  # the same function under the module that Python 2 wrote
     "numpy.core.multiarray.scalar", "numpy._core.multiarray.scalar",
     "numpy.core.numeric._frombuffer", "numpy._core.numeric._frombuffer",
     "numpy.ndarray", "numpy.dtype", "numpy.ma.core.MaskedArray", "numpy.ma.MaskedArray", "numpy.ma.core._mareconstruct",
@@ -172,6 +173,8 @@ SAFE_EXACT = {
     "scipy.optimize._optimize.OptimizeResult", "scipy.optimize.optimize.OptimizeResult", "scipy.optimize.OptimizeResult",
     # plain holders of values that training code pickles with its arguments
     "argparse.Namespace", "accelerate.utils.deepspeed.HfDeepSpeedConfig",
+    # an OrderedDict that keeps its items as attributes too and refuses changes: the configuration of a diffusers scheduler
+    "diffusers.configuration_utils.FrozenDict",
     # functions that a metric keeps by name: each reduces the tensor it is given
     "torchmetrics.utilities.data.dim_zero_cat", "torchmetrics.utilities.data.dim_zero_max",
     "torchmetrics.utilities.data.dim_zero_mean", "torchmetrics.utilities.data.dim_zero_min",
@@ -1068,7 +1071,7 @@ NEWOBJ_FUNCTIONS = frozenset("""
 # configuration keeps as the declared type of its values. It has no behaviour; a call of it raises.
 NAMED_ONLY = SAFE_FUNCTIONS | {"typing.Any"}
 for _b in ("set", "frozenset", "slice", "complex", "bytearray", "range", "dict", "list", "tuple", "bytes",
-           "int", "float", "str", "bool", "object", "long", "unicode"):
+           "int", "float", "str", "bool", "object", "long", "unicode", "xrange"):
     SAFE_EXACT.add("builtins." + _b)
     SAFE_EXACT.add("__builtin__." + _b)
 
@@ -1570,12 +1573,15 @@ class Walk:
     def enum_member(self, func, args) -> bool:
         """Whether this call is getattr(Class, NAME) with a class of the safe
         list and a plain name that is not private: how Python 3.12 pickles an
-        enum member (protocols below 3 write __builtin__). Its result is data
+        enum member (protocols below 3 write __builtin__), or a pair of KEPT_METHODS. Its result is data
         while nothing calls it or gives it to a call."""
         if not (isinstance(func, _Ref) and func.name in GETATTRS and isinstance(args, _Box) and args.pair):
             return False
         cls, attr = args.pair
         mod, name = self.split(cls)
+        if args.pair in KEPT_METHODS:
+            self.members[func.name] = self.members.get(func.name, 0) + 1
+            return True
         if not (_MEMBER_NAME.match(attr) and _is_class(name) and is_safe(mod, name) and not is_dangerous(mod, name)):
             return False
         self.members[func.name] = self.members.get(func.name, 0) + 1
@@ -1631,6 +1637,8 @@ class Walk:
 
 
 GETATTRS = frozenset({"builtins.getattr", "__builtin__.getattr"})
+# The method that a YOLO pose model keeps as an attribute, under both module names of the class.
+KEPT_METHODS = frozenset({("ultralytics.nn.modules.head.Detect", "forward"), ("ultralytics.nn.modules.Detect", "forward")})
 _MEMBER_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}\Z")
 
 
@@ -2682,6 +2690,7 @@ SAFETENSORS_DTYPES = {"BOOL": 8, "U8": 8, "I8": 8, "F8_E5M2": 8, "F8_E4M3": 8, "
                       "F6_E3M2": 6, "I16": 16, "U16": 16, "F16": 16, "BF16": 16, "I32": 32, "U32": 32, "F32": 32,
                       "I64": 64, "U64": 64, "F64": 64, "C64": 64}
 SAFETENSORS_KEYS = re.compile(rb'"(?:dtype|data_offsets|__metadata__)"')
+SAFETENSORS_CUT = "the file ends with its header"
 SAFETENSORS_MESSAGES = {
     "high": "safetensors header is invalid: the loader refuses the file, "
             "and bytes outside its tensors can carry another format",
@@ -4849,6 +4858,8 @@ def safetensors_problem(header: bytes, buffer: int) -> tuple[str, str]:
         if begin != end:
             return "high", ("tensors overlap" if begin < end else "bytes between tensors belong to none")
         end = stop
+    if end > buffer == 0:
+        return "medium", SAFETENSORS_CUT
     if end != buffer:
         return "high", ("bytes after the last tensor belong to none" if end < buffer else "a tensor ends past the file")
     budget = template_budget()
@@ -4895,7 +4906,8 @@ def safetensors_findings(path: str, f, size: int, head: bytes, member: str = "",
     if not severity:
         return []
     rec = {"detection_id": "CG-SC-001", "severity": severity, "location": path, "evidence": reason[:120],
-           "message": SAFETENSORS_MESSAGES[severity] + (f" (in {member})" if member else "")}
+           "message": ("safetensors file has no tensors after its header: the loader refuses it"
+                       if reason == SAFETENSORS_CUT else SAFETENSORS_MESSAGES[severity]) + (f" (in {member})" if member else "")}
     if member:
         rec["attributes"] = {"member": member}
     return [rec]

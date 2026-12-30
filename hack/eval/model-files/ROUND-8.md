@@ -2,16 +2,20 @@
 
 Written before any file of this round was fetched. The seventh round ([rules](ROUND-7.md),
 [report](../../../bench/reports/2026-12-29-fresh-model-files-round-7.md)) found that Cigua flags 16 of 3,394 new files
-(0.5%, 0.3 to 0.8), 14 of 3,391 without three files that hold an attack, and missed the release bar of **0.3%**. Two things
-in the scanner were changed after it, so its files cannot show whether they hold:
+(0.5%, 0.3 to 0.8), 14 of 3,391 without three files that hold an attack, and missed the release bar of **0.3%**. The causes of
+11 of the 14 were then fixed, so its files cannot show whether the fixes hold:
 
 - `typing.Any`, a name with no behaviour that caused 5 of the 14 false alarms, passes when a pickle only names it. A pickle
   that calls it, makes an object of it, sets its attributes or hands it to a call is still reported.
+- `getattr` of the method `forward` of the class `Detect`, which a YOLO pose model keeps (2), passes while nothing calls the
+  result. The names `FrozenDict` of diffusers, and `xrange` and `_reconstruct` as Python 2 and an old numpy wrote them, are on
+  the exact safe list (2). A safetensors header with no byte after it is medium (1). An archive is read up to 50,000 members, not
+  10,000 (1).
 - A TensorFlow graph that holds `ImmutableConst` is high: round 7 held an attack that reads a file with it, and Cigua missed it.
 
-The other 9 false alarms are not fixed. **If their rate stays the same the point estimate would be about 0.27%, and a round of this
-size then meets the aim about 2 times in 3**: missing it would not show that the fix failed, and meeting it narrowly would not
-show a rate under 0.3%.
+The other 3 are chat templates and stay flagged: 2 that walk a tool's `$ref` and reorder a call by its schema, 1 with a table of
+word weights (B682). **Most of these causes were seen in one or two files, so new files will bring others**, and round 7's files
+say nothing about how many. With a true rate of 0.2% a round of this size meets the aim about 9 times in 10, with 0.3% about 6.
 
 What was read to write these rules: round 7's own output, for the ranks it reached. No file of this round, and no new listing.
 

@@ -200,8 +200,8 @@ once on 2026-12-29, three times as many, to test the aim of 0.3%
   0.8)**, picklescan 9, modelscan 8. Without three files that hold
   an attack it is 14 of 3,391 (0.41%, 0.25 to 0.69). That is lower than the 37 of 3,186 of rounds 2, 3 and 5
   (p = 0.002) and the same as round 6 (p = 1).
-- `typing.Any`, a name with no behaviour, causes 5 of the 14 false alarms. It passes since,
-  which these files cannot show for new ones.
+- `typing.Any`, a name with no behaviour, causes 5 of the 14 false alarms. It and the
+  causes of 6 more are fixed since, which these files cannot show for new ones.
 - **B689 holds** for the 6 functions that a file names: 28 files of 27 publishers, none
   flagged for that cause. The other 6 functions were named by no file.
 - **No attack is lost:** all 56 malicious repositories of the first round are caught, a

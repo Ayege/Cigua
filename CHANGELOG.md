@@ -9,6 +9,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - **`typing.Any` passes when a pickle only names it**, as saved OmegaConf configurations do; it caused 5 of the 14 false alarms of round 7. A pickle that calls it, makes an object of it, sets its attributes or hands it to a call is still high. The five files pass now; whether the rate falls is not measured until new files are scored.
 
+### Fixed (six more causes of false alarms of round 7, 2026-12-29)
+
+- **These pass now:** `getattr(Detect, "forward")` as a YOLO pose model stores it, while nothing calls the result; `diffusers.configuration_utils.FrozenDict`; `__builtin__.xrange` and `numpy.core._internal._reconstruct`, the old names of harmless ones; an archive of 10,001 to 50,000 members, which is now read whole.
+- **A safetensors file that ends right after its header is medium**, not high: the loader refuses it and no byte is left that could hide another format. Any other header error stays high.
+- With `typing.Any` that is 11 of the 14 false alarms. The other 3 are chat templates that look up names the reader cannot follow, and stay high (B682). None of this is measured on new files yet.
+
 ### Added (model files, round 8: the rules, before any file is fetched, 2026-12-29)
 
 - `hack/eval/model-files/ROUND-8.md` and `round8.py`: round 7's natural draw again from the next ranks (about 3,400 files), for the aim of 0.3% and for the `typing.Any` fix. `score.py --cigua-r7` adds the scanner of round 7 as a column. Nothing is measured yet.

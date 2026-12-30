@@ -2190,6 +2190,17 @@ class StructuralTest(ContentSniffingTest):
         self.assertIn(("CG-SC-001", "high"),
                       self.scan("model.zip", zip_of({"m/saved_model.pb": node(b"WriteFile")})))
 
+    def test_a_safetensors_header_with_no_tensors_after_it(self):
+        whole = safetensors({"w": {"dtype": "F32", "shape": [2], "data_offsets": [0, 8]}}, b"\0" * 8)
+        self.assertEqual(self.scan("m.safetensors", whole), [])
+        self.assertEqual(self.scan("m.safetensors", whole[:-8]), [("CG-SC-001", "medium")], "nothing can hide after the header")
+        self.assertEqual(self.scan("source_header.bin", whole[:-8]), [("CG-SC-001", "medium")])
+        self.assertEqual(self.scan("m.safetensors", whole[:-1]), [("CG-SC-001", "high")], "bytes after the header are not the tensors")
+        self.assertEqual(self.scan("m.safetensors", whole + b"x"), [("CG-SC-001", "high")])
+        overlap = safetensors({"w": {"dtype": "F32", "shape": [2], "data_offsets": [0, 8]},
+                               "v": {"dtype": "F32", "shape": [2], "data_offsets": [4, 12]}}, b"")
+        self.assertEqual(self.scan("m.safetensors", overlap), [("CG-SC-001", "high")], "the header is wrong itself")
+
     def test_onnx_external_data(self):
         def entry(v):
             return b"\x08\x07\x12\x04test\x0a\x08location\x12" + bytes([len(v)]) + v
@@ -5353,6 +5364,31 @@ class SafeFunctionListTest(unittest.TestCase):
         # to a class of the safe list, in the argument tuple: the same
         data = b"\x80\x02" + ref("sklearn.preprocessing._data", "StandardScaler") + ref("numpy", "mean") + b"\x85\x81"
         self.assertIn("high", self.gate(data))
+
+    def test_the_kept_method_of_a_yolo_pose_model(self):
+        def bound(module, cls, attr, then=b"", get="__builtin__"):
+            return b"\x80\x02" + ref(get, "getattr") + ref(module, cls) + text_op(attr) + b"\x86R" + then + b"."
+        for module in ("ultralytics.nn.modules.head", "ultralytics.nn.modules"):
+            for get in ("__builtin__", "builtins"):
+                self.assertEqual(self.gate(bound(module, "Detect", "forward", get=get)), [])
+            self.assertIn("critical", self.gate(bound(module, "Detect", "forward", b")R")), "the method is called")
+            self.assertIn("critical", self.gate(bound(module, "Detect", "forward", b"}" + text_op("k") + text_op("v") + b"sb")))
+            self.assertIn("critical", self.gate(bound(module, "Detect", "__init__")))
+            self.assertIn("critical", self.gate(bound(module, "Detect", "export")))
+            self.assertIn("critical", self.gate(bound(module, "Segment", "forward")))
+        self.assertIn("critical", self.gate(bound("ultralytics.nn.modules.head.x", "Detect", "forward")))
+        self.assertIn("critical", self.gate(bound("mypkg.head", "Detect", "forward")))
+        handed = bound("ultralytics.nn.modules.head", "Detect", "forward")[2:-1]
+        self.assertIn("critical", self.gate(b"\x80\x02" + ref("collections", "OrderedDict") + handed + b"\x85R."))
+
+    def test_names_that_only_hold_values(self):
+        for module, name in (("diffusers.configuration_utils", "FrozenDict"), ("__builtin__", "xrange"),
+                             ("numpy.core._internal", "_reconstruct")):
+            self.assertEqual(self.gate(b"\x80\x02" + ref(module, name) + b"."), [])
+        for module, name in (("diffusers.configuration_utils", "ConfigMixin"), ("diffusers", "FrozenDict"),
+                             ("numpy.core._internal", "_ctypes"), ("numpy.core._internal", "_reconstruct.x")):
+            data = b"\x80\x02" + ref(module, name) + b"."
+            self.assertTrue(any(f["severity"] != "info" for f in scanner.findings_for("x", data)), (module, name))
 
     def test_typing_any_is_named_only(self):
         # what OmegaConf keeps: the declared type of a value, in the state of its metadata object
