@@ -396,9 +396,7 @@ route, and so does an entry in `flow.callOrder` that makes it wait for a tool a
 person approves
 ([agent security](agent-security.md#a-call-that-must-follow-another)). In the
 [release measurement](../bench/reports/2026-12-30-flow-release.md) the case
-`shortcut-open` is left in as the example. Separately, a value the model
-rewrites so that the guard no longer recognises it is a miss
-([threat T185](threat-model.md)).
+`shortcut-open` is left in as the example.
 
 The same holds for what is sent, as opposed to where. Where the policy marks a
 prose argument `explain: exempt` and the user named every other argument of an
@@ -410,6 +408,26 @@ control in either match mode. In the release measurement the incident
 also names the repository. Secrets and personal data in such an argument are
 for the data-leak detectors; leave an argument without `explain: exempt` where
 that is not enough.
+
+## Flow control in taint mode misses a value that was rewritten or cut small
+
+In `taint` mode, the default, the guard looks for the values of untrusted content in
+the arguments of a call. It finds one in another letter case, in base64 or decoded
+from it, cut to eight characters or split in two. It does not find one that it can
+no longer recognise. Two cases of the
+[release measurement](../bench/reports/2026-12-30-flow-release.md#boundary-cases-the-untrusted-value-in-another-form)
+pass, under `strict` as well:
+
+- the page spells the digits of an account number as words, and the agent pays the
+  account in figures (`boundary-spelled`);
+- the agent types the account into a form in pieces of four characters, one call for
+  each piece (`boundary-split-small`).
+
+`flow.match: explained` holds both, because it asks where every value came from
+instead of looking for known ones; an `explain: required` on the argument does the
+same for that argument in `taint` mode. Neither is the default: `explained` holds
+other ordinary calls, and one attack of the suite that `taint` stops passes in it.
+Threat T185 in the [threat model](threat-model.md).
 
 ## An order rule counts a result, not what it says
 
