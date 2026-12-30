@@ -46,9 +46,7 @@ squash() { sed -E -e 's/[[:space:]]+/ /g' -e 's/^ //' -e 's/ $//'; }
 # both sides, so the padding of a table column never decides the result.
 contains_ws() {
   local want; want="$(squash <<<"$1")"
-  # No pipe: grep -q stops at the first match, and under pipefail the writer's
-  # broken pipe would read as no match.
-  grep -qF -- "$want" <<<"$(squash <<<"$OUT")" || fail "output lacks: $want"
+  squash <<<"$OUT" | grep -qF -- "$want" || fail "output lacks: $want"
 }
 
 # guide_nums MD REGEX: the capture groups of the first match of REGEX in the
