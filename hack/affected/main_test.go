@@ -107,6 +107,7 @@ func TestBuildRules(t *testing.T) {
 		{"hack/bench/fetch-datasets.sh", "python3 -m unittest hack/bench/test_dataset_rows.py"},
 		{"hack/bench/dataset_rows.py", "python3 -m unittest hack/bench/test_dataset_rows.py"},
 		{"hack/bench/split_suite.py", "python3 -m unittest hack/bench/test_split_suite.py"},
+		{"hack/bench/content_split.py", "uv run --no-project --with pyyaml==6.0.3 python -m unittest hack/bench/test_content_split.py"},
 		{"hack/bench/pypi_files.py", "python3 -m unittest hack/bench/test_programs.py"},
 		{"hack/bench/program_calls.py", "python3 -m unittest hack/bench/test_programs.py"},
 		{"hack/eval/flow-release/run.py", "python3 -m unittest hack/eval/flow-release/test_harness.py"},

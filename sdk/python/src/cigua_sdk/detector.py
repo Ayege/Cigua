@@ -6,6 +6,7 @@ import codecs
 import contextvars
 import logging
 import os
+import threading
 from collections.abc import Mapping
 from concurrent import futures
 from dataclasses import dataclass, field
@@ -62,6 +63,19 @@ def check_caller() -> None:
     call = _call.get()
     if call is not None and not call.is_active():
         raise CallerGone("the caller no longer waits for this answer")
+
+
+def time_left() -> float | None:
+    """Seconds until the caller of this ``detect`` stops waiting, or None when it set no deadline.
+
+    For optional work that takes long: a detector that skips it when it does
+    not fit still answers in time. None outside a ``detect`` call too.
+    gRPC rounds the time up by at most 1%, so do not plan to use the last of it.
+    """
+    call = _call.get()
+    left = None if call is None else call.time_remaining()
+    # gRPC reports "no deadline" as a time thousands of years away.
+    return None if left is None or left > threading.TIMEOUT_MAX else left
 
 
 @dataclass
