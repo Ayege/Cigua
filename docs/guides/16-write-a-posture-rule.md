@@ -7,6 +7,8 @@ runs in `cigua posture` on a laptop, in CI and in the cluster. In this guide
 you add a rule that catches a filesystem MCP server given the whole disk,
 test it, and see it fire on an example repository.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 20 minutes
 >
 > **You need:** a clone of this repository, Go and `make`. No Rego tooling:

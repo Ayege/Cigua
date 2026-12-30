@@ -52,8 +52,8 @@ the comparisons behind it, by area, with the caveats of each.
 | SkillHub skills flagged, of 1,438 new ones; a lower bound, as the set leaves out skills that need an account or a key (the same report of fix round 4) | 33 (2.3%) | not run | No comparison |
 | Published skills flagged, of 540 from 40 other repositories, rules of fix round 3 ([report](../bench/reports/2026-12-29-malskillbench-round-3.md)) | 23 (4.3%) | Cisco skill-scanner 77 (14.3%) | Ahead |
 | Published skills flagged, of 744 from 40 other repositories, rules of fix round 2 ([report](../bench/reports/2026-12-28-published-skills.md)) | 11 (1.5%) | Cisco skill-scanner 35 (4.7%) | Ahead |
-| Malicious skills caught, MaliciousSkillBench, of 839 ([report](../bench/reports/2026-12-20-malicious-skill-bench.md), earlier rules) | 43 (5%) | Cisco skill-scanner 173 (20.6%) | Behind |
-| Harmless skills flagged, MaliciousSkillBench, of 545, earlier rules | 34 | Cisco skill-scanner 22 | Behind |
+| Malicious skills caught, MaliciousSkillBench, of 839, whole package ([first report](../bench/reports/2026-12-20-malicious-skill-bench.md), [second look](../bench/reports/2026-12-30-malicious-skill-bench-second-look.md)) | 63 (7.5%; second look, rules of `8a675233`). 43 (5%; first look, earlier rules) | Cisco skill-scanner 173 (20.6%) | Behind at both looks |
+| Harmless skills flagged, MaliciousSkillBench, of 545 (the same two reports) | 14 (second look, rules of `8a675233`; not held out: a fix was made from these files). 34 (first look, earlier rules) | Cisco skill-scanner 22 | Behind at the first look. Fewer at the second, within chance (p = 0.06), and not counted as a lead |
 
 - **NVIDIA's SkillSpector** is not in the "best other scanner" column: it was
   [scored later](../bench/reports/2026-12-28-malskillbench-skillspector.md) on
@@ -247,8 +247,10 @@ Cisco's range is its rules alone and its rules with data flow.
   744; none was an attack). On three newer sets, where the others were not
   run, 24 of 662, 33 of 1,438 and, with the rules of today, 25 of 559 (4.5%, 14
   of them false alarms) failed the gate. Not everywhere: on
-  MaliciousSkillBench, measured with earlier rules, Cigua flagged more
-  harmless skills than Cisco's scanner ([results](#agent-skills-every-comparison)).
+  MaliciousSkillBench Cigua flagged more harmless skills than Cisco's scanner
+  at the first look, with earlier rules (34 against 22). With the rules of
+  `8a675233` it flags 14, on files a fix was made from
+  ([results](#agent-skills-every-comparison)).
 - **Ahead on attacks written only as instructions:** half are caught, where
   the other two catch about one in ten or less. Cigua reads a skill's prose
   sentence by sentence for orders an ordinary skill does not give
@@ -565,13 +567,18 @@ for them they catch 1 of 28, as the rules before them do, against 8 for Cisco's 
 data flow ([second look](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
 
 **The check of agent skills is not good enough to rely on.** On a
-[public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md) that
-nobody here tuned on, it catches 43 of 839 malicious skills (5%) and flags 34
-of 545 harmless ones (6%). Cisco's skill-scanner, rules only, catches 65 and
-flags 22. It finds crude attacks, such as a reverse shell or hidden text, and
-misses instructions that sound reasonable. Since then it reads every file of a
-skill, and on 2,687 published skills not seen before it fails 79 at the gate
-(2.9%); what it catches did not change. On the same
+[public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md), at
+the first look, with the rules of 2026-12-20 and nothing tuned on it, it
+caught 43 of 839 malicious skills (5%) and flagged 34 of 545 harmless ones
+(6%). At a [second look](../bench/reports/2026-12-30-malicious-skill-bench-second-look.md),
+with the rules of `8a675233`, it catches 63 (7.5%) and flags 14 (2.6%). The
+second is not a held-out result: the first fix round was made from the first
+report's false alarms and missed packages. Cisco's skill-scanner, rules only,
+catches 65 from `SKILL.md` alone and 173 with the whole package, and flags 22.
+Cigua finds crude attacks, such as a reverse shell or hidden text, and misses
+instructions that sound reasonable. Since the first look it reads every file of
+a skill, and on 2,687 published skills not seen before it failed 79 at the gate
+(2.9%, rules of `d1ae3f56`, which caught what the first look did). On the same
 skills Cisco's skill-scanner fails 101 and agent-audit 158, but Cigua's rules
 were tuned on skills like them and theirs were not.
 
