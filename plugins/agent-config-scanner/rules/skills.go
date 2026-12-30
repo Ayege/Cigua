@@ -61,6 +61,7 @@ func skillText(path string, b []byte, what string, r role) []Finding {
 	}
 	out = append(out, flowFindingsAbout(path, b, what, r, about)...)
 	out = append(out, behaviorFindings(path, b, what, r)...)
+	out = append(out, wildFindings(path, b, what, r)...)
 	out = append(out, environmentFindings(path, b, what, r)...)
 	out = append(out, newOrders(out, instructionFindings(path, b, what, r))...)
 	return append(out, findSecrets(path, b, "CG-SC-005", sampleValue)...)
@@ -130,10 +131,13 @@ func scanSkillScript(path, root string, b []byte) []Finding {
 	out = append(out, flowFindings(path, b, "skill script", script)...)
 	out = append(out, behaviorFindings(path, b, "skill script", script)...)
 	out = append(out, environmentFindings(path, b, "skill script", script)...)
+	if at := keyInClear(b); at != nil {
+		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevMedium, Message: "skill script uses a key at an address without encryption", Location: path, Line: lineOf(b, at[0]), Evidence: sanitize(string(b[at[0]:at[1]]))})
+	}
 	if msg, at := packageSource(b); msg != "" {
 		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "skill script " + msg, Location: path, Line: lineOf(b, at)})
 	}
-	secrets := findSecrets(path, b, "CG-SC-005", sampleValue)
+	secrets := append(findSecrets(path, b, "CG-SC-005", sampleValue), fallbackKeys(path, b)...)
 	if testFile(inSkill(root, path)) {
 		for i, f := range secrets {
 			if strings.HasSuffix(f.Message, " value") {

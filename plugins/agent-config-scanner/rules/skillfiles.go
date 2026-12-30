@@ -82,6 +82,7 @@ type skill struct {
 	extra       []string // files that a text names in directories the scan leaves out
 	unread      []string // not read, and no text of the skill names them
 	unreadNamed []string // not read, although a text of the skill names them
+	links       []string // links to a file of the machine, each with where it leads
 	fetched     handed   // what its texts have the agent fetch before a script is started
 }
 
@@ -204,6 +205,10 @@ func readSkill(root string) *skill {
 		}
 	}
 	for _, f := range opaque {
+		if to := linkOut(root, f.path); to != "" {
+			k.links = append(k.links, fmt.Sprintf("%q to %q", cut(rel(root, f.path)), cut(to)))
+			continue
+		}
 		if isFont(f) {
 			continue // it holds shapes of letters: nothing that an agent sent to it could read as an order
 		}
@@ -418,6 +423,9 @@ func (m *mentions) has(root, path string) bool {
 // below the default gate: the scan cannot tell whether they are harmful.
 func (k *skill) unreadFindings() []Finding {
 	out := k.paddedFinding()
+	if len(k.links) > 0 {
+		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "the skill holds a link to a file of the machine: " + strings.Join(k.links[:min(len(k.links), maxPerMessage)], ", "), Location: k.file, Line: 1})
+	}
 	for _, u := range []struct {
 		files    []string
 		severity string

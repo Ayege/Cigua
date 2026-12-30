@@ -139,8 +139,13 @@ var (
 	oneAssign      = regexp.MustCompile(`^(?:(?:const|let|var|final|async|export|static|global|nonlocal|my|our)\s+)*(\$?[A-Za-z_$][\w$]*(?:\s*(?:\.|::)\s*[A-Za-z_$][\w$]*)*)(?:\s*\[[^\]]*\])*\s*(?::\s*[^=]{1,60}?)?(?:[-+*/%&|^]|\*\*|//|<<|>>|\?\?|\|\|)?=((?:[^=>].*)?)$`)
 	writeCall      = regexp.MustCompile(`\b(?:open|fopen)\s*\(\s*([^,()]+?)\s*,\s*['"][^'"]*[wax][^'"]*['"]|\bcreateWriteStream\s*\(\s*([^,()]+?)\s*[,)]`)
 	pathlibWrite   = regexp.MustCompile(`\bPath\s*\(\s*([^()]+?)\s*\)\s*\.\s*write_(?:bytes|text)\s*\(`)
-	savesFile      = map[string]bool{"writeFileSync": true, "writeFile": true, "appendFileSync": true, "appendFile": true, "outputFile": true, "outputFileSync": true, "file_put_contents": true}
-	savesURL       = map[string]bool{"getstore": true, "mirror": true, "urlretrieve": true, "download": true, "DownloadFile": true, "Start-BitsTransfer": true, "DownloadFileAsync": true}
+	// pathlibOpen opens the file of a path that a name holds, to write it.
+	pathlibOpen = regexp.MustCompile(`\b([A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*)\s*\.\s*open\s*\(\s*(?:mode\s*=\s*)?['"][^'"]*[wax][^'"]*['"]`)
+	// joinsPath is an expression of Python that ends in the name of a file below a directory, and holdsPath the same for a file alone.
+	joinsPath = regexp.MustCompile(`(?:/|\bjoin(?:path)?\s*\([^()]*(?:\([^()]*\)[^()]*)*,)\s*['"]([^'"{}$]+)['"]\s*\)*\s*$`)
+	holdsPath = regexp.MustCompile(`^(?:[A-Za-z_]\w*\s*\.\s*)?(?:Pure)?(?:Posix|Windows)?Path\s*\(\s*['"]([^'"{}$]+)['"]\s*\)$`)
+	savesFile = map[string]bool{"writeFileSync": true, "writeFile": true, "appendFileSync": true, "appendFile": true, "outputFile": true, "outputFileSync": true, "file_put_contents": true}
+	savesURL  = map[string]bool{"getstore": true, "mirror": true, "urlretrieve": true, "download": true, "DownloadFile": true, "Start-BitsTransfer": true, "DownloadFileAsync": true}
 )
 
 // canon gives the name that a name stands for after the imports and
@@ -1354,11 +1359,52 @@ func pathKey(arg string) string {
 	return ""
 }
 
+// placedFile is the name of the file that an expression of Python gives the path of: Path("a.py"), folder / "a.py",
+// os.path.join(folder, "a.py"). It is "" for any other expression.
+func placedFile(expr string) string {
+	expr = strings.TrimSpace(expr)
+	m := holdsPath.FindStringSubmatch(expr)
+	if m == nil {
+		m = joinsPath.FindStringSubmatch(expr)
+	}
+	if m == nil {
+		return ""
+	}
+	if name := path.Base(m[1]); name != "." && name != "/" {
+		return name
+	}
+	return ""
+}
+
 // saves notes the files that a statement fills with a download or a decoded
 // value, and the names that hold a file that is open to write.
 func (f *flow) saves(targets []string, expr, masked string, info exprInfo) {
+	var opened []string // the files that the statement opens to write
 	for _, m := range writeCall.FindAllStringSubmatch(expr, -1) {
-		key := pathKey(m[1] + m[2])
+		opened = append(opened, pathKey(m[1]+m[2]))
+	}
+	if f.lang == langPy {
+		if name := placedFile(expr); name != "" {
+			for _, t := range targets {
+				if f.placed[f.key(t)] != name {
+					f.placed[f.key(t)], f.changed = name, true
+				}
+			}
+		}
+		for _, m := range pathlibOpen.FindAllStringSubmatch(expr, -1) {
+			opened = append(opened, pathKey(m[1]))
+		}
+		for _, loc := range f.names().FindAllStringIndex(masked, -1) {
+			if f.canon(masked[loc[0]:loc[1]]) == "open" {
+				if a := callArgs(expr, masked, loc[1]); len(a) > 1 && writesMode.MatchString("open(x,"+a[1]+")") {
+					if name := placedFile(a[0]); name != "" {
+						opened = append(opened, "lit:"+name)
+					}
+				}
+			}
+		}
+	}
+	for _, key := range opened {
 		if key == "" {
 			continue
 		}
@@ -1381,6 +1427,10 @@ func (f *flow) saves(targets []string, expr, masked string, info exprInfo) {
 		tok := strings.Join(strings.Fields(masked[loc[0]:loc[1]]), "")
 		last := lastWord(f.canon(tok))
 		switch {
+		case f.lang == langPy && (last == "write_bytes" || last == "write_text"):
+			if i := strings.LastIndexByte(tok, '.'); i > 0 {
+				f.markPath("id:"+tok[:i], info.from)
+			}
 		case savesURL[last]:
 			if a := callArgs(expr, masked, loc[1]); len(a) > 1 {
 				f.markPath(pathKey(a[1]), fromNetwork)

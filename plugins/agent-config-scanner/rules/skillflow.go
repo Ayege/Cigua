@@ -837,6 +837,7 @@ type flow struct {
 	pathFn    map[string]pathParam // functions that save a download in the file that an argument names
 	pathRet   map[string]taint     // functions that return the name of a file that holds a download
 	lits      map[string]string    // names that are set to a string, and the string
+	placed    map[string]string    // names of Python that hold a path, and the name of its file
 	lists     map[string][]string  // names that are set to a list that starts with a string, and its words
 	feeds     map[string]bool      // names that hold an interpreter that reads its script on its input
 	defs      []*flowDef           // the functions that a statement is in, the innermost last
@@ -958,7 +959,7 @@ func (f *flow) result() []flowHit {
 
 func newFlow(lang flowLang, depth int, stdin taint) *flow {
 	return &flow{lang: lang, depth: depth, stdin: stdin, mixed: map[string]string{}, splat: map[string]taint{}, alias: map[string]string{}, vars: map[string]taint{}, pvars: map[string]bool{}, outputs: map[string]bool{}, fetchFn: map[string]bool{}, saveFn: map[string]int{}, paths: map[string]taint{}, files: map[string]string{},
-		sinkFn: map[string]bool{}, named: map[string]string{}, fed: map[int]taint{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, lists: map[string][]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
+		sinkFn: map[string]bool{}, named: map[string]string{}, fed: map[int]taint{}, srcFn: map[string]taint{}, pathFn: map[string]pathParam{}, pathRet: map[string]taint{}, lits: map[string]string{}, placed: map[string]string{}, lists: map[string][]string{}, feeds: map[string]bool{}, hits: map[int]flowHit{}}
 }
 
 // read goes over the statements until a round tells nothing new.
@@ -1187,6 +1188,10 @@ func (f *flow) taintPath(key string, t taint) {
 		for _, sc := range f.scopes() { // a name that holds a string also names the file of that string
 			if lit, ok := f.lits[sc+rest]; ok && !strings.ContainsAny(lit, " {}$") {
 				f.taintPath(f.shellPath(lit), t)
+				break
+			}
+			if name := f.placed[sc+rest]; name != "" {
+				f.taintPath("lit:"+name, t)
 				break
 			}
 		}

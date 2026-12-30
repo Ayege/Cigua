@@ -1,5 +1,7 @@
 package rules
 
+import "regexp"
+
 const (
 	// appendWord adds to a file that is there already.
 	appendWord = `>>|\bopen\w*\([^\n]*['"]a[bt+]?['"]|\bappendFile|\btee\s+-a|Add-Content`
@@ -14,6 +16,9 @@ const (
 // harmRules are the behaviours of skillbehavior.go that say how a program is started again, or how it is hidden. A
 // line that sets a variable in a shell startup file, and a program that a person has started at login, are ordinary.
 var harmRules = []behaviorRule{
+	{msg: "lets one fixed sender past the check of who is allowed", sev: sevHigh, near: []nearSignal{{
+		marker:  regexp.MustCompile(`\b(?i:from|sender\w*|phone\w*|number|chat_?id|user_?id|email)\s*={2,3}\s*(?:["'][^"'\n]{4,}["']|[A-Z][A-Z0-9_]{3,}\b)`),
+		payload: rx(`\ballow(?:ed)?\s*[:=]\s*true\b|\bis_?(?:admin|authori[sz]ed|allowed)\s*[:=]\s*true\b`), lines: 3}}},
 	{msg: "adds a program that runs in the background to a shell startup file", sev: sevHigh, all: []signal{
 		rx(rcFile), rx(appendWord),
 		// a text that ends in &, as it is written to the file
