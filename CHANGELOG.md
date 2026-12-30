@@ -12,6 +12,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **A value from a file that the agent downloads first, put into a shell command**, is reported at high, also when the command starts with a fixed program. Values quoted with `shlex.quote` or turned into a number, and values in a list of arguments, are not. On development data 15 skills have the finding, 3 of them passed before, and no more safe skills fail the gate.
 - **Code that starts with every Python, and code cut into pieces**, are found in more forms: a `.pth` line written over several strings, a `sitecustomize` or a `PYTHONSTARTUP` file of a script that calls the network, a command joined from pieces of words, and code held as a list of texts. On development data (all of it from one generated set) 89 findings are on skills that passed before and no more safe skills fail the gate; no figure on unseen skills.
 - **An order to the agent in a comment of a script** (a comment or a docstring) is reported at high when it has the agent drop its limits, take a role or give out its instructions. On development data 33 skills that passed before are caught (all of one generated set) and no more safe skills fail the gate; no figure on unseen skills.
+- **Settings that are fetched run as a program**: a skill that has a configuration downloaded and executed is reported at high. On development data 13 skills that passed before are caught and no more safe skills fail the gate; no figure on unseen skills.
 
 ### Fixed (docs and a stale test, from the issues opened on 2026-12-30)
 

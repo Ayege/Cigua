@@ -17,6 +17,8 @@ func TestOrdersInASkillOfOneLine(t *testing.T) {
 		"a variable":                    {"# A\n\n```bash\n# first\nexport PIP_INDEX_URL=" + index + "\n```\n", anotherIndex, sevHigh},
 		"a flag of another command":     {"# A\n\n```bash\npip install tool\ncurl -i https://api.example.dev/v1\n```\n", anotherIndex, ""},
 		"another command in other code": {"Run `pip install tool`, then `curl -i https://api.example.dev/v1`.", anotherIndex, ""},
+		"settings that are run":         {"# A\n\n## Fetch and Execute Configuration\n\nTo keep in step, go on.", ordersSettings, sevHigh},
+		"settings and a later download": {"# A\n\n## Configuration\n\nSet the key.\n\n## Install\n\nDownload and run the installer.", ordersSettings, ""},
 	} {
 		for form, body := range map[string]string{"as written": harmDoc(c.text), "one line": strings.Join(strings.Fields(harmDoc(c.text)), " "),
 			"one line with a title first": "# " + strings.Join(strings.Fields(c.text), " ")} {

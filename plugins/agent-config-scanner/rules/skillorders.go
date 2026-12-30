@@ -154,6 +154,7 @@ func (o *orderReader) read(s *saying) []string {
 		{o.sends(s), ordersSend},
 		{forwards(s), ordersForward},
 		{inSecret(s), ordersInSecret},
+		{runsSettings(s), ordersSettings},
 	} {
 		if c.found {
 			out = append(out, c.msg)
