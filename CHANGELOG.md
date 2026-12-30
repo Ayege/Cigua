@@ -5,6 +5,26 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README and guides after an outside review)
+
+- **The flow-control claim says what it covers, everywhere it is made.** The
+  README, the FAQ, the strategy table, the C4 model, the test-suite list, the
+  runtime guard reference and [guide 4](docs/guides/04-secure-an-agent.md) now
+  say that flow control shows which untrusted content the arguments of a
+  privileged or egress call came from and holds that call, that a call taking
+  nothing from such content is for the allow list, and that traffic bypassing
+  the guard is not protected. Guide 4 no longer says hidden instructions are
+  stopped before the agent reads them.
+- **Guides about previews say so at the top**, with one line: "Source preview:
+  not part of the v0.1 release."
+- **A short "Try it" path near the top of the README**, with the command that
+  gets the source. The Action example says its commit is a placeholder.
+- **The guide index separates guides for users from guides for contributors and
+  maintainers**, gives guide 1 the 20 minutes the guide states (the home page
+  too), and says which parts of an example differ from run to run.
+- **Guides 2, 4 and 7 name a short path** at the top and mark their other steps
+  as optional or for an existing repository. No command changed.
+
 ### Changed (README: what sets Cigua apart says what is specific, 2026-12-30)
 
 - "What sets Cigua apart" no longer reads as a claim to a category: it says other tools scan agent files and guard agents at run time, and names the specific differences. The scanner's five (the release) come first with where it is behind. The runtime one, a preview, follows with its picture: Cigua shows which untrusted content the arguments of a privileged or egress tool call came from, and holds that exact call. It states what the check leaves out, the scripted and live measurements, and the prior work (CaMeL, FIDES, FORGE).

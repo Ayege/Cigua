@@ -1,7 +1,12 @@
-# Cigua user guides
+# Cigua guides
 
-Step-by-step guides for people who use Cigua to secure AI applications and
-agents. Each guide covers one task, from start to finish, on your own machine.
+Step-by-step guides. Each one covers one task, from start to finish, on your
+own machine. The first group is for people who use Cigua to secure AI
+applications and agents; the second is for contributors and maintainers.
+
+v0.1 is the scanner and the CI gate, which guides 1 and 2 cover. A guide about
+anything outside it says so at the top:
+**Source preview: not part of the v0.1 release.**
 
 New to Cigua? Start with [Get started](01-getting-started.md). The guides
 after it stand alone, so you can jump to the one you need:
@@ -10,11 +15,14 @@ after it stand alone, so you can jump to the one you need:
 - **You build agents or MCP tools:** guides 4, 9 and 13.
 - **You own CI or the supply chain:** guides 2, 6, 9 and 11.
 - **You run a platform or security team:** guides 6, 7, 8 and 12.
-- **You want to contribute:** guide 10, then the developer how-tos, guides 14 to 20.
+- **You want to contribute:** guide 10, then guides 14 to 20, listed under
+  [contributors and maintainers](#guides-for-contributors-and-maintainers).
+
+## Guides for users
 
 | # | Guide | You will | Time |
 |---|---|---|---|
-| 1 | [Get started](01-getting-started.md) | Build Cigua, read a finding, check coverage, then scan and fix your own project | 15 min |
+| 1 | [Get started](01-getting-started.md) | Build Cigua, read a finding, check coverage, then scan and fix your own project | 20 min |
 | 2 | [Scan a repository in CI](02-scan-in-ci.md) | Gate pull requests on scan results, upload SARIF and write your own profile | 20 min |
 | 3 | [Protect an LLM app](03-protect-an-llm-app.md) | Put the guard in front of an LLM and see it block injection and redact personal data | 15 min |
 | 4 | [Secure an agent](04-secure-an-agent.md) | Control an agent's tool calls with an `AgentPolicy`, approvals and the kill switch | 20 min |
@@ -23,10 +31,17 @@ after it stand alone, so you can jump to the one you need:
 | 7 | [Use the web console](07-console.md) | Open the console: act on what needs attention, decide approvals, review tool calls, routes and the supply chain | 20 min |
 | 8 | [Produce compliance evidence](08-compliance-evidence.md) | Write a signed evidence report, system cards and a tamper-evident audit log | 15 min |
 | 9 | [Keep threat intel current](09-keep-threat-intel-current.md) | Refresh advisories, see the guard stop malicious, typosquatted and hallucinated installs, run offline and on a schedule | 15 min |
-| 10 | [Write a detector plugin](10-write-a-detector-plugin.md) | Add your own detection in Python, verify it, run it behind the guard and measure it with Bench | 30 min |
 | 11 | [Sign and verify a model](11-sign-and-verify-a-model.md) | Sign a model directory, verify it, and see a changed, added or removed file, an untrusted key and a forged signature fail as CG-SC-003 | 10 min |
 | 12 | [Search findings and decisions](12-search-findings-and-decisions.md) | Store a guard's findings and decisions, then search, explain, count and export them with `cigua findings` and `cigua decisions` | 15 min |
 | 13 | [Inspect images, documents and audio](13-inspect-images-documents-and-audio.md) | Attach PDFs and images to prompts and MCP replies, see hidden instructions and personal data in files blocked, and handle parts no extractor can read | 15 min |
+
+## Guides for contributors and maintainers
+
+These change Cigua's own files, add a plugin or run the project.
+
+| # | Guide | You will | Time |
+|---|---|---|---|
+| 10 | [Write a detector plugin](10-write-a-detector-plugin.md) | Add your own detection in Python, verify it, run it behind the guard and measure it with Bench | 30 min |
 | 14 | [Write a detector plugin in Go](14-write-a-go-detector-plugin.md) | Build an IBAN detector in its own Go module, pass `cigua plugin verify`, redact with it behind the guard and unit-test it | 30 min |
 | 15 | [Add a detection id](15-add-a-detection-id.md) | Add a catalog entry, satisfy the catalog's mapping tests, add conformance samples and see it in `cigua catalog` and coverage | 20 min |
 | 16 | [Write a posture rule](16-write-a-posture-rule.md) | Write a Rego posture rule over the inventory, test both sides of it and see it fire with `cigua posture` | 20 min |
@@ -77,6 +92,10 @@ same order and checks the output the guide shows. Run them all with:
 make docs-test
 ```
 
+Ids, times, paths and hashes differ from run to run, and `...` or `…` marks
+something left out or shortened, so your output will not match a block
+character for character: the tests check the parts that stay the same.
+
 ## Update or add a guide
 
 The Markdown files in this folder are the only source. The same files show
@@ -105,7 +124,7 @@ To add a guide, also:
   Troubleshooting, What you learned and Next steps;
 - add a test script `hack/docs/guides/NN-name.sh` that starts with
   `source "$(dirname "$0")/lib.sh"` and ends with `pass`;
-- add the guide to the table above and to `nav` in
+- add the guide to its table above and to `nav` in
   [`mkdocs.yml`](../../mkdocs.yml).
 
 ## Publish

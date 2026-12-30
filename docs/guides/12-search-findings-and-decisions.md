@@ -1,5 +1,7 @@
 # Search findings and decisions
 
+> **Source preview: not part of the v0.1 release.**
+
 Cigua keeps a record of everything it finds and everything it decides. A
 finding says what was detected: a prompt injection, an e-mail address, a
 denied tool. A decision says what the guard did about a request and why. In

@@ -1,5 +1,7 @@
 # Write a detector plugin in Go
 
+> **Source preview: not part of the v0.1 release.**
+
 [Guide 10](10-write-a-detector-plugin.md) writes a detector plugin in Python
 with the SDK. This guide writes one in Go, on the generated gRPC stubs, the
 way Cigua's own Go plugins are built (`plugins/toy-detector`,

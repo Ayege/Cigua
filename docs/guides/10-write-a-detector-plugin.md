@@ -1,5 +1,7 @@
 # Write a detector plugin
 
+> **Source preview: not part of the v0.1 release.**
+
 Cigua doesn't detect attacks itself. Detector plugins do: small gRPC services
 that receive a piece of content and report what they found, using detection
 ids from Cigua's catalog. In this guide you write one in Python. It finds your

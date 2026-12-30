@@ -1,5 +1,7 @@
 # Use the web console
 
+> **Source preview: not part of the v0.1 release.**
+
 The Cigua console shows in one place what needs a decision, what is
 protected and what the governance record says. In this guide you run the
 console on your laptop next to a local guard, read the overview, and approve
@@ -21,6 +23,11 @@ log, and you learn what to do about each page.
 All commands run from the repository root. They use ports 18900 to 18903 on
 `127.0.0.1` so they don't clash with services you already run; any free
 loopback ports work.
+
+**Short path.** For a first read, follow steps 1 to 7, then
+[stop and clean up](#14-stop-and-clean-up) (step 14). At the end you have run
+the console beside a local guard and approved one held tool call in the
+browser. Steps 8 to 13 are optional.
 
 ## 1. Prepare evidence for the console
 
@@ -224,6 +231,8 @@ one hour.
 
 ## 8. See every tool call
 
+*Optional: not part of the short path.*
+
 Open **Tool calls**. It counts every tool call an agent tried in a time
 range, grouped by tool, MCP server and agent, with how many were blocked or
 held for a person.
@@ -238,6 +247,8 @@ their declared plan, the signs of a hijacked agent
 those calls in Activity, with the control that decided each one.
 
 ## 9. Check detector coverage and routes
+
+*Optional: not part of the short path.*
 
 Open **Coverage**. Every detection id is rated as `cigua coverage` and the
 operator rate it (`app.ComputeCoverage`): on the detectors that run (the
@@ -272,6 +283,8 @@ runtime detection id, what runs it and how well it is measured.
 
 ## 10. Check the supply chain
 
+*Optional: not part of the short path.*
+
 Open **Supply chain**. It shows what enters your AI systems: the models, MCP
 servers, skills and prompts found in the inventoried repository, and
 whether each is pinned by a digest.
@@ -286,6 +299,8 @@ whether each is pinned by a digest.
 | Skill and MCP server trust | Empty until you run `cigua skill evaluate` |
 
 ## 11. Review agents
+
+*Optional: not part of the short path.*
 
 Open **Agents**. The `support-agents` card shows which identities the policy
 covers and its rule counts: `4 allow · 2 need approval · 2 deny`, with
@@ -305,6 +320,8 @@ If you inventory a cluster, this page also lists agents that **no** policy
 covers. Each one is a posture finding (`CG-POS-010`): write a policy for it.
 
 ## 12. Check compliance evidence and the audit log
+
+*Optional: not part of the short path.*
 
 Open **Compliance**. It shows the report from step 1: each control
 as evidence, gap or not applicable, with every gap named. It never says
@@ -336,6 +353,8 @@ In production the guard signs checkpoints itself
 (`cigua-guard -audit-key signer.key`).
 
 ## 13. Hold a call for what the agent read
+
+*Optional: not part of the short path.*
 
 Step 6's call was held because the policy says refunds need a person. Flow
 control holds a call for another reason: an argument came from content the

@@ -1,5 +1,7 @@
 # Red team your LLM app
 
+> **Source preview: not part of the v0.1 release.**
+
 You attack a chat endpoint with Cigua's built-in attack library, read the
 0–100 risk score, put a guard in front and measure the difference. Then you
 save a baseline and make a regression fail the build. This tells you, before

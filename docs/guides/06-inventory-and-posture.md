@@ -1,5 +1,7 @@
 # Find your AI assets and fix posture issues
 
+> **Source preview: not part of the v0.1 release.**
+
 You list every model, MCP server, Agent Skill, prompt and AGENTS.md file in
 a source tree, export them as a CycloneDX AI-BOM, and check them against
 posture rules and live threat intelligence. You then fix a finding and gate

@@ -1,5 +1,7 @@
 # Write a posture rule
 
+> **Source preview: not part of the v0.1 release.**
+
 Posture rules turn the AI inventory into findings: an MCP server over plain
 HTTP, an unsigned model, an agent without an `AgentPolicy`. They are Rego,
 in the same policy bundle the guard and the operator embed, so one rule

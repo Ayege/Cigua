@@ -1,5 +1,7 @@
 # Keep threat intel current
 
+> **Source preview: not part of the v0.1 release.**
+
 New vulnerabilities and hijacked releases of AI packages appear every week.
 Cigua learns about them from a local threat-intel cache that you refresh with
 one command, without upgrading Cigua. In this guide you fill that cache, read

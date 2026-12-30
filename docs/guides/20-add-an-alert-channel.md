@@ -1,5 +1,7 @@
 # Add an alert channel
 
+> **Source preview: not part of the v0.1 release.**
+
 Alert rules ([search](../query.md#alerts-and-suppressions)) count findings
 or decisions over a saved view and, past a threshold, notify channels:
 chat, on-call and ticket systems. Response playbooks open their tickets

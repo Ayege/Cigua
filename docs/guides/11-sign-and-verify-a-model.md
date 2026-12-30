@@ -1,5 +1,7 @@
 # Sign and verify a model
 
+> **Source preview: not part of the v0.1 release.**
+
 A model file is code you are about to run. If someone swaps a weight file,
 adds a pickle or edits a config between training and deployment, you want
 to know before it loads. In this guide you sign a model directory with your

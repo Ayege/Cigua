@@ -1,5 +1,7 @@
 # Inspect images, documents and audio
 
+> **Source preview: not part of the v0.1 release.**
+
 An instruction does not have to be typed to reach a model. It can sit in
 white text on a PDF page, in a screenshot a tool returns, or in a voice
 note. Cigua inspects these parts with the same detectors as text: an

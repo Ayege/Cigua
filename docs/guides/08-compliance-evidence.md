@@ -1,5 +1,7 @@
 # Produce compliance evidence
 
+> **Source preview: not part of the v0.1 release.**
+
 Auditors and risk teams ask what protects your AI systems and how you know.
 In this guide you turn what Cigua already records into a signed evidence
 report for the EU AI Act: policies, detector scorecards, an AI-BOM, an AI

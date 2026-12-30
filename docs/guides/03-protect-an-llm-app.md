@@ -1,5 +1,7 @@
 # Protect an LLM app with the runtime guard
 
+> **Source preview: not part of the v0.1 release.**
+
 In this guide you put the Cigua guard between an application and its LLM.
 Every prompt and every reply passes through the guard. It blocks prompt
 injection and command injection, masks personal data, and stops a reply that

@@ -1,5 +1,7 @@
 # Add an LLM provider
 
+> **Source preview: not part of the v0.1 release.**
+
 The guard reads each provider's wire format to know which text is a prompt,
 a system instruction or a tool result, which model was called, how many
 tokens it used, and how to answer a block so the provider's SDK raises its

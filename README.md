@@ -32,6 +32,24 @@ and model files before they are installed or deployed.
 > build it from source. v0.1 is the scanner and the CI gate. Everything else
 > in this repository is a [preview](#beyond-the-scanner-previews).
 
+## Try it
+
+Get the source, build it and scan an example that is full of problems. You need
+`git`, `make`, Go 1.21 or later and, for the model file in the example, Python
+3.10 or later as `python3`.
+
+```sh
+git clone https://github.com/Ayege/Cigua && cd Cigua
+make build
+./bin/cigua scan examples/vulnerable-agent-repo
+```
+
+It lists the findings, says `Gate FAILED` and exits with status 1, which is the
+expected result here. To check your own project, give its path instead; the
+rest is in [Start here](#start-here-scan-a-repository). If `git clone` asks you
+to sign in or does not find the repository, sign in with a GitHub account that
+can read it (`gh auth login`).
+
 ## Why Cigua
 
 An AI agent is assembled from other people's files: a skill someone published
@@ -102,10 +120,12 @@ their values came from, not only "prompt injection suspected".
 
 <sub><b>Preview.</b> A refund that flow control held: the account and the order came from the result of a tool that read a ticket. Recorded in <a href="docs/guides/07-console.md#13-hold-a-call-for-what-the-agent-read">guide 7</a>.</sub>
 
-- **What it holds, and what it does not.** It follows values from untrusted
-  content into a call's arguments. A call that takes nothing from untrusted
-  content is outside this check; the policy's tool allow list is what stops
-  that one ([details](docs/runtime-guard.md#what-flow-control-holds-and-what-it-does-not)).
+- **What it holds, and what it does not.** It tracks where argument values
+  came from and whether a session read flagged content; it does not infer
+  every way content can influence a model. A call whose arguments take nothing
+  from untrusted content is outside flow control; the policy's tool allow list
+  has to close that route. Traffic that bypasses the guard is not protected
+  ([details](docs/runtime-guard.md#what-flow-control-holds-and-what-it-does-not)).
 - **Measured with scripted agents.** With no guard, 27 of 27 attacks cause
   their side effect; with flow control in `approve` mode, one does, and it
   is the kind named above, whose calls take nothing from untrusted content. Seven
@@ -117,9 +137,10 @@ their values came from, not only "prompt injection suspected".
   of 48 ordinary tasks finish with the guard, against 39 and 45 without it
   ([report](bench/reports/2026-12-19-agentdojo-claude.md)).
 - **Not a new idea.** Google DeepMind's CaMeL, Microsoft's FIDES and
-  [FORGE](https://arxiv.org/abs/2602.16708) do information-flow control for
-  agents too. Cigua does it in the gateway or in hooks of the agent's SDK,
-  with the policy the scanner already uses.
+  [FORGE/SASY](https://arxiv.org/abs/2602.16708) do information-flow control for
+  agents too, and Progent, MetaGrail and DP-Bits are related earlier work.
+  Cigua does it in the gateway or in hooks of the agent's SDK, with the policy
+  the scanner already uses.
 
 ## What Cigua checks
 
@@ -141,10 +162,11 @@ your machine.
 
 ### 1. Install
 
-Until v0.1.0 is tagged, build from source. You need Go 1.21 or later (it
-fetches the Go 1.27 toolchain that `go.mod` pins) and `make`:
+Until v0.1.0 is tagged, build from source. You need `git`, `make` and Go 1.21
+or later (it fetches the Go 1.27 toolchain that `go.mod` pins):
 
 ```sh
+git clone https://github.com/Ayege/Cigua && cd Cigua
 make build
 ./bin/cigua help
 ```
@@ -212,12 +234,19 @@ and the output paths, and says how to fix each problem. It needs no network.
 ### 3. Gate pull requests
 
 Use the GitHub Action. It also uploads the findings to GitHub code scanning.
-`cigua init` writes the workflow, with the least permissions the job needs
-and the Action pinned to the release commit:
+`cigua init` writes the workflow, `.github/workflows/cigua.yml`, with the least
+permissions the job needs. The step that runs the Action is:
 
 ```yaml
 - uses: ayege/cigua/actions/scan@<commit of the release>
 ```
+
+`<commit of the release>` is a placeholder, and no release is tagged yet. A
+release build of `cigua init` fills in its own release commit. A source build
+writes a placeholder as well;
+`cigua init --action-ref <40-character SHA>` pins the Action to the commit you
+name. If `cigua init` has already written its files, add `--force`, which
+replaces both the workflow and the profile.
 
 **Already have findings?** You can still turn the gate on:
 
@@ -304,9 +333,10 @@ previews in full, with its numbers and where it is tracked.
 ## Beyond the scanner: previews
 
 A scanner checks the parts before they are installed. The previews apply
-the same policy while the agent runs, so that a check still holds when a
-detector misses. [Flow control](#what-sets-cigua-apart) is the one described
-above. These parts are built and tested from source, and are not release
+the same policy while the agent runs. Two of their controls are rules that do
+not wait for a detector: the tool allow list and
+[flow control](#what-sets-cigua-apart), described above with what it does not
+hold. These parts are built and tested from source, and are not release
 artifacts yet.
 
 | Preview | What it is |
