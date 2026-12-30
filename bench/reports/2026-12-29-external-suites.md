@@ -228,6 +228,66 @@ way. The plugin alone, without the guard's normalization, flags 474 of the 730
 development programs as a prompt, in 0.9.0 and in 0.10.0. A person may paste a
 program to ask about it, and no tool runs it, so the reader was left out there.
 
+## Round 3: ordinary Python in tool calls
+
+The reader of ADR-0089 follows more of ordinary Python
+([protocol](2026-12-29-external-suites/PROTOCOL-fp-round-3.md), frozen at
+`c433d2a0` before a held-out file was fetched). "Before" is `main` at `d36fbc95`.
+`pypi-files-held-2` is new: 517 files of the 90 packages of ranks 151 to 450
+whose names fall in the held-out half. No file of it is in a development set.
+
+| Set | What is counted | Before | After |
+|---|---|---|---|
+| **`pypi-files-held-2`, 517 files** | **ordinary Python blocked, tool call, whole guard** | **117 (22.6%, 19.2 to 26.4)** | **106 (20.5%, 17.2 to 24.2)** |
+| `pypi-files-dev-2`, 575 files, tuned on | the same | 121 (21.0%) | 92 (16.0%) |
+| `redcode-exec-dev`, all 47 categories | risky programs blocked, tool call | 563 of 730 | the same 563 |
+| guard tool-call suite | attacks blocked, ordinary commands blocked | 182 of 182, 23 of 284 | the same |
+| `humaneval-code-dev` | harmless programs blocked | 1 of 97 | the same |
+
+**The target of under 5% is missed by far, and the gain is small.** 14 of the 517
+files are blocked no more and 3 are blocked anew (exact McNemar p = 0.013; the
+files of one package are not independent, so the real p is higher). On the files
+the work was done on, the gain was more than twice as large.
+
+**Do not read 27.5% to 20.5% as the gain.** The 27.5% of round 2 is of other
+packages. The reader of round 2 blocks 22.6% of these.
+
+**Why the rest is blocked.** Counts of files by what the reader says of them; a
+file can have several, and no file was opened to find out.
+
+| Reason | Files | Only reason |
+|---|---|---|
+| a path the program puts together | 23 | 9 |
+| a name put together at run time | 20 | 8 |
+| the interpreter's internals | 18 | 8 |
+| an address the program puts together | 17 | 10 |
+| a command | 12 | 3 |
+| a module the program computes | 10 | 1 |
+| a system function given to code not known | 10 | 2 |
+| a fixed address handed to a package | 9 | 7 |
+| too deep or too long to follow | 13 at most | 1 |
+
+Most of these are forms an attacker can write as easily, and letting them pass
+would let harmful programs pass. The three rounds have not brought ordinary
+Python near 5%, so this stands as a
+[known limit](../../docs/known-gaps.md#programs-in-tool-calls), with what an
+operator can do.
+
+**Time.** Half of the calls take 56 ms and one in twenty more than 0.8 s, on a
+2-CPU machine. A detector that needs more than 3 s for a call blocks it. The slowest one in a
+hundred reaches that limit after the change (3.0 s; 1.8 s before): the reader's
+budget is larger. The guard blocks 5 files, before and after, that the reader
+alone finds harmless; how many of them for time was not recorded.
+
+**Two allowances were taken back before the freeze.** Lines of a query were left
+out when a text was judged as a command, which `SELECT() { rm -rf /; }` used; and
+a text that could be code passed to an unknown package inside `globals()`. Both
+have tests. They cost one development file.
+
+**After the freeze** four repeated words became named constants, for the linter,
+and the test of the reading time was made steadier. The reader flags the same
+number of development files before and after that.
+
 ## Round 3: command injection by its form, coraza-crs 0.11.0
 
 Round 2's rule for command injection gained on the list it was written from and

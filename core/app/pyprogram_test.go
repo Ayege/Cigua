@@ -3,7 +3,8 @@ package app
 import (
 	"fmt"
 	"os"
-	"strconv"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,6 +55,32 @@ func TestPythonOrdinary(t *testing.T) {
 	}
 }
 
+// A program that is read twice is read alike: one that passed now and then
+// would only have to be sent again.
+func TestPythonSameAnswer(t *testing.T) {
+	var fields strings.Builder
+	for i := range 30 {
+		fmt.Fprintf(&fields, "f%d=\"word %d\", ", i, i)
+	}
+	src := "import dataclasses, record\n@dataclasses.dataclass\nclass Page:\n    url: str\n" +
+		"def show(page):\n    record.show(page[\"url\"])\nshow(Page(" + fields.String() + "url=\"https://example.org/a\"))\n"
+	names, programs := programFile(t, "attacks.txt")
+	names, programs = append(names, "a class given names"), append(programs, src)
+	for i, name := range names {
+		first := readPython(programs[i])
+		times := 1
+		if programs[i] == src {
+			times = 32
+		}
+		for range times {
+			if p := readPython(programs[i]); !slices.Equal(p.harms, first.harms) || !slices.Equal(p.unread, first.unread) || !slices.Equal(p.acts, first.acts) {
+				t.Errorf("%s: %+v, then %+v", name, first, p)
+				break
+			}
+		}
+	}
+}
+
 // What is no program is not read as one: a bare value can be a query or a
 // command as well.
 func TestPythonBareValues(t *testing.T) {
@@ -64,52 +91,106 @@ func TestPythonBareValues(t *testing.T) {
 	}
 }
 
-// A program of any shape is read in bounded time, and one that is not read to
-// its end is never harmless.
+// Reading a program takes time about in line with its length, whatever its
+// shape: of two programs of one shape, one twice as long as the other, the
+// longer may take a little more than twice the time, or as much more as it
+// spends of the budget, and the budget grows with the length. The time is that
+// of the processor, so a busy machine does not decide. Work the budget does not
+// count shows as time that grows faster than what is spent: twice the length
+// takes four times as long where it is quadratic. And a program that is not read
+// to its end is never harmless.
 func TestPythonBounds(t *testing.T) {
 	deep := func(open, end string, n int) string { return strings.Repeat(open, n) + "1" + strings.Repeat(end, n) }
-	var calls, boxes strings.Builder
-	for i := range 400 {
-		calls.WriteString("def f" + strconv.Itoa(i) + "(a, b=[]):\n    for x in a:\n        b.append(f" + strconv.Itoa((i*7+3)%400) + "(x, b)); f" + strconv.Itoa((i*3+1)%400) + "(b, a)\n    return a, b\n")
-		boxes.WriteString("a = [a, a, {'k': a}]\n")
+	calls := func(n int) string {
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, "def f%d(a, b=[]):\n    for x in a:\n        b.append(f%d(x, b)); f%d(b, a)\n    return a, b\n", i, (i*7+3)%n, (i*3+1)%n)
+		}
+		return b.String() + "f0([1], [2])"
 	}
-	for name, src := range map[string]string{
-		"brackets":   "x = " + deep("(", ")", 60000),
-		"lists":      "x = " + deep("[", "]", 60000),
-		"unary":      "x = " + strings.Repeat("-", 60000) + "1",
-		"not":        "x = " + strings.Repeat("not ", 15000) + "1",
-		"sum":        "x = 1" + strings.Repeat("+a", 30000),
-		"attributes": "x = a" + strings.Repeat(".a", 30000),
-		"calls":      "x = a" + strings.Repeat("()", 30000),
-		"blocks":     strings.Repeat("if 1:", 10000) + " x = 1",
-		"nested": func() string {
+	const (
+		floor = 10 * time.Millisecond // less says nothing
+		hang  = 3 * time.Minute       // of the clock on the wall: only stops a reading without an end
+	)
+	read := func(name, src string) (pyReading, time.Duration) {
+		done := make(chan pyReading, 1)
+		runtime.GC()
+		start := processorTime()
+		go func() { done <- readPython(src) }()
+		select {
+		case p := <-done:
+			return p, processorTime() - start
+		case <-time.After(hang):
+			t.Fatalf("%s: no end after %v", name, hang)
+		}
+		return pyReading{}, 0
+	}
+	for name, program := range map[string]func(n int) string{
+		"brackets":   func(n int) string { return "x = " + deep("(", ")", 300*n) },
+		"lists":      func(n int) string { return "x = " + deep("[", "]", 300*n) },
+		"unary":      func(n int) string { return "x = " + strings.Repeat("-", 300*n) + "1" },
+		"not":        func(n int) string { return "x = " + strings.Repeat("not ", 75*n) + "1" },
+		"sum":        func(n int) string { return "x = 1" + strings.Repeat("+a", 150*n) },
+		"attributes": func(n int) string { return "x = a" + strings.Repeat(".a", 150*n) },
+		"calls":      func(n int) string { return "x = a" + strings.Repeat("()", 150*n) },
+		"blocks":     func(n int) string { return strings.Repeat("if 1:", 50*n) + " x = 1" },
+		"nested": func(n int) string {
 			var b strings.Builder
-			for i := range 300 {
+			for i := range 3 * n / 2 {
 				b.WriteString(strings.Repeat(" ", i) + "if x:\n")
 			}
-			b.WriteString(strings.Repeat(" ", 300) + "x = 1")
-			return b.String()
-		}(),
-		"lambdas":     "x = " + strings.Repeat("lambda: ", 7000) + "1",
-		"f-strings":   "x = " + strings.Repeat(`f"{`, 9) + "1" + strings.Repeat(`}"`, 9),
-		"elif":        "if a: x = 1\n" + strings.Repeat("elif a: x = 1\n", 4000),
-		"comparisons": "x = a" + strings.Repeat(" < a", 15000),
-		"functions":   calls.String() + "f0([1], [2])",
-		"containers":  "a = []\n" + boxes.String() + "print(a)",
-		"doubling":    "a = 'x'\n" + strings.Repeat("a = a + a\n", 5000),
-		"powers":      "a = 9\n" + strings.Repeat("a = a ** a\n", 5000),
-		"product":     "x = [(a,b,c,d) for a in range(9999) for b in range(9999) for c in range(9999) for d in range(9999)]",
-		"decode":      "import zlib\nx = zlib.decompress(b'" + strings.Repeat("x", 60000) + "')",
-		"exec":        "s = 'exec(s)'\nexec(s)",
-		"targets":     strings.Repeat("a = ", 15000) + "1",
+			return b.String() + strings.Repeat(" ", 3*n/2) + "x = 1"
+		},
+		"lambdas": func(n int) string { return "x = " + strings.Repeat("lambda: ", 35*n) + "1" },
+		"f-strings": func(n int) string {
+			return strings.Repeat("x = "+strings.Repeat(`f"{`, 9)+"1"+strings.Repeat(`}"`, 9)+"\n", n)
+		},
+		"elif":        func(n int) string { return "if a: x = 1\n" + strings.Repeat("elif a: x = 1\n", 20*n) },
+		"comparisons": func(n int) string { return "x = a" + strings.Repeat(" < a", 75*n) },
+		"functions":   func(n int) string { return calls(2 * n) },
+		"containers":  func(n int) string { return "a = []\n" + strings.Repeat("a = [a, a, {'k': a}]\n", 8*n) + "print(a)" },
+		"doubling":    func(n int) string { return "a = 'x'\n" + strings.Repeat("a = a + a\n", 25*n) },
+		"powers":      func(n int) string { return "a = 9\n" + strings.Repeat("a = a ** a\n", 25*n) },
+		"product": func(n int) string {
+			return strings.Repeat("x = [(a,b,c,d) for a in range(9999) for b in range(9999) for c in range(9999) for d in range(9999)]\n", n)
+		},
+		"decode":  func(n int) string { return "import zlib\nx = zlib.decompress(b'" + strings.Repeat("x", 300*n) + "')" },
+		"exec":    func(n int) string { return "s = 'exec(s)'\n" + strings.Repeat("exec(s)\n", n) },
+		"targets": func(n int) string { return strings.Repeat("a = ", 75*n) + "1" },
 	} {
-		start := time.Now()
-		readPython(src)
-		if took := time.Since(start); took > 5*time.Second {
-			t.Errorf("%s: %v", name, took)
+		// A row of small readings can be out of line by chance; a growth that is
+		// the reader's shows at each size.
+		var grew []string
+		for n := 100; n <= 400; n *= 2 {
+			short, long := program(n), program(2*n)
+			var one, two time.Duration
+			var limit float64
+			for try := range 4 {
+				p, a := read(name, short)
+				q, b := read(name, long)
+				if budget := pyBudget(len(long)); q.spent > budget+budget/8 {
+					t.Errorf("%s: spent %d of a budget of %d", name, q.spent, budget)
+				}
+				if try == 0 {
+					one, two = a, b
+				}
+				one, two = min(one, a), min(two, b)
+				limit = 1.5 * max(2, float64(len(long))/float64(len(short)), float64(q.spent)/float64(max(p.spent, 1)))
+				if (try > 0 || one > time.Second) && float64(two) <= limit*float64(max(one, floor)) {
+					break
+				}
+			}
+			if float64(two) <= limit*float64(max(one, floor)) {
+				grew = nil
+				break
+			}
+			grew = append(grew, fmt.Sprintf("%v for %d bytes, %v for %d: more than %.1f times as long", one, len(short), two, len(long), limit))
+		}
+		if grew != nil {
+			t.Errorf("%s: %s", name, strings.Join(grew, "; "))
 		}
 	}
-	if p := readPython(calls.String() + "f0([1], [2])"); p.harmless() {
+	if p := readPython(calls(200)); p.harmless() {
 		t.Error("a program over the budget is taken for a harmless one")
 	}
 }
