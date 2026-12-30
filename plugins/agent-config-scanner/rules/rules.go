@@ -171,22 +171,26 @@ func scanFile(path string, skills *skillSet, hooks *hookSet) ([]Finding, error) 
 	// What belongs to a skill is scanned for what it is, such as an instruction
 	// file or an MCP configuration, and with the skill.
 	var out []Finding
+	text := relined{b: b} // a text for a reader that lost its line breaks is read with them
+	if root != "" && proseExts[strings.ToLower(filepath.Ext(path))] {
+		text = reline(b)
+	}
 	if byKind {
-		out = append(scanKind(path, b, kind), hooks.declare(path, b)...)
+		out = append(text.place(scanKind(path, text.b, kind)), hooks.declare(path, b)...)
 	}
 	switch use {
 	case useScript:
 		out = mergeFindings(out, scanSkillScript(path, root, b))
 		out = append(out, harmFindings(path, b, "skill script", script, fetched)...)
 	case useDoc:
-		out = mergeFindings(out, scanSkillDoc(path, b))
-		out = append(out, harmFindings(path, b, "skill document", guide, fetched)...)
+		out = mergeFindings(out, text.place(scanSkillDoc(path, text.b)))
+		out = append(out, text.place(harmFindings(path, text.b, "skill document", guide, fetched))...)
 	case useBoth:
-		out = mergeFindings(mergeFindings(out, scanSkillScript(path, root, b)), scanSkillDoc(path, b))
+		out = mergeFindings(mergeFindings(out, scanSkillScript(path, root, b)), text.place(scanSkillDoc(path, text.b)))
 		out = append(out, harmFindings(path, b, "skill script", script, fetched)...)
 	case useOther:
 		if root != "" && strings.EqualFold(filepath.Base(path), "SKILL.md") {
-			out = append(out, harmFindings(path, b, "skill", order, fetched)...)
+			out = append(out, text.place(harmFindings(path, text.b, "skill", order, fetched))...)
 		}
 	}
 	return append(out, unread...), nil

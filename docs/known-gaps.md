@@ -139,11 +139,28 @@ safe skills of the registry 249 fail (5.0%; Cisco 94 to 100). **These are not ra
 published:** the data set's `SKILL.md` texts lost their line breaks
 ([report](../bench/reports/2026-12-30-wild-skills-set-2.md)).
 
-**A `SKILL.md` without line breaks is read badly.** On MalSkillBench's development half, collapsing its
-white space to single spaces alone takes the catches of code attacks that sit in `SKILL.md` alone from 101 to 23 of 141, and the safe skills
-flagged from 101 to 208 of 1,962. Cisco's skill-scanner loses the first in the same way (83 to 22) and not
-the second. An attacker can write a skill in this form; it gets one low finding, that it has no
-frontmatter.
+**A `SKILL.md` that lost its line breaks is read with them put back.** Such a text used to hide its code: on
+MalSkillBench's development half, collapsing the white space of `SKILL.md` to single spaces took the catches of code
+attacks that sit in `SKILL.md` alone from 101 to 23 of 141, and the safe skills flagged from 101 to 208 of 1,962. The
+scanner now puts the breaks back before its rules read the text: 103 of 141 and 107 of 1,962 on the collapsed copies,
+101 and 101 as released, as before (seen data; [report](../bench/reports/2026-12-30-wild-skills-set-2.md)). It cuts at
+the front matter, headings, items, table rows, rules, HTML comments, blocks of code and the statements in them, also
+where only a part of the text is on one line, and reads a lone carriage return, a vertical tab, a form feed and
+Unicode's line and paragraph separators as breaks. **Still not handled:**
+
+- Breaks replaced by something that is not white space: `<br>`, a written-out `\n`, or HTML such as `<pre>`.
+- Code with no block marks around it. On one line or on several, only the rules for prose read it.
+- One line of code in an intact block of code is cut at its statements from 60 bytes on; a shorter one is not.
+- Statements are found by known command names (shell, PowerShell) or by two operands with no operator between them
+  (Python, JavaScript and other languages). A command whose program is not on the list stays joined to the one before
+  it, and the nesting of a Python block is lost but for the body of a function.
+- In a block of another language a command of a shell stays whole, so `x | sh` is seen, but two commands of a shell with
+  a blank between them are not cut there.
+- A comment is taken to end at the next word that surely starts a statement (`curl` with an option or an address,
+  `x = …`, `import x`). Another command after a comment is read as a part of the comment.
+- Paragraphs with no mark between them stay one paragraph, so sentences of two of them can still make up one order.
+  This is a likely cause of the 6 more safe skills that are flagged.
+- A script file, `AGENTS.md`, `CLAUDE.md` outside a skill, and a system prompt are read as they are.
 
 On MaliciousSkillBench Cigua catches 43 of 839 malicious skills at the gate and flags 34 of 545 harmless ones; Cisco's skill-scanner with rules only catches 65 and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is not seen. After the fixes every file of a skill is read and what cannot be is listed, and 79 of 2,687 published skills not seen before still fail the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones.
 
