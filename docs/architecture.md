@@ -19,10 +19,10 @@ Arrows point inward only. Decided in [ADR-0003](adr/0003-clean-architecture.md).
 | Layer | Package | Contains | May import |
 |---|---|---|---|
 | Entities | `core/domain` | `Finding`, `Verdict`, `Asset`, `Detection`, `Campaign`, `TrustDecision`, `RiskScore`; value objects `Severity`, `Action`, `Category` | stdlib only |
-| Use cases | `core/app` | `InspectContent`, `ScanArtifact`, `AdmitArtifact`, `RunCampaign`, `DiscoverAssets`, `EvaluatePosture`, `ImportFindings` (another tool's findings onto the catalog, B282), `DecideToolCall`, `ScoreRisk`, `TrustSkill`, `RunBench`, `RunScanBench`, `GateBench`, `Calibrate` (sweeps to profile thresholds, B279), `Normalize` (pre-pass), `AssessSession` (ADR-0036), `Playbooks` (response playbooks, Phase 18.6); shared readers: `MCPServers` and `DecodeJSONC` (agent-config scanner and filesystem inventory) | `core/domain`, `core/ports` |
-| Ports | `core/ports` | `DetectorRunner`, `ExtractorRunner`, `PolicyDecider`, `FindingPublisher`, `AssetStore` (the operator's AIAssets, `inventory.AIAssets`, B214), `FindingImporter` (SARIF 2.1.0, `sarif.Importer`, B282), `AttestationSigner`, `ArtifactFetcher`, `TargetAdapter`, `ScorecardStore`, `AdvisorySource`, `AdvisoryStore`, `SessionStore`, `ProvenanceStore`, `PlanStore` ([ADR-0040](adr/0040-flow-state-behind-ports.md)), `A2ABindingStore` ([ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)), `ReasoningItemStore` ([ADR-0049](adr/0049-reasoning-items-bound-to-session.md)), `Clock`, `IDGen` | `core/domain` |
-| Interface adapters | `adapters/` | `inbound/` (grpc, http Scan API, cli, extproc, reconcilers), `outbound/` (plugin runtime, opa, knative, otel, cosign, k8s, oci) | ports, app, domain |
-| Presenters | `adapters/present/` | OCSF JSON, SARIF (render, and read for `cigua import sarif`), CycloneDX (render, and read for `cigua inventory --aibom`), Kubescape JSON reports (read for `cigua import kubescape` and `cigua posture --kubescape`, ADR-0073), PolicyReport, CLI table/JSON | domain |
+| Use cases | `core/app` | `InspectContent`, `ScanArtifact`, `AdmitArtifact`, `RunCampaign`, `DiscoverAssets`, `EvaluatePosture`, `ImportFindings` (another tool's findings onto the catalog, B282), `DecideToolCall`, `ScoreRisk`, `TrustSkill`, `RunBench`, `RunScanBench`, `GateBench`, `Calibrate` (sweeps to profile thresholds, B279), `Normalize` (pre-pass), `AssessSession` (ADR-0036), `Playbooks` (response playbooks, Phase 18.6), `ApproveToolCalls`, `Alerts`, `Suppressions`, `AuditTrail`, `Feedback`, `MintCredential`, `ReasoningBindings`, `ReportCompliance`, `CheckBench`, `RunGuardBench`, `ExtractParts`, `SyncIntel`, `SyncIndicators`, `SkillIndicators`, `SkillJudging`; shared readers: `MCPServers` and `DecodeJSONC` (agent-config scanner and filesystem inventory) | `core/domain`, `core/ports` |
+| Ports | `core/ports` | `DetectorRunner`, `ExtractorRunner`, `ScannerRunner`, `UnreadFiles`, `SkillSource`, `SkillJudge`, `SecretPatterns`, `PolicyDecider`, `FindingPublisher`, `AssetStore` (the operator's AIAssets, `inventory.AIAssets`, B214), `InventorySource`, `PartialInventorySource`, `FindingImporter` (SARIF 2.1.0, `sarif.Importer`, B282), `AttestationSigner`, `ArtifactFetcher`, `TargetAdapter`, `ScorecardStore`, `AdvisorySource`, `AdvisoryStore`, `SessionStore`, `ProvenanceStore`, `PlanStore` ([ADR-0040](adr/0040-flow-state-behind-ports.md)), `A2ABindingStore` ([ADR-0048](adr/0048-a2a-ids-bound-to-identity.md)), `ReasoningItemStore` ([ADR-0049](adr/0049-reasoning-items-bound-to-session.md)), `SessionSeenStore`, `TrustStore`, `ApprovalStore` (with the optional `ApprovalSelector` and `ApprovalPruner`), `QuarantineStore`, `GrantStore`, `SuppressionStore`, `AlertNotifier`, `DecisionPublisher`, `FeedbackStore`, `IndicatorSource`, `IndicatorStore`, `PackageNameIndex`, `AuditStore`, `Auditor`, `CheckpointAnchor`, `AnchorReceiptStore`, `CredentialBroker`, `PlaybookRunStore`, `PolicyMarkStore`, `Clock`, `IDGen` | `core/domain` |
+| Interface adapters | `adapters/` | `inbound/` (`cli`, the `guard` engine, `extproc`, `proxy`, the `httpapi` Scan API, the `events` receiver, the `k8s` reconcilers, `console`), `outbound/` (`pluginrt` plugin runtime, `opa`, `kyverno`, `argo`, `events` publisher, `attest`, `audit`, `registries`, `inventory`, `intel`, `indicators`, `targets`, `credentials`, `flowstore`, `sessionstore`, `kubestate`, `store`, `findingstore`, `feedbackfile`, `gatefile`, `gitrev`, `evidence`, `containment`, `consoledata`, `scanapi`, `skillsource`, `skilljudge`, `unreadfiles`, `sys`) | ports, app, domain |
+| Presenters | `adapters/present/` | OCSF JSON, SARIF (render, and read for `cigua import sarif`), CycloneDX (render, and read for `cigua inventory --aibom`), Kubescape JSON reports (read for `cigua import kubescape` and `cigua posture --kubescape`, ADR-0073), PolicyReport, OSCAL assessment results (render, and read for the console), AI system cards, decision events and their explanations (`activity`), CLI table/JSON | domain |
 | Shared composition | `internal/wiring` | Builds runtime components from configuration for more than one binary (guard config, policy, alerts, session keys) | everything except `cmd/` |
 | Shared helpers | `internal/commalist`, `internal/atomicfile`, `internal/keyfile`, `internal/httpjson` | Small helpers that two or more non-core packages need, kept once instead of copied: comma lists, the temporary-file-and-rename write every file store uses (B479), the white space dropped around a key file (B512), and the JSON reply of the inbound HTTP APIs | stdlib only |
 | Drivers | `cmd/` | `cigua`, `cigua-guard`, `cigua-operator`, `cigua-worker`, `cigua-broker` | everything (wiring only) |
@@ -31,7 +31,7 @@ Enforcement:
 
 - `hack/arch-lint` (stdlib-only Go tool, part of `make ci`) and golangci-lint
   `depguard` rules in `.golangci.yml` reject outward or third-party imports in
-  `core/`, and any import of `cmd/`.
+  `core/`. The depguard rule `no-cmd-imports` rejects any import of `cmd/`.
 - Both tools reject anything but the standard library in a package under
   `internal/` other than `wiring`, so any adapter, presenter or binary can
   use one without a cycle ([ADR-0003](adr/0003-clean-architecture.md),
@@ -60,18 +60,23 @@ Enforcement:
 - Tests: table-driven use-case tests with `core/ports/fakes`; adapter contract
   tests; driver e2e tests on kind.
 
-Languages: **Go** for core, guard, operator, CLI and worker. **Python** for the
-plugin SDK. Plugins never link into Go binaries.
+Languages: **Go** for core, guard, operator, CLI, worker and broker. **Python** for
+the plugin SDK; **Go**, **TypeScript** and Python for the generated Scan API
+clients in `sdk/`. Plugins run in their own process. Two parts of the reference
+scanners are compiled into `cigua`: the rules of the agent-config scanner
+(`plugins/agent-config-scanner/rules`), which `cigua` starts as a child process
+of itself and which the guard and the skill judge read for tool orders and
+secret patterns, and the pickle scanner's script, embedded and run with Python.
 
 ## Single sources of truth (DRY)
 
 | Concern | Single source | Reused for |
 |---|---|---|
-| Contracts | `contracts/proto/*.proto` + `contracts/ocsf-profile/` | Go + Python stubs (buf), JSON Schemas, docs ([plugin contract reference](reference/plugin-contract.md), generated from the descriptor set) |
+| Contracts | `contracts/proto/cigua/plugin/v1/plugin.proto` + `contracts/schemas/` (scanner finding) + `contracts/oscal/` (vendored OSCAL schema); `contracts/ocsf-profile/` is still empty | Go stubs (buf, `make proto`), Python stubs (`make proto-python`), JSON Schemas, docs ([plugin contract reference](reference/plugin-contract.md), generated from the descriptor set) |
 | Detection taxonomy | `catalog/detections.yaml` (id, category, severity, OCSF class, OWASP LLM Top 10 2025 and 2026, OWASP Agentic Top 10, MITRE ATLAS) | Verdicts, red-team tagging, model-scan rules, reports, console filters |
 | Security profile | CRD `SecurityProfile` | Gateway routes, Scan API, CLI `--profile`, CI action. Same file locally and in-cluster |
 | Policy logic | Rego bundle in `policies/rego/`; typed rule inputs in `core/app/contract.go` (`RuntimeInput`, `ToolCallInput`, `PostureInput` and the gates' inputs; `ToolCallOutput`) with JSON Schemas in `policies/schemas/` generated from them | Runtime verdicts, tool-call decisions, custom model rules, posture rules, CI gates |
-| Admission policy | Generated from `ScanPolicy` / `SecurityProfile` → Kyverno ClusterPolicies | Users never hand-write Kyverno |
+| Admission policy | Generated from `ScanPolicy` → Kyverno `ImageValidatingPolicy` (`adapters/outbound/kyverno`) | Users never hand-write Kyverno |
 | Engine | `core/app` use cases | Every surface |
 | Bounded parallel work in the core | `core/app/fanout.go` (`ForEach`: every item runs, started in order, at most a limit at a time; `forEachUntil`: the same with a stop rule, `stopOnDone` at a cancellation or `stopOnError` after a failure). What started is waited for and kept; what did not start is reported as such, never as done | A detector's windows and the skill judge (`stopOnDone`), red-team campaigns (`stopOnError`), part extraction, the parts of a structured value, alert rules, the three benches (`ForEach`) |
 | Route configuration | `guard.Route` (profile, protocols, MCP authorization, credential audience), resolved once per call of the guard engine from one configuration snapshot (`Engine.Routes`, the wiring snapshot's `route`; B366), and once per exchange by ext_proc and the local proxy at request headers (`Engine.Resolve`, kept in `Meta.Config`), so a reload between the header, body and reply phases of one request cannot mix two configurations (B553) | ext_proc, the local proxy, the Scan API, the MCP server, windowed streams (every window and the final pass) |
@@ -103,7 +108,7 @@ plugin SDK. Plugins never link into Go binaries.
 |---|---|---|
 | Code (laptop) | `cigua` CLI, pre-commit, IDE | Pre-commit fails on High+ |
 | AI coding assistants | `cigua guard --local`, Cigua MCP server | Block/redact per profile |
-| Build (CI) | GitHub Action / Argo `cigua ci` | Fails on profile thresholds |
+| Build (CI) | GitHub Action and CI templates (GitLab, Azure DevOps, Jenkins, Bitbucket, Tekton) running `cigua ci` | Fails on profile thresholds |
 | Pre-deploy | Red-team smoke campaign on preview env | Risk score must not regress |
 | Admission | Generated Kyverno policies | Deny + PolicyReport |
 | Runtime | Gateway + guard + Falco + agent policies | Block/redact/alert |
@@ -209,9 +214,9 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
 - **Optional port capabilities:** a use case may test a store for an
   extra interface and fall back without it. `ports.ApprovalSelector` and
   `ports.ApprovalPruner` let an `ApprovalStore` filter and prune in place;
-  `store.MemoryApprovals` has both, `kubestate.Store` neither yet, so with
-  shared state every listing loads all `ToolApproval` resources and none is
-  removed (B86).
+  `store.MemoryApprovals` and `kubestate.Store` have both: with shared state
+  one agent's `ToolApproval` resources are listed by label, and finished ones
+  are pruned (B86).
 - **Errors in port contracts:** `ports.ErrConflict` (a shared store lost a
   compare-and-swap; the caller fails closed); `ports.ErrTargetUnusable`
   (wrapped by `TargetAdapter.Send` when the credentials, URL or model are
@@ -228,7 +233,7 @@ operator consumes no events; `cigua-store` is the `cigua-worker` binary with
   whose cooldown or retry window outlives it (B104).
 - **CRDs** (`cigua.dev/v1beta1`): `CiguaPlugin`, `SecurityProfile`,
   `ScanPolicy`, `GatewayPolicy`, `AgentPolicy`, `RedTeamCampaign`, `AIAsset`,
-  `SkillTrust`, and the guard-state kinds `ToolApproval`, `AgentGrant`,
+  `SkillTrust`, `ResponsePlaybook`, and the guard-state kinds `ToolApproval`, `AgentGrant`,
   `GrantUsage` and `AgentQuarantine` ([ADR-0027](adr/0027-shared-guard-state.md)).
   Posture output is `PolicyReport`.
 
