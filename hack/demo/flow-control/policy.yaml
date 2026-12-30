@@ -1,0 +1,17 @@
+# The policy of the flow-control demonstration (hack/demo/flow-control/demo.py).
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: flow-demo}
+spec:
+  agents: ["spiffe://local/developer"]
+  sessionKeys: [harness]                    # the session comes from a signed claim
+  allow:
+    - {server: "*", tool: read_page}
+    - {server: "*", tool: send_email, args: {body: {explain: exempt}}}
+  toolClasses:
+    - {tool: read_page, class: read}
+    - {tool: send_email, class: egress}     # sends data out
+  defaultAction: block
+  flow:
+    mode: approve                           # a person decides a held call
+    egressDestinations: [corp.example]      # your own domain
