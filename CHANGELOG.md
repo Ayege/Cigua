@@ -5,6 +5,18 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (docs and a stale test, from the issues opened on 2026-12-30)
+
+- **The README says that Cigua is not a dependency scanner** (#57): it does not look up CVEs in packages, so a `package.json` with an old library scans clean, and osv-scanner, Trivy or Grype stay needed.
+- **The README lists the model file formats** (#59): what is checked in each, and the formats that are listed as not read (`CG-SC-011`).
+- **The README shows, for four findings of the example repository, the line that causes each and the fix** (#58).
+- **Guide 1 leads with `make build`**, the one install that works before v0.1.0 is tagged; the other four are in a collapsed section that says so (#53).
+- `hack/eval/malskillbench/test_skills.py` read the message of the password-archive lure from the table in `skillbehavior.go`, where the rule no longer is, and failed. It reads the constant of `skilllures.go`.
+
+### Fixed (docs: the privacy statements name the opt-in LLM judge, 2026-12-30)
+
+- The FAQ, the README, the site's home page and guide 1 said without exception that a scan sends nothing. They now say that this is the default, and that `--judge claude` sends the text of skills to the Anthropic API.
+
 ### Changed (the Bench guard gate runs four exchanges at a time again, 2026-12-30)
 
 - `hack/bench/ci-gate.sh` runs the guard bypass suite at `--concurrency 4`, not 1 (B422 closed). It passed 10 of 10 full runs on an idle 2-vCPU machine, with the large benign `ok-512k-document` allowed in 8.6 to 9.2 s of its 30 s ([operations](docs/operations.md#large-documents)). The Coraza detector step stays at one call at a time.
@@ -74,6 +86,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - `hack/e2e/gateway-inputs.sh` failed on Docker's containerd image store, the default since Docker 29: `kind load` refused the copy of the curl image, which was still the pulled multi-platform index. The copy now has a label.
 - `hack/e2e/components.sh istio` failed on a node of 2 CPUs: istiod's request of 500m left two of the chart's pods Pending. The test cluster installs istiod with 100m.
 - Backlog: B36 is closed.
+
+### Fixed (docs: the FAQ and the home page give the README's scanner results, 2026-12-30)
+
+- The site's home page gave the model-file false alarms of an older round (0.4%, behind the other scanners); it now gives round 8 (0.3%, level). It also gives the wild-skills result on unseen campaigns (16%, against 32%).
+- The FAQ said the Agent Skills check is behind; it now says where it is ahead and where it is behind.
 
 ### Changed (README: the review level is in the note at the top, 2026-12-30)
 
