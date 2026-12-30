@@ -14,6 +14,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 - [bench/reports/2026-12-30-wild-skills-set-2-test-half.md](bench/reports/2026-12-30-wild-skills-set-2-test-half.md): the skill check of `e5b6ca16` scored one time on the half of set 2 kept for it, by the round written down before. **It catches 10 of the 64 VirusTotal-positive skills (15.6%), the count of the rules of `881b2107` (2 skills gained, 2 lost), against 6 for Cisco's skill-scanner; it flags 12 of 500 safe skills (2.4%) against 24 before and 13 to 14 for Cisco.** The pass rule is met, each condition, level on catches. The texts of this set have no line breaks, so it is no rate for skills as published and ranks no scanner. No rule changed.
 - The model judge's column of that round was run afterwards, above. [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) has the counts of safe skills and the frozen head, each committed before the scan, and the record of the scoring. The half is seen data now.
+### Added (SkillTrustBench: the sealed cases scored once, 2026-12-30)
+
+- **The frozen rules (`e5b6ca16`) have a macro F1 of 0.797 (95% interval 0.754 to 0.839) on SkillTrustBench's 556 sealed cases**, accuracy 85.8%, and call 282 of 316 malicious skills malicious ([report](bench/reports/2026-12-30-skilltrustbench-sealed.md)). The scanner that was preregistered for these cases (`9cf11b19`) has 0.710 on the same run. Rules alone; the opt-in judge is not in these figures.
+- The cases share families with the development cases the rules were tuned on. They are seen data now. Nothing was submitted to the board.
+- The development cases give 0.799 at the same commit (tuned).
 
 ### Added (wild skill set 2: the round on the half to test, written before it is scored, 2026-12-30)
 

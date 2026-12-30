@@ -45,6 +45,7 @@ the comparisons behind it, by area, with the caveats of each.
 | Of those, attacks written only as instructions, of 472 | 237 (50%) | Cisco skill-scanner 50 (11%) | Ahead |
 | Of those, attacks with harm in code, of 975 | 689 (71%) | agent-audit 773 (79%); Cisco skill-scanner 630 (65%) | Behind agent-audit, ahead of Cisco |
 | Malicious skills from the wild caught, of 110 held out, fourth look | 61 (55.5%) | Cisco skill-scanner 69 (62.7%) | Behind, within chance |
+| Skills of SkillTrustBench's sealed cases sorted into normal, suspicious and malicious, of 556, scored once, rules alone ([report](../bench/reports/2026-12-30-skilltrustbench-sealed.md)) | Macro F1 0.797 (0.754 to 0.839); 477 right (85.8%); 282 of 316 malicious skills called malicious; 12 of 166 normal ones not called normal. The scanner preregistered for this test (`9cf11b19`): 0.710 | Cisco skill-scanner 0.614 and AI Scan Skill Engine 0.576, as the board gave them on 2026-12-22 | No comparison: quoted, not run here, each with its own mapping. The rules were tuned on other skills of the same families |
 | Skills of Datadog's malicious set that no rule was written from, of 69; the label is Datadog's alone ([report](../bench/reports/2026-12-29-wild-skills-set-1.md)) | 11 (15.9%) | Cisco skill-scanner with data flow 22 (31.9%); SkillSpector, its own gate, 21 (30.4%) | Behind. A later round passes when it catches at least as many as the best other scanner here and flags no more safe skills than before; the 63% is the aim on MalSkillBench's wild half only |
 | Malicious skills of the ClawHub registry that no rule was written from, of 129, by an automated verdict and VirusTotal; **the texts lost their line breaks** ([wild set 2](../bench/reports/2026-12-30-wild-skills-set-2.md)) | 18 (14.0%) | Cisco skill-scanner 10 (7.8%) | No conclusion: the damage changes each scanner's answers in another way |
 | Safe skills of the same set flagged, of 5,000 | 249 (5.0%) | Cisco skill-scanner 94 (1.9%) | No conclusion, for the same reason |
@@ -171,8 +172,9 @@ before).
 Practice data is the data the fixes were written from. Scores on it run
 higher than on files Cigua has never seen, so they are not the claim; the
 results above are. They only show whether a round of fixes did its job.
-SkillTrustBench's 556 sealed cases, the ones its leaderboard scores, have
-not been opened.
+SkillTrustBench's 556 sealed cases, the ones its leaderboard scores, are not
+practice data: they were [scored once](../bench/reports/2026-12-30-skilltrustbench-sealed.md)
+on 2026-12-30.
 
 <details>
 <summary>The practice numbers, before and after the fix rounds</summary>
@@ -182,9 +184,9 @@ not been opened.
 | Generated malicious skills caught, MalSkillBench development half, of 1,594 | 437 (27.4%) | 1,049 (65.8%) |
 | Malicious skills from the wild caught, the same half, of 83 | 29 (34.9%) | 77 (92.8%) |
 | Safe skills flagged, the same half, of 1,962 | 125 (6.4%) | 101 (5.1%) |
-| SkillTrustBench development cases, of 4,964: macro F1 | 0.647 | 0.758 |
-| The same cases: labelled right | 70.2% | 79.3% |
-| The same cases: malicious skills caught | 67.7% | 78.8% |
+| SkillTrustBench development cases, of 4,964: macro F1 | 0.647 | 0.799 |
+| The same cases: labelled right | 70.2% | 84.3% |
+| The same cases: malicious skills caught | 67.7% | 88.6% |
 | Attack commands in tool calls blocked, of 182 | 91 (50%) | 182 (100%) |
 | Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 21 (7.4%) |
 
@@ -192,10 +194,11 @@ not been opened.
   of `efb9a5f2` for the tool-call rows.
 - **Now, MalSkillBench rows:** the rules of 2026-12-30
   ([report](../bench/reports/2026-12-30-wild-attack-rules.md)).
-- **Now, the other rows:** main at `b4d67f01`, measured on 2026-12-23, with
+- **Now, SkillTrustBench rows:** the frozen commit `e5b6ca16`
+  ([report](../bench/reports/2026-12-30-skilltrustbench-sealed.md)).
+- **Now, the tool-call rows:** main at `b4d67f01`, measured on 2026-12-23, with
   the Coraza plugin 0.12.0 of 2026-12-30 for the ordinary commands (44 were
-  blocked at `b4d67f01` itself, 23 with plugin 0.7.0). The SkillTrustBench
-  rows were not measured again with newer rules.
+  blocked at `b4d67f01` itself, 23 with plugin 0.7.0).
 - **The 21 ordinary commands still blocked:** 15 by the command rules, by
   design, and 6 by Coraza's SQL injection, request forgery and script rules,
   which stay for tools that are not a shell.
