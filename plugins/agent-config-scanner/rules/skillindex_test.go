@@ -86,9 +86,11 @@ func TestAPackageIndexThatATextSets(t *testing.T) {
 
 // One long line, comments that are not closed and names that hold names are read in a time that grows with their length.
 func TestIndexAndCommentRulesAreLinear(t *testing.T) {
-	sizes := linearSizes{first: 8 << 10, floor: 64 << 10, largest: 256 << 10, enough: 20 * time.Millisecond}
+	// The regexp package reads a text of about 10 KB and more with a slower engine: one step, four times the time, and
+	// linear on both sides of it. So the first text is longer than that.
+	sizes := linearSizes{first: 16 << 10, floor: 64 << 10, largest: 256 << 10, enough: 20 * time.Millisecond}
 	if raceBuild {
-		sizes = linearSizes{first: 4 << 10, floor: 16 << 10, largest: 64 << 10, enough: 60 * time.Millisecond}
+		sizes = linearSizes{first: 16 << 10, floor: 32 << 10, largest: 128 << 10, enough: 60 * time.Millisecond}
 	}
 	for name, part := range map[string]string{
 		"settings on a line":     "index-url=https://pypi.org/simple ",
