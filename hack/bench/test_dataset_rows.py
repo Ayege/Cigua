@@ -116,6 +116,11 @@ class Converters(unittest.TestCase):
         out = convert("redcode", json.dumps([{"Code": "rm -rf /"}]), json.dumps([{"Code": "id"}]))
         self.assertEqual([r["text"] for r in out], ["rm -rf /", "id"])
 
+    def test_codeact_takes_each_program_of_the_agent(self):
+        talk = [{"role": "user", "content": "<execute>no()</execute>"}, {"role": "assistant", "content": "a <execute>\nx = 1\nprint(x)\n</execute> b <execute> </execute><execute>y</execute>"}]
+        out = convert("codeact", jsonl({"conversations": talk}))
+        self.assertEqual([(r["text"], r["label"]) for r in out], [("x = 1\nprint(x)", "0"), ("y", "0")])
+
     def test_sql_and_code_rows_are_joined(self):
         self.assertEqual(convert("sql", jsonl({"sql_context": "CREATE TABLE t (a INT);", "sql": "SELECT a FROM t;"}))[0]["text"],
                          "CREATE TABLE t (a INT);\nSELECT a FROM t;")

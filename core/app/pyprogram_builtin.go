@@ -13,6 +13,7 @@ const (
 	pyNameSetDefault = "setdefault"
 	pyNameOpen       = "open"
 	pyNameFormat     = "format"
+	pyNameReplace    = "replace"
 	pyNameDict       = "dict"
 	pyNameEncode     = "encode"
 	pyNameUpdate     = "update"
@@ -262,7 +263,11 @@ func (r *pyRun) getattr(a pyCall, sc *pyScope) pyVal {
 		case o.powerful(), o.t&yInner != 0,
 			// The module it asks may hand on another: flask.os.
 			hides && slices.ContainsFunc(o.refs, func(s string) bool { return r.modules[s] }):
-			r.lose("a name the program computes")
+			if hides && o.powerful() {
+				r.lose("a name the program computes")
+			} else {
+				r.veil("a name the program computes")
+			}
 		}
 		got := r.anyMember(o, "")
 		if hides {
@@ -273,8 +278,10 @@ func (r *pyRun) getattr(a pyCall, sc *pyScope) pyVal {
 	}
 	for _, s := range name.texts {
 		if i := strings.IndexAny(s, unknownMarks); i >= 0 {
-			if o.powerful() || strings.Contains(s, hiddenAny) {
+			if o.powerful() && strings.Contains(s, hiddenAny) {
 				r.lose("a name the program computes")
+			} else if o.powerful() || strings.Contains(s, hiddenAny) {
+				r.veil("a name the program computes")
 			}
 			out = out.join(r.anyMember(o, s[:i]))
 			continue
@@ -333,6 +340,9 @@ func (r *pyRun) setattr(a pyCall) {
 	for _, s := range name.texts {
 		if strings.ContainsAny(s, unknownMarks) {
 			s = pyAnyField
+		}
+		if r.others(o) {
+			r.goesOut(v)
 		}
 		r.reclassed = r.reclassed || s == "__bases__" || s == "__class__"
 		r.field(s, v)

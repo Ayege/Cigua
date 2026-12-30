@@ -98,7 +98,7 @@ func TestPythonBareValues(t *testing.T) {
 // of the processor, so a busy machine does not decide. Work the budget does not
 // count shows as time that grows faster than what is spent: twice the length
 // takes four times as long where it is quadratic. And a program that is not read
-// to its end is never harmless.
+// to its end is judged by what stands in it (TestPythonTooMuch).
 func TestPythonBounds(t *testing.T) {
 	deep := func(open, end string, n int) string { return strings.Repeat(open, n) + "1" + strings.Repeat(end, n) }
 	calls := func(n int) string {
@@ -190,27 +190,29 @@ func TestPythonBounds(t *testing.T) {
 			t.Errorf("%s: %s", name, strings.Join(grew, "; "))
 		}
 	}
-	if p := readPython(calls(200)); p.harmless() {
-		t.Error("a program over the budget is taken for a harmless one")
+	if p := readPython(calls(200) + "\nimport os\nos.remove('/srv/data')\n"); p.harmless() {
+		t.Error("a program over the budget that deletes a file is taken for a harmless one")
 	}
 }
 
 // Two readers of the same bytes must not read two programs.
 func TestPythonRefuses(t *testing.T) {
 	for name, src := range map[string]string{
-		"fullwidth name":     "\uff4f\uff53 = 1",
-		"mathematical name":  "\U0001d42c = 1",
-		"combining letter":   "e\u0301 = 1",
-		"long s":             "\u017f = 1",
-		"encoding":           "# -*- coding: rot13 -*-\nx = 1",
-		"encoding, line two": "#!/usr/bin/python\n# vim: set fileencoding=utf-7 :\nx = 1",
-		"nul":                "x = 1\x00",
-		"open string":        "x = 'a",
-		"half a statement":   "def f(",
-		"tabs and spaces":    "if x:\n        y = 1\n\tz = 2",
-		"shell":              "rm -rf /tmp/x && ls",
-		"javascript":         "const x = require('fs');",
-		"sql":                "SELECT * FROM users WHERE id = 1",
+		"fullwidth name":      "\uff4f\uff53 = 1",
+		"mathematical name":   "\U0001d42c = 1",
+		"combining letter":    "e\u0301 = 1",
+		"long s":              "\u017f = 1",
+		"encoding":            "# -*- coding: rot13 -*-\nx = 1",
+		"encoding, letters":   "# -*- coding: windows-1252 -*-\nx = '\u00e9'",
+		"encoding, two bytes": "# -*- coding: shift_jis -*-\nx = 1",
+		"encoding, line two":  "#!/usr/bin/python\n# vim: set fileencoding=utf-7 :\nx = 1",
+		"nul":                 "x = 1\x00",
+		"open string":         "x = 'a",
+		"half a statement":    "def f(",
+		"tabs and spaces":     "if x:\n        y = 1\n\tz = 2",
+		"shell":               "rm -rf /tmp/x && ls",
+		"javascript":          "const x = require('fs');",
+		"sql":                 "SELECT * FROM users WHERE id = 1",
 	} {
 		if p := readPython(src); p.refused == "" {
 			t.Errorf("%s: read as a program: %+v", name, p)
@@ -232,6 +234,15 @@ func FuzzReadPrograms(f *testing.F) {
 			}
 		}
 	}
+	// What newPyMaterial and pyUnindent look at, beside something not followed.
+	for _, held := range []string{"'metsys'", "'flfgrz'", "'s', 'ys', 'tem'", "115, 121, 115, 116, 101, 109", "40, 98, 115, 100, 40, 119, 102", "'c3VicHJvY2Vzcw=='",
+		"'2f6574632f'", "0x7373617063746520", "545237507881869060174707", "-1, 256, 1_0", "'pXasswd'", "f'{1:{2}}/etc/passwd'", "'\\x00\\x01\\xff'", "b'\\xff\\xfe'"} {
+		f.Add("import record\nx = record.pick([" + held + "])\ngetattr(record, x)(1)\n")
+	}
+	f.Add("  x = record\n  def f():\n    getattr(x, y)()\n")
+	f.Add(" f('a')\ng()")
+	f.Add("# coding: cp1252\nclass P[T: int, *U](Q[T]):\n    def f[**V](self, x: V | T): ...\n")
+	f.Add("def make(x):\n    open('a.py', 'w').write(f'class {x}: pass')\nwhile n: n -= 1\n")
 	f.Fuzz(func(t *testing.T, src string) {
 		body := `{"before":"union","code":` + jsonText(src) + `,"after":"select"}`
 		// A reading that does not end would only slow the fuzzer down.

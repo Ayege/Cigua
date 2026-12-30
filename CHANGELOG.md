@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (a Python program in a tool call is stopped for the effects it combines, 2026-12-30)
+
+- **What the guard's reader of Python cannot follow no longer blocks a program by itself** ([ADR-0093](docs/adr/0093-programs-by-the-effects-they-combine.md)). An effect on something the program fixes (an address, a command, a place outside its directory) counts when the program carries it out, not in a function nobody calls. An effect on accounts, keys, start-up files or the system's directories counts anywhere. What cannot be followed counts beside something it could hide. Harm is blocked as before.
+- **20 of 621 ordinary files of packages nobody had read are blocked (3.2%, 2.1 to 4.9), 108 before; the target of at most 5% is met.** Of 752 programs an agent wrote for its tool, 1 is blocked, 491 before. RedCode's 37 categories of harm stay at 482 of 518, and at 717 of 903 with what they do hidden ([report](bench/reports/2026-12-30-python-by-effect.md)).
+- **Given up:** a program that only defines a function with a plain act in it passes, and so does a later call of that function. What was seen is recorded as `CG-AG-006` with score 0.1; `threshold: "0.1"` on that id blocks it ([known gaps](docs/known-gaps.md#programs-in-tool-calls)).
+- Bench: `pypi-files-dev-3` to `-6`, `pypi-files-held-3` and `agent-programs`, and `hack/bench/program_variants.py`, which hides what a program does.
+
+### Fixed (a link in a comment of a program was read past the end of its line, 2026-12-30)
+
+- `cigua-exfil` took the escaped line break of a JSON text for a part of the link before it, and counted the next line as data sent out. A link in a longer JSON text now ends there.
+
 ### Changed (a character that changes no structure is data; coraza-crs 0.12.0, 2026-12-30)
 
 - **CRS rules that match a single character of a shell or a database now count in a tool call only where the character can change the command line or the statement** the value is put into (`plugins/coraza-detector/detector/structure.go`, [ADR-0094](docs/adr/0094-a-character-that-changes-no-structure-is-data.md)). The count of a regular expression (`{2,8}`), `${name}`, `$HOME`, `- Create a new project` and `'{{placeholder}}'` were attacks to it. `;{id,}`, `;${x:-id}`, `$(frobnicate x)` and `; drop table t` still are.

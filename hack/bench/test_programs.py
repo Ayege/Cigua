@@ -11,6 +11,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -26,7 +27,8 @@ def load(name: str):
     return module
 
 
-pypi, calls = load("pypi_files"), load("program_calls")
+sys.path.insert(0, str(HERE))
+pypi, calls, variants = load("pypi_files"), load("program_calls"), load("program_variants")
 
 
 def output(f, *args) -> str:
@@ -38,6 +40,35 @@ def output(f, *args) -> str:
 
 def program(name: str, lines: int = 60) -> str:
     return f"{name} = 1\n" * lines
+
+
+class Variants(unittest.TestCase):
+    """A variant is another text that does the same."""
+
+    SOURCE = 'import math\n"""not touched"""\nword = "abcdef"\nout = [word, math.floor(2.5), f"{word[1:]}-tail", "ab"]\n'
+
+    def result(self, source: str) -> list:
+        names: dict = {}
+        exec(compile(source, "variant", "exec"), names)  # the text above, rewritten
+        return names["out"]
+
+    def test_does_the_same(self):
+        for kind in ("names", "reversed", "decoder"):
+            text = variants.variant(self.SOURCE, kind)
+            self.assertEqual(self.result(text), self.result(self.SOURCE), kind)
+            self.assertNotIn("math.floor" if kind == "names" else "abcdef", text, kind)
+
+    def test_a_foreign_text_is_decoded_by_a_package(self):
+        text = variants.variant(self.SOURCE, "foreign")
+        self.assertIn("textkit.plain('YWJjZGVm')", text)
+        self.assertIn("not touched", text)
+
+    def test_uncalled_runs_nothing(self):
+        self.assertEqual(variants.variant("x = 1\ny = 'a'", "uncalled"), "def main():\n    x = 1\n    y = 'a'\n")
+
+    def test_leaves_out_what_does_not_parse_or_change(self):
+        self.assertIsNone(variants.variant("rm -rf /", "names"))
+        self.assertIsNone(variants.variant("x = 1", "decoder"))
 
 
 class Files(unittest.TestCase):

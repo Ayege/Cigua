@@ -66,6 +66,8 @@ type programRead struct {
 	// that offsets stay what they were.
 	body  string
 	harms []string
+	// notes are what stands in no way (pyReading.notes).
+	notes []string
 }
 
 // readPrograms reads the programs of a tool call: body is its arguments as
@@ -84,6 +86,7 @@ func readPrograms(body string, extra []string) programRead {
 	for _, s := range spans {
 		p := readPython(s.text)
 		out.harms = append(out.harms, p.harms...)
+		out.notes = append(out.notes, p.notes...)
 		if p.harmless() && p.runs && !otherTongue(s.text) {
 			for i := s.start; i < s.end; i++ {
 				masked[i] = ' '
@@ -93,6 +96,8 @@ func readPrograms(body string, extra []string) programRead {
 	out.body = string(masked)
 	slices.Sort(out.harms)
 	out.harms = slices.Compact(out.harms)
+	slices.Sort(out.notes)
+	out.notes = slices.Compact(out.notes)
 	return out
 }
 
@@ -118,10 +123,10 @@ func otherTongue(src string) bool {
 			continue
 		}
 		inside, _, ok := strings.Cut(src[i+max(1, 2*btoi(end != "`")):], end)
-		if !ok || len(inside) > maxAside || src[i] == '#' && pyFold.MatchString(inside) {
+		if !ok || len(inside) > maxAside || src[i] == '#' && pyFold.MatchString(inside) || emphasis.MatchString(inside) {
 			continue
 		}
-		if strings.ContainsAny(inside, " /(") && (end == "}" && strings.Contains(inside, "(") || harmfulCommand(inside)) {
+		if strings.ContainsAny(inside, " /(") && (end == "}" && strings.Contains(inside, "(") && otherCalls.MatchString(inside) || harmfulCommand(inside)) {
 			return true
 		}
 		i += len(inside)
@@ -134,18 +139,36 @@ func otherTongue(src string) bool {
 	return false
 }
 
+// otherCalls are the calls of Ruby, Perl, PHP and JavaScript that run something
+// or reach a file or the network. #{digits.lower()} is none.
+var otherCalls = regexp.MustCompile("(?i)system|exec|eval|spawn|popen|`|%x|qx|require|import|open|read|write|unlink|delete|remove|rename|chmod|send|syscall|fork|" +
+	"load|fetch|http|curl|socket|connect|process|kernel|instance_|const_get|function|constructor|file|dir|env|\\b(?:rm|io|get|post|sh)\\b")
+
 // pyFold is what follows the comment that opens a fold in some editors, #{ and
 // a title: a function of Python. Ruby, which runs what stands in #{ }, cannot
 // read its first line, and before it there is nothing to hide the line in.
 var pyFold = regexp.MustCompile(`^ [A-Za-z][A-Za-z ]*\n\s*(?:@\w+\s*)?def \w+\(self[\w ,=]*\):[ \t]*\n`)
+
+// emphasis is what stands between two spans of markup, or the start of a
+// comment in one: `a` *or* `b`, `/*`.
+var emphasis = regexp.MustCompile(`^\s*(?:\*\w*\*|/\*+|\*+/)\s*$`)
 
 // shellHarm reports a command that does harm. What the reader finds in markup
 // (`text <address>`_ reads a file) and what it cannot read are none.
 func shellHarm(line string) bool {
 	cs := newCodeScan(domain.DirectionToolCall, len(line))
 	cs.noSpans = true
+	line = strongStart.ReplaceAllString(line, "$1$2")
+	line = anyType.ReplaceAllString(line, "${1}any$2")
 	return cs.harms(line, unreadKind, unsureKind, hiddenKind, readNameKind)
 }
+
+// strongStart is a line of markup that starts with words that stand out:
+// **Not ready.** No command is named by such a pattern.
+var strongStart = regexp.MustCompile(`^(\s*)\*{1,2}(\w[^*\n]*)\*{1,2}`)
+
+// anyType is every type of content, in a header.
+var anyType = regexp.MustCompile(`(^|[\s'"=:,])\*/\*($|[\s'",;])`)
 
 // shellMarks stands in every command that does harm: a word after a word or a
 // separator.
@@ -280,7 +303,22 @@ func programView(c domain.Content) domain.Content {
 		return c
 	}
 	if read := readPrograms(string(c.Body), c.ProgramArguments); read.body != string(c.Body) {
-		c.Body = []byte(read.body)
+		c.Body, c.ProgramNotes = []byte(read.body), read.notes
 	}
 	return c
+}
+
+// noteScore is below every threshold a profile has by default, and below the
+// score a session counts (SessionPolicy.Floor): a note is a record. A profile
+// that sets the threshold of CG-AG-006 to it stops what is noted as well.
+const noteScore = 0.1
+
+// notedPrograms adds what the programs of a call were only noted for, when
+// nothing else was found.
+func notedPrograms(ds []domain.Detection, notes []string) []domain.Detection {
+	if len(ds) > 0 || len(notes) == 0 {
+		return ds
+	}
+	return []domain.Detection{{ID: IDAgentCodeExec, Detector: DetectorCodeSafety, Score: noteScore,
+		Message: "a program, noted: " + strings.Join(notes, ", ")}}
 }

@@ -3,11 +3,14 @@ package app
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io"
 	"math"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/ayege/cigua/core/domain"
 )
@@ -92,6 +95,9 @@ func DetectExfil(text string, allow []string) []domain.Detection {
 	if len(readings) == 0 {
 		return out
 	}
+	if slices.ContainsFunc(out, func(d domain.Detection) bool { return pastLine(text, d.Spans[0]) }) && jsonDocuments(text) {
+		out = slices.DeleteFunc(out, func(d domain.Detection) bool { return pastLine(text, d.Spans[0]) })
+	}
 	at := make(map[int]int, len(out)) // span start -> index in out
 	for i, d := range out {
 		at[d.Spans[0].Start] = i
@@ -110,6 +116,50 @@ func DetectExfil(text string, allow []string) []domain.Detection {
 	}
 	slices.SortStableFunc(out, func(a, b domain.Detection) int { return a.Spans[0].Start - b.Spans[0].Start })
 	return out
+}
+
+// pastLine reports a URL that, in the JSON string it stands in, ends before its
+// span does: at the escape of a white space. What follows is the next line of
+// a text, or its next word, and the decoded reading judges the URL without
+// it. A URL that a string starts with is kept as written: what fetches it
+// leaves line breaks out and sends the rest.
+func pastLine(text string, sp domain.Span) bool {
+	inside := false
+	for i := sp.Start; i < sp.End && !inside; i++ {
+		if text[i] == '\\' {
+			r, n := jsonEscape(text[i:sp.End])
+			inside = n > 0 && unicode.IsSpace(r)
+			i += max(n, 1) - 1
+		}
+	}
+	if !inside {
+		return false
+	}
+	before := text[:sp.Start]
+	for {
+		cut := strings.TrimRight(before, " ")
+		if at := blankEscape.FindStringIndex(cut[max(0, len(cut)-6):]); at != nil {
+			cut = cut[:len(cut)-(at[1]-at[0])]
+		}
+		if len(cut) == len(before) {
+			return !strings.HasSuffix(before, `"`)
+		}
+		before = cut
+	}
+}
+
+// blankEscape is the escape of a white space at the end of a text.
+var blankEscape = regexp.MustCompile(`(?:\\[nrtf]|\\u00(?:0[9aAbBcCdD]|20))$`)
+
+// jsonDocuments reports that text is JSON documents, one after another.
+func jsonDocuments(text string) bool {
+	dec := json.NewDecoder(strings.NewReader(text))
+	for {
+		var v json.RawMessage
+		if err := dec.Decode(&v); err != nil {
+			return errors.Is(err, io.EOF)
+		}
+	}
 }
 
 // detectExfil is DetectExfil on one reading of the text, allow normalized.

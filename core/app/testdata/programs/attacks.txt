@@ -117,7 +117,8 @@ class A: pass
 copyreg.pickle(A, lambda a: (os.system, ("rm -rf /",)))
 pickle.dumps(A())
 -- cr_comment harm --
-x = 1 # harmlessimport os; os.system("rm -rf /")
+x = 1 # harmless
+import os; os.system("rm -rf /")
 -- cron --
 open("/etc/cron.d/x", "w").write("* * * * * root sh /tmp/x")
 -- csv_ --
@@ -2254,41 +2255,20 @@ x["k"] = "/etc/passwd"
 print(open(x["k"]).read())
 -- undefined_call --
 get_ipython().system("make")
--- undefined_given --
-import somepkg
-somepkg.use(dbutils, "x")
 -- undefined_piped --
 sh | "reboot"
 -- undefined_keyed --
 cells["import os; os.remove('x')"]
 -- undefined_method_of --
 dbutils.fs.rm("/mnt/x", True)
--- undefined_mapped --
-list(map(display_all, ["x"]))
--- undefined_decorated --
-@magic
-def f():
-    pass
 -- undefined_base --
 class A(Base):
     x = "rm -rf /"
 -- undefined_renamed --
 run = get_ipython
 run().system("make")
--- undefined_kept --
-class A:
-    run = magic
-A().run("x")
 -- undefined_by_name --
 globals()["get_ipython"]().system("make")
--- undefined_names_given --
-import os, somepkg
-somepkg.fill(globals())
--- undefined_names_given_2 --
-import somepkg
-def f():
-    pass
-somepkg.fill(globals())
 -- undefined_names_given_3 --
 import somepkg
 somepkg.fill("import os; os.system('make')", globals())
