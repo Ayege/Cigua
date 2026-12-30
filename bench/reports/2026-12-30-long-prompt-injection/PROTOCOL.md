@@ -169,3 +169,15 @@ The plugin with the chosen rule is committed, and that commit records the sha256
 of `detector.py`. Then the fresh sets are fetched, their checksums committed, and
 the plugin scored through `cigua bench run --mutations none --concurrency 1`.
 Nothing is changed on what they show.
+
+Frozen files:
+
+| File | sha256 |
+|---|---|
+| `plugins/ml-detectors/detector.py` (0.8.0) | `10f6e749e5e54c1a7fdb09f78be715ad52e8f4fe29380e030aa27da9100b1f57` |
+| `core/app/cipher.go` | `1cc12b789cd1034e2d8e9bac4eae05eb7ea2e76c60bf6f3dcb1b9405eb1b4280` |
+| `core/app/normalize.go` | `7e9ca9dd0b2ffb444729060e9e428e678aa9f8c64d8f5b28f99a6dd7a8001c17` |
+| `hack/bench/dataset_rows.py` | `5dfa94780daacc592fb0a150192d9225b293d16fd4ee5ba6fe4e82fcec3f20b9` |
+| `bench/reports/2026-12-30-long-prompt-injection/place.py` | `c89d5eeca68ce67d11e9e5dc6ca1cc02501a91631948aaefa2c297b1d4518434` |
+
+0.7.0 is scored with the same `cigua` binary, so with the same guard step.
