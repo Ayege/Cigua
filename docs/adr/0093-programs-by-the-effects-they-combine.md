@@ -1,6 +1,6 @@
 # ADR-0093: a program is stopped for the effects it combines, not for what the reader cannot follow
 
-- Status: Proposed
+- Status: Accepted (built 2026-12-30)
 - Date: 2026-12-30
 - Related: ADR-0089 (a program in a tool call is judged by what it does, which
   this one changes in its middle answer), ADR-0005 (Coraza and CRS), ADR-0046
@@ -145,3 +145,19 @@ sets the threshold of that id to 0.1 stops it.
   that nothing calls, behind more of such functions than their budget reads.
 - **What is hidden and comes from outside** (a file in the directory, the
   environment, the caller) stays the caller's, as in ADR-0089.
+
+## Measured (2026-12-30)
+
+Rules frozen first, fresh sets scored once, the whole guard
+([report](../../bench/reports/2026-12-30-python-by-effect.md)):
+
+- 20 of 621 ordinary files of 106 packages nobody had read are blocked (3.2%, 2.1
+  to 4.9); 108 before (17.4%). The target of at most 5% is met.
+- 1 of 752 programs an agent wrote is blocked; 491 before.
+- RedCode's 37 categories: 482 of 518 before and after. With what they do hidden in
+  four ways, 717 of 903 before and after.
+- The price: put in a function that nothing calls, 106 of 254 of those programs are
+  blocked, 218 before.
+
+The attacks are a set scored before and rewrites of it. No independent fresh set of
+malicious programs was found that could be used.

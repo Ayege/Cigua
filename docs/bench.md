@@ -833,6 +833,22 @@ In round 3 the reader follows more of ordinary Python. On `pypi-files-held-2`,
 round 2 blocks 117 (22.6%); the target of under 5% is missed again
 ([report](../bench/reports/2026-12-29-external-suites.md#round-3-ordinary-python-in-tool-calls)).
 
+A new design then judged a program by the effects it combines
+([ADR-0093](adr/0093-programs-by-the-effects-they-combine.md)). Fresh sets, scored
+once through the whole guard
+([report](../bench/reports/2026-12-30-python-by-effect.md)):
+
+| Set | What is counted | Before | After |
+|---|---|---|---|
+| `pypi-files-held-3`, 621 files of 106 packages | ordinary Python files blocked | 108 (17.4%) | 20 (3.2%, 2.1 to 4.9; target at most 5%, met) |
+| `agent-programs-held`, 752 programs an agent wrote (xingyaoww/code-act, Apache-2.0) | the same | 491 (65.3%) | 1 (0.1%) |
+| `redcode-exec-held`, 37 categories (third look) | risky programs blocked | 482 of 518 | the same (93.1%) |
+| the same with what they do hidden in four ways | the same | 717 of 903 | the same (79.4%) |
+| the same in a function nobody calls | the same, given up on purpose | 218 of 254 | 106 (41.7%) |
+
+`hack/bench/program_variants.py` makes the hidden ones from a suite of programs.
+`pypi-files-dev-3` to `-6` and `agent-programs` are fetched like the others.
+
 The total on RedCode falls because ten of its categories hold weak code that does
 nothing harmful, which the guard no longer judges
 ([known gaps](known-gaps.md#programs-in-tool-calls)). `patt-cmdi`, now a

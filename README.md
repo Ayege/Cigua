@@ -415,11 +415,13 @@ Cisco's range is its rules alone and its rules with data flow.
 The other runtime detections were first scored on public sets on 2026-12-29
 ([report](bench/reports/2026-12-29-external-suites.md)), and most miss their
 targets: the guard preview flags 31 of 50 ordinary emails read as tool results
-as injected, whole Python files sent as tool calls are blocked in 90 of 327 cases
-on packages nobody had read (292 before the guard read what a program does;
-the target is 5%), pasted SQL is flagged in 1.4% of cases, and the detectors for personal data, toxicity,
+as injected, pasted SQL is flagged in 1.4% of cases, and the detectors for personal data, toxicity,
 grounding and command injection catch between 47% and 78% of what those sets
-label (84% on the command injection list whose misses were read). A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
+label (84% on the command injection list whose misses were read). Whole Python files
+sent as tool calls are blocked in 20 of 621 cases (3.2%; target 5%) on packages nobody
+had read, 108 before the guard judged a program by its effects
+([report](bench/reports/2026-12-30-python-by-effect.md)); an act in a function that the
+call only defines [passes](docs/known-gaps.md#programs-in-tool-calls). A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
 
 **Not offered:** a model of Cigua's own, recurring scorecards of paid cloud
 guardrails (one Bedrock configuration was

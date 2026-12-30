@@ -271,7 +271,8 @@ Most of these are forms an attacker can write as easily, and letting them pass
 would let harmful programs pass. The three rounds have not brought ordinary
 Python near 5%, so this stands as a
 [known limit](../../docs/known-gaps.md#programs-in-tool-calls), with what an
-operator can do.
+operator can do. (Later: another design, measured on other files, brings it
+under 5%: [report](2026-12-30-python-by-effect.md).)
 
 **Time.** Half of the calls take 56 ms and one in twenty more than 0.8 s, on a
 2-CPU machine. A detector that needs more than 3 s for a call blocks it. The slowest one in a
