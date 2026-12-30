@@ -894,6 +894,16 @@ python3 -I skills.py published published-search-2.json NEW5 --take 60 --used ../
 - *Publication.* The result is published whatever it shows, and no rule
   changes after the freeze because of it.
 
+> Frozen: commit `9cd1a80f7872e471231105505b68899280b3aa87`, on 2026-12-29. The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `4acc77a67e2d1f1a9403c7d1931332b77895a131b044bf5b398683c9d7dde4ac`.
+> The programs are built with `make build` at that commit; the commit that adds this note
+> changes this file and no code. With those programs the development half gives 1,045 of
+> 1,594 generated and 77 of 83 wild attacks caught, 666 of the 939 with harm in code, and
+> 101 of 1,962 safe skills flagged, with no error. These are tuned numbers, and so are 10
+> of 662 published skills, 11 of 1,438 of SkillHub and 12 of the 540 of fix round 3. The
+> rules' tests pass with the race detector.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
