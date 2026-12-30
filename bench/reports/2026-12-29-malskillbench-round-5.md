@@ -125,9 +125,9 @@ What the round changed on these skills:
 
 ## What this means
 
-- **B667 stays open.** Two rounds of fixes for single causes have not moved
-  the rate on skills nobody tuned on: 24 of 662 against 25 before in fix round
-  4, and 25 of 559 against 26 here. Each new set brings false alarms of new causes; the
+- **B667 stays open.** Three rounds of fixes for single causes have not moved
+  the rate on skills nobody tuned on: 23 of 540 against 24 before in fix round
+  3, 24 of 662 against 25 in fix round 4, and 25 of 559 against 26 here. Each new set brings false alarms of new causes; the
   14 here have about as many causes as skills.
 - So another round of the same kind is not likely to reach 1 in 100. That needs
   another way to judge, for example a finding from words alone that does not

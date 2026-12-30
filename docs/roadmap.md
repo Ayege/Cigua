@@ -52,8 +52,23 @@ development data and judged by one frozen round on data nobody tuned on.
 | Order | Priority | Goal | Rows |
 |---|---|---|---|
 | 1 | Instruction-only skill attacks | Lead on catch rate where every rule-based scanner catches about one in ten, without more false alarms on safe skills. **Scored 2026-12-29:** 237 of 472 (50%) on a third look at the held-out half, safe skills flagged 6.5% against 6.2% ([report](../bench/reports/2026-12-29-malskillbench-round-3.md)); a benchmark from another source is still to come | B688 |
-| 2 | The wild-attack gap | As many wild malicious skills caught as Cisco's skill-scanner (now 55.5% against 62%), with the safe-skill false-alarm rate still the lowest. **Wild test, set 1:** 11 of 69 unseen skills of Datadog's set (15.9%, behind Cisco's 22 and every other scanner run, [report](../bench/reports/2026-12-29-wild-skills-set-1.md)); the next round must reach 63%. **Scored 2026-12-29** in fix round 4 ([report](../bench/reports/2026-12-29-malskillbench-round-4.md)): wild attacks unchanged at 61 of 110, harm in code 689 of 975 (589 before, Cisco 630), safe skills flagged 87 of 1,952 (127 before); on new published skills 24 of 662 fail the gate, against an aim of 1 in 100, and after fix round 5 25 of 559 ([report](../bench/reports/2026-12-29-malskillbench-round-5.md)) | B667 in the [backlog](backlog.md); fix round 4 of the [detection strategy](detection-strategy.md) |
+| 2 | The wild-attack gap | As many wild malicious skills caught as Cisco's skill-scanner (now 55.5% against 62%), with the safe-skill false-alarm rate on MalSkillBench still the lowest (last compared with the rules of fix round 4). **Wild test, set 1:** 11 of 69 unseen skills of Datadog's set (15.9%, behind Cisco's 22 and every other scanner run, [report](../bench/reports/2026-12-29-wild-skills-set-1.md)); the next round must reach 63%. **Scored 2026-12-29** in fix round 4 ([report](../bench/reports/2026-12-29-malskillbench-round-4.md)): wild attacks unchanged at 61 of 110, harm in code 689 of 975 (589 before, Cisco 630), safe skills flagged 87 of 1,952 (127 before). **Fix round 5** ([report](../bench/reports/2026-12-29-malskillbench-round-5.md)) removed six exemptions that only helped the benchmark: 101 of 1,962 safe skills of the development half are flagged, 55 before, and the held-out half was not scored with its rules. For published skills see the decision below | B667 in the [backlog](backlog.md); fix round 4 of the [detection strategy](detection-strategy.md) |
 | 3 | Short-prompt false alarms in the guard | The two-model ensemble near its 1% target on short benign prompts, with the recall cost measured. **Rule shipped 2026-12-28** ([ml-detectors 0.5.0](bench.md#the-short-input-rule)): up to 24 bytes both models must agree. Target not reached: 0.6% on the suite it was tuned on, 6.5% on a fresh check (28.7% before), 15.3% on ordinary messages of 4 to 20 words, which no rule on this pair fixes without losing attacks. What is left needs a better third-party model (B632) | B245, B7, B8 in the [backlog](backlog.md) |
+
+**Decided on false alarms of the skill check (maintainer, 2026-12-30).**
+
+- The rules of fix round 5 are taken, although they flag more safe skills of
+  the benchmark. The held-out figure in the README is marked as one of the
+  rules before them.
+- The aim of at most 1 in 100 published skills is replaced, for now, by the
+  measured rate: on 559 skills from 60 repositories no rule had seen, 25 fail
+  the gate (4.5%). 14 are false alarms (2.5%), 6 are attack samples from
+  another scanner's test folder, 4 are right about the text and 1 is kept on
+  purpose. (Worked out after the scan: 19 of 521 without that scanner's
+  repository.) Three rounds of single fixes did not lower the rate on new
+  skills.
+- Not decided: whether a finding that rests on words alone stays below the
+  gate. That is taken up together with the design for wild attacks (B667).
 
 After these: the model-file false alarms (B682, B689), then the
 release itself (a tag needs working CI on GitHub), then the features of the

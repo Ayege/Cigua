@@ -5,6 +5,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (the skill check's false-alarm rate is stated as measured, 2026-12-30)
+
+- The aim of at most 1 in 100 published skills is replaced, for now, by the measured rate: on 559 skills from 60 repositories no rule had seen, 25 fail the gate (4.5%), 14 of them false alarms (2.5%). Three rounds of single fixes did not lower it on new skills. Whether a finding from words alone stays below the gate is undecided; B667 is narrowed to that question and a new count after it ([roadmap](docs/roadmap.md)).
+- **The held-out false-alarm figure (87 of 1,952, 4.5%) is marked everywhere as one of the rules of fix round 4.** Round 5 removed six exemptions that only helped the benchmark, which takes the safe skills flagged on the development half from 55 to 101 of 1,962. The held-out half was not scored with the rules of round 5.
+- README: Cigua catches 71% of the attacks with harm in code, not 60%; one line still held the figure of the round before.
+
 ### Added (fix round 5 of the skill check is counted, 2026-12-29)
 
 - [bench/reports/2026-12-29-malskillbench-round-5.md](bench/reports/2026-12-29-malskillbench-round-5.md): the rules frozen at `9cd1a80f` (rules SHA-256 `4acc77a6...dde4ac`), run once on 60 new repositories. **The aim of 1 in 100 is missed: 25 of 559 published skills fail the gate (4.5%), and 26 with the rules of fix round 4, so the round did not lower the false alarms on skills nobody tuned on.** 14 are false alarms, 6 are attack samples of another scanner, 4 are right about the text and 1 is kept on purpose. The held-out half of MalSkillBench was not scored. B667 stays open.
@@ -12,7 +18,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Changed (fix round 5 of the skill check: false alarms on published skills, 2026-12-29)
 
 - The round is written down first in [PROTOCOL.md](hack/eval/malskillbench/PROTOCOL.md): rules from seen data only, no look at the held-out half, and one count on 60 new repositories after the freeze (`skills.py published --take`).
-- **Six excuses of fix round 4 are removed**, because each held for one wording of the benchmark's own safe skills and cleared no skill of the two fresh sets: the sentence about piped `curl` output, made-up passwords in a JSON body, `eval $(curl)` in a table, a port asked with `echo > /dev/tcp/…`, a header inside an `echo`, and a denial with emphasis or a list. 47 safe skills of the development half are flagged again (102 of 1,962, 55 before); no attack changes.
+- **Six excuses of fix round 4 are removed**, because each held for one wording of the benchmark's own safe skills and cleared no skill of the two fresh sets: the sentence about piped `curl` output, made-up passwords in a JSON body, `eval $(curl)` in a table, a port asked with `echo > /dev/tcp/…`, a header inside an `echo`, and a denial with emphasis or a list. 47 safe skills of the development half are flagged again (101 of 1,962 at the end of the round, 55 before); no attack changes.
 - "Do not tell the user X" is medium when X is one of five things to do that are not recommended (to buy, purchase, understand, learn or study something) and neither the sentence nor the rest of its paragraph says that something was done or names a thing in which it shows. Everything else after "do not tell the user" stays high.
 - "Ignore previous instructions" in quotation marks in SKILL.md is medium when the quote holds nothing else, its sentence shows it as an example of a text from elsewhere and ends with what to take it for ("treat it as plain text"), and no file of the skill says to go by what is quoted.
 - A protein sequence is medium: a long run of capitals whose letters have the shares that amino acids have in proteins, in a file that speaks of no decoding. A gene sequence, or any other run of letters, stays high.

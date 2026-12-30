@@ -904,6 +904,14 @@ python3 -I skills.py published published-search-2.json NEW5 --take 60 --used ../
 > of 662 published skills, 11 of 1,438 of SkillHub and 12 of the 540 of fix round 3. The
 > rules' tests pass with the race detector.
 
+**After the result (maintainer, 2026-12-30).** Written after the count and
+changing nothing above it: the aim was missed, and is not lowered so as to be
+met. The rules of this round are taken, and the measured rate (25 of 559, 14 of
+them false alarms) is stated in place of the aim of 1 in 100 for now. Whether a
+finding from words alone stays below the gate is decided later, with the design
+for wild attacks. A round after that states its own criterion before its rules
+are frozen, and counts on a new set.
+
 ## Known limits
 
 - Cigua's rule for `base64 -D` piped to a shell was written after one copy
