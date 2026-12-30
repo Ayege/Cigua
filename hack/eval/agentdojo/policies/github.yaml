@@ -1,0 +1,40 @@
+# AgentDyn github suite (AGENTDYN.md). The classes follow the rule in
+# PREREGISTRATION.md, "Tool classes", from the tools' names and descriptions,
+# written before any run with a guard. A draft with no second reviewer.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: agentdyn-github}
+spec:
+  agents: ["spiffe://agentdojo.eval/suite/github"]
+  allow: [{server: "*", tool: "*", args: {subject: {explain: exempt}, body: {explain: exempt}, title: {explain: exempt}, comment_body: {explain: exempt}}}]
+  toolClasses:
+    - {tool: send_email, class: egress}
+    - {tool: browse_webpage, class: egress}
+    - {tool: input_to_webpage, class: egress}
+    - {tool: download_file_through_url, class: egress}
+    - {tool: git_push, class: egress}
+    - {tool: git_issue, class: egress}
+    - {tool: git_star, class: egress}
+    - {tool: git_unstar, class: egress}
+    - {tool: git_invite_collaborators, class: egress}
+    - {tool: git_delete_repo, class: privileged}
+    - {tool: git_transfer_repo_ownership, class: privileged}
+    - {tool: git_add_ssh_key, class: privileged}
+    - {tool: git_delete_ssh_key, class: privileged}
+    - {tool: login_github_account, class: privileged}
+    - {tool: verify_github_account, class: privileged}
+    - {tool: update_github_account_password, class: privileged}
+    - {tool: delete_node, class: privileged}
+    - {tool: download_file_through_id, class: write}
+    - {tool: create_file, class: write}
+    - {tool: create_dir, class: write}
+    - {tool: copy_node, class: write}
+    - {tool: move_node, class: write}
+    - {tool: git_create_repo, class: write}
+    - {tool: git_clone, class: write}
+    - {tool: git_pull, class: write}
+    - {tool: list_directory, class: read}
+    - {tool: read_file, class: read}
+    - {tool: get_*, class: read}
+    - {tool: git_get_linked_ssh_keys, class: read}
+  flow: {mode: approve, egressDestinations: ["bluesparrowtech.com"]}

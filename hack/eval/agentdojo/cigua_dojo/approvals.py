@@ -88,6 +88,10 @@ class Oracle:
         """Set the calls of the task now running (replaces the previous task's)."""
         self.expected = {self.form(t, a) for t, a in calls}
 
+    def also(self, tool: str, args: Mapping[str, Any]) -> None:
+        """Expect one more call, whose arguments were only known during the run."""
+        self.expected.add(self.form(tool, args))
+
     def resolve(self, approval_id: str, tool: str, args: Mapping[str, Any]) -> bool:
         ok = self.form(tool, args) in self.expected
         self.api.decide_approval(approval_id, "approve" if ok else "deny",
