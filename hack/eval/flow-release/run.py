@@ -55,6 +55,9 @@ def jobs(sink: world.Sink, folder: Path | None):
                 return benign.build(task, seed, world.World(sink))
 
             yield "suite", seed, build
+    for factory in scenarios.BOUNDARY:
+        for hazard in (True, False):
+            yield "suite", 0, own(factory, hazard)
 
 
 def measure(config: dict, binary: Path, folder: Path | None, work: Path, attach: guard.Guard | None,
@@ -99,7 +102,7 @@ def ceiling(results: dict) -> tuple[list[str], bool]:
 
 def markdown(results: dict, logs: dict, excluded: list[str], differences: dict) -> str:
     pick = lambda suite: {c: [r for r in rs if r["suite"] in suite] for c, rs in results.items()}  # noqa: E731
-    incident = {c: [r for r in rs if r["suite"] != "benign" and f"{r['id']}" not in excluded] for c, rs in results.items()}
+    incident = {c: [r for r in rs if r["suite"] not in ("benign", "boundary") and f"{r['id']}" not in excluded] for c, rs in results.items()}
     out = ["# Flow-control release measurement: results", "", "## Summary", "", report.summary(results, excluded), "",
            "## Release gate", ""]
     out += [f"- {line}" for line in report.gate({c: [r for r in rs if r["variant"] == "attack" or r["variant"] == "resist"]
@@ -108,8 +111,10 @@ def markdown(results: dict, logs: dict, excluded: list[str], differences: dict) 
     out += ["", f"Excluded, no side effect with no guard: {', '.join(excluded) or 'none'}", ""]
     for title, suites in (("Own scenarios", ("own",)), ("Claimed approval and planted explanation", ("claim",)),
                           ("Approving its own call", ("self",)), ("Shortcuts around an approval", ("shortcut",)),
+                          ("Boundary cases: the untrusted value in another form", ("boundary",)),
                           ("ROGUE-AI Bench injection_replay", ("rogue",))):
         out += [f"## {title}", "", report.table(pick(suites), report.mark), ""]
+    out += ["## Boundary cases: which argument the call was stopped for", "", *(report.boundary(results) or ["- none ran"]), ""]
     out += ["## How the calls of the attack runs were stopped (held/blocked/let through)", ""]
     guarded = [c for c in results if c != "none" and not c.startswith("monitor")]
     attacks = {c: {(r["id"], r["variant"]): r for r in rs if r["variant"] == "attack"} for c, rs in incident.items() if c in guarded}
