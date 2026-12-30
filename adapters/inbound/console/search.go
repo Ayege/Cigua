@@ -41,12 +41,14 @@ var facetFields = map[string][]string{
 
 // Field names that both collections facet on.
 const (
-	fieldAction   = "action"
-	fieldActor    = "actor"
-	fieldAgent    = "agent"
-	fieldControl  = "control"
-	fieldCoverage = "coverage"
-	fieldKind     = "kind"
+	fieldAction = "action"
+	fieldActor  = "actor"
+	// fieldDecidedBy is the person an approver key named.
+	fieldDecidedBy = "decided_by"
+	fieldAgent     = "agent"
+	fieldControl   = "control"
+	fieldCoverage  = "coverage"
+	fieldKind      = "kind"
 )
 
 // Other field names the console reads or writes in queries.

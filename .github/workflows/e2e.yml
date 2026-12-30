@@ -6,7 +6,7 @@ on:
   schedule: [{cron: "30 3 * * *"}]
   push:
     branches: [main]
-    paths: ["deploy/otel/siem/**", "hack/e2e/siem.sh", "hack/e2e/siem-k8s.sh"]
+    paths: ["deploy/otel/siem/**", "hack/e2e/siem.sh", "hack/e2e/siem-k8s.sh", "hack/lib/e2e.sh"]
 permissions: {contents: read}
 jobs:
   local:
@@ -28,6 +28,7 @@ jobs:
       - run: hack/e2e/sdk-frameworks.sh
       - run: make agentdojo-gate
       - run: hack/e2e/phase6-redteam.sh
+      - run: hack/e2e/streaming.sh
       # Real binaries, no containers: only go, curl and python3.
       - run: hack/e2e/lifecycle.sh
       - run: hack/e2e/phase18-session.sh
@@ -53,12 +54,42 @@ jobs:
         with: {cache-name: e2e-cluster}
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - run: hack/e2e/phase3-admission.sh --keep
-      - run: helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.0 -n envoy-gateway-system --create-namespace --wait
+      # The scripts keep their own kubeconfig; helm below needs one too.
+      - run: kind export kubeconfig --name cigua-e2e
+      - run: helm upgrade --install eg oci://docker.io/envoyproxy/gateway-helm --version v1.10.1 -n envoy-gateway-system --create-namespace --wait
       - run: hack/e2e/phase7-posture.sh
       - run: hack/e2e/phase8-helm.sh
+      # Last: it replaces phase8's release with its own (one per cluster).
+      - run: hack/e2e/state-shared.sh
       - name: disk usage (headroom for the steps above)
         if: always()
         run: df -h / && docker system df
+  containment:
+    name: flow control, kill switch, SPIRE and Tetragon containment (kind)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Docker, kind and kubectl are on the runner image; the script makes its
+      # own cluster and kubeconfig.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with: {cache-name: e2e-containment}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - run: hack/e2e/phase17-containment.sh
+  calibration:
+    name: a reported false positive ends in a calibrated profile (kind)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # Docker, kind and kubectl are on the runner image; the script makes its
+      # own cluster and kubeconfig.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with: {cache-name: e2e-calibration}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - run: hack/e2e/calibration.sh
   gateway-inputs:
     name: guard edge on standalone Envoy and Envoy Gateway (kind)
     if: github.event_name != 'push'
@@ -73,6 +104,38 @@ jobs:
       - uses: ./.github/actions/go
         with: {cache-name: e2e-gateway}
       - run: hack/e2e/gateway-inputs.sh
+  multimodal:
+    name: media through the guard with the doc, OCR and ASR extractors (kind)
+    if: github.event_name != 'push'
+    # The package versions below are this image's Ubuntu release's.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      # Three extractor images and their copies in the kind node need the room
+      # the cluster job needs too.
+      - name: free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/go
+        with: {cache-name: e2e-multimodal}
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with: {cache-suffix: e2e-multimodal}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - name: OCR and speech tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            tesseract-ocr=5.3.4-1build5 tesseract-ocr-eng=1:4.1.0-2 espeak-ng=1.51+dfsg-12build1
+      # Tika needs Java 11 or later; the runner image ships 17.
+      - run: echo "$JAVA_HOME_17_X64/bin" >>"$GITHUB_PATH"
+      # The Tika jar and the speech model, at the pins of the extractor images.
+      - run: hack/e2e/media-fetch.sh
+      - run: hack/e2e/phase15-multimodal.sh
+        env:
+          P15_CLUSTER: "1"
+          P15_REQUIRE_AUDIO: "1"
   siem:
     name: findings reach Splunk, Elastic and Datadog intake (OTel Collector)
     runs-on: ubuntu-latest
@@ -81,11 +144,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: hack/e2e/siem.sh
   siem-k8s:
-    name: SIEM collector manifest serves TLS behind its NetworkPolicy (kind)
+    name: SIEM collector manifest serves TLS behind its NetworkPolicy (kind, ${{ matrix.cni }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # kind's own network plugin and a second implementation of
+        # NetworkPolicy.
+        cni: [kindnet, calico]
     steps:
       # Docker, kind and kubectl are on the runner image; the script makes
       # its own cluster and kubeconfig.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: hack/e2e/siem-k8s.sh
+        env:
+          CNI: ${{ matrix.cni }}

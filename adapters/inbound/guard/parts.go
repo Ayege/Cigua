@@ -20,7 +20,9 @@ const MaxParts = 32
 // own text as written, when its bytes are text too: both are
 // inspected together, so what both show is one detection. A
 // part that cannot be inspected follows the profile's multimodal policy,
-// which always blocks in tool calls and tool results (SEC-01).
+// which always blocks in tool calls and tool results (SEC-01). HTML that no
+// extractor serves was still inspected as raw markup, when the guard could
+// read all of it: it is reported, not blocked, by default (htmlUnchecked).
 func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, p *parsed, proto domain.Protocol, out *Outcome) {
 	if len(p.parts) == 0 {
 		return
@@ -47,9 +49,19 @@ func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, 
 		}
 		kinds[part.Index] = string(kind)
 		if ex.Unresolved != "" {
+			if ex.HTMLUnchecked() {
+				e.htmlUnchecked(ctx, m, prof, proto, ex, string(kind), out)
+				continue
+			}
 			act := prof.Multimodal.UnresolvedAction(part.Direction)
 			reason := fmt.Sprintf("%s part %d (%s) not inspected: %s", kind, part.Index, mediaOr(part.MediaType), ex.Unresolved)
-			v := domain.Verdict{RequestID: m.RequestID, Action: act, Profile: prof.Name, Reasons: []string{reason}}
+			if why := p.unread[part.Index]; why != "" && ex.Unserved {
+				reason += "; its markup was not read either: " + why
+			}
+			v := domain.Verdict{RequestID: m.RequestID, Action: act, Profile: prof.Name, Reasons: []string{reason}, Uninspected: true}
+			if ex.Failed {
+				v.Fault = "extractor: " + ex.Unresolved
+			}
 			e.observe(m.Route, proto, part.Direction, v)
 			e.record(ctx, m, proto, part.Direction, v)
 			out.Verdicts = append(out.Verdicts, v)
@@ -72,6 +84,30 @@ func (e *Engine) extractParts(ctx context.Context, m Meta, prof domain.Profile, 
 			s.source = kinds[s.ofPart-1]
 		}
 	}
+}
+
+// htmlUnchecked reports CG-PI-006 on an HTML part whose raw markup the
+// detectors read and which no extractor checked for hidden elements. The
+// profile's multimodal.unresolved decides (flag by default; anything
+// stricter blocks in a tool call or result). A rule the profile gives the id
+// with an action stricter than flag blocks the part in a tool call or result
+// alone, where every other unresolved part is refused; in a prompt or a reply
+// multimodal.unresolved applies as set. A disabled rule drops the finding:
+// the verdict and its reason stay.
+func (e *Engine) htmlUnchecked(ctx context.Context, m Meta, prof domain.Profile, proto domain.Protocol, ex domain.Extraction, kind string, out *Outcome) {
+	part := ex.Part
+	act := prof.Multimodal.HTMLUncheckedAction(part.Direction)
+	rule, listed := prof.Detections[app.IDHTMLUnchecked]
+	if listed && rule.Enabled && !rule.Action.Passes() {
+		// The action every unresolved part gets there: a block in a tool call
+		// or result, the profile's own setting elsewhere.
+		act = prof.Multimodal.UnresolvedAction(part.Direction)
+	}
+	c := contentFor(m)
+	c.Direction, c.Protocol = part.Direction, proto
+	c.Attributes[app.AttrPartKind] = kind
+	reason := fmt.Sprintf("%s part %d (%s) not inspected for hidden elements: %s; its text was inspected as raw markup", kind, part.Index, part.MediaType, ex.Unresolved)
+	e.guardVerdict(ctx, m, c, app.IDHTMLUnchecked, reason, act, !listed || rule.Enabled, out)
 }
 
 // partRole keeps the system role (trusted instructions) and drops the rest.

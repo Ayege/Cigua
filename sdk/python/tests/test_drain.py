@@ -135,9 +135,11 @@ def term(times):
     entered.wait()
     while signal.getsignal(signal.SIGTERM) is signal.SIG_DFL:  # run has not put its handler in yet
         time.sleep(0.01)
-    for _ in range(times):
+    os.kill(os.getpid(), signal.SIGTERM)
+    if times > 1:
+        while signal.getsignal(signal.SIGTERM) is not signal.SIG_DFL:  # the drain has not begun: a signal now adds nothing
+            time.sleep(0.01)
         os.kill(os.getpid(), signal.SIGTERM)
-        time.sleep(0.3)
 
 threading.Thread(target=client, daemon=True).start()
 threading.Thread(target=term, args=(int(sys.argv[3]),), daemon=True).start()

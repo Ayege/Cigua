@@ -3,7 +3,7 @@ name = "cigua-ml-detectors"
 version = "0.1.0"
 description = "Cigua Detector plugin: Presidio DLP + Hugging Face classifiers (prompt injection, toxicity, topics, grounding, malicious URLs)"
 requires-python = ">=3.11,<3.14"
-license = "AGPL-3.0-only"
+license = "Apache-2.0"
 dependencies = [
   "cigua-sdk",
   "presidio-analyzer>=2.2.366",

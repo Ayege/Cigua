@@ -3,8 +3,8 @@
   <strong>Finish setup</strong>
   {{template "meter" (list (print $o.Connected " of " $o.SetupTotal " sources connected") (segs $o.SetupTotal $o.Connected "ok"))}}
   <span>{{$o.Connected}} of {{$o.SetupTotal}} sources connected</span>
-  {{with index $o.Setup 0}}<span class="grow">Next: connect {{.Name}} to see {{.Shows}}.</span>
-  <a class="btn btn-sm" href="/sources#src-{{.Key}}">Connect<span class="sr"> {{.Name}}</span></a>{{end}}
+  {{with index $o.Setup 0}}<span class="grow" title="Connect {{.Name}} to see {{.Shows}}.">Next: connect {{.Name}}<span class="more-text"> to see {{.Shows}}</span>.</span>
+  <a class="btn btn-sm" href="/sources#src-{{.Key}}">View setup<span class="sr"> of {{.Name}}</span></a>{{end}}
   <a class="btn btn-sm btn-quiet" href="/sources">All integrations</a>
   <form method="post" action="/setup/hide"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn btn-sm btn-quiet" type="submit">Hide<span class="sr"> the setup strip</span></button></form>
 </section>{{end}}
@@ -13,10 +13,11 @@
   <div class="span-8 col">
   <section class="panel hero" aria-labelledby="att-h">
     <div class="section-head"><h2 id="att-h">Needs attention</h2>{{with $o.Attention}}<span class="meta">{{if gt (len .) 1}}{{len .}} items, most urgent first{{else}}1 item{{end}}</span>{{end}}</div>
-    {{if $o.Attention}}<ul class="attn">{{range $i, $a := $o.Attention}}{{if lt $i 5}}{{template "attn-item" (list $i $a)}}{{end}}{{end}}</ul>
+    {{if $o.Attention}}<p class="answer">{{$o.Answer}}</p>
+    <ol class="attn">{{range $i, $a := $o.Attention}}{{if lt $i 5}}{{template "attn-item" (list $i $a)}}{{end}}{{end}}</ol>
     {{if gt (len $o.Attention) 5}}<details class="more"><summary>Show {{plural (sub (len $o.Attention) 5) "more item" "more items"}}</summary>
-    <ul class="attn">{{range $i, $a := $o.Attention}}{{if ge $i 5}}{{template "attn-item" (list $i $a)}}{{end}}{{end}}</ul></details>{{end}}
-    {{else}}<p class="all-clear">{{template "status" "pass"}} <span>Nothing needs a person right now.</span></p>{{end}}
+    <ol class="attn" start="6">{{range $i, $a := $o.Attention}}{{if ge $i 5}}{{template "attn-item" (list $i $a)}}{{end}}{{end}}</ol></details>{{end}}
+    {{else}}<p class="all-clear"><span class="guide" aria-hidden="true"></span>{{template "status" "pass"}} <span class="answer">Nothing needs a person right now.</span></p>{{end}}
     {{with $o.AllClear}}<p class="quiet">All clear: {{joinAnd .}}.</p>{{end}}
   </section>
 
@@ -66,11 +67,12 @@
     <div class="score">
       <a class="big" href="/detectors?status=meets+target,deterministic">{{$o.Covered}}<span class="unit">of {{len $c.Rows}}</span></a>
       <p class="score-note">detections meet target or are rule-based</p>
-      {{template "meter" (list (print $o.Covered " of " (len $c.Rows) " detections covered") (segs (len $c.Rows) (index $c.Counts "meets target") "ok" (index $c.Counts "deterministic") "ok" (index $c.Counts "below target") "warn" (index $c.Counts "not measured") "off"))}}
+      {{if $.Snap.DefaultProfile.NotHeld}}{{template "guard-profile" $.Snap.DefaultProfile}}{{end}}
+      {{template "meter" (list (print $o.Covered " of " (len $c.Rows) " detections covered") (segs (len $c.Rows) (index $c.Counts "meets target") "ok" (index $c.Counts "deterministic") "rule" (index $c.Counts "below target") "warn" (index $c.Counts "not measured") "off"))}}
     </div>
     <ul class="legend stack">
       <li><span class="key k-ok" aria-hidden="true"></span><a href="/detectors?status=meets+target">Meets target</a><span class="n">{{index $c.Counts "meets target"}}</span></li>
-      <li><span class="key k-ok" aria-hidden="true"></span><a href="/detectors?status=deterministic">Rule-based</a><span class="n">{{index $c.Counts "deterministic"}}</span></li>
+      <li><span class="key k-rule" aria-hidden="true"></span><a href="/detectors?status=deterministic">Rule-based</a><span class="n">{{index $c.Counts "deterministic"}}</span></li>
       <li><span class="key k-warn" aria-hidden="true"></span><a href="/detectors?status=below+target">Below target</a><span class="n">{{index $c.Counts "below target"}}</span></li>
       <li><span class="key k-off" aria-hidden="true"></span><a href="/detectors?status=not+measured">Not measured</a><span class="n">{{index $c.Counts "not measured"}}</span></li>
     </ul>

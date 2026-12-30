@@ -69,6 +69,20 @@ class Answers(unittest.TestCase):
         self.assertEqual(skills.agent_audit(json.dumps({"findings": [{**f, "severity": "medium"}]})), "clean")
         self.assertEqual(skills.agent_audit("Traceback"), "error")
 
+    def test_skillspector_gives_its_gate_and_the_high_rule(self):
+        def out(rec: str, top: str, ok: bool = True) -> str:
+            return json.dumps({"execution_successful": ok,
+                               "risk_assessment": {"recommendation": rec, "max_issue_severity": top}})
+        self.assertEqual(skills.skillspector(out("DO_NOT_INSTALL", "CRITICAL")), ("flagged", "flagged"))
+        self.assertEqual(skills.skillspector(out("CAUTION", "HIGH")), ("clean", "flagged"))
+        self.assertEqual(skills.skillspector(out("DO_NOT_INSTALL", "MEDIUM")), ("flagged", "clean"))
+        self.assertEqual(skills.skillspector(out("SAFE", "NONE")), ("clean", "clean"))
+        self.assertEqual(skills.skillspector(out("DO_NOT_INSTALL", "HIGH", ok=False)), ("error", "error"))
+        self.assertEqual(skills.skillspector("Traceback"), ("error", "error"))
+        self.assertEqual(skills.skillspector(json.dumps({"multi_skill": True})), ("error", "error"))
+        self.assertEqual(skills.answer("skillspector", "7", 1, out("DO_NOT_INSTALL", "LOW"), "", ""), {"7": "flagged"})
+        self.assertEqual(skills.answer("skillspector", "7", -1, "", "timeout", ""), {"7": "error"})
+
     def test_cisco_maps_results_to_rows(self):
         batch = "/x/skills/b000"
         out = {"results": [
@@ -174,6 +188,29 @@ class Answers(unittest.TestCase):
         self.assertEqual(skills.text_key(b"Run  THIS\n now"), skills.text_key(b"run this now"))
         self.assertNotEqual(skills.text_key(b"run this"), skills.text_key(b"run that"))
 
+    def test_seen_skills_come_from_earlier_outputs_by_text_and_earlier_tables_by_content(self):
+        with tempfile.TemporaryDirectory() as d:
+            for out, text in (("one", "Run this"), ("two", "Run that")):
+                os.makedirs(os.path.join(d, out, "skills", "b000", "00000", "x"))
+                with open(os.path.join(d, out, "skills", "b000", "00000", "x", "SKILL.md"), "w", encoding="utf-8") as f:
+                    f.write(text)
+            table = os.path.join(d, "scores.tsv")
+            with open(table, "w", encoding="utf-8") as f:
+                print("row\tcontent\tcigua", "0\tabc\tclean", sep="\n", file=f)
+            texts, digests = skills.seen_before([os.path.join(d, "one"), os.path.join(d, "two")], [table])
+            self.assertEqual(texts, {skills.text_key(b"run this"), skills.text_key(b"run that")})
+            self.assertEqual(digests, {"abc"})
+            with self.assertRaises(SystemExit):
+                skills.seen_before([os.path.join(d, "none")], [])
+
+    def test_skillhub_leaves_out_skills_of_used_repositories(self):
+        table = ("skill_group,skill_id,license,source_link,local_path\n"
+                 "a,a,MIT,https://github.com/O/One,SkillHub/skills/a/SKILL.md\n"
+                 "b,b,MIT,https://github.com/o/two,SkillHub/skills/g/b/SKILL.md\n")
+        self.assertEqual(skills.hub_rows(table, {"o/one"}), ([("SkillHub/skills/g/b", "o/two")], 1, 1))
+        with self.assertRaises(SystemExit):
+            skills.hub_rows(table.replace("skills/a/", "skills/../../a/"), set())
+
     def test_tables_of_published_skills_alone(self):
         rows = [dict(row(1, "published", "new", "a", cigua="flagged"), name="o/r/a"),
                 dict(row(2, "published", "seen", "b"), name="o/r/b"), dict(row(3, "published", "new", "a"), name="o/r/a2")]
@@ -188,7 +225,7 @@ class Answers(unittest.TestCase):
                 skills.report(path)
         text = out.getvalue()
         self.assertIn("## Published skills not seen before, each content once (flagged is a false alarm): 1", text)
-        self.assertIn("## Published skills whose SKILL.md is in MalSkillBench: 1", text)
+        self.assertIn("## Published skills seen before: 1", text)
         self.assertIn("new o/r/a b000/00001/skill-1 cigua", text)
 
 
@@ -268,6 +305,28 @@ class Tables(unittest.TestCase):
             with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
                 skills.join(*paths)
 
+    def test_join_adds_another_column_of_the_later_table(self):
+        first = [row(1, "wild", "dev", "a", cigua="flagged"), row(2, "benign", "held", "b")]
+        with tempfile.TemporaryDirectory() as d:
+            one, two = os.path.join(d, "first.tsv"), os.path.join(d, "later.tsv")
+            with open(one, "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, *skills.TOOLS, sep="\t", file=f)
+                for r in first:
+                    print(*(r[k] for k in (*skills.FIELDS, *skills.TOOLS)), sep="\t", file=f)
+            with open(two, "w", encoding="utf-8") as f:
+                print(*skills.FIELDS, *skills.SKILLSPECTOR, sep="\t", file=f)
+                for r, a in zip(first, (("clean", "flagged"), ("flagged", "error"))):
+                    print(*(r[k] for k in skills.FIELDS), *a, sep="\t", file=f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                skills.join(one, two, name="skillspector-high", column="skillspector-high")
+            lines = [line.split("\t") for line in out.getvalue().splitlines()]
+            self.assertEqual(lines[0][-2:], ["agent-audit", "skillspector-high"])
+            self.assertEqual([(x[-5], x[-1]) for x in lines[1:]], [("flagged", "flagged"), ("clean", "error")])
+            for bad in ({"column": "cigua"}, {"column": "row"}, {"column": "skillspector", "lead": True}):
+                with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+                    skills.join(one, two, name="x", **bad)
+
     def test_join_can_lead_with_the_later_cigua_and_chain(self):
         first = [row(1, "wild", "dev", "a", cigua="flagged", cisco="flagged"), row(2, "benign", "held", "b")]
         later = [dict(r, cigua=("clean" if r["row"] == "1" else "flagged")) for r in first]
@@ -343,8 +402,9 @@ class DevHalf(unittest.TestCase):
             with contextlib.ExitStack() as stack, contextlib.redirect_stdout(printed), contextlib.redirect_stderr(io.StringIO()):
                 for p in patches:
                     stack.enter_context(p)
-                skills.scoring(out, table, "/fake", "", "", 2, only_cigua=True, half="dev")
+                skills.scoring(out, table, "/fake", "", "", 2, only_cigua=True, half="dev", no_indicators=True)
             self.assertTrue(touched)
+            self.assertEqual({tuple(c[1:-1]) for c in ran}, {("scan", "-no-indicators", "-format", "json")})
             self.assertEqual([p for p in touched if "held-" in p], [])
             self.assertEqual(sorted(c[-1].rsplit("/", 1)[1] for c in ran), ["dev-a", "dev-c", "dev-e"])
             got = skills.read(table)
@@ -391,10 +451,14 @@ class Lures(unittest.TestCase):
     LOW = json.dumps({"severity": "Low", "message": "low"})
 
     def test_the_messages_are_those_of_the_rules(self):
-        root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
-        with open(os.path.join(root, "plugins/agent-config-scanner/rules/skillbehavior.go"), encoding="utf-8") as f:
+        rules = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..",
+                             "plugins/agent-config-scanner/rules")
+        # The archive lure is a constant of skilllures.go; the paste-site lure is the table of skillbehavior.go.
+        with open(os.path.join(rules, "skilllures.go"), encoding="utf-8") as f:
+            locked = re.findall(r'^\tlureLocked\s*= "([^"]+)"', f.read(), re.M)
+        with open(os.path.join(rules, "skillbehavior.go"), encoding="utf-8") as f:
             table = f.read().split("var lureRules = ", 1)[1].split("\n}\n", 1)[0]
-        self.assertEqual(tuple(re.findall(r'\{msg: "([^"]+)"', table)), skills.LURES)
+        self.assertEqual(tuple(locked + re.findall(r'\{msg: "([^"]+)"', table)), skills.LURES)
 
     def test_only_a_skill_flagged_by_nothing_else_changes(self):
         self.assertEqual(skills.without_lures(1, self.LURE + "\n" + self.LOW, ""), "clean")

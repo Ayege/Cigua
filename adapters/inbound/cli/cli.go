@@ -237,6 +237,20 @@ type StringList []string
 func (s *StringList) String() string     { return strings.Join(*s, ",") }
 func (s *StringList) Set(v string) error { *s = append(*s, v); return nil }
 
+// ParseFlags is Parse for a command that takes no positional arguments. One that
+// is given is an error, so that it is not taken for what the command read.
+func ParseFlags(fs *flag.FlagSet, args []string) error {
+	pos, err := Parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) > 0 {
+		err = fmt.Errorf("%s: unexpected argument %q: this command takes flags only (-h lists them)", fs.Name(), pos[0])
+		fmt.Fprintln(fs.Output(), err)
+	}
+	return err
+}
+
 // Parse parses flags that may appear before or after positional arguments
 // (`cigua ci PATH --sarif out.sarif`) and returns the positional arguments.
 func Parse(fs *flag.FlagSet, args []string) ([]string, error) {

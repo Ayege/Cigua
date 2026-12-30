@@ -402,6 +402,23 @@ func TestAgentPolicyA2ADelegates(t *testing.T) {
 	}
 }
 
+// ADR-0048 amendment 5: a2a.delegateTTL and requireActorClaim load into the
+// domain policy; unset is no limit, and a TTL out of bounds is refused.
+func TestAgentPolicyA2ADelegateLimits(t *testing.T) {
+	load := func(ttl string, claim bool) (domain.AgentPolicy, error) {
+		return (&AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, A2A: &A2APolicy{DelegateTTL: ttl, RequireActorClaim: claim}}}).ToDomain()
+	}
+	if d, err := load("", false); err != nil || d.A2ADelegateTTL != 0 || d.A2ARequireActorClaim {
+		t.Fatalf("unset: %+v %v", d, err)
+	}
+	if d, err := load("1h30m", true); err != nil || d.A2ADelegateTTL != 90*time.Minute || !d.A2ARequireActorClaim {
+		t.Fatalf("set: %v %v %v", d.A2ADelegateTTL, d.A2ARequireActorClaim, err)
+	}
+	if _, err := load("-1h", false); err == nil || !strings.Contains(err.Error(), "spec.a2a.delegateTTL") {
+		t.Fatalf("want a spec.a2a.delegateTTL error, got %v", err)
+	}
+}
+
 // A scoped egress entry that could be read two ways is refused at
 // load; plain host entries load as before.
 func TestAgentPolicyEgressDestinationsAreValidated(t *testing.T) {
@@ -571,5 +588,42 @@ func TestAgentPolicyGrantIDHoldsNamespace(t *testing.T) {
 	}
 	if _, err := grant("team-a", "x/y"); err == nil || !strings.Contains(err.Error(), "/") {
 		t.Fatalf("a grant name with \"/\" must be refused: %v", err)
+	}
+}
+
+func TestAgentPolicyToolClassArguments(t *testing.T) {
+	d, err := (&AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"*"}, ToolClasses: []ToolClass{
+		{Server: "lab", Tool: "run", Class: "privileged", WritesTo: []string{"path"}, ProgramArguments: []string{"cell_body"}}}}}).ToDomain()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.ToolClass{{Server: "lab", Tool: "run", Class: domain.ClassPrivileged, WritesTo: []string{"path"}, ProgramArguments: []string{"cell_body"}}}
+	if !reflect.DeepEqual(d.ToolClasses, want) {
+		t.Errorf("got %+v", d.ToolClasses)
+	}
+}
+
+func TestSecurityProfileInjection(t *testing.T) {
+	for name, c := range map[string]struct {
+		in                    *InjectionSpec
+		trustsUser, restricts bool
+		bad                   bool
+	}{
+		"unset":                {nil, true, true, false},
+		"empty":                {&InjectionSpec{}, true, true, false},
+		"the defaults, named":  {&InjectionSpec{UserPrompts: "trusted", UntrustedContent: "restrict"}, true, true, false},
+		"a public application": {&InjectionSpec{UserPrompts: "untrusted"}, false, true, false},
+		"as before ADR-0088":   {&InjectionSpec{UserPrompts: "untrusted", UntrustedContent: "block"}, false, false, false},
+		"another case":         {&InjectionSpec{UserPrompts: "Untrusted"}, false, false, true},
+		"a typo":               {&InjectionSpec{UntrustedContent: "blocked"}, false, false, true},
+	} {
+		d, err := (&SecurityProfile{Spec: SecurityProfileSpec{Injection: c.in}}).ToDomain()
+		if (err != nil) != c.bad {
+			t.Errorf("%s: error %v", name, err)
+			continue
+		}
+		if !c.bad && (d.Injection.TrustsUser() != c.trustsUser || d.Injection.Restricts() != c.restricts) {
+			t.Errorf("%s: %+v", name, d.Injection)
+		}
 	}
 }

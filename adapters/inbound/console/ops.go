@@ -211,7 +211,7 @@ var sourceMeta = map[string]struct {
 	pageInventory:  {"Inventory and posture", "AI assets (AIAssets) and posture results", "--cluster, or --inventory PATH (local mode)", []string{pageInventory, pageSupply, pageAgents}, []string{"AIAssets", "PolicyReport", "ClusterPolicyReport"}},
 	"scorecards":   {"Bench scorecards", "the measured F1 and false-positive rate of each detection", "--scorecards DIR", []string{pageDetectors, pageBenchmarks, pageRoutes}, []string{"scorecards"}},
 	"metrics":      {"Prometheus", "counts of guard verdicts and detections, and verdicts per hour", "--prometheus URL", []string{pageOverview}, []string{"prometheus"}},
-	"scanapi":      {"Guard Scan API", "approvals and the quarantine list", "--scan-api URL with CIGUA_CONSOLE_APPROVER_KEY", []string{pageApprovals, pageQuarantines}, nil},
+	"scanapi":      {"Guard Scan API", "approvals, the quarantine list and how the guard is deployed", "--scan-api URL with CIGUA_CONSOLE_APPROVER_KEY", []string{pageApprovals, pageQuarantines}, []string{"guard status"}},
 	"store":        {"Findings store", "findings, the guard's decisions (Activity), agent timelines, alert rules and mutes (suppressions)", "--store-api URL with CIGUA_CONSOLE_QUERY_KEY", []string{collFindings, pageActivity, "tool-calls", "alerts"}, nil},
 	pageIntel:      {"Threat intel", "OSV advisories for AI packages and MCP servers, including malicious packages", "cigua intel sync, then --intel DIR (default: the CLI cache)", []string{pageIntel, pageSupply}, nil},
 	"trust":        {"Skill trust", "trust decisions for Agent Skills and MCP servers", "cigua skill evaluate (local), or SkillTrust resources (--cluster)", []string{pageSupply}, []string{"SkillTrust"}},
@@ -223,6 +223,7 @@ var sourceMeta = map[string]struct {
 type SourcesView struct {
 	Sources    []Source
 	Configured int
+	Deployment DeploymentCard // how the guard is deployed
 }
 
 // BuildSources describes each source with the snapshot warnings it raised.
@@ -254,7 +255,9 @@ func BuildSources(infos []SourceInfo, warnings []string) SourcesView {
 }
 
 func (s *Server) sources(_ *http.Request, snap *Snapshot, _ user) any {
-	return BuildSources(s.Data.Sources(), snap.Warnings)
+	v := BuildSources(s.Data.Sources(), snap.Warnings)
+	v.Deployment = BuildDeployment(*snap)
+	return v
 }
 
 // Attention is one item of the overview's "needs attention" list.

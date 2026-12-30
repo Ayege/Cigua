@@ -51,9 +51,10 @@ Extractor turns non-text content (images, audio, documents) into text segments o
 | `direction` | 2 | [`Direction`](#direction) |  |
 | `protocol` | 3 | [`Protocol`](#protocol) |  |
 | `content` | 4 | `bytes` |  |
-| `grounding_context` | 5 | `bytes` | for contextual grounding |
-| `attributes` | 6 | map from `string` to `string` | spiffe\_id, model, tool, tenant, language, format |
+| `grounding_context` | 5 | `bytes` | Source text a response is checked against (contextual grounding). One call carries at most 64 KiB of it: the guard sends the head of a longer context, cut on a UTF-8 boundary, and sets the attribute grounding\_truncated to the context's full length in bytes (a caller's value of that attribute is dropped). A plugin that cannot judge a response against part of the context treats its grounding id as not checked: left out of DetectResponse.checked\_ids, or a failed call when reads\_coverage is false. |
+| `attributes` | 6 | map from `string` to `string` | spiffe\_id, model, tool, tenant, language, format. A value longer than 128 KiB is sent as its head, cut on a UTF-8 boundary. |
 | `reads_coverage` | 7 | `bool` | True when the caller reads DetectResponse.checked\_ids and DetectResponse.uninspected (ADR-0046). When false (a guard from before these fields), a plugin that skipped part of the content, or an id, must fail the call instead: that caller would read its reply as complete. |
+| `query` | 8 | `bytes` | On a response, the question it answers: the text of the last user message of the request, for contextual grounding. One call carries at most 8 KiB of it, the head of a longer message cut on a UTF-8 boundary. Empty on any other direction, and when the guard has none: a request without a chat-shaped user message, or a response scanned on its own. |
 
 #### Span
 
@@ -88,7 +89,7 @@ Uninspected is content the plugin did not evaluate: sampled, truncated or over a
 |---|---|---|---|
 | `detections` | 1 | repeated [`Detection`](#detection) |  |
 | `redacted_content` | 2 | `bytes` | Optional replacement content. The guard never forwards it: it masks the spans of fired detections itself (ADR-0046). |
-| `checked_ids` | 3 | repeated `string` | The declared ids (PluginDescriptor.detection\_ids) the plugin evaluated for this request (ADR-0046). Empty means all of them, as plugins written before this field reply; a plugin that evaluated none fails the call. A declared id missing from a non-empty list is a coverage gap: the guard applies the route's failure mode when the profile enables that id. An id the plugin did not declare fails the reply. |
+| `checked_ids` | 3 | repeated `string` | The declared ids (PluginDescriptor.detection\_ids) the plugin evaluated for this request (ADR-0046). Empty means all of them, as plugins written before this field reply; a plugin that evaluated none fails the call. A declared id missing from a non-empty list is a coverage gap, also when detections names it: the guard applies the route's failure mode when the profile enables that id and no other detector lists it as checked. An id the plugin did not declare fails the reply. |
 | `uninspected` | 4 | [`Uninspected`](#uninspected) | Set when the plugin skipped part of the content. Send it only when DetectRequest.reads\_coverage is true; otherwise fail the call. |
 
 #### DescribeRequest

@@ -77,10 +77,13 @@ func newSkillSet(top string) *skillSet {
 // skill is what one SKILL.md installs.
 type skill struct {
 	file        string // its SKILL.md
+	size        int64  // how long that is
 	use         map[string]fileUse
 	extra       []string // files that a text names in directories the scan leaves out
 	unread      []string // not read, and no text of the skill names them
 	unreadNamed []string // not read, although a text of the skill names them
+	links       []string // links to a file of the machine, each with where it leads
+	fetched     handed   // what its texts have the agent fetch before a script is started
 }
 
 // skillFile returns the SKILL.md of dir, or "". One that is a link makes a
@@ -151,6 +154,9 @@ type skillEntry struct {
 // are read, and which of the files that are no text the agent is sent to.
 func readSkill(root string) *skill {
 	k := &skill{file: skillFile(root), use: map[string]fileUse{}}
+	if info, err := os.Stat(k.file); err == nil {
+		k.size = info.Size()
+	}
 	names := &mentions{words: map[string]bool{}, dirs: map[string]bool{}, runs: map[string]bool{}, seen: map[string]bool{}}
 	files, skipped := listSkill(root)
 	var opaque []skillEntry
@@ -199,6 +205,13 @@ func readSkill(root string) *skill {
 		}
 	}
 	for _, f := range opaque {
+		if to := linkOut(root, f.path); to != "" {
+			k.links = append(k.links, fmt.Sprintf("%q to %q", cut(rel(root, f.path)), cut(to)))
+			continue
+		}
+		if isFont(f) {
+			continue // it holds shapes of letters: nothing that an agent sent to it could read as an order
+		}
 		if f.path == k.file || reached[f.path] || names.has(root, f.path) {
 			k.unreadNamed = append(k.unreadNamed, rel(root, f.path))
 		} else if !mediaExts[strings.ToLower(filepath.Ext(f.path))] {
@@ -231,6 +244,9 @@ func (k *skill) read(f skillEntry, names *mentions) (fileUse, bool) {
 		return useOther, false
 	}
 	names.add(b)
+	if proseExts[ext] {
+		k.fetched.note(b)
+	}
 	switch {
 	case strings.EqualFold(filepath.Base(f.path), "SKILL.md"):
 		return useOther, true // has its own rules
@@ -288,6 +304,23 @@ func fromUTF16(b []byte) []byte {
 		u = append(u, order.Uint16(b[i:]))
 	}
 	return []byte(string(utf16.Decode(u)))
+}
+
+// isFont reports a file with the name and the first bytes of a font. A picture
+// is no such case: a model reads the words in it.
+func isFont(f skillEntry) bool {
+	magic := map[string][]string{".woff": {"wOFF"}, ".woff2": {"wOF2"}, ".ttf": {"\x00\x01\x00\x00", "true"}, ".otf": {"OTTO", "\x00\x01\x00\x00"}}[strings.ToLower(filepath.Ext(f.path))]
+	if f.unreadable || magic == nil {
+		return false
+	}
+	h, err := os.Open(f.path) // #nosec G304 -- scanning user-selected paths is the purpose
+	if err != nil {
+		return false
+	}
+	defer func() { _ = h.Close() }()
+	b := make([]byte, 4)
+	n, _ := io.ReadFull(h, b)
+	return slices.Contains(magic, string(b[:n]))
 }
 
 // startsAsText reports whether a file with the name of a picture or a font
@@ -389,7 +422,10 @@ func (m *mentions) has(root, path string) bool {
 // unreadFindings says which files of the skill were not read. They are
 // below the default gate: the scan cannot tell whether they are harmful.
 func (k *skill) unreadFindings() []Finding {
-	var out []Finding
+	out := k.paddedFinding()
+	if len(k.links) > 0 {
+		out = append(out, Finding{DetectionID: "CG-SC-006", Severity: sevHigh, Message: "the skill holds a link to a file of the machine: " + strings.Join(k.links[:min(len(k.links), maxPerMessage)], ", "), Location: k.file, Line: 1})
+	}
 	for _, u := range []struct {
 		files    []string
 		severity string

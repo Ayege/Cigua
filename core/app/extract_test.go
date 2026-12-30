@@ -160,3 +160,39 @@ func TestUnresolvedAction(t *testing.T) {
 		t.Fatal("PartKindOf")
 	}
 }
+
+// Unserved is set only when it is known that no extractor reads the type.
+func TestUnservedParts(t *testing.T) {
+	page := []byte("<html><body>hi</body></html>")
+	fake := func(refs ...ports.ExtractorRef) ports.ExtractorRunner { return &fakes.Extractors{Refs: refs} }
+	pdf := ports.ExtractorRef{Name: "pdf", MediaTypes: []string{"application/pdf"}}
+	for name, c := range map[string]struct {
+		run  ports.ExtractorRunner
+		part domain.Part
+		want bool
+	}{
+		"no extractor":              {nil, domain.Part{Data: page}, true},
+		"none for the type":         {fake(pdf), domain.Part{Data: page}, true},
+		"one that has not answered": {fake(pdf, ports.ExtractorRef{Name: "down"}), domain.Part{Data: page}, false},
+		"one that fails":            {fake(ports.ExtractorRef{Name: "html", MediaTypes: []string{"text/html"}}), domain.Part{Data: page}, false},
+		"over the budget":           {nil, domain.Part{Data: append(page, make([]byte, 100)...)}, false},
+		"a remote reference":        {nil, domain.Part{Ref: "https://x.example"}, false},
+		"empty":                     {nil, domain.Part{}, false},
+	} {
+		c.part.Read = true
+		ex := (&ExtractParts{Extractors: c.run}).Extract(context.Background(), domain.MultimodalPolicy{Limits: domain.MultimodalLimits{MaxBytes: 64}}, []domain.Part{c.part})[0]
+		if ex.Unresolved == "" || ex.Unserved != c.want || ex.HTMLUnchecked() != c.want {
+			t.Errorf("%s: unresolved %q unserved %v unchecked %v, want %v", name, ex.Unresolved, ex.Unserved, ex.HTMLUnchecked(), c.want)
+		}
+	}
+	// A type that is not HTML, or HTML nobody read, is never let through.
+	for _, ex := range []domain.Extraction{
+		{Unserved: true, Part: domain.Part{MediaType: "application/pdf", Read: true}},
+		{Unserved: true, Part: domain.Part{MediaType: "image/svg+xml", Read: true}},
+		{Unserved: true, Part: domain.Part{MediaType: "text/html"}},
+	} {
+		if ex.HTMLUnchecked() {
+			t.Errorf("%+v counts as inspected HTML", ex)
+		}
+	}
+}

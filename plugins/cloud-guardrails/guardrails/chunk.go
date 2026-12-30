@@ -30,6 +30,8 @@ const (
 	// bedrockGroundedChars is the chunk with a grounding source: contextual
 	// grounding takes a response of at most 5 text units.
 	bedrockGroundedChars = 5000
+	// bedrockQueryChars is the longest query contextual grounding takes.
+	bedrockQueryChars = 1000
 	// chunkOverlap is how many characters consecutive chunks share: a payload
 	// up to this long is whole in at least one chunk.
 	chunkOverlap = 1000

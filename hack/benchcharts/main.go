@@ -1,4 +1,4 @@
-// Command benchcharts draws the README's benchmark charts from
+// Command benchcharts draws the benchmark charts of docs/scanner-results.md from
 // bench/reports/charts.json, as SVG files in docs/assets/charts/, one for a
 // light page and one for a dark page. Every number in charts.json carries
 // the text it was copied from in its report; the command refuses to draw
@@ -32,8 +32,9 @@ type data struct {
 	Charts []chart `json:"charts"`
 }
 
-// chart is one figure: groups of two bars (before and after) on one
-// percentage axis, with the other tools as dashed reference lines.
+// chart is one figure on one percentage axis. A group is either two bars
+// (before and after) with the other tools as dashed reference lines, or one
+// bar for each tool (bars), each with its interval when the report gives one.
 type chart struct {
 	Name     string    `json:"name"`
 	Title    string    `json:"title"`
@@ -42,8 +43,11 @@ type chart struct {
 	Series   [2]string `json:"series"`
 	RefKey   string    `json:"refKey"`
 	Axis     axis      `json:"axis"`
-	Groups   []group   `json:"groups"`
-	Notes    []string  `json:"notes"`
+	// LabelWidth is the room for the bar labels left of the plot, in
+	// pixels; zero means the default, which fits the two series names.
+	LabelWidth int      `json:"labelWidth"`
+	Groups     []group  `json:"groups"`
+	Notes      []string `json:"notes"`
 }
 
 type axis struct {
@@ -54,9 +58,24 @@ type axis struct {
 type group struct {
 	Title  string `json:"title"`
 	Better string `json:"better"`
+	// Source is the report this group's numbers come from, when it is not
+	// the chart's.
+	Source string `json:"source"`
 	Before value  `json:"before"`
 	After  value  `json:"after"`
 	Refs   []ref  `json:"refs"`
+	// Bars, when set, replaces before, after and refs: one bar for each tool.
+	Bars []bar `json:"bars"`
+}
+
+// bar is one tool's value in a group of bars. Lo and Hi are the ends of the
+// report's interval, in per cent; Own marks Cigua's bar.
+type bar struct {
+	Name string `json:"name"`
+	value
+	Lo  *float64 `json:"lo"`
+	Hi  *float64 `json:"hi"`
+	Own bool     `json:"own"`
 }
 
 // value is a count out of a total, and the report text it comes from.

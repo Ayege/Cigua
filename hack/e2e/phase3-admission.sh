@@ -2,19 +2,26 @@
 # Phase 3 exit criterion on kind: an unsigned or unscanned modelcar is denied;
 # a signed modelcar with a passing Cigua scan attestation is admitted.
 #
-# Needs: docker, kind, kubectl, helm, go. Builds cigua and cosign into bin/.
+# Needs: docker, kind, kubectl, helm, go, python3. Builds cigua and cosign into bin/.
 # Usage: hack/e2e/phase3-admission.sh [--keep]
+# The cluster (CLUSTER) is reached through a kubeconfig in a temp dir; the
+# current kubectl context is not touched. It is deleted at the end unless
+# --keep is given or it was there before the run; phase7-posture.sh,
+# phase8-helm.sh and state-shared.sh then fetch its kubeconfig themselves.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 CLUSTER=${CLUSTER:-cigua-e2e}
-REG_NAME=kind-registry
+# The registry container; set REG_NAME and REG_PORT to leave a kind-registry
+# that belongs to something else alone.
+REG_NAME=${REG_NAME:-kind-registry}
 REG_PORT=${REG_PORT:-5001}
 KEEP=${1:-}
 WORK=$(mktemp -d)
 BIN="$ROOT/bin"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
 export COSIGN_PASSWORD=""
+. "$ROOT/hack/lib/e2e.sh"
 # Pinned like the Makefile tool versions; v3.1.6 is the version this test last passed with.
 COSIGN_VERSION=${COSIGN_VERSION:-v3.1.6}
 # Kyverno chart, pinned. Kyverno verifies the attestations with the
@@ -34,13 +41,10 @@ KYVERNO_COSIGN=${KYVERNO_COSIGN:-v3.1.3}
 if version_lt "$KYVERNO_COSIGN" v3.1.6; then
   pin_deadline_fail 20270131 "Kyverno chart $KYVERNO_CHART_VERSION vendors cosign $KYVERNO_COSIGN, below v3.1.6; raise KYVERNO_CHART_VERSION and KYVERNO_COSIGN (B176)"
 fi
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
 cleanup() {
-  [ -n "${OP_PID:-}" ] && kill "$OP_PID" 2>/dev/null || true
-  if [ "$KEEP" != "--keep" ]; then
-    kind delete cluster --name "$CLUSTER" >/dev/null 2>&1 || true
-  fi
+  [ -z "${OP_PID:-}" ] || stop_pids "$OP_PID"
+  if [ "$KEEP" = "--keep" ]; then kind_kept; else kind_delete || true; fi
   [ -f "$WORK/operator.log" ] && cp "$WORK/operator.log" /tmp/cigua-operator.log
   rm -rf "$WORK"
 }
@@ -59,8 +63,7 @@ log "local registry + kind cluster"
 if [ "$(docker inspect -f '{{.State.Running}}' "$REG_NAME" 2>/dev/null || true)" != "true" ]; then
   docker run -d --restart=always -p "127.0.0.1:${REG_PORT}:5000" --network bridge --name "$REG_NAME" registry:2 >/dev/null
 fi
-if ! kind get clusters | grep -qx "$CLUSTER"; then
-  cat <<KIND | kind create cluster --name "$CLUSTER" --wait 120s --config=-
+kind_reuse --config=- <<KIND
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 containerdConfigPatches:
@@ -68,13 +71,11 @@ containerdConfigPatches:
   [plugins."io.containerd.grpc.v1.cri".registry]
     config_path = "/etc/containerd/certs.d"
 KIND
-fi
 for node in $(kind get nodes --name "$CLUSTER"); do
   docker exec "$node" mkdir -p "/etc/containerd/certs.d/${REG_NAME}:5000"
   printf '[host."http://%s:5000"]\n' "$REG_NAME" | docker exec -i "$node" cp /dev/stdin "/etc/containerd/certs.d/${REG_NAME}:5000/hosts.toml"
 done
 docker network connect kind "$REG_NAME" 2>/dev/null || true
-kubectl config use-context "kind-$CLUSTER" >/dev/null
 
 log "install Kyverno (chart $KYVERNO_CHART_VERSION)"
 if version_lt "$KYVERNO_COSIGN" v3.1.6; then
@@ -90,7 +91,13 @@ kubectl -n kyverno rollout status deploy/kyverno-admission-controller --timeout=
 log "build modelcar images"
 mkdir -p "$WORK/good/models" "$WORK/evil/models"
 echo '{"architecture":"tiny"}' > "$WORK/good/models/config.json"
-head -c 8192 /dev/urandom > "$WORK/good/models/model.safetensors"
+# A valid safetensors file (header length, header, one tensor): the scan fails
+# a file its loader would refuse.
+python3 - "$WORK/good/models/model.safetensors" <<'PY'
+import json, os, sys
+h = json.dumps({"w": {"dtype": "F32", "shape": [2048], "data_offsets": [0, 8192]}}).encode()
+open(sys.argv[1], "wb").write(len(h).to_bytes(8, "little") + h + os.urandom(8192))
+PY
 printf 'cos\nsystem\n(S%secho pwned%s\ntR.' "'" "'" > "$WORK/evil/models/model.pkl"
 for v in good evil; do
   printf 'FROM busybox:1.37\nCOPY models /models\nUSER 65532\n' > "$WORK/$v/Dockerfile"
@@ -116,6 +123,9 @@ for ref in "$GOOD" "$EVIL" "$UNSCANNED"; do
 done
 "$BIN/cigua" attest scan "$WORK/good/models" --predicate-only good.pred.json
 "$BIN/cigua" attest scan "$WORK/evil/models" --predicate-only evil.pred.json || true
+passed() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["passed"])' "$1"; }
+[ "$(passed good.pred.json)" = True ] || { echo "FAIL: the scan of the clean model did not pass" >&2; exit 1; }
+[ "$(passed evil.pred.json)" = False ] || { echo "FAIL: the scan of the malicious model passed" >&2; exit 1; }
 for pair in "$GOOD:good" "$EVIL:evil"; do
   ref=${pair%:*}; pred=${pair##*:}
   "$COSIGN" attest "${SIGN_FLAGS[@]}" --type https://cigua.dev/attestation/scan/v1 --predicate "$pred.pred.json" "$ref" >/dev/null 2>&1
@@ -165,8 +175,7 @@ sleep 5
 
 log "admission checks"
 in_cluster() { echo "${1/localhost:${REG_PORT}/${REG_NAME}:5000}"; }
-fail=0
-check() { # name ref expect(allow|deny)
+expect_admission() { # name ref expect(allow|deny)
   local out rc
   set +e
   out=$(kubectl -n models run "$1" --image="$(in_cluster "$2")" --restart=Never --command -- sleep 3600 2>&1)
@@ -184,13 +193,14 @@ check() { # name ref expect(allow|deny)
 # attestations do not: pkg/image/verifiers/ivpol/cosign/verifier.go@v1.20.0).
 # With TLOG=1 (keyless/Rekor signing configured) the positive path must allow.
 if [ "${TLOG:-0}" = 1 ]; then
-  check signed-scanned "$GOOD" allow
+  expect_admission signed-scanned "$GOOD" allow
 else
   echo "  NOTE signed-scanned: positive path needs Rekor entries (Kyverno 1.20); run with TLOG=1 and a Rekor-backed signer"
+  echo "  NOTE failed-scan: denied because its attestation has no Rekor entry, not for the failed result in it"
 fi
-check unsigned         "$UNSIGNED"  deny
-check signed-unscanned "$UNSCANNED" deny
-check failed-scan      "$EVIL"      deny
+expect_admission unsigned         "$UNSIGNED"  deny
+expect_admission signed-unscanned "$UNSCANNED" deny
+expect_admission failed-scan      "$EVIL"      deny
 
 if [ $fail -ne 0 ]; then
   echo; echo "operator log:"; tail -20 "$WORK/operator.log"

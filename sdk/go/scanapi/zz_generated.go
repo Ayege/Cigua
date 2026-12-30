@@ -69,6 +69,8 @@ type Approval struct {
 	Created   time.Time      `json:"created"`
 	ExpiresAt time.Time      `json:"expires_at"`
 	Decided   *time.Time     `json:"decided,omitempty"`
+	// The person the approver key named as deciding (see DecisionRequest). Absent when none was named.
+	DecidedBy string `json:"decided_by,omitempty"`
 	// The session the call was made in; the approval covers the call in that session only. Absent for a call without a session.
 	Session string `json:"session,omitempty"`
 }
@@ -115,6 +117,8 @@ func (e Collection) Valid() bool {
 }
 
 type DecisionRequest struct {
+	// The person who made the decision through this approver key, such as a console user. Recorded beside the approver on the key holder's word; control characters are replaced and a long value is cut.
+	DecidedBy string `json:"decided_by,omitempty"`
 	// Why. Required to deny; it is kept in the audit record.
 	Reason string `json:"reason,omitempty"`
 }
@@ -143,6 +147,8 @@ type DeploymentStatus struct {
 	ResponseInspection bool `json:"response_inspection"`
 	// Upstream credential injection through the broker (`-broker`).
 	BrokerEnabled bool `json:"broker_enabled"`
+	// An approval decision records `decided_by`. A guard that leaves it out ignores that field.
+	ApprovalDecidedBy bool `json:"approval_decided_by,omitempty"`
 }
 
 type Detection struct {
@@ -393,6 +399,8 @@ type MessageRequest struct {
 	// The request path of the message, used to detect its format.
 	Path string `json:"path,omitempty"`
 	Peer string `json:"peer,omitempty"`
+	// Says that the prompt of a request holds text the user did not write: `untrusted`, or `unknown` when it may. Any other value counts as `unknown`; it never raises the trust. Through a gateway, header `X-Cigua-Prompt-Origin` says the same (ADR-0088).
+	PromptOrigin string `json:"prompt_origin,omitempty"`
 	// The route whose SecurityProfile and GatewayPolicy apply. On a route that carries only MCP or only A2A, a JSON-RPC message is read as that protocol, a response scanned on its own too.
 	Route string `json:"route,omitempty"`
 	// Counts only under the AgentPolicy's `sessionSource: client` (see Sessions above).
@@ -524,11 +532,11 @@ type Removed struct {
 type ScanRequest struct {
 	// The text to inspect.
 	Content string `json:"content"`
-	// Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself. At most 131072 bytes, names and values together (400 otherwise): every detector call carries them.
+	// Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text and `provenance: unknown` a prompt that may hold some, such as a formatted template: a prompt injection in it counts as one in untrusted content (ADR-0088). The guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself. At most 131072 bytes, names and values together (400 otherwise): every detector call carries them.
 	Attributes map[string]string `json:"attributes,omitempty"`
-	// Default PROMPT. Any other value than the four is refused with 400.
+	// Any other value than the four is refused with 400. PROMPT says that the user wrote the text. Without a direction the text is inspected as a prompt of unknown origin, as with `provenance: unknown`.
 	Direction Direction `json:"direction,omitempty"`
-	// Source text a response is checked against.
+	// Source text a response is checked against. One detector call carries at most its first 64 KiB.
 	GroundingContext string `json:"grounding_context,omitempty"`
 	// The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072).
 	Parts []string `json:"parts,omitempty"`
@@ -608,6 +616,8 @@ type Verdict struct {
 	// The text to use instead, on a redact verdict.
 	Redacted  string `json:"redacted,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
+	// Set on the verdict of an image, audio clip or file that nothing could inspect (no extractor, a type none reads, over the budget, a failed extraction): the profile's multimodal policy decided, not a detector.
+	Uninspected bool `json:"uninspected,omitempty"`
 }
 
 // checkVerdict refuses a reply that is not a verdict.

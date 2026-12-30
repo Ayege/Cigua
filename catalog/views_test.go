@@ -3,6 +3,10 @@ package catalog
 import (
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/ayege/cigua/core/app"
+	"github.com/ayege/cigua/core/domain"
 )
 
 // Every shipped view parses against its registry and names real columns.
@@ -17,6 +21,34 @@ func TestViewsAreValid(t *testing.T) {
 	}
 	if _, err := ParseViews([]byte("views:\n  - {name: a, collection: other, query: x}\n")); err == nil {
 		t.Fatal("a bad collection is refused")
+	}
+}
+
+// The a2a-delegated view finds the delegated uses of the last week and no
+// other decision.
+func TestA2ADelegatedView(t *testing.T) {
+	v, ok := View("a2a-delegated")
+	if !ok || v.Collection != "decisions" {
+		t.Fatalf("view %+v, %v", v, ok)
+	}
+	now := time.Now()
+	q, err := app.DecisionFields().Parse(v.Query, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		kind domain.DecisionKind
+		age  time.Duration
+		want bool
+	}{
+		{domain.KindA2ADelegated, time.Hour, true},
+		{domain.KindA2ADelegated, 8 * 24 * time.Hour, false},
+		{domain.KindToolCall, time.Hour, false},
+	} {
+		e := domain.DecisionEvent{Kind: tc.kind, Time: now.Add(-tc.age), A2ADelegatedBy: "supervisors"}
+		if got := app.DecisionFields().Match(q, e); got != tc.want {
+			t.Errorf("%s, %s old: %v, want %v", tc.kind, tc.age, got, tc.want)
+		}
 	}
 }
 

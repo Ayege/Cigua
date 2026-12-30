@@ -18,7 +18,7 @@ CIGUA_SIEM_AUTHORIZATION="Bearer $TOKEN" otelcol-contrib --config base.yaml --co
 # then point Cigua's sink at the collector, with the header from a Secret
 # and the collector's CA from a ConfigMap:
 kubectl -n cigua-system create secret generic cigua-siem --from-literal=authorization="Bearer $TOKEN"
-helm upgrade cigua deploy/helm/cigua --set guard.sink=https://cigua-siem.cigua-system.svc:8088/events \
+helm upgrade cigua deploy/helm/cigua --reuse-values --set guard.sink=https://cigua-siem.cigua-system.svc:8088/events \
   --set guard.sinkHeaders.Authorization.secret=cigua-siem --set guard.sinkHeaders.Authorization.key=authorization \
   --set guard.sinkCA.configMap=cigua-siem-ca
 ```
@@ -33,7 +33,10 @@ still work but put the token in the Helm values; the [SIEM README](https://githu
 says how to move them. Events wait on disk until the SIEM has taken them
 (`file_storage` in `CIGUA_SIEM_QUEUE_DIR`: mount a volume that outlives the
 pod) and failed exports are retried, so a SIEM outage or a collector restart
-loses nothing. `secops.yaml` and `sentinel.yaml` queue on disk but have no
+loses nothing. `datadog.yaml` and `sentinel.yaml` are weaker: their exporters
+take events off the disk and hold them in memory until they are sent, so a
+collector that stops during an outage of Datadog or Application Insights loses
+them. `secops.yaml` and `sentinel.yaml` queue on disk but have no
 exporter retry setting: their clients retry on their own.
 
 `tls.yaml` serves the receiver over TLS, so the header and the findings do
@@ -64,7 +67,9 @@ which Secrets the collector needs and the guard's egress rule.
 Each log record's body is the CloudEvent JSON with the OCSF finding in
 `data`, so SIEM parsers read OCSF fields directly. `hack/e2e/siem.sh` checks
 that one finding reaches the Splunk, Elastic and Datadog intake APIs (fakes)
-over TLS; CI runs it whenever these files change. `hack/e2e/siem-k8s.sh`
+over TLS, and that an outage of the three loses nothing, for Splunk and
+Elastic also when the collector is killed during it; CI runs it whenever these
+files change. `hack/e2e/siem-k8s.sh`
 runs the Kubernetes manifest on kind.
 
 The collector has no exporter for the Azure Logs Ingestion API and cannot
@@ -74,13 +79,15 @@ have:
   but lands in the built-in `OTelLogs` table. `sentinel-eventhub.yaml`
   reaches a custom table through an event hub.
 - **Security Lake.** Amazon Data Firehose converts to Parquet with a Glue
-  table that lists the OCSF Detection Finding fields Cigua emits. Security
-  Lake documents OCSF 1.3 and earlier for custom sources, and Cigua emits
-  1.8.0: validate a sample first.
+  table. Security Lake takes OCSF 1.3 and earlier from custom sources, so
+  `securitylake-firehose.yaml` writes Cigua's 1.8.0 findings down to 1.3 for
+  this destination only.
 
 The Azure and AWS templates are in `deploy/otel/siem/azure/` and `aws/`.
-They and these pipelines have been checked statically
-(`SIEM_STATIC_ONLY=1 hack/e2e/siem.sh`), not run (backlog B30, B32).
+`hack/e2e/siem.sh` runs the collector's `validate` on each of these pipelines
+and checks the Security Lake records against OCSF 1.3 with a fake CloudWatch
+Logs. Nothing has been sent to Azure or AWS and no template has been deployed
+(backlog B30, B32).
 
 The supported dashboard is Grafana (`deploy/grafana/cigua-dashboard.json`).
 `examples/perses/` has the same panels as a Perses dashboard. It is an
@@ -247,7 +254,7 @@ result sent as a plain PROMPT is not recorded.
 | LangChain / LangGraph | `CiguaCallbackHandler(cigua)` | chat model calls sent whole (images, audio and files too), prompts, tool calls and replies; callbacks cannot rewrite text, so a redact verdict blocks |
 | OpenAI Agents SDK | `cigua_input_guardrail`, `cigua_output_guardrail`, `cigua_tool_guardrails` (openai-agents 0.3.3 or later) | a block or redact verdict trips an agent guardrail (guardrails cannot rewrite text); the input is sent whole, so images and files are inspected. The tool guardrails ask the AgentPolicy before a function tool runs (a denial becomes the result the model reads) and inspect its output as TOOL_RESULT (the model reads the redacted output or a notice). Hosted tools, handoffs and `Agent.as_tool` do not run tool guardrails |
 | LiteLLM proxy | `cigua_sdk.integrations.litellm_guardrail.CiguaGuardrail` | each call and reply is sent whole (`/v1/scan/message`): text, images, audio, files and the tool calls of a reply, each call decided by the AgentPolicy of the guardrail's `agent` (without one, a guard with AgentPolicies blocks replies that call a tool). `pre_call` and `post_call` redact in place; a reply goes with its request's system prompt and model, for the prompt-leak rule and CG-AG-009. A streamed reply is held until it ends and inspected whole before the first chunk is sent; one the guard does not pass, or longer than `max_stream_bytes` (4 MiB), fails and sends nothing. The guardrail never windows a stream itself: windowed release is the profile's choice, so for windowed streams send LiteLLM's upstream calls through the gateway (ADR-0031 amendment, B319). A block raises LiteLLM's `GuardrailRaisedException` (400, logged as an intervention); no verdict stays a guardrail failure (500) |
-| Claude Agent SDK | `cigua_hooks(cigua)`, `guarded_prompts(cigua, messages)` for a streamed prompt | `UserPromptSubmit` (blocks, also on a redact verdict), `PreToolUse` (deny), `PostToolUse` (every string of the tool output is inspected; the strings the guard blocks or redacts are replaced in the tool's own output shape; every string but the constants the shape depends on, a short `type`, `mode`, `status` or `kind`, is withheld and the run stopped when none can be singled out or there is no verdict). The hooks fail closed themselves; register them with `on_failure="block"` as well, so a hook that fails for another reason blocks |
+| Claude Agent SDK | `cigua_hooks(cigua)`, `guarded_prompts(cigua, messages)` for a streamed prompt | `UserPromptSubmit` (blocks, also on a redact verdict), `PreToolUse` (deny), `PostToolUse` (images, PDFs and audio in the tool output are inspected as media, and one the guard inspects and does not pass, a redact verdict included, gives way to a short text saying it was withheld; one it cannot inspect passes with a warning unless `cigua_hooks(cigua, uninspected_media="withhold")`; every other string of the output is inspected; the strings the guard blocks or redacts are replaced in the tool's own output shape; every string but the constants the shape depends on, a short `type`, `mode`, `status` or `kind` and a few tools' own words such as `ExitWorktree`'s `action` or `LSP`'s `operation`, is withheld and the run stopped when none can be singled out or there is no verdict), `PostToolUseFailure` with `PostToolBatch` (the error text of a failed call is inspected as a tool result, and one that does not pass stops the run before the model reads it; Claude Code cannot replace it, so it stays in the transcript; a late background report is inspected as untrusted content). **With no extractor plugin, the default install, every image and PDF a tool reads passes unread, so an injection hidden in one is not seen**; `uninspected_media="withhold"` withholds them. Not covered: a background task's report that arrives while the turn is still running (one that arrives later is a prompt, inspected by `UserPromptSubmit`) and a skill's instructions; a gateway in front of the model API reads those requests. The hooks fail closed themselves; register them with `on_failure="block"` as well, so a hook that fails for another reason blocks |
 | LlamaIndex | `cigua_sdk.integrations.llamaindex`: `CiguaCallbackHandler`, `guard_tools`, `CiguaQueryEngine` | LLM messages sent whole (image, audio, video and document blocks too), prompts and replies (a redact verdict blocks), tool calls and outputs (wrapper), queries and answers (engine wrapper). The instrumentation API cannot block, so it has no hook |
 | Google ADK | `LlmAgent(..., **cigua_callbacks(cigua))` (`google_adk`) | the four model and tool callbacks; a model request and its reply are sent whole as a Gemini request and response (inline images, audio and files too); redacts in place and answers in place of what it blocks; a streamed reply's partials are held until ADK's aggregated reply passed |
 | Semantic Kernel | `add_cigua_filters(kernel, cigua)` (`semantic_kernel`) | rendered prompts (a chat prompt whole, with its roles and images), function results, model-chosen function calls; a streamed result (`kernel.invoke_stream`) is held until it ends and inspected whole before its first chunk is yielded, a reply's redacted text going into its first chunk (B33). `guard_chat_service(cigua, service)` guards every model call of a chat or text service, with or without a kernel function (`ChatCompletionAgent.invoke`/`invoke_stream`, direct `get_chat_message_contents`/`get_streaming_chat_message_contents`, each round of the function-calling loop): the history is sent whole and the reply is inspected as a chat completion, both redacted in place; a stream is held until the model's stream ends and nothing is yielded before the whole reply passed (B548). Its function calls are still the kernel's auto filter's to decide: a call that would run them (function calling on, functions in the kernel) on a kernel without the filters raises `CiguaBlocked` before the model is asked. A redacted reply drops the provider's own copy (`inner_content`). Agents that hold their own client (`OpenAIAssistantAgent`, `OpenAIResponsesAgent`, `AzureAIAgent`, `BedrockAgent`) call no chat service: use the gateway |
@@ -293,9 +300,13 @@ The hooks hold no logic of their own and import no framework; `sdk/python/tests`
 runs them against stand-ins. `hack/e2e/sdk-frameworks.sh` (nightly) runs
 `sdk/python/tests-frameworks` against the real packages, each at the version its
 module names, with the tests' fake guard: a real Claude Code run (claude-agent-sdk
-0.2.190, its bundled CLI 2.1.337) against a fake Messages API, where a withheld
-output replaces the original in the transcript, `continue_: False` stops the run,
-a denied call does not run and a blocked prompt never reaches the model; LiteLLM
+0.2.190, its bundled CLI 2.1.337) against a fake Messages API, where the
+withheld or redacted output of each built-in tool that runs offline replaces the
+original in the transcript, `continue_: False` stops the run, a background task's
+report that arrives after the turn is inspected as a prompt, a failed call's
+error that does not pass stops the run, an image or PDF that does not pass is
+withheld (one nothing can inspect passes unless the setting withholds it), a denied call does not run and a blocked prompt never reaches the
+model; LiteLLM
 1.112.3's own `CustomGuardrail`, responses and streams; and the message classes
 of langchain-core 1.9.2, llama-index-core 0.14.26, autogen-core 0.7.5, google-adk
 2.16.0 and crewai 1.15.49, media included; and a real AG2 1.4.1 `Agent` with the
@@ -396,7 +407,7 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   spec), in the request body only. The POST is never redirected, and a
   registry that asks for Basic gets no identity token (B545).
 - OCI layers: a tar layer (a container image such as a KServe modelcar, a
-  KitOps ModelKit, a ModelPack artifact; uncompressed or gzip) is unpacked
+  KitOps ModelKit, a ModelPack artifact; uncompressed, gzip or zstd) is unpacked
   into one tree, so the scanners see the files it holds. A raw KitOps or
   ModelPack layer is written under its `org.cncf.model.filepath`, an ORAS
   file under its title, and any other layer as `blobs/sha256/HEX`. Each
@@ -411,8 +422,11 @@ cigua scan oci://harbor.example.com/models/fraud:v1
   file removed (B544). A file goes only by the exact name it was written
   under, so on a file system that ignores case (macOS, Windows) `.wh.A`
   leaves the file `a`, as the image does. KitOps, ModelPack and ORAS layers are extracted, not
-  applied, so there a `.wh.` name is an ordinary file and is scanned. zstd
-  and encrypted layers are refused.
+  applied, so there a `.wh.` name is an ordinary file and is scanned. A layer's
+  media type must match its bytes, and an encrypted layer or one in another
+  compression is refused. A zstd frame that needs a window of more than
+  128 MiB (`zstd --long=28` and up) or a dictionary is refused too
+  ([ADR-0084](adr/0084-zstd-layers-decode-only.md)).
 - Limits: `CIGUA_FETCH_MAX_BYTES` (default 20 GiB), `CIGUA_FETCH_MAX_FILES`
   (2000), `CIGUA_FETCH_TIMEOUT` (30m). A fetch that reaches a limit fails.
 - Only https. Credentials are dropped when a redirect changes host. A
@@ -475,18 +489,28 @@ systems run the same `cigua ci`:
 
 In the SARIF `cigua ci` writes, each result's `level` is `error` for high
 and critical, `warning` for medium and `note` for low and info, and its
-`severity` property is Cigua's own. Each rule carries GitHub's
-`security-severity` for the detection's catalog severity: 9.5 critical,
-8.0 high, 5.5 medium, 3.0 low. Info gets none, because GitHub reads any
-score of 3.9 or less as low; its results show as notes (B491). Each
-result carries the same value for its own finding's severity, and an info
-finding under a rule that has a score gets 0.0 (B540), for SARIF readers
-that take a result's value before its rule's (`cigua` reads its own SARIF
-back that way). GitHub documents `security-severity` on rules only
+`severity` property is Cigua's own. GitHub documents its
+`security-severity` on rules only
 ([SARIF support for code scanning](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning),
-read 2026-12-18), so in GitHub a finding with a severity of its own
-(CG-EXT-001 from Kubescape or a SARIF import) may still be ranked at the
-catalog default; its `level` and `severity` property are its own.
+read 2026-12-18), and ranks an alert by it: 9.5 critical, 8.0 high, 5.5
+medium, 3.0 low. Info gets none, because GitHub reads any score of 3.9 or
+less as low; its results show as notes.
+
+A finding at its detection's catalog severity is under the rule named by the
+detection id. A finding with another severity (an imported finding keeps its
+tool's, and a scanner raises or lowers some) is under a rule of its own,
+named by the id and the severity (`CG-EXT-001.critical`), whose
+`properties.detection` is the detection id, so GitHub ranks it by its own
+severity. **Alert identity:** code scanning takes another rule id for another
+alert. Alerts of catalog-severity findings are unchanged; a finding of
+another severity shows once as a new alert after upgrading (the old one
+closes as fixed, and its dismissal does not carry over), and again whenever
+its severity changes. Baselines, exceptions and `partialFingerprints` name
+the detection id and are unchanged.
+
+Each result also carries the `security-severity` of its own finding, for
+SARIF readers that take a result's value before its rule's; an info finding
+of a detection that has a score gets 0.0.
 
 The release image is distroless (no shell), so the shell-based systems
 install a pinned release with `actions/install-cigua.sh`. It requires both
@@ -525,7 +549,8 @@ cigua import sarif --fail-on high tool.sarif                 # exit 1 at high or
   called Cigua: a log is unsigned and the name comes from the same file, so
   no id it claims is kept (B617). `--trust-ids` (off by default) keeps today's
   mapping instead: the first catalog id among the rule id and the tags of
-  the rule and the result, so Cigua's own SARIF round-trips. It **trusts the
+  the rule and the result, so Cigua's own SARIF round-trips (a rule for one
+  severity of a detection reads back as the detection id). It **trusts the
   file**: use it only for a log you wrote or fetched from a source you
   verified, since any tool can then raise an alert, a SIEM rule or a code
   scanning rule keyed on a Cigua detection id.
@@ -588,9 +613,23 @@ the model, and no backend reports injection in system instructions (nor
 Bedrock a denied topic), while third-party text in a system message is
 still checked
 ([what each backend checks](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#what-each-backend-checks)).
+**Text in a language a check does not support is reported as not checked**,
+and the route's failure mode applies: a Bedrock guardrail on the classic tier
+reads English, French and Spanish, Azure's Prompt Shields English. The
+language is told offline and approximately. Set `CIGUA_BEDROCK_TIER=standard`
+for a guardrail on that tier, `CIGUA_<backend>_LANGUAGES` for a list of your
+own (`CIGUA_BEDROCK_LANGUAGES`, `CIGUA_AZURE_CONTENT_SAFETY_LANGUAGES`,
+`CIGUA_MODEL_ARMOR_LANGUAGES`, `CIGUA_OPENAI_MODERATION_LANGUAGES`),
+`CIGUA_CLOUD_GUARDRAILS_LANGUAGE_GAPS=warn` or `off` to report such text as
+checked, and `CIGUA_CLOUD_GUARDRAILS_UNIDENTIFIED` for text that shows no
+language
+([languages, sources and limits](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md#languages)).
 Each backend gets the text in overlapping chunks of at most 10,000
 characters (5,000 for Bedrock with a grounding source); text that needs
-more than 16 chunks fails the backend without a call. Model Armor's URL
+more than 16 chunks fails the backend without a call. With a grounding
+source, Bedrock also gets the request's last user message as the `query`
+its relevance filter judges the reply against, its first 1,000 characters
+(checked against the plugin's fake, not on a live account). Model Armor's URL
 filter reads the first 256 URLs of a request, so a chunk with more is sent
 again in parts of at most 256 URLs; past 16 requests CG-URL-001 alone is
 reported as not checked (B351).
@@ -606,4 +645,6 @@ Cloud round trips often exceed the 200 ms default: raise `detectorTimeoutMs`
 on routes that use this plugin. Details, including rate limits (one circuit
 per quota) and shutdown (`-drain-delay`, `-grace`):
 [`plugins/cloud-guardrails`](https://github.com/Ayege/Cigua/blob/main/plugins/cloud-guardrails/README.md).
-There is no scorecard yet (needs accounts; backlog B34).
+Bench has scorecards of one Bedrock guardrail configuration
+([report](https://github.com/Ayege/Cigua/blob/main/bench/reports/2026-12-29-bedrock-guardrail.md));
+Azure, Model Armor and OpenAI have none (needs accounts; backlog B34).

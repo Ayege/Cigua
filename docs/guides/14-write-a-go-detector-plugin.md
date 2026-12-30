@@ -12,6 +12,8 @@ numbers (IBANs). It reports one only when its check digits are valid, so
 look-alike strings don't fire. It also finds e-mail addresses, which every
 plugin that claims the same catalog id must catch.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 30 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start),
@@ -36,7 +38,7 @@ calls:
 - `Describe` returns a `PluginDescriptor`: name, version, kind and the
   catalog ids the plugin may report.
 - `Detect` receives a `DetectRequest` (the content as bytes, its direction,
-  protocol and attributes) and returns a `DetectResponse` with zero or more
+  protocol and attributes, and on a response the question it answers) and returns a `DetectResponse` with zero or more
   detections.
 
 Go plugins import the stubs that `make proto` generates into
@@ -311,13 +313,18 @@ Start a stand-in LLM and the guard in the background:
 ```sh
 ./bin/mockllm -listen 127.0.0.1:18772 >/dev/null 2>&1 &
 ./bin/cigua guard --local --listen 127.0.0.1:18771 --upstream http://127.0.0.1:18772 \
-  --config /tmp/cigua-go-plugin/config --plugins /tmp/cigua-go-plugin/plugins.yaml --profile pii &
+  --config /tmp/cigua-go-plugin/config --plugins /tmp/cigua-go-plugin/plugins.yaml --profile pii \
+  --allow-no-agent-policy &
 ```
+
+The folder holds no `AgentPolicy`, so the guard inspects content and decides no
+tool call; `--allow-no-agent-policy` says that this is meant (without it the
+guard does not start). [Secure an AI agent](04-secure-an-agent.md) adds one.
 
 You should see five detectors: the four built-in rules and yours.
 
 ```text
-cigua local guard on http://127.0.0.1:18771 -> http://127.0.0.1:18772 (5 detector(s))
+cigua local guard on http://127.0.0.1:18771 -> http://127.0.0.1:18772 (6 detector(s))
 point your assistant at it, e.g. OPENAI_BASE_URL=http://127.0.0.1:18771/v1
 ```
 

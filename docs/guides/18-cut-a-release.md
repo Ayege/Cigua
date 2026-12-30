@@ -275,9 +275,9 @@ These are open, and the first release should settle them:
   QEMU step were written without being able to run GitHub Actions: their
   scripts are tested (`make actions-test`), the workflow's YAML is read, not
   run. Run the dry run first.
-- `make e2e-install` was written on a machine whose Docker daemon was down,
-  so it has not run yet: run it once before the dry run, and record the result
-  in the backlog item "A clean-machine install test".
+- `make e2e-install` passed on 2026-12-29 (Debian and Alpine containers).
+  `hack/e2e/clean-install.sh`, which installs a published release, has not run:
+  it needs the first tag and a public repository.
 - Signing, the attestations, the push and the PyPI upload have no dry run;
   they run only on a pushed tag.
 - Only the eight images above are published. The other plugin images are

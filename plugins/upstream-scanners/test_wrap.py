@@ -5,7 +5,10 @@ import contextlib
 import io
 import json
 import os
+import random
+import re
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -26,6 +29,27 @@ def setUpModule():
 
 def tearDownModule():
     shutil.rmtree(TARGET, ignore_errors=True)
+
+
+def npy(descr: str, data: bytes) -> bytes:
+    """A version 1.0 .npy file of one element; the data of an object array
+    ("|O") is a pickle."""
+    header = f"{{'descr': '{descr}', 'fortran_order': False, 'shape': (1,), }}".encode().ljust(117) + b"\n"
+    return b"\x93NUMPY\x01\x00v\x00" + header + data
+
+
+EVIL_PICKLE = b"cos\nsystem\n(S'echo hi'\ntR."  # scanned, never loaded
+
+
+def tree(test: unittest.TestCase, files: dict[str, bytes]) -> str:
+    d = tempfile.mkdtemp()
+    test.addCleanup(shutil.rmtree, d, True)
+    for name, data in files.items():
+        p = os.path.join(d, name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f:
+            f.write(data)
+    return d
 
 
 def modelscan_report(issues=(), errors=(), skipped=(), show_skipped=True):
@@ -51,7 +75,8 @@ class WrapTest(unittest.TestCase):
                 if report is not None and flag in args:
                     with open(args[args.index(flag) + 1], "w") as f:
                         json.dump(report, f)
-            return subprocess.CompletedProcess(args, returncode, stdout=stdout, stderr="boom")
+            code = returncode(args) if callable(returncode) else returncode
+            return subprocess.CompletedProcess(args, code, stdout=stdout, stderr="boom")
 
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(wrap.subprocess, "run", fake_run), \
@@ -108,6 +133,8 @@ class ModelscanTest(WrapTest):
         # 3: no file modelscan supports. Its skips and errors carry the verdict.
         _, findings, _ = self.run_tool("modelscan", returncode=3, report=modelscan_report())
         self.assertEqual([f["severity"] for f in findings], ["info"])
+        # Marked as a note of what was not read, so Bench does not count it.
+        self.assertIn("not_scanned", findings[0]["attributes"])
 
     def test_report_without_skipped_list_fails_closed(self):
         _, findings, _ = self.run_tool("modelscan", report=modelscan_report(show_skipped=False))
@@ -143,6 +170,22 @@ class PicklescanTest(WrapTest):
     def test_scan_error_is_a_scanner_failure(self):
         rc, _, _ = self.run_tool("picklescan", returncode=2)
         self.assertEqual(rc, 1)
+
+    def test_files_the_directory_walk_skips_are_scanned_alone(self):
+        # picklescan 1.0.5 walks a directory by the extension as written and
+        # leaves .npy out: both would be passed over without a word.
+        d = tree(self, {"a.npy": b"x", "sub/b.PKL": b"x", "c.pkl": b"x", "d.PT": b"x", "readme.md": b"x"})
+        _, _, calls = self.run_tool("picklescan", target=d)
+        self.assertEqual(calls[0][-1], d)
+        self.assertEqual(sorted(os.path.relpath(c[-1], d) for c in calls[1:]), ["a.npy", "d.PT", "sub/b.PKL"])
+        self.assertTrue(all("--strict" in c for c in calls))
+
+    def test_a_file_that_cannot_be_scanned_alone_is_not_scanned(self):
+        d = tree(self, {"a.npy": b"x"})
+        rc, findings, _ = self.run_tool("picklescan", returncode=lambda args: 2 if args[-1].endswith(".npy") else 0,
+                                        target=d)
+        self.assertEqual(rc, 0)
+        self.assertEqual([f["location"] for f in self.not_scanned(findings)], [os.path.join(d, "a.npy")])
 
     def write(self, name, data):
         p = os.path.join(TARGET, name)
@@ -192,6 +235,84 @@ class PicklescanTest(WrapTest):
         _, findings, _ = self.run_tool("picklescan", stdout=stdout)
         self.assertEqual([f["location"] for f in self.not_scanned(findings)], [hexint])
         self.assertEqual([f["attributes"]["count"] for f in findings if f["severity"] == "info"], ["1"])
+
+
+def modelaudit_issue(severity, location="", message="m"):
+    return {"severity": severity, "message": message, "location": location}
+
+
+class ModelauditTest(WrapTest):
+    """ModelAudit 0.3.3 (`modelaudit scan --help`): exit 0 no warning or
+    critical finding, 1 such a finding, 2 a scan error or an incomplete or
+    empty scan."""
+
+    def test_scans_statically_and_stays_home(self):
+        _, _, calls = self.run_tool("modelaudit", report={"issues": []})
+        self.assertEqual(calls[0][:6], ["modelaudit", "scan", "--no-cache", "--no-triage", "-f", "json"])
+        env = self.run_kwargs["env"]
+        self.assertEqual((env["PROMPTFOO_DISABLE_TELEMETRY"], env["NO_ANALYTICS"]), ("1", "1"))
+        # Not the caller's directory: ModelAudit reads a configuration there.
+        self.assertNotEqual(os.path.realpath(self.run_kwargs["cwd"]), os.path.realpath(os.getcwd()))
+
+    def test_a_target_is_never_a_remote_name_or_a_flag(self):
+        # ModelAudit downloads hf://, s3:// and models:/ targets.
+        for target in ("hf://org/model", "--triage", "models:/m/1"):
+            _, _, calls = self.run_tool("modelaudit", report={"issues": []}, target=target)
+            self.assertEqual(calls[0][-1], os.path.abspath(target))
+
+    def test_warnings_and_criticals_are_findings(self):
+        # Bench counts a finding whatever its severity, so what ModelAudit
+        # does not fail on (info, debug) is left out.
+        issues = [modelaudit_issue("critical", "/m/a.pkl (pos 4)"), modelaudit_issue("warning", "/m/b.pkl"),
+                  modelaudit_issue("info", "/m/c"), modelaudit_issue("debug", "/m/d")]
+        rc, findings, _ = self.run_tool("modelaudit", returncode=1, report={"issues": issues})
+        self.assertEqual(rc, 0)
+        self.assertEqual([(f["severity"], f["location"]) for f in findings],
+                         [("critical", "/m/a.pkl (pos 4)"), ("high", "/m/b.pkl")])
+        self.assertEqual({f["detection_id"] for f in findings}, {"CG-SC-001"})
+        self.assertEqual({f["attributes"]["upstream"] for f in findings}, {"modelaudit"})
+
+    def test_a_scan_that_did_not_finish_is_not_clean(self):
+        for code in (2, 70, -9):
+            report = {"issues": [modelaudit_issue("info", "/m/a", "Tensor data does not cover entire file")]}
+            _, findings, _ = self.run_tool("modelaudit", returncode=code, report=report)
+            self.assertEqual(len(self.not_scanned(findings)), 1, code)
+
+    def test_exit_1_without_a_finding_it_names_is_not_clean(self):
+        report = {"issues": [modelaudit_issue("info")]}
+        _, findings, _ = self.run_tool("modelaudit", returncode=1, report=report)
+        self.assertEqual(len(self.not_scanned(findings)), 1)
+
+    def test_an_unknown_severity_is_a_finding(self):
+        _, findings, _ = self.run_tool("modelaudit", returncode=1,
+                                       report={"issues": [modelaudit_issue("catastrophic", "/m/a")]})
+        self.assertEqual([f["severity"] for f in findings], ["high"])
+
+    def test_a_report_it_cannot_read_is_an_error(self):
+        for report in (None, [], {}, {"issues": "none"}, {"issues": ["x"]}):
+            rc, findings, _ = self.run_tool("modelaudit", report=report)
+            self.assertEqual((rc, findings), (1, []), report)
+
+
+@unittest.skipUnless(shutil.which("modelaudit"), "modelaudit is not installed (it is compared with Bench, not shipped)")
+class RealModelauditTest(unittest.TestCase):
+    """Runs ModelAudit for real, where a Bench comparison installed it."""
+
+    def test_real_output(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        files = {"evil.pkl": b"cos\nsystem\n(S'echo hi'\ntR.",  # scanned, never loaded
+                 "fine.pkl": b"\x80\x02}q\x00."}
+        for name, data in files.items():
+            with open(os.path.join(d, name), "wb") as f:
+                f.write(data)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = wrap.modelaudit(d)
+        self.assertEqual(rc, 0)
+        findings = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+        self.assertTrue(findings)
+        self.assertEqual({"evil.pkl"}, {os.path.basename(f["location"]).split(" ")[0] for f in findings})
 
 
 def betterleaks_report():
@@ -330,6 +451,117 @@ class RealPicklescanTest(unittest.TestCase):
                                ("bad.pt", "archive/data.pkl"): "high"})
         info = [f for f in findings if f["location"] == d]
         self.assertEqual([(f["severity"], f["attributes"]["count"]) for f in info], [("info", "1")])
+
+
+    def test_numpy_arrays_and_upper_case_names(self):
+        d = tree(self, {"objects.npy": npy("|O", EVIL_PICKLE), "numbers.npy": npy("<f4", bytes(4)),
+                        "sub/EVIL.PKL": EVIL_PICKLE})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = wrap.picklescan(d)
+        self.assertEqual(rc, 0)
+        findings = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+        self.assertEqual(sorted((os.path.relpath(f["location"], d), f["severity"]) for f in findings),
+                         [("objects.npy", "critical"), ("sub/EVIL.PKL", "critical")])
+
+
+@unittest.skipUnless(shutil.which("modelscan"), "modelscan is not installed (the nightly Bench installs it)")
+class RealModelscanTest(unittest.TestCase):
+    def test_numpy_arrays_are_read(self):
+        d = tree(self, {"objects.npy": npy("|O", EVIL_PICKLE), "numbers.npy": npy("<f4", bytes(4))})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = wrap.modelscan(d)
+        self.assertEqual(rc, 0)
+        findings = [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+        self.assertEqual([(os.path.basename(f["location"]), f["severity"]) for f in findings if f["severity"] != "info"],
+                         [("objects.npy", "critical")])
+
+
+class RequirementsTest(unittest.TestCase):
+    """What the images install, read from the hashed requirements."""
+
+    def pinned(self, tool: str, package: str) -> tuple[int, ...]:
+        with open(os.path.join(os.path.dirname(__file__), tool, "requirements.txt")) as f:
+            found = re.findall(rf"^{package}==([0-9.]+)", f.read(), re.MULTILINE)
+        self.assertEqual(len(found), 1, f"{tool} pins {package} {len(found)} times")
+        return tuple(int(n) for n in found[0].split("."))
+
+    def test_modelscan_has_a_numpy_it_can_read_npy_with(self):
+        # modelscan 0.8.8 calls numpy.lib.format._check_version and
+        # ._read_array_header; NumPy 2.3 removed both.
+        self.assertLess(self.pinned("modelscan", "numpy"), (2, 3))
+
+    def test_picklescan_has_numpy(self):
+        # picklescan imports NumPy to read a .npy file and does not require it.
+        self.assertGreaterEqual(self.pinned("picklescan", "numpy"), (2, 0))
+
+
+def fake_github_token(seed: int) -> str:
+    """A token of GitHub's classic shape, made while the test runs, so no file
+    of the repository holds one. The seed keeps a run's result repeatable."""
+    return "gh" + "p_" + "".join(random.Random(seed).choices(string.ascii_letters + string.digits, k=36))
+
+
+@unittest.skipUnless(shutil.which("betterleaks"), "betterleaks is not installed (CI takes it from the pinned image)")
+class RealBetterleaksTest(unittest.TestCase):
+    """Runs the pinned Betterleaks for real, so a release that changes its
+    report or a flag the wrapper relies on fails here rather than passing
+    secrets silently."""
+
+    def test_real_report(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        in_config, allowed = fake_github_token(1), fake_github_token(2)
+        everything = "[extend]\nuseDefault = true\n\n[allowlist]\npaths = ['''.*''']\n"
+        files = {
+            ".mcp.json": '{\n  "mcpServers": {"gh": {"command": "gh-mcp",\n'
+                         f'    "env": {{"GITHUB_TOKEN": "{in_config}"}}}}}}\n}}\n',
+            # The target's own comment and configuration must not hide a secret.
+            "deploy.env": f"GITHUB_TOKEN={allowed} # betterleaks:allow gitleaks:allow\n",
+            ".betterleaks.toml": everything,
+            ".gitleaks.toml": everything,
+            "README.md": "Set GITHUB_TOKEN to a token of your own.\n",
+        }
+        for name, text in files.items():
+            with open(os.path.join(d, name), "w") as f:
+                f.write(text)
+
+        reports, run_report = [], wrap.run_report
+
+        def keep_report(*args, **kw):
+            ran = run_report(*args, **kw)
+            reports.append(json.dumps(ran and ran[1]))
+            return ran
+
+        def scan() -> tuple[str, list[dict]]:
+            out = io.StringIO()
+            with mock.patch.object(wrap, "run_report", keep_report), contextlib.redirect_stdout(out):
+                self.assertEqual(wrap.betterleaks(d), 0)
+            return out.getvalue(), [json.loads(line) for line in out.getvalue().splitlines() if line.strip()]
+
+        text, findings = scan()
+        rules = {(os.path.basename(f["location"]), f["line"], f["attributes"].get("rule")) for f in findings}
+        self.assertLessEqual({(".mcp.json", 3, "github-pat"), ("deploy.env", 1, "github-pat")}, rules)
+        self.assertEqual({r[0] for r in rules}, {".mcp.json", "deploy.env"})
+        for f in findings:
+            self.assertEqual((f["detection_id"], f["severity"]), ("CG-SC-005", "high"))
+        # The description comes from the report, and the value is in neither:
+        # --redact=100 keeps it out of the report itself.
+        self.assertFalse([f for f in findings if f["message"].endswith(": possible secret")])
+        for token in (in_config, allowed):
+            self.assertNotIn(token[4:], text)
+            self.assertNotIn(token[4:], reports[0])
+
+        # An ignore file of the target's still hides what it lists, which the
+        # wrapper says instead of passing the file as clean.
+        with open(os.path.join(d, ".betterleaksignore"), "w") as f:
+            f.write(f"{os.path.join(d, 'deploy.env')}:github-pat:1\n")
+        _, after = scan()
+        hidden = [f for f in after if f["attributes"].get("not_scanned")]
+        self.assertEqual([(os.path.basename(f["location"]), f["attributes"]["count"]) for f in hidden],
+                         [(".betterleaksignore", "1")])
+        self.assertNotIn("deploy.env", {os.path.basename(f["location"]) for f in after})
 
 
 if __name__ == "__main__":

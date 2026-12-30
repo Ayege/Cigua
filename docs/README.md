@@ -59,7 +59,7 @@ groups below are the ones the site menu uses.
 | [security-self-assessment.md](security-self-assessment.md) | CNCF TAG Security self-assessment (draft) |
 | [security-critical-code.md](security-critical-code.md) | Security-critical code map: the files where a bug lets an attack through, with the invariants each must keep and the tests that hold them |
 | [review-checklist.md](review-checklist.md) | Review checklist for pull requests that touch security-critical code |
-| [strategy.md](strategy.md) | Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |
+| [strategy.md](strategy.md) | A snapshot of 2026-12-02, not the current plan and not on the site. Positioning, answers to the hard objections (detection quality, maintenance, standards, maturity rule, competition), beachhead, governance |
 | [brand.md](brand.md) | Name, logo and color system: palette, light and dark tokens, status and severity colors, computed WCAG contrast, terminal and print |
 | [adr/](adr/) | Architecture decision records |
 
@@ -70,6 +70,7 @@ groups below are the ones the site menu uses.
 | [roadmap.md](roadmap.md) | Phases 0–22 with exit criteria and status, the evaluations in preparation and the feature backlog |
 | [expansion-plan.md](expansion-plan.md) | Phases 15–22 beyond parity: gap analysis, strict security baseline SEC-01…SEC-20 (SEC-21…SEC-27 proposed), open-source component register, per-phase work packages |
 | [backlog.md](backlog.md) | Open defects with a severity, context and a next step; the rules for adding and closing a row; open decisions; and rows blocked on a cluster, an account or a Bench run |
+| [detection-strategy.md](detection-strategy.md) | Strategy, nothing in it has been started: how to close the measured detection gaps (malicious skills, model-file false alarms) after the backlog is finished, round by round, with the test data each round needs and the decisions that are the maintainer's |
 | [live-testing-and-training.md](live-testing-and-training.md) | Plan, nothing in it has been run: live tests on real cloud assets, the training cycle of the prompt-injection model, and where Claude, open models and rented GPUs can close the scoreboard's gaps, with phases, costs and caps |
 | [sessions/](sessions/) | The one session record kept, because ADRs and the review checklist cite its findings: the [hardening review of 2026-12-04](sessions/2026-12-04-hardening-review.md) |
 Docs are updated in the same change as the code they describe (see

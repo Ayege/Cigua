@@ -51,7 +51,7 @@ func runDoctor(ctx context.Context, env *cli.Env, args []string) int {
 	fs := cli.Flags(env, "doctor")
 	plugins := fs.String("plugins", "", "plugins `FILE` to check (default: .cigua/plugins.yaml or the built-in scanners)")
 	profile := fs.String("profile", "", "SecurityProfile `FILE` to check (default: the built-in default profile)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	checks := []check{versionCheck(env)}

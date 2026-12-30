@@ -30,6 +30,9 @@ type ScanReport struct {
 	// Judged has one entry per skill that the LLM pass looked at, whether
 	// it rated the skill or not; empty when the pass is off (SkillJudging).
 	Judged []domain.SkillJudgment
+	// Feed says which feed of known malicious skills the skills were compared
+	// with, or that there was none.
+	Feed IndicatorNote
 	// Marks has one entry per finding, in the order of Findings.
 	Marks []Mark
 	// Expired are the exceptions whose day is past, and Unused those that
@@ -69,6 +72,10 @@ type ScanArtifact struct {
 	// a worker scans files it does not hold.
 	Unread  ports.UnreadFiles
 	Formats []domain.ModelFormat
+	// Indicators, when set, compares the skills of a scan of files with the
+	// cached feed of known malicious skills, after the scanners and before the
+	// judge, which does not rate a skill that is a known copy (ADR-0086).
+	Indicators *SkillIndicators
 	// Judging, when set, adds the LLM pass to a scan of files, after the
 	// scanners: a finding for each skill that the judge rates malicious or
 	// suspicious, and one for each skill it could not rate in full. Its
@@ -132,6 +139,17 @@ func (uc *ScanArtifact) Scan(ctx context.Context, p domain.Profile, t ports.Scan
 		for _, f := range fs {
 			files = append(files, f.Resource.Location)
 			rep.Findings = append(rep.Findings, enrichFinding(uc.Catalog, uc.IDs, relocate(f, t), UnreadSource, now))
+		}
+	}
+	if uc.Indicators != nil && isPath {
+		run, err := uc.Indicators.Run(ctx, t, now)
+		if err != nil {
+			rep.FailedScanners[IndicatorCheck] = err.Error()
+		}
+		rep.Feed = run.Note
+		for _, f := range run.Findings {
+			files = append(files, f.Resource.Location)
+			rep.Findings = append(rep.Findings, enrichFinding(uc.Catalog, uc.IDs, relocate(f, t), IndicatorSource, now))
 		}
 	}
 	if uc.Judging != nil && isPath {

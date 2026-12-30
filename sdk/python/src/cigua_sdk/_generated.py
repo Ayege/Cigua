@@ -77,6 +77,8 @@ class _ApprovalRequired(TypedDict):
 
 class Approval(_ApprovalRequired, total=False):
     decided: str
+    # The person the approver key named as deciding (see DecisionRequest). Absent when none was named.
+    decided_by: str
     # The session the call was made in; the approval covers the call in that session only. Absent for a call without a session.
     session: str
 
@@ -86,13 +88,13 @@ class ApprovalList(TypedDict):
 
 
 class DecisionRequest(TypedDict, total=False):
+    # The person who made the decision through this approver key, such as a console user. Recorded beside the approver on the key holder's word; control characters are replaced and a long value is cut.
+    decided_by: str
     # Why. Required to deny; it is kept in the audit record.
     reason: str
 
 
-class DeploymentStatus(TypedDict):
-    """How the guard is deployed (ADR-0074)."""
-
+class _DeploymentStatusRequired(TypedDict):
     # The guard's build version.
     version: str
     extproc: ExtprocStatus
@@ -115,6 +117,13 @@ class DeploymentStatus(TypedDict):
     response_inspection: bool
     # Upstream credential injection through the broker (`-broker`).
     broker_enabled: bool
+
+
+class DeploymentStatus(_DeploymentStatusRequired, total=False):
+    """How the guard is deployed (ADR-0074)."""
+
+    # An approval decision records `decided_by`. A guard that leaves it out ignores that field.
+    approval_decided_by: bool
 
 
 class Detection(TypedDict):
@@ -326,6 +335,8 @@ class MessageRequest(_MessageRequestRequired, total=False):
     # The request path of the message, used to detect its format.
     path: str
     peer: str
+    # Says that the prompt of a request holds text the user did not write: `untrusted`, or `unknown` when it may. Any other value counts as `unknown`; it never raises the trust. Through a gateway, header `X-Cigua-Prompt-Origin` says the same (ADR-0088).
+    prompt_origin: str
     # The route whose SecurityProfile and GatewayPolicy apply. On a route that carries only MCP or only A2A, a JSON-RPC message is read as that protocol, a response scanned on its own too.
     route: str
     # Counts only under the AgentPolicy's `sessionSource: client` (see Sessions above).
@@ -467,11 +478,11 @@ class _ScanRequestRequired(TypedDict):
 
 
 class ScanRequest(_ScanRequestRequired, total=False):
-    # Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text; the guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself. At most 131072 bytes, names and values together (400 otherwise): every detector call carries them.
+    # Request attributes, such as `spiffe_id` (the agent) and `session`. Attributes a profile owns are overwritten by the profile. A key bound to agents may only name an agent it may act for (403 otherwise); a key bound to one literal identity scans as it when `spiffe_id` is empty. `provenance: untrusted` marks retrieved text and `provenance: unknown` a prompt that may hold some, such as a formatted template: a prompt injection in it counts as one in untrusted content (ADR-0088). The guard sets `provenance` itself and ignores other values. Untrusted content (a TOOL_RESULT, or text marked untrusted) is recorded in the agent's session for information-flow control. `session` counts only under the AgentPolicy's `sessionSource: client` (see Sessions above); the guard sets `session_source` itself. At most 131072 bytes, names and values together (400 otherwise): every detector call carries them.
     attributes: dict[str, str]
-    # Default PROMPT. Any other value than the four is refused with 400.
+    # Any other value than the four is refused with 400. PROMPT says that the user wrote the text. Without a direction the text is inspected as a prompt of unknown origin, as with `provenance: unknown`.
     direction: Direction
-    # Source text a response is checked against.
+    # Source text a response is checked against. One detector call carries at most its first 64 KiB.
     grounding_context: str
     # The strings of one structured value, such as a tool output, in order; `content` must be them joined by two newlines (400 otherwise). The joined content is inspected and recorded once. When it does not pass, the verdict's `parts` says what may be forwarded in place of each (ADR-0072).
     parts: list[str]
@@ -561,6 +572,8 @@ class Verdict(_VerdictRequired, total=False):
     # The text to use instead, on a redact verdict.
     redacted: str
     request_id: str
+    # Set on the verdict of an image, audio clip or file that nothing could inspect (no extractor, a type none reads, over the budget, a failed extraction): the profile's multimodal policy decided, not a detector.
+    uninspected: bool
 
 
 class View(TypedDict):

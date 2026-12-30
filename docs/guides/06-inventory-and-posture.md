@@ -6,6 +6,8 @@ posture rules and live threat intelligence. You then fix a finding and gate
 CI on the rest. You can't protect AI assets you don't know about, and most
 AI incidents start with a misconfiguration, not an exotic attack.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 10 minutes (plus about a minute for the threat-intel download)
 >
 > **You need:** a built repo (`make build`); network access for step 6
@@ -22,8 +24,11 @@ you are ready.
 ## 1. Inventory a repository
 
 ```sh
-./bin/cigua inventory --path examples/vulnerable-agent-repo
+./bin/cigua inventory examples/vulnerable-agent-repo
 ```
+
+The folder can also be given as `--path DIR`, once for each folder. One that
+does not exist is an error, not an empty list.
 
 You should see:
 
@@ -164,6 +169,10 @@ No findings.
 
 skill release-notes sha256:409305b01c86: trusted (scan passed)
 ```
+
+Cigua also prints a `note:` that there is no skill indicator feed in the cache:
+no feed of [known malicious skills](../threat-intel.md#known-malicious-skills)
+is published yet.
 
 Run posture again with the same trust store:
 

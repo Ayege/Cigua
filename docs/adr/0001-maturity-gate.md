@@ -7,7 +7,7 @@
 
 A security platform inherits the risk of every dependency it ships. Cigua
 aims for enterprise adoption (the CNCF Sandbox aim was dropped by
-[ADR-0082](0082-license-agpl-and-commercial-plan.md); the gate is unchanged), so its runtime must be built on
+[ADR-0082](0082-license-agpl-and-commercial-plan.md); the gate is unchanged, and Cigua is Apache-2.0 again since [ADR-0095](0095-apache-license-with-attribution.md)), so its runtime must be built on
 projects with proven governance, security processes and longevity.
 
 ## Decision
@@ -53,6 +53,8 @@ golangci-lint, goreleaser and similar, if permissively licensed and widely adopt
 
 - `go.mod` direct requires, and (amended 2026-12-17, B481) the modules
   `go list -deps ./cmd/cigua-guard` links; see the amendment below.
+- Every `direct` line (amended 2026-12-28, ADR-0084): its one package has one
+  importer and is linked into one binary.
 - `deploy/helm/*/Chart.yaml` dependency repositories.
 - `plugins/index.yaml` images: must be allowlisted **and** pinned by `@sha256`.
 - The allowlist itself: every `A-adr` (CNCF Incubating) line must name an
@@ -106,3 +108,16 @@ on the request path.
 Only `cmd/cigua-guard`, the process on the request path, is covered. The
 other binaries (`cigua`, the worker, the operator) link more modules and are
 not gated; widening the list to them is a new decision.
+
+## Amendment (2026-12-28): a direct require of a reviewed module (ADR-0084)
+
+A module that no foundation governs could be linked transitively (tier T) but
+never required directly. [ADR-0084](0084-zstd-layers-decode-only.md) allows one,
+`github.com/klauspost/compress` for its `zstd` package, through a new allowlist
+kind:
+
+`direct <package> T # ADR-NNNN: imported only by <package dir>, linked only into <cmd dir>`
+
+The gate checks the note against the import graph of the whole repository, so
+the approval covers that package, that importer and that binary, not the
+module. Each further line needs its own ADR.

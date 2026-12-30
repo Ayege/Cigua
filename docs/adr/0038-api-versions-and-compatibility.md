@@ -217,3 +217,36 @@ Consequences:
   and Kubernetes NetworkPolicy"). The chart's policies allow neither: the
   guard takes only 9002, 8080 and 9090, and its readiness port 9002 only
   from the gateway's namespace.
+
+## Amendment (2026-12-28): Envoy Gateway v1.10.1, OPA v1.23.3 in the matrix
+
+| Component | N-1 | N |
+|---|---|---|
+| Envoy Gateway | v1.9.5 and v1.10.0 | v1.10.1 |
+| OPA | v1.22.4 | v1.23.3 |
+
+- v1.10.1 (2026-12-10) is the newest patch of the pinned minor and runs the
+  same Envoy, 1.40.2. It is pinned in `gateway-inputs.sh` and `e2e.yml` but
+  has not been run here, so v1.10.0, the last pin, stays in the N-1 column
+  beside the previous minor until the suites have passed on v1.10.1.
+- `go.mod` already linked OPA v1.23.3 (the newest release) while the matrix
+  still named v1.23.0. `hack/compat-pins-test.sh` (in `make actions-test`)
+  now fails when an N version differs from the pin it follows.
+
+## Amendment (2026-12-30): the cluster rows have run (B36)
+
+`components.sh` passed for every cluster row of the matrix, by hand on hosts
+of 2 CPUs and 8 GB (Docker 29.1.3, kind v0.33.0, Kubernetes 1.37.0). Two
+things in the checks, not in the chart, had to change:
+
+- **Envoy Gateway.** With Docker's containerd image store, `kind load` refused
+  the copy of the curl image: a bare `FROM` is the pulled multi-platform
+  index. The copy now has a label, which makes it a single-platform image.
+- **Istio.** istiod's default request of 500m CPU left no room for the chart
+  on a node of 2 CPUs. The test cluster installs it with 100m: the row checks
+  that the versions work together, not what they need.
+
+The Istio NetworkPolicy failure that the 2026-12-10 amendment expected did
+not happen: `networkPolicies.ambient` covers it. The matrix keeps v1.10.0
+beside v1.9.5 until the maintainer drops it, and the `compat` workflow has
+still to run these rows on a GitHub runner.

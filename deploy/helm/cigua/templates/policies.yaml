@@ -5,7 +5,9 @@ metadata:
   name: default
   namespace: {{ .Release.Namespace }}
   labels: {{- include "cigua.labels" . | nindent 4 }}
-spec: {{- toYaml .Values.defaultProfile.spec | nindent 2 }}
+{{- $spec := deepCopy .Values.defaultProfile.spec }}
+{{- with int (include "cigua.detectorTimeoutMs" .) }}{{ $_ := set $spec "detectorTimeoutMs" . }}{{ end }}
+spec: {{- toYaml $spec | nindent 2 }}
 {{- end }}
 {{- if .Values.networkPolicies.enabled }}
 {{- if .Values.guard.enabled }}
@@ -13,12 +15,21 @@ spec: {{- toYaml .Values.defaultProfile.spec | nindent 2 }}
 {{- if not $np.extprocFrom }}
 {{- fail "guard.networkPolicy.extprocFrom is empty: name the gateway proxies that call ext_proc (or set networkPolicies.enabled=false)" }}
 {{- end }}
+{{- /* Under ambient all traffic arrives on 15008, so a guard port open to any
+peer opens every port, ext_proc included (see cigua.ambientIngress). */}}
+{{- $anyPod := .Values.networkPolicies.ambientOpensGuardToAnyMeshPod }}
+{{- if not (or (kindIs "bool" $anyPod) (kindIs "invalid" $anyPod)) }}
+{{- fail (printf "networkPolicies.ambientOpensGuardToAnyMeshPod must be true or false, not %q: set it with --set, not --set-string or a quoted value" (toString $anyPod)) }}
+{{- end }}
+{{- if and .Values.networkPolicies.ambient (or (not $np.scanAPIFrom) $np.metricsFromAnySource) (not $anyPod) }}
+{{- fail "networkPolicies.ambient with guard.networkPolicy.scanAPIFrom empty or metricsFromAnySource true: the guard's NetworkPolicy would admit HBONE (15008) from any pod, so any meshed pod reaches ext_proc (9002), the Scan API and the metrics. To fix it, set guard.networkPolicy.scanAPIFrom to the pods that call the Scan API and leave metricsFromAnySource false. If something else restricts who reaches the guard, such as an Istio AuthorizationPolicy or guard.extprocTLS, set networkPolicies.ambientOpensGuardToAnyMeshPod=true." }}
+{{- end }}
 ---
 # Guard: ext_proc decides every request and trusts the identity headers the
 # gateway sets, so only the gateway may reach it. The Scan API needs a
 # key; scanAPIFrom narrows who may try one. Egress (ADR-0046): DNS, the
 # Kubernetes API for shared state, the plugin pods, the store and broker
-# when enabled, NATS with flowStore.backend jetstream, and egressTo; nothing
+# when enabled, NATS with the jetstream flow store, and egressTo; nothing
 # else, so the content the guard holds reaches only the plugins it inspects
 # with.
 apiVersion: networking.k8s.io/v1
@@ -47,7 +58,7 @@ spec:
     - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: cigua-broker}}}]
       ports: [{port: 8443, protocol: TCP}]
     {{- end }}
-    {{- if eq .Values.guard.flowStore.backend "jetstream" }}
+    {{- if eq (include "cigua.flowBackend" .) "jetstream" }}
     # Shared flow state (ADR-0041): NATS client port.
     - ports: [{port: 4222, protocol: TCP}]
       {{- with .Values.guard.flowStore.egressTo }}
@@ -324,7 +335,7 @@ spec:
         - record: detection_id_route:cigua_detection_score:reports_per_verdict1h
           expr: >-
             sum by (detection_id, route) (rate(cigua_detection_score_count[1h]))
-            / on (route) group_left
+            / on (route) group_left ()
             (sum by (route) (rate(cigua_verdicts_total[1h])) > 0)
         - alert: CiguaDetectionReportRateDrift
           expr: >-

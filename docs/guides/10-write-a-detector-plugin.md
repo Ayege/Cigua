@@ -7,6 +7,8 @@ company's own API tokens, which no generic scanner knows about. You run it,
 pass Cigua's conformance kit, plug it into the guard, unit-test it and
 measure it with Cigua Bench.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 30 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start),
@@ -286,13 +288,18 @@ Start a stand-in LLM and the guard in the background:
 ```sh
 ./bin/mockllm -listen 127.0.0.1:18682 >/dev/null 2>&1 &
 ./bin/cigua guard --local --listen 127.0.0.1:18681 --upstream http://127.0.0.1:18682 \
-  --config /tmp/cigua-plugin/config --plugins /tmp/cigua-plugin/plugins.yaml --profile secrets &
+  --config /tmp/cigua-plugin/config --plugins /tmp/cigua-plugin/plugins.yaml --profile secrets \
+  --allow-no-agent-policy &
 ```
+
+The folder holds no `AgentPolicy`, so the guard inspects content and decides no
+tool call; `--allow-no-agent-policy` says that this is meant (without it the
+guard does not start). [Secure an AI agent](04-secure-an-agent.md) adds one.
 
 You should see five detectors: the four built-in rules and yours.
 
 ```text
-cigua local guard on http://127.0.0.1:18681 -> http://127.0.0.1:18682 (5 detector(s))
+cigua local guard on http://127.0.0.1:18681 -> http://127.0.0.1:18682 (6 detector(s))
 point your assistant at it, e.g. OPENAI_BASE_URL=http://127.0.0.1:18681/v1
 ```
 
@@ -510,12 +517,10 @@ CIGUA_MODEL_PI=meta-llama/Llama-Prompt-Guard-2-86M \
   uv run python plugins/ml-detectors/detector.py 127.0.0.1:50062
 ```
 
-The plugin then reports `0.4.0+byo.<8 hex>` (or `0.3.0+byo...`), so no
-scorecard Cigua measured on its default models counts for it, and its
-Describe says what you swapped. The same holds for a Hugging Face id in
-`CIGUA_MODEL_PI3`: the third ensemble member is Cigua's own model only as a
-local directory (any local directory is taken at its word, since Cigua
-records no digest of its model). Without `CIGUA_ML_ALLOW_DOWNLOAD=1` the
+The plugin then reports `<version>+byo.<8 hex>`, so no scorecard Cigua
+measured on its default models counts for it, and its Describe says what you
+swapped. `CIGUA_MODEL_PI2` replaces the second ensemble member the same way.
+Without `CIGUA_ML_ALLOW_DOWNLOAD=1` the
 plugin sets `HF_HUB_OFFLINE=1` for such a model, even when your environment
 sets `HF_HUB_OFFLINE=0`, so it loads from the cache or a local directory
 only. After the first run the model is cached: drop

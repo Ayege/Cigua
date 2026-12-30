@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -539,5 +540,35 @@ func TestLocalGuardResolvesTheRouteOncePerExchange(t *testing.T) {
 		httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"stream":true,"messages":[{"role":"user","content":"hi"}]}`)))
 	if got := rec.Header().Get(guard.ActionHeader); resolved != 1 || got != "windowed" {
 		t.Fatalf("the route was resolved %d times, and the reply reports %q; want once, windowed", resolved, got)
+	}
+}
+
+// The local guard inspects a reply with the question it answers, the
+// request's last user message.
+func TestLocalGuardInspectsAReplyWithTheQuestion(t *testing.T) {
+	cat, _ := domain.NewCatalog([]domain.CatalogEntry{{ID: "CG-PI-001", Title: "PI", Category: domain.CategoryPromptInjection, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2004}})
+	var queries []string
+	det := &fakes.Detectors{Refs: []ports.DetectorRef{{Name: "d"}}, Funcs: map[string]fakes.DetectorFunc{"d": func(_ context.Context, c domain.Content) (ports.DetectResult, error) {
+		if c.Direction == domain.DirectionResponse {
+			queries = append(queries, string(c.Query))
+		}
+		return ports.DetectResult{}, nil
+	}}}
+	pol := &fakes.Policy{Rules: map[string]func(map[string]any) domain.Decision{app.RuleRuntimeDecision: func(map[string]any) domain.Decision {
+		return domain.Decision{Action: domain.ActionAllow}
+	}}}
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"Paris."}}]}`)
+	}))
+	defer up.Close()
+	eng := &guard.Engine{Inspect: &app.InspectContent{Detectors: det, Policy: pol, Catalog: cat, Clock: fakes.Clock{T: time.Unix(0, 0)}, IDs: &fakes.IDGen{}, NoNormalize: true}}
+	u, _ := url.Parse(up.URL)
+	h := (&Proxy{Engine: eng, Upstream: u, IDs: &fakes.IDGen{}, InspectResponses: true}).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/chat/completions",
+		strings.NewReader(`{"messages":[{"role":"user","content":"capital of France?"}]}`)))
+	if rec.Code != http.StatusOK || !slices.Equal(queries, []string{"capital of France?"}) {
+		t.Fatalf("status %d, queries of the reply %q", rec.Code, queries)
 	}
 }

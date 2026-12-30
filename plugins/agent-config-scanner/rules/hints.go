@@ -40,6 +40,17 @@ func fold(b []byte) folded {
 
 // mayMatch reports false only when re has no match in the text.
 func mayMatch(re *regexp.Regexp, text folded) bool {
+	words := wordsOf(re)
+	for _, w := range words {
+		if bytes.Contains(text, w) {
+			return true
+		}
+	}
+	return len(words) == 0
+}
+
+// wordsOf is hints for an expression, made once.
+func wordsOf(re *regexp.Regexp) [][]byte {
 	h, ok := hintsOf.Load(re)
 	if !ok {
 		var found [][]byte
@@ -48,13 +59,7 @@ func mayMatch(re *regexp.Regexp, text folded) bool {
 		}
 		h, _ = hintsOf.LoadOrStore(re, found)
 	}
-	words := h.([][]byte)
-	for _, w := range words {
-		if bytes.Contains(text, w) {
-			return true
-		}
-	}
-	return len(words) == 0
+	return h.([][]byte)
 }
 
 var hintsOf sync.Map // *regexp.Regexp -> [][]byte

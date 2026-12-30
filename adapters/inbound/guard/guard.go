@@ -2,6 +2,7 @@ package guard
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,7 +19,12 @@ import (
 )
 
 // Price is the USD price per 1K tokens for a model.
-type Price struct{ In, Out float64 }
+type Price struct {
+	In, Out float64
+	// CacheRead and CacheWrite price the input tokens the provider read
+	// from or wrote to its prompt cache. Nil: In.
+	CacheRead, CacheWrite *float64
+}
 
 // Engine applies Cigua inspection to wire-format requests and responses.
 type Engine struct {
@@ -107,6 +113,9 @@ type Meta struct {
 	Conversation string
 	Method       string // HTTP method (signing forwarded AWS requests)
 	Grounding    []byte // reference context for grounding checks
+	// Query is the request's last user message (Outcome.Query of the
+	// request): detectors judge the response against it.
+	Query []byte
 	// System is the request's system prompt (Outcome.System of the request),
 	// for the prompt-leak rule on the response.
 	System []byte
@@ -130,10 +139,18 @@ type Meta struct {
 	// guard did not read because no authenticated gateway set them
 	// (ADR-0042, ADR-0043). Decisions record them; nothing matches them.
 	Untrusted []string
+	// PromptOrigin is what the caller says of the text of its prompt
+	// (PromptOrigin of the PromptOriginHeader lines): "untrusted", "unknown",
+	// or "" when it says nothing.
+	PromptOrigin string
 	// Model is the model the request named (Outcome.Model of the request):
 	// the encrypted reasoning items of the reply are bound to it, not to the
 	// dated name a reply may give. Empty: the reply's model.
 	Model string
+	// Listing says that the request asked an MCP server only for what it says
+	// of itself (Outcome.Listing of the request): the reply is a definition
+	// for flow control, not content the session read.
+	Listing bool
 }
 
 // Outcome is the decision for one message.
@@ -149,9 +166,16 @@ type Outcome struct {
 	Stream   bool
 	Prompt   []byte // request prompt text (for response grounding)
 	System   []byte // request system text (for the response prompt-leak rule)
+	// Query is the request's last user message as forwarded, so as redacted:
+	// pass it as Meta.Query when inspecting the response.
+	Query []byte
 	// Conversation is the request's conversation fingerprint (ADR-0036):
 	// pass it as Meta.Conversation when inspecting the response.
 	Conversation string
+	// Listing reports an MCP request whose reply holds the server's own
+	// definitions (mcpListing): pass it as Meta.Listing when inspecting the
+	// response.
+	Listing bool
 	// ApprovalIDs are pending approvals a human must decide (require_approval).
 	ApprovalIDs []string
 	// Decoded reports that the body arrived Content-Encoded and was decoded
@@ -164,6 +188,17 @@ type Outcome struct {
 	// never returned by the Scan API.
 	SetHeaders    map[string]string
 	RemoveHeaders []string
+}
+
+// Unmeasured says what failed while the exchange was inspected
+// (domain.Verdict.Unmeasured), or "" when nothing did.
+func (o Outcome) Unmeasured() string {
+	for _, v := range o.Verdicts {
+		if why := v.Unmeasured(); why != "" {
+			return why
+		}
+	}
+	return ""
 }
 
 // ActionHeader is the reply header that tells the client what the guard
@@ -277,6 +312,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	}
 	rt := e.routeOf(m)
 	f, p, err := readRequest(m.Path, m.ContentType, rt.jsonRPC(), body)
+	p.nameNoAuthor()
 	out := Outcome{Format: f, Decoded: decoded}
 	if err != nil {
 		// A body the guard cannot read the way the upstream will (malformed
@@ -301,6 +337,7 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 		}
 	}
 	out.Model, out.Stream = p.model, p.stream
+	out.Listing = f == FormatMCP && mcpListing(p.doc)
 	prof := rt.Profile
 	if e.Budget != nil && !e.Budget.Allow(m.Route) {
 		ref := e.refuseLimit(m, f, "token budget exceeded", "token_budget")
@@ -341,6 +378,9 @@ func (e *Engine) Request(ctx context.Context, m Meta, body []byte) Outcome {
 	out.Prompt = []byte(strings.Join(prompt, "\n\n"))
 	e.keepSignature(m, rt, &out)
 	e.finish(p, &out)
+	// Read from the document after the redactions: the question the model
+	// is asked.
+	out.Query = []byte(lastUserText(f, p.doc))
 	e.injectCredential(ctx, m, rt, p, body, &out)
 	if out.Mutated {
 		// The digests describe the agent's bytes, not the ones forwarded.
@@ -516,6 +556,9 @@ func (e *Engine) inspectReply(ctx context.Context, m Meta, rt Route, reqFormat F
 	e.recordUsage(m.Route, p)
 	prof := rt.Profile
 	m.Conversation = e.replyConversation(ctx, m, prof, p, &out)
+	if m.Listing {
+		p.answersDefine()
+	}
 	e.extractParts(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	e.inspect(ctx, m, prof, p, protocolOf(reqFormat), &out)
 	if out.Action != domain.ActionBlock {
@@ -653,6 +696,11 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 		texts := make([]string, len(idx))
 		var origins []domain.Origin
 		var hidden []domain.Span
+		var sources []domain.SourceRange
+		server := ""
+		if d == domain.DirectionToolResult && proto == domain.ProtocolMCP {
+			server = m.Peer
+		}
 		off := 0
 		for i, j := range idx {
 			seg := p.segments[j]
@@ -665,6 +713,13 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 			}
 			if seg.hidden {
 				hidden = append(hidden, domain.Span{Start: off, End: off + len(seg.text)})
+			}
+			if d == domain.DirectionToolResult {
+				ref := seg.result
+				if proto != domain.ProtocolLLMChat {
+					ref = callRef{} // the server or peer wrote every field of it
+				}
+				sources = addSource(sources, off, off+len(seg.text), ref, server)
 			}
 			off += len(seg.text)
 		}
@@ -684,16 +739,26 @@ func (e *Engine) inspect(ctx context.Context, m Meta, prof domain.Profile, p *pa
 			// (CG-PI-004/005, CG-DLP-003) from the kind and hidden ranges.
 			attrs[app.AttrPartKind] = source
 		}
+		if m.PromptOrigin != "" && d == domain.DirectionPrompt && role == "" {
+			attrs[app.AttrProvenance] = m.PromptOrigin
+		}
 		// Provenance (ADR-0016) is decided and recorded by InspectContent
 		// from the direction, protocol, role and part kind given here.
-		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, Hidden: hidden, UntrustedInputs: m.Untrusted}
+		c := domain.Content{RequestID: m.RequestID, Direction: d, Protocol: proto, Body: []byte(joined), Attributes: attrs, Origins: origins, Hidden: hidden, Sources: sources, UntrustedInputs: m.Untrusted}
 		if d == domain.DirectionResponse {
-			c.Grounding, c.System = m.Grounding, m.System
+			c.Grounding, c.System, c.Query = m.Grounding, m.System, m.Query
+		}
+		if d == domain.DirectionToolCall {
+			c.ProgramArguments = e.programArguments(m, p)
 		}
 		v, err := e.Inspect.Inspect(ctx, prof, c)
 		if err != nil {
-			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{"inspection error: " + err.Error()}}
+			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{"inspection error: " + err.Error()}, Fault: "inspection"}
 			e.record(ctx, m, proto, d, v)
+		}
+		if d == domain.DirectionToolCall {
+			found, all := e.Inspect.SensitiveText(joined, v)
+			p.sensitive, p.sensitiveAll = append(p.sensitive, found...), p.sensitiveAll || all
 		}
 		e.observe(m.Route, proto, d, v)
 		out.Verdicts = append(out.Verdicts, v)
@@ -731,7 +796,10 @@ func hiddenFirst(a, b bool) int {
 func redactSegments(p *parsed, idx []int, joined string, v domain.Verdict) bool {
 	fired := map[domain.DetectionID]bool{}
 	for _, f := range v.Findings {
-		fired[f.DetectionID] = true
+		// A finding that is only flagged is not what the redaction is for.
+		if f.Action != domain.ActionFlag {
+			fired[f.DetectionID] = true
+		}
 	}
 	mask := make([]bool, len(joined))
 	for _, d := range v.Detections {
@@ -779,6 +847,20 @@ func redactSegments(p *parsed, idx []int, joined string, v domain.Verdict) bool 
 	return true
 }
 
+// programArguments are the arguments the agent's policy says hold a program,
+// for every tool the message calls: their arguments are inspected together.
+func (e *Engine) programArguments(m Meta, p *parsed) []string {
+	pol, ok := e.agentPolicy(m.Agent)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, c := range p.calls {
+		out = append(out, app.ProgramArguments(pol, cmp.Or(c.server, m.Peer), c.tool)...)
+	}
+	return out
+}
+
 // authorizeCalls applies AgentPolicy to tool calls (MCP tools/call, LLM tool
 // calls in responses, A2A messages).
 func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile, p *parsed, out *Outcome) {
@@ -788,16 +870,18 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 	pol, ok := e.agentPolicy(m.Agent)
 	if !ok {
 		if e.RequireAgentPolicy && (e.HasAgentPolicies == nil || e.HasAgentPolicies()) {
-			server := p.calls[0].server
-			if server == "" {
-				server = m.Peer
+			// Each call gets its own decision, so the log holds every call
+			// that was asked for.
+			for i, c := range p.calls {
+				v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: cmp.Or(c.server, m.Peer), Tool: c.tool, Protocol: protocolOf(p.format),
+					Session: m.Session, SessionSource: m.SessionSource, UntrustedInputs: m.Untrusted})
+				e.observe(m.Route, protocolOf(p.format), domain.DirectionToolCall, v)
+				out.Verdicts = append(out.Verdicts, v)
+				if i == 0 {
+					out.Reasons = append(out.Reasons, v.Reasons...)
+				}
+				out.Action = domain.ActionBlock
 			}
-			v := e.ToolCalls.Unmatched(ctx, prof, domain.ToolCall{RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: p.calls[0].tool, Protocol: protocolOf(p.format),
-				Session: m.Session, SessionSource: m.SessionSource, UntrustedInputs: m.Untrusted})
-			e.observe(m.Route, protocolOf(p.format), domain.DirectionToolCall, v)
-			out.Verdicts = append(out.Verdicts, v)
-			out.Reasons = append(out.Reasons, v.Reasons...)
-			out.Action = domain.ActionBlock
 		}
 		return
 	}
@@ -810,10 +894,11 @@ func (e *Engine) authorizeCalls(ctx context.Context, m Meta, prof domain.Profile
 			RequestID: m.RequestID, Agent: m.Agent, Server: server, Tool: c.tool, Arguments: c.args, Protocol: protocolOf(p.format), Session: m.Session,
 			SessionSource: m.SessionSource, Lineage: m.Lineage,
 			ArgsInspected: true, Hosted: c.hosted, UntrustedInputs: m.Untrusted,
+			Sensitive: p.sensitive, SensitiveAll: p.sensitiveAll,
 		}
 		v, err := e.ToolCalls.Decide(ctx, prof, pol, call)
 		if err != nil {
-			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{err.Error()}}
+			v = domain.Verdict{Action: domain.ActionBlock, Reasons: []string{err.Error()}, Fault: "tool-call decision"}
 			e.record(ctx, m, protocolOf(p.format), domain.DirectionToolCall, v)
 		}
 		if v.Action == domain.ActionRequireApproval && v.ApprovalID != "" {
@@ -896,8 +981,24 @@ func (e *Engine) recordUsage(route string, p *parsed) {
 	e.Metrics.Tokens.WithLabelValues(label, "input", route).Add(float64(p.usageIn))
 	e.Metrics.Tokens.WithLabelValues(label, "output", route).Add(float64(p.usageOut))
 	if priced {
-		e.Metrics.CostUSD.WithLabelValues(label, route).Add(float64(p.usageIn)/1000*pr.In + float64(p.usageOut)/1000*pr.Out)
+		e.Metrics.CostUSD.WithLabelValues(label, route).Add(pr.cost(p))
 	}
+}
+
+// cost is what a message's tokens cost in USD. The cache tokens are part of
+// the input: a count that says more of them than the input holds (the counts
+// of a stream come from several events) prices no token twice.
+func (pr Price) cost(p *parsed) float64 {
+	at := func(price *float64) float64 {
+		if price == nil {
+			return pr.In
+		}
+		return *price
+	}
+	read := min(p.usageCacheRead, p.usageIn)
+	write := min(p.usageCacheWrite, p.usageIn-read)
+	return (float64(p.usageIn-read-write)*pr.In + float64(read)*at(pr.CacheRead) +
+		float64(write)*at(pr.CacheWrite) + float64(p.usageOut)*pr.Out) / 1000
 }
 
 // refuseEncoding blocks a body the guard cannot decode within limits: an
@@ -954,15 +1055,47 @@ func detectionIDs(vs []domain.Verdict) []string {
 	return ids
 }
 
+// heldBecause names in brackets what held a message: the detections whose own
+// action holds, not those that were only flagged beside them, or a detector that
+// failed under the failure mode closed. An agent shows this line and little
+// else, so the wrong id sends its user to the wrong rule.
+func heldBecause(out *Outcome) string {
+	var held []domain.Verdict
+	failed := false
+	for _, v := range out.Verdicts {
+		if v.Action != domain.ActionBlock && v.Action != domain.ActionRequireApproval {
+			continue
+		}
+		failed = failed || slices.ContainsFunc(v.Reasons, func(r string) bool { return strings.HasPrefix(r, "detector(s) failed with failure mode closed") })
+		v.Findings = slices.DeleteFunc(slices.Clone(v.Findings), func(f domain.Finding) bool {
+			// A finding carries the action of the whole verdict; the policy's
+			// reasons (policies/rego/cigua/runtime.rego) give each id's own.
+			fired := string(f.DetectionID) + " fired (action "
+			return slices.Contains(v.Reasons, fired+"flag)") || slices.Contains(v.Reasons, fired+"redact)")
+		})
+		held = append(held, v)
+	}
+	ids := detectionIDs(held)
+	switch {
+	case len(ids) > 0:
+	case failed:
+		return " (a detector failed or did not answer in time)"
+	default:
+		ids = detectionIDs(out.Verdicts)
+	}
+	if len(ids) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(ids, ", ") + ")"
+}
+
 func blockReply(p *parsed, out *Outcome) (int, []byte) {
 	ids := detectionIDs(out.Verdicts)
 	msg := "Blocked by Cigua security policy"
 	if out.Action == domain.ActionRequireApproval {
 		msg = "Cigua: this action requires human approval"
 	}
-	if len(ids) > 0 {
-		msg += " (" + strings.Join(ids, ", ") + ")"
-	}
+	msg += heldBecause(out)
 	reqID := ""
 	if len(out.Verdicts) > 0 {
 		reqID = out.Verdicts[0].RequestID

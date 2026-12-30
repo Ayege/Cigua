@@ -24,15 +24,16 @@
     <div class="ag"><span class="muted">containment</span> {{if eq $pr.Containment "enforced"}}enforced <span class="muted small">kills violating processes, applies the NetworkPolicy</span>{{else if $pr.Containment}}<span class="warnc">detect only</span> <span class="muted small">alerts, stops nothing</span>{{else}}<span class="muted">none</span>{{end}}</div>
     <h3>Tool classes</h3>
     {{if $pr.ToolClasses}}<div class="tw" {{template "tw" "Tool classes"}}><table><caption class="sr">Tool classes, first match wins</caption>
-    <thead><tr><th scope="col">Tool</th><th scope="col">Class</th><th scope="col">Writes to</th></tr></thead><tbody>
-    {{range $pr.ToolClasses}}<tr><td><code>{{if .Server}}{{.Server}}{{else}}*{{end}}/{{.Tool}}</code></td><td>{{classLabel .Class}}</td><td>{{range .WritesTo}}<code>{{.}}</code> {{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
+    <thead><tr><th scope="col">Tool</th><th scope="col">Class</th><th scope="col">Writes to</th><th scope="col">Programs in</th></tr></thead><tbody>
+    {{range $pr.ToolClasses}}<tr><td><code>{{if .Server}}{{.Server}}{{else}}*{{end}}/{{.Tool}}</code></td><td>{{classLabel .Class}}</td><td>{{range .WritesTo}}<code>{{.}}</code> {{else}}<span class="muted">–</span>{{end}}</td><td>{{range .ProgramArguments}}<code>{{.}}</code> {{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
     </tbody></table></div>{{end}}
     <p class="foot small muted">The first entry that matches a tool sets its class; a tool no entry matches counts as privileged, and a provider-run (hosted) tool as egress.</p>
   </div>
   <div class="card"><h2>Coverage of their tool calls</h2>
     <p class="small muted">Detections that inspect tool calls and their results, rated under profile {{$d.CoverageProfile}}{{if $d.BuiltinProfile}} (built in){{end}}, which the guard runs when a route names none. Tool-call authorization by this policy is a rule, not a detection.</p>
+    {{template "guard-profile" .Snap.DefaultProfile}}
     <ul class="plain">
-      <li><a href="/detectors?status=meets+target"><span class="good">{{index $d.Coverage.Counts "meets target"}}</span> meet target</a> · <a href="/detectors?status=deterministic"><span class="good">{{index $d.Coverage.Counts "deterministic"}}</span> rule-based</a></li>
+      <li><a href="/detectors?status=meets+target"><span class="good">{{index $d.Coverage.Counts "meets target"}}</span> meet target</a> · <a href="/detectors?status=deterministic"><span class="rulec">{{index $d.Coverage.Counts "deterministic"}}</span> rule-based</a></li>
       <li><a href="/detectors?status=below+target"><span class="warnc">{{index $d.Coverage.Counts "below target"}}</span> below target</a> · <a href="/detectors?status=not+measured"><span class="muted">{{index $d.Coverage.Counts "not measured"}}</span> not measured</a></li>
       {{if or (index $d.Coverage.Counts "disabled") (index $d.Coverage.Counts "not deployed")}}<li><span class="bad">{{index $d.Coverage.Counts "disabled"}} disabled</span> in the profile · <span class="bad">{{index $d.Coverage.Counts "not deployed"}} not deployed</span> <span class="muted small">(no ready plugin)</span></li>{{end}}
     </ul>

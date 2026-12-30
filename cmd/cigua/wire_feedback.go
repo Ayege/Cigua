@@ -16,7 +16,6 @@ import (
 	"github.com/ayege/cigua/adapters/inbound/cli"
 	"github.com/ayege/cigua/adapters/outbound/feedbackfile"
 	"github.com/ayege/cigua/adapters/outbound/pluginrt"
-	"github.com/ayege/cigua/adapters/outbound/scanapi"
 	"github.com/ayege/cigua/adapters/outbound/sys"
 	"github.com/ayege/cigua/bench"
 	"github.com/ayege/cigua/core/app"
@@ -103,7 +102,7 @@ func runFeedbackList(ctx context.Context, env *cli.Env, args []string) int {
 	file := fs.String("file", defaultFeedbackFile, "feedback store `FILE`")
 	api := fs.String("api", "", "store-mode worker `URL`: keep cases there instead of --file (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY)")
 	status := fs.String("status", "", "`STATUS`: pending|accepted|rejected (default all)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	cases, err := listFeedback(ctx, env, *api, *file, domain.FeedbackStatus(*status))
@@ -195,7 +194,7 @@ func runFeedbackExport(ctx context.Context, env *cli.Env, args []string) int {
 	out := fs.String("o", "bench/datasets/regressions/feedback.yaml", "output suite YAML `FILE` (- for stdout)")
 	name := fs.String("suite", "feedback-regressions", "suite `NAME`")
 	version := fs.String("version", "", "suite `VERSION` (default: today's date)")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	if *version == "" {
@@ -242,11 +241,7 @@ func listFeedback(ctx context.Context, env *cli.Env, api, file string, status do
 	if api == "" {
 		return feedbackUC(env, file).List(ctx, status)
 	}
-	k := env.Getenv("CIGUA_APPROVER_KEY")
-	if k == "" {
-		k = env.Getenv("CIGUA_QUERY_KEY")
-	}
-	c := &scanapi.Client{BaseURL: api, Token: k}
+	c := apiClient(env, api, 0, "CIGUA_APPROVER_KEY", "CIGUA_QUERY_KEY")
 	b, code, err := c.Raw(ctx, http.MethodGet, "/v1/feedback?status="+url.QueryEscape(string(status)), nil, http.Header{"X-Cigua-Approver": {os.Getenv("USER")}})
 	if err != nil {
 		return nil, err

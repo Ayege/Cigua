@@ -1,0 +1,72 @@
+# Builds the feed of known malicious skills from hack/skill-feed/records,
+# signs it keyless as this workflow on this branch, and attaches it to the
+# rolling release `skill-indicators` (ADR-0086). `cigua intel sync --indicators`
+# reads it there and trusts this identity only:
+#   https://github.com/Ayege/Cigua/.github/workflows/skill-feed.yml@refs/heads/main
+# so renaming this file or running it from another branch gives a feed that
+# every client refuses.
+#
+# Started by hand. The job then waits in the environment `skill-feed` until its
+# required reviewer, the maintainer, approves the run. GitHub makes an
+# environment that nobody set up without any protection, so the first step
+# refuses to go on when the job is not in it or no reviewer is required. The
+# steps to set it up once: docs/threat-intel.md, Publishing the project's feed.
+#
+# A feed is good for at most 180 days: without a new run clients stop using it,
+# by design.
+#
+# With no record in the folder the build refuses and nothing is signed.
+name: skill-feed
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Days that the feed is good for (1 to 180)"
+        required: false
+        default: "90"
+        type: string
+permissions:
+  contents: read
+concurrency: {group: skill-feed, cancel-in-progress: false}
+jobs:
+  publish:
+    # Signed from the default branch only, where every record was reviewed.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: skill-feed
+    permissions:
+      contents: write   # the release asset
+      id-token: write   # cosign keyless (Sigstore)
+      actions: read     # the protection of the environment
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Refuse to run without a reviewer
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: sh hack/skill-feed-protection.sh --job "$GITHUB_REPOSITORY"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: {go-version-file: go.mod, cache: false}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with: {cosign-release: v3.1.6}
+      - name: Build the feed
+        env: {DAYS: "${{ inputs.days }}"}
+        run: |
+          set -o pipefail
+          go run ./hack/skill-feed build -records hack/skill-feed/records -days "$DAYS" -o skill-indicators.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Sign the feed
+        run: cosign sign-blob --yes --bundle=skill-indicators.json.sigstore.json skill-indicators.json
+      # The client's own check of the signature, the identity, the form and the
+      # dates, before anybody else reads the feed.
+      - name: Read the feed as a client does
+        run: |
+          go run ./cmd/cigua intel sync --no-watchlist --dir "$RUNNER_TEMP/intel" --indicators \
+            --indicators-url "$PWD/skill-indicators.json" --indicators-identity "https://github.com/$GITHUB_WORKFLOW_REF"
+      # Between the two uploads a client can see a feed with the other's
+      # signature: it refuses it and keeps the one it has.
+      - name: Publish the feed
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh release view skill-indicators -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create skill-indicators -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Skill indicator feed" --notes "Known malicious agent skills, for cigua intel sync --indicators (ADR-0086). Signed keyless by the skill-feed workflow. It finds copies, never a new campaign."
+          gh release upload skill-indicators skill-indicators.json skill-indicators.json.sigstore.json -R "$GITHUB_REPOSITORY" --clobber

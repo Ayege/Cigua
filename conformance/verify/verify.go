@@ -28,6 +28,7 @@ type Fixture struct {
 	Expect     string            `json:"expect"` // detected | clean
 	Content    string            `json:"content"`
 	Grounding  string            `json:"grounding,omitempty"`
+	Query      string            `json:"query,omitempty"` // the question a response answers
 	Attributes map[string]string `json:"attributes,omitempty"`
 }
 
@@ -132,7 +133,7 @@ func Detector(ctx context.Context, c pluginv1.DetectorClient, cat *domain.Catalo
 			RequestId: "conformance", Content: []byte(f.Content),
 			Direction:        pluginrt.DirectionToProto(domain.Direction(f.Direction)),
 			Protocol:         pluginv1.Protocol_PROTOCOL_LLM_CHAT,
-			GroundingContext: []byte(f.Grounding), Attributes: f.Attributes,
+			GroundingContext: []byte(f.Grounding), Query: []byte(f.Query), Attributes: f.Attributes,
 			ReadsCoverage: true,
 		})
 		return resp, time.Since(start), err

@@ -178,7 +178,7 @@ func runMCP(ctx context.Context, env *cli.Env, args []string) int {
 	fs.StringVar(&o.config, "config", "", "`DIR` of SecurityProfile/AgentPolicy YAML")
 	fs.StringVar(&o.plugins, "plugins", "", "plugins `FILE` (scanners and detectors)")
 	fs.StringVar(&o.profile, "profile", "", "profile `NAME`")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	if err := newMCPServer(env, o).Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {

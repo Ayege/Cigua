@@ -19,14 +19,14 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   whole and streamed, which it reads for `app.ReasoningBindings`, ADR-0049),
   k8s reconcilers (the guard config holds SecurityProfiles, GatewayPolicies,
   AgentPolicies, AgentQuarantines and ResponsePlaybooks), and the
-  web console (`console/`: server-rendered pages, no JavaScript, filters and
+  web console (`console/`: server-rendered pages, no JavaScript, one embedded font (ADR-0092), filters and
   CSV/JSON downloads on every list; ADR-0025,
   ADR-0033; coverage rated with each profile's `spec.detectors.source`, as
   `cigua coverage` rates it, ADR-0079).
 - `outbound/`: plugin runtime (gRPC plugins, local commands and
   containers, and `JobScanners`, which runs Scanner plugins as sandboxed
   Jobs in the cluster, B274; the plugin index's admission of each plugin,
-  `pluginrt.NotAdmitted`, ADR-0079), opa, knative, otel, cosign, k8s, oci,
+  `pluginrt.NotAdmitted`, ADR-0079), opa, kyverno, argo, attest, registries,
   inventory (the inventory sources: Kubernetes, files, OTLP traffic, Cloud
   Custodian output, which includes AWS, Azure and Google Cloud identities
   with broad roles, and the CycloneDX AI-BOMs Cisco AI BOM and k8s-aibom
@@ -44,9 +44,13 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   skilljudge (the opt-in LLM judge of skills: the Messages API without an SDK,
   the rubric, prices and the spending ledger; `ports.SkillJudge`, ADR-0077),
   intel (OSV threat-intel source and registry-name snapshots, ADR-0011),
+  indicators (the feed of known malicious skills: its one byte form, the
+  signature check with cosign or a key, and the cache; `ports.IndicatorSource`
+  and `ports.IndicatorStore`, ADR-0086),
   registries (model fetch from Hugging Face, MLflow, Kubeflow Model Registry,
   OCI registries and https, behind `ports.ArtifactFetcher`, with OCI tar
-  layers such as modelcars and KitOps ModelKits unpacked, docker credential
+  layers such as modelcars and KitOps ModelKits unpacked (gzip, and zstd
+  decoded with the one package ADR-0084 allows here), docker credential
   helpers and `HTTPS_PROXY`; ADR-0037; and
   `HFProvenance`, the `ports.InventorySource` that lists Hub models with
   their author, gating, last change and pickle files over the same client,
@@ -68,7 +72,7 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   `app.Uncredited`, ADR-0079), consoledata (the console's read model: Kubernetes, scorecards,
   Prometheus, Scan API, findings store with alert rules and suppressions,
   compliance reports, audit log, threat-intel cache, skill trust),
-  scanapi (Scan API and store client), feedbackfile (reported misses and
+  scanapi (Scan API and store client: https or loopback only unless told otherwise, no redirects, capped answers), feedbackfile (reported misses and
   false positives awaiting review, JSON Lines, ADR-0035), sessionstore
   (per-session features for session assessment, in memory, with a
   contract suite in `sessionstoretest`; ADR-0036),

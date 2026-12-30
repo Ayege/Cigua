@@ -85,6 +85,15 @@ func TestExplain(t *testing.T) {
 			outcome: "Held for approval by information-flow control (flow mode approve).",
 			want:    []string{"Call to mail/send in a session the guard has never seen, after this agent read untrusted content in another session (class egress)."},
 			mustNot: []string{"The session is new to the guard"}},
+		{name: "flagged session hit", e: toolCall(func(e *domain.DecisionEvent) {
+			e.Action, e.Control = domain.ActionRequireApproval, domain.ControlFlow
+			e.FlowHits = []string{"flagged_session: mail/send in a session that read content flagged as a prompt injection (class egress)"}
+		}),
+			outcome: "Held for approval by information-flow control (flow mode approve).",
+			want:    []string{"Call to mail/send in a session that read content flagged as a prompt injection (class egress)."}},
+		{name: "text without a known author", e: domain.DecisionEvent{Kind: domain.KindInspection, Action: domain.ActionFlag, Provenance: string(domain.ProvUnknown)},
+			outcome: "Flagged.",
+			want:    []string{"Part of the content's text has no known author: a prompt injection in it counts as one in untrusted content."}},
 		{name: "inspection label and coverage", e: domain.DecisionEvent{Kind: domain.KindInspection, Action: domain.ActionBlock, Control: domain.ControlDetector,
 			Provenance: string(domain.ProvUntrusted), Detections: []domain.DetectionID{"CG-PI-003"}, CoverageStatus: "below-target"},
 			outcome: "Blocked by detectors.",
@@ -102,9 +111,11 @@ func TestExplain(t *testing.T) {
 		{name: "held by the approval control", e: toolCall(func(e *domain.DecisionEvent) {
 			e.Action, e.Control = domain.ActionRequireApproval, domain.ControlApproval
 		}),
-			outcome: "Held for approval by an approver."},
+			outcome: "Held for approval by the AgentPolicy."},
 		{name: "approval decided", e: domain.DecisionEvent{Kind: domain.KindApprovalDecided, Action: domain.ActionBlock, Actor: "oncall"},
 			outcome: "An approver denied the call by oncall."},
+		{name: "approval decided for a person", e: domain.DecisionEvent{Kind: domain.KindApprovalDecided, Action: domain.ActionAllow, Actor: "console", DecidedBy: "alice"},
+			outcome: "An approver approved the call by alice, through console."},
 		{name: "quarantine", e: domain.DecisionEvent{Kind: domain.KindQuarantined, Action: domain.ActionBlock, Actor: "secops"},
 			outcome: "The agent was quarantined: its tool calls are blocked on every guard by secops."},
 	} {
@@ -197,12 +208,12 @@ func TestDecisionShadowFields(t *testing.T) {
 // The presenter spells the provenance labels itself (only the core names
 // the label type); they must stay the core's values.
 func TestProvenanceLabelsMatchTheCore(t *testing.T) {
-	for _, p := range []domain.Provenance{domain.ProvTrusted, domain.ProvUser, domain.ProvModel, domain.ProvUntrusted} {
+	for _, p := range []domain.Provenance{domain.ProvTrusted, domain.ProvUser, domain.ProvUnknown, domain.ProvModel, domain.ProvUntrusted} {
 		if _, ok := provenanceLabels[string(p)]; !ok {
 			t.Errorf("no sentence for provenance %q", p)
 		}
 	}
-	if len(provenanceLabels) != 4 {
+	if len(provenanceLabels) != 5 {
 		t.Errorf("provenanceLabels has labels the core does not: %v", provenanceLabels)
 	}
 }

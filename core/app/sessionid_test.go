@@ -138,6 +138,7 @@ func TestSessionParent(t *testing.T) {
 		{"with another parent agent", clientPolicy(), SessionSources{ParentClient: "elsewhere", ParentAgentClient: other}, other, "elsewhere", domain.SessionFromClient},
 		{"a gateway session: if seen", domain.AgentPolicy{}, SessionSources{Gateway: "gw-1", ParentClient: "gw-0"}, vectorAgent, "gw-0", domain.ParentIfSeen},
 		{"a key session: if seen", domain.AgentPolicy{}, SessionSources{Task: "t-1", ParentClient: "t-0"}, vectorAgent, "t-0", domain.ParentIfSeen},
+		{"a connection session: if seen", domain.AgentPolicy{}, SessionSources{Connection: "conn:1", ParentClient: "conn:0"}, vectorAgent, "conn:0", domain.ParentIfSeen},
 		{"a gateway session under keys: if seen", signed, SessionSources{Gateway: "gw-1", ParentClient: "gw-0"}, vectorAgent, "gw-0", domain.ParentIfSeen},
 		{"another identity's parent is never seen", domain.AgentPolicy{}, SessionSources{Task: "t-1", ParentClient: "t-0", ParentAgentClient: other}, "", "", domain.ParentUnseen},
 		{"no parent named", signed, SessionSources{Claim: vectorClaim}, "", "", ""},

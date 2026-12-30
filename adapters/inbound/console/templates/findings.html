@@ -10,7 +10,7 @@
 <div{{if $p.Open}} class="split"{{end}}>
 <div class="list">
   <div class="table-tools">
-    <span class="muted small">{{if $p.Rows}}Newest first{{end}}</span>
+    <span class="muted small">{{if $p.Rows}}Most severe first{{if $p.ByDetection}}, grouped by detection{{end}}{{end}}</span>
     <div class="tools">
       <details class="fmenu"><summary class="btn btn-sm btn-quiet">Display</summary>
         <form class="pop right display" method="get" aria-label="Display options">
@@ -38,14 +38,16 @@
   </div>
   {{if $p.Rows}}<div class="tw panel flush" tabindex="0" role="region" aria-label="Findings">
   <table class="table{{if $p.Compact}} compact{{end}}">
-    <caption class="sr">Findings matching the filters, newest first. Open one to see its details beside the list.</caption>
-    <thead><tr><th scope="col" class="w-sev">Severity</th><th scope="col">Finding</th>{{if index $p.Show "asset"}}<th scope="col" class="w-asset">Asset</th>{{end}}{{if index $p.Show "verdict"}}<th scope="col" class="w-verdict">Verdict</th>{{end}}{{if index $p.Show "source"}}<th scope="col" class="w-id">Source</th>{{end}}{{if index $p.Show "age"}}<th scope="col" class="w-time">Age</th>{{end}}</tr></thead>
+    <caption class="sr">Findings matching the filters, most severe first{{if $p.ByDetection}} and grouped by detection{{end}}. Open one to see its details beside the list.</caption>
+    <thead><tr><th scope="col" class="w-sev">Severity</th><th scope="col">{{if $p.ByDetection}}Where{{else}}Finding{{end}}</th>{{if and (index $p.Show "asset") (not $p.ByDetection)}}<th scope="col" class="w-asset">Asset</th>{{end}}{{if index $p.Show "verdict"}}<th scope="col" class="w-verdict">Verdict</th>{{end}}{{if index $p.Show "source"}}<th scope="col" class="w-id">Source</th>{{end}}{{if index $p.Show "age"}}<th scope="col" class="w-time">Age</th>{{end}}</tr></thead>
     {{range $p.Groups}}<tbody>
-    {{if .Label}}<tr class="group-row"><th scope="rowgroup" colspan="{{$p.ColCount}}">{{.Label}} <span class="muted">{{len .Rows}}</span></th></tr>{{end}}
+    {{if and .Label $p.ByDetection}}<tr class="group-row"><th scope="rowgroup" colspan="{{$p.ColCount}}"><span class="grp-h">{{template "sev" .Severity}}<span class="grp-t">{{.Label}}</span>{{with .ID}}<code class="id">{{.}}</code>{{end}}<span class="muted">{{len .Rows}}</span></span></th></tr>
+    {{else if .Label}}<tr class="group-row"><th scope="rowgroup" colspan="{{$p.ColCount}}">{{.Label}} <span class="muted">{{len .Rows}}</span></th></tr>{{end}}
     {{range .Rows}}<tr{{if .Current}} class="is-open" aria-current="true"{{end}}>
       <td>{{template "sev" .Severity}}</td>
-      <td><div class="cell-title">{{if .Open}}<a class="row-link trunc" href="{{.Open}}" title="{{.Title}}">{{.Title}}</a>{{else}}<span class="trunc" title="{{.Title}}">{{.Title}}</span>{{end}}{{with .Detection}}<code class="id">{{.}}</code>{{end}}</div></td>
-      {{if index $p.Show "asset"}}<td><span class="trunc" title="{{.AssetFull}}">{{.Asset}}</span></td>{{end}}
+      {{if $p.ByDetection}}<td>{{if .Open}}<a class="row-link path" href="{{.Open}}" title="{{.AssetFull}}">{{template "path" .Asset}}<span class="sr">: {{.Title}}</span></a>{{else}}<span class="path" title="{{.AssetFull}}">{{template "path" .Asset}}</span>{{end}}</td>
+      {{else}}<td><div class="cell-title">{{if .Open}}<a class="row-link trunc" href="{{.Open}}" title="{{.Title}}">{{.Title}}</a>{{else}}<span class="trunc" title="{{.Title}}">{{.Title}}</span>{{end}}{{with .Detection}}<code class="id">{{.}}</code>{{end}}</div></td>
+      {{if index $p.Show "asset"}}<td><span class="path" title="{{.AssetFull}}">{{template "path" .Asset}}</span></td>{{end}}{{end}}
       {{if index $p.Show "verdict"}}<td>{{with .Action}}{{template "verdict" .}}{{end}}</td>{{end}}
       {{if index $p.Show "source"}}<td><span class="trunc" title="{{.Source}}">{{.Source}}</span></td>{{end}}
       {{if index $p.Show "age"}}<td><time title="{{.Stamp}}">{{.Age}}</time></td>{{end}}
@@ -81,3 +83,5 @@
 </div>
 {{end}}
 {{end}}
+
+{{/* A location on one line: the directories give way, the end is always whole. */}}

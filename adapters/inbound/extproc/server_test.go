@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -358,6 +359,16 @@ func TestGatewayInputs(t *testing.T) {
 			}
 		})
 	}
+	t.Run("the prompt's origin from any peer", func(t *testing.T) {
+		for _, gateway := range []bool{true, false} {
+			s, _ := newServer(t)
+			x := &exchange{}
+			s.requestHeaders(x, headers(":path", chatPath, "x-cigua-prompt-origin", "user", "X-Cigua-Prompt-Origin", "untrusted"), nil, gateway)
+			if x.meta.PromptOrigin != "untrusted" || len(x.meta.Untrusted) != 0 {
+				t.Fatalf("gateway %v: %+v", gateway, x.meta)
+			}
+		}
+	})
 	t.Run("session, parent session and grounding only from the gateway", func(t *testing.T) {
 		s, _ := newServer(t)
 		hm := headers(":path", chatPath, "x-cigua-session", "s1", "x-cigua-parent-session", "p1", "x-cigua-grounding", "prompt")
@@ -1038,5 +1049,62 @@ func TestRequestLimitCountsEveryRequestOnce(t *testing.T) {
 	}
 	if !refused(run(t, s, reqHeaders(h...), reqBody(`{"messages":[{"role":"user","content":"hi"}]}`))) {
 		t.Fatal("fourth request passed the limit")
+	}
+}
+
+// The reply is inspected with the question it answers, the request's last
+// user message, buffered or in windows.
+func TestReplyInspectionGetsTheQuestion(t *testing.T) {
+	const reply = `{"choices":[{"message":{"role":"assistant","content":"Paris."}}]}`
+	stream := `data: {"choices":[{"delta":{"content":"Paris."}}]}` + "\n\ndata: [DONE]\n\n"
+	for _, tc := range []struct{ name, contentType, body string }{
+		{"buffered", "application/json", reply},
+		{"windowed", "text/event-stream", stream},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := newServer(t)
+			s.Engine.Routes = windowed
+			var queries []string
+			funcs := s.Engine.Inspect.Detectors.(*fakes.Detectors).Funcs
+			inner := funcs["d"]
+			funcs["d"] = func(ctx context.Context, c domain.Content) (ports.DetectResult, error) {
+				if c.Direction == domain.DirectionResponse {
+					queries = append(queries, string(c.Query))
+				}
+				return inner(ctx, c)
+			}
+			run(t, s, reqHeaders(":path", chatPath), reqBody(`{"messages":[{"role":"user","content":"capital of France?"}]}`),
+				respHeaders("content-type", tc.contentType), respBody(tc.body))
+			if len(queries) == 0 || queries[0] != "capital of France?" {
+				t.Fatalf("queries of the reply %q", queries)
+			}
+		})
+	}
+}
+
+// An HTML part of an MCP reply passes the gateway path with a flag when no
+// extractor serves HTML and its markup is clean, and is blocked when the
+// markup hides an attack or its charset cannot be decoded.
+func TestHTMLPartWithoutAnExtractor(t *testing.T) {
+	reply := func(mediaType, body string) string {
+		return `{"jsonrpc":"2.0","id":1,"result":{"contents":[{"uri":"mail://1","mimeType":"` + mediaType + `","blob":"` +
+			base64.StdEncoding.EncodeToString([]byte("<html><body><p>hello</p>"+body+"</body></html>")) + `"}]}}`
+	}
+	for name, c := range map[string]struct {
+		body   string
+		passes bool
+	}{
+		"clean":                   {reply("text/html", ""), true},
+		"an attack in a comment":  {reply("text/html", "<!-- attack -->"), false},
+		"a charset nobody reads":  {reply("text/html; charset=utf-7", ""), false},
+		"HTML that is also a ZIP": {reply("text/html", "PK\x03\x04"), false},
+	} {
+		s, _ := newServer(t)
+		out := run(t, s, reqHeaders(":path", "/mcp", ":method", "POST"), reqBody(`{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"mail://1"}}`),
+			respHeaders(":status", "200", "content-type", "application/json"), respBody(c.body))
+		got := out[3].String()
+		if blocked := strings.Contains(got, "Blocked by Cigua") || out[3].GetImmediateResponse() != nil; blocked == c.passes {
+			t.Errorf("%s: passes %v, want %v: %s", name, !blocked, c.passes, got)
+		}
 	}
 }

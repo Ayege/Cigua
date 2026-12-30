@@ -34,8 +34,10 @@ Kyverno 1.20.0 (chart 3.10.0) showed:
 
 ## Consequences
 
-- The kind e2e (`hack/e2e/phase3-admission.sh`) proves denial of unsigned,
-  unscanned and failed-scan modelcars. The positive path runs with `TLOG=1`
+- The kind e2e (`hack/e2e/phase3-admission.sh`) proves denial of unsigned
+  and unscanned modelcars. A failed-scan modelcar is denied as well, but
+  without `TLOG=1` for its attestation's missing Rekor entry, not for the
+  failed result in it. The positive path runs with `TLOG=1`
   once a Rekor-backed signer is configured (pending decision: public Rekor in
   CI vs. self-hosted Rekor).
 - Re-test when Kyverno changes the attestation path; drop this limitation then.
@@ -84,7 +86,8 @@ controller fails to start and the manager stops. So on a cluster without
 Kyverno the operator exited 2 minutes after each start, Kubernetes
 restarted it with a growing back-off (up to 5 minutes), and quarantine
 labels, guard config and policy bundles were reconciled only in between
-(B359, reproduced by `TestOperatorRunsWithoutTheOptionalCRDs`).
+(B359, reproduced by `TestOperatorRunsWithoutTheOptionalCRDs`; the fix ran
+on kind on 2026-12-28, `hack/e2e/operator-optional.sh`).
 
 Decision:
 - Kyverno stays optional for the operator. A missing admission controller

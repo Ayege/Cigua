@@ -21,11 +21,13 @@ import (
 // generated from the type (TestSchemasMatchTypes); the Rego bundle is
 // type-checked against it at load.
 var InputSchemas = map[string]reflect.Type{
+	"runtime_input":      reflect.TypeFor[app.RuntimeInput](),
 	"tool_call_input":    reflect.TypeFor[app.ToolCallInput](),
 	"admission_input":    reflect.TypeFor[app.AdmissionInput](),
 	"ci_gate_input":      reflect.TypeFor[app.CIGateInput](),
 	"redteam_gate_input": reflect.TypeFor[app.RedTeamGateInput](),
 	"bench_gate_input":   reflect.TypeFor[app.BenchGateInput](),
+	"posture_input":      reflect.TypeFor[app.PostureInput](),
 }
 
 // GenerateSchema returns the JSON Schema of a Go type: structs are closed

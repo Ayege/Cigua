@@ -38,6 +38,10 @@ type DecideToolCall struct {
 	// allowed once, otherwise a pending approval is requested. Nil: the
 	// verdict stays require_approval.
 	Approvals *ApproveToolCalls
+	// OwnPorts are the ports on which this process serves approvals. A tool
+	// call that names one is blocked in every flow mode, so that an agent
+	// does not decide its own held call through a tool.
+	OwnPorts []string
 	// OnDecided, if set, is told of every tool call decided. For metrics.
 	OnDecided func(ToolCallOutcome)
 }
@@ -61,6 +65,11 @@ type callFacts struct {
 	hits    []string // the flow rule's hits, also when they did not decide
 	offPlan bool
 	grantID string
+	// sensitive is the text of the arguments that the inspection made here
+	// reported as sensitive data (a caller that inspected them itself says
+	// so on the call).
+	sensitive    []string
+	sensitiveAll bool
 }
 
 // offPlanScore is the CG-AG-001 score of a call outside the declared plan.
@@ -72,7 +81,7 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 	var cf callFacts
 	v, err := uc.decide(ctx, p, ap, call, &cf)
 	if err == nil {
-		uc.resolveApproval(ctx, call, &v)
+		uc.resolveApproval(ctx, call, &v, cf)
 	}
 	uc.Decisions.Record(ctx, toolCallEvent(call, v, cf))
 	if uc.OnDecided != nil {
@@ -85,7 +94,7 @@ func (uc *DecideToolCall) Decide(ctx context.Context, p domain.Profile, ap domai
 // this exact call, into block when a human denied it (the denial stands for
 // the approval TTL), and otherwise requests (or finds) the pending approval.
 // A store failure never allows the call; it is named in the reasons.
-func (uc *DecideToolCall) resolveApproval(ctx context.Context, call domain.ToolCall, v *domain.Verdict) {
+func (uc *DecideToolCall) resolveApproval(ctx context.Context, call domain.ToolCall, v *domain.Verdict, cf callFacts) {
 	if uc.Approvals == nil || v.Action != domain.ActionRequireApproval {
 		return
 	}
@@ -99,7 +108,7 @@ func (uc *DecideToolCall) resolveApproval(ctx context.Context, call domain.ToolC
 		uc.Approvals.storeError("consume")
 		v.Reasons = append(v.Reasons, "approval store error, the call stays held: "+err.Error())
 	}
-	a, err := uc.Approvals.Request(ctx, call, strings.Join(v.Reasons, "; "))
+	a, err := uc.Approvals.Request(ctx, call, strings.Join(v.Reasons, "; "), holdDetail(call, *v, cf))
 	switch {
 	case err == nil:
 		v.ApprovalID = a.ID
@@ -134,9 +143,16 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 		in.Plan = &PlanInput{Tools: list(plan.Tools)}
 	}
 	facts := uc.Flow.Assess(ctx, ap, call)
+	cf.flow, cf.mode = facts, cmp.Or(ap.FlowMode, domain.FlowApprove)
+	if facts.Unread {
+		// Whoever asked has gone: nothing more is read, spent or requested
+		// for the call, and facts that lack a destination allow nothing.
+		v.Action, v.Fault = domain.ActionBlock, "the request ended"
+		v.Reasons = []string{"flow control: the request ended before this call's arguments were read; blocked (fail closed)"}
+		return v, nil
+	}
 	// A write of untrusted values makes its location untrusted.
 	markErr := uc.Flow.MarkWritten(ctx, ap, call, facts)
-	cf.flow, cf.mode = facts, cmp.Or(ap.FlowMode, domain.FlowApprove)
 	in.Flow = newFlowInput(cf.mode, facts)
 	grant, covered := uc.Grants.Find(ap, call)
 	if covered {
@@ -145,21 +161,23 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 	in.Grant = GrantInput{Required: ap.RequireGrant, Covered: covered, ID: grant.ID}
 	input, err := inputMap(in)
 	if err != nil {
-		v.Action = domain.ActionBlock
+		v.Action, v.Fault = domain.ActionBlock, "policy engine"
 		v.Reasons = []string{"policy input error (fail closed): " + err.Error()}
 		return v, nil
 	}
 	dec, err := uc.Policy.Decide(ctx, RuleToolCall, input)
 	if err != nil {
-		v.Action = domain.ActionBlock
+		v.Action, v.Fault = domain.ActionBlock, "policy engine"
 		v.Reasons = []string{"policy error (fail closed): " + err.Error()}
 		return v, nil
 	}
 	v.Action, v.Reasons, v.DecisionID = dec.Action, dec.Reasons, dec.ID
 	if planErr != nil {
+		v.Fault = "plan store"
 		v.Reasons = append(v.Reasons, "plan store error, the call is treated as outside the plan: "+planErr.Error())
 	}
 	if facts.StoreError {
+		v.Fault = "flow state"
 		v.Reasons = append(v.Reasons, "flow state could not be read; every argument counts as untrusted (fail closed)")
 	}
 	switch {
@@ -171,7 +189,7 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 	case markErr != nil:
 		// The written location could not be recorded: using it later would
 		// launder the untrusted values written there.
-		v.Action = domain.ActionBlock
+		v.Action, v.Fault = domain.ActionBlock, "flow state"
 		v.Reasons = append(v.Reasons, "flow state could not record the location this call writes; blocked (fail closed)")
 	}
 	if facts.Saturated && (facts.Class == domain.ClassPrivileged || facts.Class == domain.ClassEgress) {
@@ -208,6 +226,10 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 			v.Detections, v.Findings = append(v.Detections, d), append(v.Findings, f)
 		}
 	}
+	if uc.namesOwnListener(call.Arguments) {
+		v.Action, v.Control = domain.ActionBlock, domain.ControlPolicy
+		v.Reasons = append(v.Reasons, "the call names the guard's own approval listener")
+	}
 	if v.Action == domain.ActionBlock {
 		// A policy denial is a finding of its own (CG-AG-002 unauthorized
 		// call, CG-AG-004 identity outside the policy, CG-AG-005 A2A peer).
@@ -221,10 +243,14 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 
 	if uc.Inspect != nil && v.Action != domain.ActionBlock && !call.ArgsInspected {
 		body, _ := json.Marshal(call.Arguments)
-		iv, err := uc.Inspect.Inspect(ctx, p, toolCallContent(call, body))
+		c := toolCallContent(call, body)
+		c.ProgramArguments = ProgramArguments(ap, call.Server, call.Tool)
+		iv, err := uc.Inspect.Inspect(ctx, p, c)
 		if err != nil {
 			return v, err
 		}
+		found, all := uc.Inspect.SensitiveText(string(body), iv)
+		cf.sensitive, cf.sensitiveAll = found, all
 		v = combine(v, iv)
 	}
 	return v, nil
@@ -238,7 +264,7 @@ func (uc *DecideToolCall) decide(ctx context.Context, p domain.Profile, ap domai
 func combine(v, iv domain.Verdict) domain.Verdict {
 	v.Detections = append(v.Detections, iv.Detections...)
 	v.Findings = append(v.Findings, iv.Findings...)
-	v.FailedDetectors = iv.FailedDetectors
+	v.FailedDetectors, v.Fault = iv.FailedDetectors, cmp.Or(v.Fault, iv.Fault)
 	if iv.Action > v.Action {
 		v.Action = iv.Action
 		v.Reasons = append(v.Reasons, iv.Reasons...)

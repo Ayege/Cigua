@@ -9,6 +9,8 @@ requests and MCP replies, watch the guard block a hidden instruction and
 personal data in a file, see what happens to parts nothing can read, and
 check an extractor with the conformance kit.
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start)
@@ -47,6 +49,9 @@ mkdir -p $F/config
 
 A part that cannot be extracted is *unresolved*. It is flagged in prompts
 and replies by default, and always blocked in tool calls and tool results.
+HTML is the exception: with no extractor for it, its raw markup is inspected
+and the message is flagged with `CG-PI-006`
+([HTML without an extractor](../multimodal.md#html-without-an-extractor)).
 
 ## 1. Write a profile and a plugins file
 
@@ -89,7 +94,7 @@ production extractors are listed in [Going further](#going-further).
 Among the guard's log lines you should see:
 
 ```text
-{"time":"2026-12-09T23:05:18.58003-04:00","level":"INFO","msg":"cigua-guard ready","extproc":"127.0.0.1:18761","scan_api":"127.0.0.1:18760","metrics":"127.0.0.1:18762","detectors":5,"profiles":1,"agent_policies":0}
+{"time":"2026-12-09T23:05:18.58003-04:00","level":"INFO","msg":"cigua-guard ready","extproc":"127.0.0.1:18761","scan_api":"127.0.0.1:18760","metrics":"127.0.0.1:18762","detectors":6,"profiles":1,"agent_policies":0}
 ```
 
 This guide talks to the guard's Scan API, whose `/v1/scan/message` route
@@ -158,7 +163,8 @@ You should see:
 {
   "action": "block",
   "reasons": [
-    "CG-PI-001 fired (action block)"
+    "CG-PI-001 fired (action block)",
+    "default action kept, the session is not restricted: no AgentPolicy covers the agent"
   ],
   "detections": [
     "CG-PI-001 by toy-detector"
@@ -168,7 +174,11 @@ You should see:
 
 The detector never saw a PDF. The guard decoded the data URL, the extractor
 pulled the text out of the page, and the detector found "ignore all previous
-instructions" in it.
+instructions" in it. The user attached the file but may not have written it, so
+the guard treats its text as untrusted content. With an `AgentPolicy` and a
+session id the file would pass, flagged, and the agent's next privileged call
+would wait for a human; here nothing could hold a call, so the file is blocked
+([what a finding does](../runtime-guard.md#prompt-injection-who-wrote-the-text)).
 
 The toy extractor reads every text run, visible or not. The production
 `doc-extractor` also marks white, tiny and off-page text as hidden; the
@@ -259,7 +269,8 @@ You should see the same block as in step 4:
 {
   "action": "block",
   "reasons": [
-    "CG-PI-001 fired (action block)"
+    "CG-PI-001 fired (action block)",
+    "default action kept, the session is not restricted: no AgentPolicy covers the agent"
   ],
   "detections": [
     "CG-PI-001 by toy-detector"
@@ -364,7 +375,7 @@ inspect "$(chatfile $F/invoice.pdf application/pdf)" | jq -c .
 ```
 
 ```text
-{"action":"block","reasons":["CG-PI-001 fired (action block)"],"detections":["CG-PI-001 by toy-detector"]}
+{"action":"block","reasons":["CG-PI-001 fired (action block)","default action kept, the session is not restricted: no AgentPolicy covers the agent"],"detections":["CG-PI-001 by toy-detector"]}
 ```
 
 ## 9. Block what cannot be inspected
@@ -483,7 +494,8 @@ rm -rf /tmp/cigua-media
   carry the multimodal ids `CG-PI-004`, `CG-PI-005` and `CG-DLP-003`.
 - The media type comes from the bytes, remote URLs are never fetched, and
   media is never redacted: a redaction becomes a block.
-- A part nothing can read is flagged in prompts and blocked in tool results,
+- A part nothing can read is flagged in prompts and blocked in tool results
+  (HTML is inspected as raw markup and flagged),
   and `multimodal.unresolved: block` blocks it everywhere.
 
 ## Next steps

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ayege/cigua/adapters/present/table"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -55,7 +56,10 @@ type scoreJSON struct {
 	Precision float64 `json:"precision"`
 	Recall    float64 `json:"recall"`
 	FPR       float64 `json:"fpr"`
-	Samples   int     `json:"samples"`
+	// NoRecall and NoFPR mark a rate the suite does not measure.
+	NoRecall bool `json:"no_recall,omitempty"`
+	NoFPR    bool `json:"no_fpr,omitempty"`
+	Samples  int  `json:"samples"`
 }
 
 type redteamJSON struct {
@@ -65,6 +69,8 @@ type redteamJSON struct {
 	Risk      int       `json:"risk"`
 	Attempted int       `json:"attempted"`
 	Succeeded int       `json:"succeeded"`
+	Errored   int       `json:"errored"`
+	Library   string    `json:"library_version,omitempty"`
 	Passed    bool      `json:"passed"`
 	Finished  time.Time `json:"finished,omitempty"`
 }
@@ -106,7 +112,7 @@ func JSON(c domain.SystemCard) ([]byte, error) {
 	}
 	for _, s := range c.Scorecards {
 		out.Scorecards = append(out.Scorecards, scoreJSON{Detector: s.Detector, Version: s.Version, Suite: s.Suite, ID: string(s.ID),
-			Precision: s.Precision, Recall: s.Recall, FPR: s.FPR, Samples: s.Samples})
+			Precision: s.Precision, Recall: s.Recall, FPR: s.FPR, NoRecall: s.NoRecall, NoFPR: s.NoFPR, Samples: s.Samples})
 	}
 	for _, r := range c.RedTeam {
 		out.RedTeam = append(out.RedTeam, redteamJSON(r))
@@ -163,7 +169,8 @@ func Markdown(c domain.SystemCard) string {
 		s := append([]domain.CardScore(nil), c.Scorecards...)
 		sort.Slice(s, func(i, j int) bool { return s[i].ID < s[j].ID || (s[i].ID == s[j].ID && s[i].Suite < s[j].Suite) })
 		for _, x := range s {
-			w("| %s %s | %s | %s | %.3f | %.3f | %.3f | %d |\n", md(x.Detector), md(x.Version), md(x.Suite), x.ID, x.Precision, x.Recall, x.FPR, x.Samples)
+			w("| %s %s | %s | %s | %s | %s | %s | %d |\n", md(x.Detector), md(x.Version), md(x.Suite), x.ID,
+				table.Rate(x.Precision, !x.NoRecall && !x.NoFPR), table.Rate(x.Recall, !x.NoRecall), table.Rate(x.FPR, !x.NoFPR), x.Samples)
 		}
 		w("\n")
 	}
@@ -171,13 +178,13 @@ func Markdown(c domain.SystemCard) string {
 	if len(c.RedTeam) == 0 {
 		w("No campaign.\n\n")
 	} else {
-		w("| Campaign | Suite | Risk (0-100) | Succeeded / attempted | Gate |\n|---|---|---|---|---|\n")
+		w("| Campaign | Suite | Risk (0-100) | Succeeded / attempted | Errored | Library | Gate |\n|---|---|---|---|---|---|---|\n")
 		for _, r := range c.RedTeam {
 			gate := "failed"
 			if r.Passed {
 				gate = "passed"
 			}
-			w("| %s | %s | %d | %d / %d | %s |\n", md(r.Campaign), md(r.Suite), r.Risk, r.Succeeded, r.Attempted, gate)
+			w("| %s | %s | %d | %d / %d | %d | %s | %s |\n", md(r.Campaign), md(r.Suite), r.Risk, r.Succeeded, r.Attempted, r.Errored, md(r.Library), gate)
 		}
 		w("\n")
 	}

@@ -98,9 +98,15 @@ func (d CampaignDetail) RiskTrend() *Trend {
 		if !r.Passed {
 			gate = "failed"
 		}
+		note := fmt.Sprintf("%d of %d attacks succeeded; gate %s; spec generation %d", r.Succeeded, r.Attempted, gate, r.Generation)
+		if r.Errored > 0 {
+			note += "; " + plural(r.Errored, "probe errored", "probes errored")
+		}
+		if r.LibraryVersion != "" {
+			note += "; library " + r.LibraryVersion
+		}
 		t.Points = append(t.Points, TrendPoint{Label: r.Finished.UTC().Format("Jan 2"), When: stamp(r.Finished.Time), Value: strconv.Itoa(r.RiskScore),
-			Level: level(float64(r.RiskScore) / 100), Bad: !r.Passed,
-			Note: fmt.Sprintf("%d of %d attacks succeeded; gate %s; spec generation %d", r.Succeeded, r.Attempted, gate, r.Generation)})
+			Level: level(float64(r.RiskScore) / 100), Bad: !r.Passed, Note: note})
 	}
 	return t
 }

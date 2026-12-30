@@ -246,13 +246,13 @@ async def _held_output(client: CiguaScan, stream: Any) -> AsyncIterator[Any]:
 def _rendered(client: CiguaScan, prompt: str) -> str:
     """The rendered prompt to send: prompt, or the guard's redaction of it. Raises CiguaBlocked."""
     if "<message" not in prompt:  # a text prompt: a chat service sends it as one user message, a text service as text
-        return client.check(prompt, PROMPT)
+        return client.check(prompt, PROMPT, provenance="unknown")  # a rendered template: it may hold retrieved text
     from semantic_kernel.contents import ChatHistory, ImageContent, TextContent
 
     try:
         history = ChatHistory.from_rendered_prompt(prompt)
     except Exception:  # not a history Semantic Kernel can send either: inspected as the text it is
-        return client.check(prompt, PROMPT)
+        return client.check(prompt, PROMPT, provenance="unknown")  # a rendered template: it may hold retrieved text
 
     def chat(m: Any) -> Any:
         if not all(isinstance(i, (TextContent, ImageContent)) for i in m.items):
@@ -260,7 +260,7 @@ def _rendered(client: CiguaScan, prompt: str) -> str:
         return {"role": str(getattr(m.role, "value", m.role)), "content": [
             {"type": "text", "text": slot(Attr(i), "text")} if isinstance(i, TextContent) else _part(i) for i in m.items]}
 
-    v = converted(client, {"messages": [chat(m) for m in history.messages]}, "request", CHAT)
+    v = converted(client, {"messages": [chat(m) for m in history.messages]}, "request", CHAT, prompt_origin="unknown")
     return prompt if v.passes else history.to_prompt()
 
 
@@ -372,11 +372,11 @@ def guard_chat_service(client: CiguaScan, service: Any) -> Any:
             yield chunk
 
     async def text(self: Any, prompt: str, settings: Any, *a: Any, **kw: Any) -> Any:
-        prompt = await asyncio.to_thread(client.check, prompt, PROMPT) if prompt.strip() else prompt
+        prompt = await asyncio.to_thread(client.check, prompt, PROMPT, provenance="unknown") if prompt.strip() else prompt
         return await asyncio.to_thread(_replied, client, await kind._inner_get_text_contents(self, prompt, settings, *a, **kw), "")
 
     async def text_stream(self: Any, prompt: str, settings: Any, *a: Any, **kw: Any) -> AsyncIterator[Any]:
-        prompt = await asyncio.to_thread(client.check, prompt, PROMPT) if prompt.strip() else prompt
+        prompt = await asyncio.to_thread(client.check, prompt, PROMPT, provenance="unknown") if prompt.strip() else prompt
         async for chunk in _held_reply(client, kind._inner_get_streaming_text_contents(self, prompt, settings, *a, **kw)):
             yield chunk
 

@@ -56,12 +56,12 @@ pinned() {
 
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
+. "$repo/hack/lib/e2e.sh"
 images=${CIGUA_E2E_IMAGES:-debian:13-slim alpine:3.22}
 cache=${CIGUA_E2E_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/cigua-e2e}
 started=$SECONDS
 
 die() { echo "install-snapshot: $*" >&2; exit 2; }
-log() { printf '\n==> %s\n' "$*"; }
 for t in docker go curl openssl tar; do command -v "$t" >/dev/null 2>&1 || die "$t is required"; done
 if command -v sha256sum >/dev/null 2>&1; then sha256() { sha256sum "$1" | cut -d' ' -f1; }
 else sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }; fi

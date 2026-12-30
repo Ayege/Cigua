@@ -6,8 +6,8 @@
 //
 // Security (ADR-0012): no inline scripts or styles and no external assets
 // (strict CSP), html/template escaping, CSRF tokens on every POST, and either
-// a trusted gateway identity header (in cluster) or a one-time local token
-// (cigua ui). Read-only API tokens may read /api/v1/ JSON and nothing else.
+// a trusted gateway identity header (in cluster) or a local token made at
+// each start (cigua ui), which signs in until the process stops. Read-only API tokens may read /api/v1/ JSON and nothing else.
 package console
 
 import (
@@ -33,14 +33,16 @@ import (
 	"time"
 
 	"github.com/ayege/cigua/adapters/present/activity"
-	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/httpjson"
 )
 
 // Auth decides who the user is.
 type Auth struct {
-	// LocalToken enables local mode: the first request carries ?token=, which
-	// sets an HttpOnly cookie. The user is "local" and may decide approvals.
+	// LocalToken enables local mode: a request that carries ?token= gets an
+	// HttpOnly cookie. The token is not single-use: it signs in until the
+	// process stops, which is why local mode listens on loopback only. The
+	// user is "local" and may decide approvals.
 	LocalToken string
 	// IdentityHeader enables gateway mode: the gateway (Envoy Gateway OIDC)
 	// authenticates users and overwrites this header. Never enable it unless
@@ -96,7 +98,8 @@ var pageTitles = map[string]string{
 	"finding": "Finding", "decision": labelDecision, pageConfirm: "Approve this call?",
 }
 
-// pageConfirm is the confirm step before approving a privileged tool call.
+// pageConfirm is the confirm step before approving a call of a privileged or
+// unclassified tool.
 const pageConfirm = "confirm"
 
 // pageTemplate maps pages that share a template.
@@ -158,6 +161,7 @@ func New(s *Server) (*Server, error) {
 		"sharg":  shellArg,
 		"lower":  strings.ToLower,
 		"dur":    dur,
+		"lat":    lat,
 		"plural": func(n int, one, many string) string { return plural(n, one, many) },
 		"join":   strings.Join,
 		"split":  strings.Split,
@@ -184,8 +188,7 @@ func New(s *Server) (*Server, error) {
 			}
 			return string(b)
 		},
-		"digest":       func(args map[string]any) string { return app.ArgsDigest(args) },
-		"reasons":      activity.ReasonSentences,
+		"digest":       argsDigest,
 		"qset":         qset,
 		"exportHref":   exportHref,
 		"sortLink":     sortLink,
@@ -199,6 +202,7 @@ func New(s *Server) (*Server, error) {
 		"tone":         tone,
 		"statusLabel":  statusLabel,
 		"agentName":    agentName,
+		"pathParts":    pathParts,
 		"verdictLabel": verdictLabel,
 		"cap":          upperFirst,
 		"segs":         segs,
@@ -280,6 +284,21 @@ func dur(v any) string {
 	return out
 }
 
+// lat writes a latency for a table cell: whole milliseconds from 10 ms up, one
+// decimal below that, seconds with two decimals from one second. The exports
+// keep the exact value.
+func lat(d time.Duration) string {
+	switch {
+	case d <= 0:
+		return ""
+	case d >= time.Second:
+		return strconv.FormatFloat(d.Seconds(), 'f', 2, 64) + " s"
+	case d >= 10*time.Millisecond:
+		return strconv.FormatInt(d.Round(time.Millisecond).Milliseconds(), 10) + " ms"
+	}
+	return strconv.FormatFloat(float64(d.Round(100*time.Microsecond))/float64(time.Millisecond), 'f', 1, 64) + " ms"
+}
+
 // short shortens long identifiers (SPIFFE ids, digests) for tables; the full
 // value stays in the title attribute.
 func short(s string, n int) string {
@@ -294,7 +313,15 @@ func short(s string, n int) string {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(staticFS, "static")
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	files := http.StripPrefix("/static/", http.FileServerFS(static))
+	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
+		// Go's built-in table has no type for the console's one font
+		// (ADR-0092), and responses carry nosniff.
+		if strings.HasSuffix(r.URL.Path, ".woff2") {
+			w.Header().Set("Content-Type", "font/woff2")
+		}
+		files.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /{$}", s.page(pageOverview, NeedAll, s.overview))
 	mux.HandleFunc("GET /approvals", s.page(pageApprovals, NeedConfig, s.approvals))
@@ -405,7 +432,7 @@ func (s *Server) unauthorized(w http.ResponseWriter) {
 	}
 	msg := "Sign in through your gateway to open the console."
 	if s.Auth.LocalToken != "" {
-		msg = "Open the URL that `cigua ui` printed when it started (it carries a one-time token). Restarting `cigua ui` prints a new one."
+		msg = "Open the URL that `cigua ui` printed when it started (it carries the sign-in token). Restarting `cigua ui` prints a new one."
 	}
 	s.fail(w, http.StatusUnauthorized, "Sign in required", msg)
 }
@@ -431,18 +458,12 @@ func (s *Server) api(h func(http.ResponseWriter, *http.Request)) http.HandlerFun
 	return func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := s.authenticate(w, r); !ok {
 			if w.Header().Get("Location") == "" { // else the token exchange already answered
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+				httpjson.Write(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			}
 			return
 		}
 		h(w, r)
 	}
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
 }
 
 // mac is an HMAC with the per-process key.
@@ -637,7 +658,7 @@ func (s *Server) detector(r *http.Request, snap *Snapshot, _ user) any {
 
 func (s *Server) coverageJSON(w http.ResponseWriter, r *http.Request) {
 	c := BuildCoverage(s.Catalog, s.Data.Snapshot(r.Context(), NeedConfig|NeedScorecards))
-	writeJSON(w, http.StatusOK, map[string]any{"targets": map[string]float64{"f1": TargetF1, "fpr": TargetFPR},
+	httpjson.Write(w, http.StatusOK, map[string]any{"targets": map[string]float64{"f1": TargetF1, "fpr": TargetFPR},
 		"counts": c.Counts, "rows": c.Rows})
 }
 
@@ -679,20 +700,14 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, u user) {
 		back = "/approvals?watch=1"
 	}
 	// A call to a tool its policy classes as privileged (money, identity,
-	// deletion, code execution) is approved in two steps: the first click
-	// shows the call alone, the second approves it.
+	// deletion, code execution), or names in no class, is approved in two
+	// steps: the first click shows the call alone, the second approves it.
 	if d == decisionApprove && r.PostFormValue("confirm") != "1" {
-		if a, ok := s.pendingPrivileged(r.Context(), id); ok {
+		if a, class, ok := s.pendingReview(r.Context(), id); ok {
 			s.render(w, pageConfirm, view{Title: pageTitles[pageConfirm], Active: pageConfirm, Version: s.Version, CSRF: s.csrf(u), User: u,
-				Snap: s.Data.Snapshot(r.Context(), 0), Body: ConfirmView{Approval: a, Reason: reason, Watch: back != "/approvals"}})
+				Snap: s.Data.Snapshot(r.Context(), 0), Body: ConfirmView{Approval: a, Hold: activity.Hold(a), Reason: reason, Watch: back != "/approvals", Unclassified: class == ""}})
 			return
 		}
-	}
-	// A denial without a reason leaves the audit record without its why.
-	if d == "deny" && strings.TrimSpace(reason) == "" {
-		s.setFlash(w, u, "Approval "+id+" was not denied: give a reason. It is recorded with your name.")
-		http.Redirect(w, r, back, http.StatusSeeOther)
-		return
 	}
 	_, err := s.Data.Decide(r.Context(), id, d == decisionApprove, u.Name, reason)
 	// Every decision attempt is logged with the human who made it (SEC-12).
@@ -764,10 +779,13 @@ func (s *Server) compliance(r *http.Request, _ *Snapshot, _ user) any {
 func securityHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hd := w.Header()
-		hd.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		hd.Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("X-Frame-Options", "DENY")
-		hd.Set("Referrer-Policy", "no-referrer")
+		// Not no-referrer: a browser then names the origin of the console's own
+		// form posts "null", which checkCSRF refuses. Nothing goes to another
+		// site either way.
+		hd.Set("Referrer-Policy", "same-origin")
 		hd.Set("Cache-Control", "no-store")
 		hd.Set("Cross-Origin-Opener-Policy", "same-origin")
 		h.ServeHTTP(w, r)

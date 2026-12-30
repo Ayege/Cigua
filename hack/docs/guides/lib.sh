@@ -43,10 +43,12 @@ lacks()    { ! grep -qF -- "$1" <<<"$OUT" || fail "output must not contain: $1";
 squash() { sed -E -e 's/[[:space:]]+/ /g' -e 's/^ //' -e 's/ $//'; }
 
 # contains_ws TEXT: a line of $OUT has TEXT in it, white space collapsed on
-# both sides, so the padding of a table column never decides the result.
+# both sides, so the padding of a table column never decides the result. No
+# pipe into grep -q: it stops at the first match, the writer then dies of the
+# closed pipe, and pipefail makes a match a failure.
 contains_ws() {
   local want; want="$(squash <<<"$1")"
-  squash <<<"$OUT" | grep -qF -- "$want" || fail "output lacks: $want"
+  grep -qF -- "$want" <<<"$(squash <<<"$OUT")" || fail "output lacks: $want"
 }
 
 # guide_nums MD REGEX: the capture groups of the first match of REGEX in the

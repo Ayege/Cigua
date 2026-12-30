@@ -32,6 +32,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -63,6 +64,14 @@ const (
 	DefaultBucket   = "cigua-flow"
 	DefaultReplicas = 3
 	DefaultTimeout  = time.Second
+	// The connection is dropped and made again after maxPingsOut pings
+	// without an answer.
+	pingInterval = 2 * time.Second
+	maxPingsOut  = 2
+	// A cluster that has just formed answers a bucket's creation late or
+	// not at all: it is asked again for startTimeout.
+	startTimeout = 60 * time.Second
+	askTimeout   = 5 * time.Second
 	// MinKeyLen is the shortest HMAC key accepted, in bytes.
 	MinKeyLen = 32
 	// minServerMajor and minServerMinor: NATS server 2.14 or later
@@ -182,7 +191,12 @@ func Open(ctx context.Context, cfg Config) (*Stores, error) {
 	if cfg.URL == "" {
 		return nil, errors.New("flow store: no NATS URL")
 	}
-	opts := []nats.Option{nats.Name("cigua-guard"), nats.MaxReconnects(-1), nats.ReconnectWait(time.Second), nats.Timeout(5 * time.Second)}
+	// A server that goes away without closing its connections, such as a
+	// pod deleted behind a Service address, is only noticed by the pings, and
+	// every operation fails until then. The library's two minutes between
+	// pings would be up to six minutes of refusals.
+	opts := []nats.Option{nats.Name("cigua-guard"), nats.MaxReconnects(-1), nats.ReconnectWait(time.Second), nats.Timeout(5 * time.Second),
+		nats.PingInterval(pingInterval), nats.MaxPingsOutstanding(maxPingsOut)}
 	if cfg.CredsFile != "" {
 		opts = append(opts, nats.UserCredentials(cfg.CredsFile))
 	}
@@ -228,6 +242,8 @@ func Attach(ctx context.Context, nc *nats.Conn, cfg Config) (*Stores, error) {
 	if err != nil {
 		return nil, fmt.Errorf("flow store: %w", err)
 	}
+	ctx, cancel := context.WithTimeout(ctx, startTimeout)
+	defer cancel()
 	flowKV, err := ensure(ctx, js, streamConfig(bucket, bucketTTL(cfg.LabelTTL), replicas, cfg.MaxBytes))
 	if err != nil {
 		return nil, err
@@ -338,6 +354,30 @@ func sessionStreamConfig(bucket string, replicas int, maxBytes int64) jetstream.
 }
 
 func ensure(ctx context.Context, js jetstream.JetStream, c jetstream.StreamConfig) (jetstream.KeyValue, error) {
+	for {
+		actx, cancel := context.WithTimeout(ctx, askTimeout)
+		kv, err := ensureOnce(actx, js, c)
+		cancel()
+		if err == nil || !notYet(err) {
+			return kv, err
+		}
+		slog.Warn("flow store: NATS is not answering yet", "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+// notYet reports an error a NATS cluster gives while it is not ready.
+func notYet(err error) bool {
+	var api *jetstream.APIError
+	return errors.Is(err, context.DeadlineExceeded) || errors.Is(err, nats.ErrTimeout) || errors.Is(err, nats.ErrNoResponders) ||
+		errors.Is(err, jetstream.ErrJetStreamNotEnabled) || errors.As(err, &api) && api.Code == 503
+}
+
+func ensureOnce(ctx context.Context, js jetstream.JetStream, c jetstream.StreamConfig) (jetstream.KeyValue, error) {
 	bucket := strings.TrimPrefix(c.Name, "KV_")
 	s, err := js.CreateOrUpdateStream(ctx, c)
 	if err != nil {
@@ -419,6 +459,7 @@ type bucketKV struct {
 	// ownTTL: the bucket has no bucket TTL, so every record carries its
 	// own (the session bucket); reserve writes its index with one.
 	ownTTL bool
+	queues keyQueues
 }
 
 // tagLen is the length of a record's MAC.
@@ -530,7 +571,8 @@ func unlessConflict(err error) error {
 // update applies fn to key's current value (nil and false when absent) and
 // writes what fn returns with compare-and-swap on the revision read, so a
 // concurrent write from another replica is merged, never overwritten. fn may
-// run more than once; a nil value writes nothing.
+// run more than once; a nil value writes nothing. Updates of one key made at
+// once share a read and a write (commit).
 func (b *bucketKV) update(ctx context.Context, key string, fn func(cur []byte, ok bool) ([]byte, error)) error {
 	return b.updateUntil(ctx, key, 0, func(cur []byte, ok bool) ([]byte, int64, error) {
 		next, err := fn(cur, ok)
@@ -542,24 +584,5 @@ func (b *bucketKV) update(ctx context.Context, key string, fn func(cur []byte, o
 // (Unix nanoseconds; 0: as long as the bucket keeps it): NATS removes it
 // then, a per-message TTL from now.
 func (b *bucketKV) updateUntil(ctx context.Context, key string, now int64, fn func(cur []byte, ok bool) ([]byte, int64, error)) error {
-	for range maxRetries {
-		cur, rev, ok, err := b.get(ctx, key)
-		if err != nil {
-			return err
-		}
-		next, until, err := fn(cur, ok)
-		if err != nil || next == nil {
-			return err
-		}
-		var conflict bool
-		if until > 0 {
-			conflict, err = b.putTTL(ctx, key, next, rev, ok, max(time.Duration(until-now), time.Second))
-		} else {
-			conflict, err = b.put(ctx, key, next, rev, ok)
-		}
-		if !conflict {
-			return err
-		}
-	}
-	return fmt.Errorf("flow store: key %s: %d concurrent writes in a row", key, maxRetries)
+	return b.submit(ctx, key, &change{apply: fn, now: now})
 }

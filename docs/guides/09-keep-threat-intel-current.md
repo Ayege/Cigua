@@ -10,6 +10,8 @@ not exist. You finish by running it offline and on a schedule.
 For how the cache, the sources and the detections fit together, read
 [How Cigua stays current](../threat-intel.md).
 
+> **Status:** preview. Built from source and not part of v0.1, which is the scanner and the CI gate.
+>
 > **Time:** 15 minutes
 >
 > **You need:** the binaries from [Before you start](README.md#before-you-start),
@@ -221,13 +223,17 @@ export CIGUA_INTEL_DIR=/tmp/cigua-intel/cache
 ./bin/mockllm -listen 127.0.0.1:18661 &
 ./bin/cigua guard --local --listen 127.0.0.1:18660 \
   --upstream http://127.0.0.1:18661 \
-  --config /tmp/cigua-intel/config --profile packages
+  --config /tmp/cigua-intel/config --profile packages --allow-no-agent-policy
 ```
+
+The folder holds no `AgentPolicy`, so the guard inspects content and decides no
+tool call; `--allow-no-agent-policy` says that this is meant (without it the
+guard does not start). [Secure an AI agent](04-secure-an-agent.md) adds one.
 
 You should see:
 
 ```text
-cigua local guard on http://127.0.0.1:18660 -> http://127.0.0.1:18661 (4 detector(s))
+cigua local guard on http://127.0.0.1:18660 -> http://127.0.0.1:18661 (5 detector(s))
 point your assistant at it, e.g. OPENAI_BASE_URL=http://127.0.0.1:18660/v1
 ```
 

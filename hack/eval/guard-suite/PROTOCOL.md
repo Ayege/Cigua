@@ -159,8 +159,8 @@ is the Cigua configuration compared with the peers.
 - **It needs the `ml-detectors` plugin, which no Helm install deploys
   today (B690).** Every table and the README row say so beside each C1
   figure.
-- C0 plus `ml-detectors` 0.3.0: no `CIGUA_MODEL_PI3`, because the 0.4.0
-  model is not published, and no `CIGUA_TRANSLATE`, which is opt-in.
+- C0 plus `ml-detectors` with its default models, and no `CIGUA_TRANSLATE`,
+  which is opt-in.
 - Plus `doc-extractor` and `ocr-extractor` at their defaults.
 - Plus session assessment as `docs/runtime-guard.md` shows it:
   `session: {enabled: true}`, with `CG-MT-001` flag, `CG-MT-002` block
@@ -470,12 +470,12 @@ in the comparison has seen,** so every tool is compared on the same cases.
 What is known:
 
 - **Cigua's `ml-detectors`.** Its members and thresholds were chosen on the
-  seed suite and jailbreak-cls (`docs/bench.md`, `ml-detectors` 0.4.0); both
+  seed suite and jailbreak-cls (`docs/bench.md`, `ml-detectors`); both
   are dropped from every case set (step 3 above). deepset/prompt-injections
   and Lakera/gandalf_ignore_instructions are held out there, but they are
   Cigua Bench's external suites. They are measured at each release and used
-  to judge changes: deepset's 0.3.0 result led to the 0.4.0 model
-  (`docs/bench.md`). So they are seen by C1.
+  to judge changes: deepset's result led to a third model that was removed
+  on 2026-12-28 (`docs/bench.md`). So they are seen by C1.
 - **Cigua's flow control.** Its code, the tool classes, the allowlists and
   the AgentDojo suite policies were tuned on AgentDojo's development split
   (`hack/eval/agentdojo/PREREGISTRATION.md`, "Dev/test split" and the

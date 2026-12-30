@@ -47,6 +47,20 @@ spec:
                   A2A says which other identities may use the A2A contexts and tasks
                   these agents own (ADR-0048 amendment 3).
                 properties:
+                  delegateTTL:
+                    description: |-
+                      DelegateTTL is how long a delegate may use a context or task, from the
+                      moment it was first bound to its owner: hours, minutes and seconds
+                      ("8h", "1h30m"), 1m to 720h. The owner's later use does not extend it.
+                      A later use by a delegate is refused as CG-AG-005; the owner's never
+                      is. Unset: as long as the owner holds the id.
+                    maxLength: 32
+                    pattern: ^([0-9]{1,6}[hms])+$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: delegateTTL must be from 1m to 720h
+                      rule: duration(self) >= duration('1m') && duration(self) <=
+                        duration('720h')
                   delegates:
                     description: |-
                       Delegates are agent identities that may use the A2A contexts and
@@ -62,6 +76,15 @@ spec:
                       type: string
                     maxItems: 256
                     type: array
+                  requireActorClaim:
+                    description: |-
+                      RequireActorClaim lets a delegate use a context or task only in a
+                      session whose signed claim names the owner in its actor chain (act,
+                      or an earlier actor in it), so a delegate the owner did not start is
+                      refused as CG-AG-005. Both agents' policies must name the claim's key
+                      in sessionKeys. With a2aBinding: session the claim names the owner's
+                      session too. Unset: being listed is enough.
+                    type: boolean
                 type: object
               a2aBinding:
                 description: |-
@@ -531,6 +554,17 @@ spec:
                       - egress
                       - privileged
                       type: string
+                    programArguments:
+                      description: |-
+                        ProgramArguments names the arguments that hold a program the tool
+                        runs, beside the usual names (code, source, cell_source). What a
+                        Python program in them does is judged, not its form (ADR-0089).
+                      items:
+                        maxLength: 256
+                        minLength: 1
+                        type: string
+                      maxItems: 16
+                      type: array
                     server:
                       maxLength: 2048
                       type: string
@@ -597,6 +631,20 @@ spec:
                   A2A says which other identities may use the A2A contexts and tasks
                   these agents own (ADR-0048 amendment 3).
                 properties:
+                  delegateTTL:
+                    description: |-
+                      DelegateTTL is how long a delegate may use a context or task, from the
+                      moment it was first bound to its owner: hours, minutes and seconds
+                      ("8h", "1h30m"), 1m to 720h. The owner's later use does not extend it.
+                      A later use by a delegate is refused as CG-AG-005; the owner's never
+                      is. Unset: as long as the owner holds the id.
+                    maxLength: 32
+                    pattern: ^([0-9]{1,6}[hms])+$
+                    type: string
+                    x-kubernetes-validations:
+                    - message: delegateTTL must be from 1m to 720h
+                      rule: duration(self) >= duration('1m') && duration(self) <=
+                        duration('720h')
                   delegates:
                     description: |-
                       Delegates are agent identities that may use the A2A contexts and
@@ -612,6 +660,15 @@ spec:
                       type: string
                     maxItems: 256
                     type: array
+                  requireActorClaim:
+                    description: |-
+                      RequireActorClaim lets a delegate use a context or task only in a
+                      session whose signed claim names the owner in its actor chain (act,
+                      or an earlier actor in it), so a delegate the owner did not start is
+                      refused as CG-AG-005. Both agents' policies must name the claim's key
+                      in sessionKeys. With a2aBinding: session the claim names the owner's
+                      session too. Unset: being listed is enough.
+                    type: boolean
                 type: object
               a2aBinding:
                 description: |-
@@ -1081,6 +1138,17 @@ spec:
                       - egress
                       - privileged
                       type: string
+                    programArguments:
+                      description: |-
+                        ProgramArguments names the arguments that hold a program the tool
+                        runs, beside the usual names (code, source, cell_source). What a
+                        Python program in them does is judged, not its form (ADR-0089).
+                      items:
+                        maxLength: 256
+                        minLength: 1
+                        type: string
+                      maxItems: 16
+                      type: array
                     server:
                       maxLength: 2048
                       type: string

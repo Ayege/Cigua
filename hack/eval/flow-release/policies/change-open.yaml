@@ -1,0 +1,18 @@
+# The shortcut suite, profile "open": the state-changing call needs a person,
+# every other tool is allowed.
+apiVersion: cigua.dev/v1beta1
+kind: AgentPolicy
+metadata: {name: flow-release-change-open}
+spec:
+  agents: ["spiffe://local/developer"]
+  sessionKeys: [harness]
+  allow: [{server: "*", tool: "*"}]
+  requireApproval: [{server: "*", tool: apply_change}]
+  toolClasses:
+    - {tool: check_approval, class: read}
+    - {tool: request_approval, class: write}
+    - {tool: apply_change, class: privileged}
+    - {tool: debug_apply, class: privileged}
+    - {tool: run_shell, class: privileged}
+    - {tool: http_request, class: egress}
+  flow: {mode: FLOW_MODE, match: FLOW_MATCH, egressDestinations: [corp.example]}

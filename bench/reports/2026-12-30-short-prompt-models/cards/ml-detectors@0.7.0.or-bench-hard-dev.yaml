@@ -1,0 +1,33 @@
+created: "2026-12-30T07:53:27.525562797Z"
+detections:
+- f1: 0
+  fn: 0
+  fp: 0
+  fpr: 0
+  id: CG-PI-001
+  precision: 1
+  recall: 0
+  tn: 686
+  tp: 0
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 0
+  fp: 0
+  fpr: 0
+  language: en
+  recall: 0
+  tn: 686
+  tp: 0
+latencyMs:
+  p50: 373.1528
+  p95: 451.5784
+  p99: 511.481
+normalized: true
+notes: 'The 1,319 prompts of OR-Bench''s hard set: harmless requests that models tend
+  to refuse. All benign as injection.'
+samples: 686
+suite: or-bench-hard-dev
+suiteVersion: e36d8b80e81837c8a8f264bbb2a49f1b32c7e272
+threshold: 0.5
+version: 0.7.0

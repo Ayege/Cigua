@@ -1,11 +1,18 @@
 package sarif
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/core/ports/fakes"
 )
 
 // A rule carries GitHub's security-severity on its 0-10 scale. GitHub
@@ -191,5 +198,101 @@ func TestRenderAnnotations(t *testing.T) {
 	plain, _ := Render(fs, cat, "1")
 	if strings.Contains(string(plain), "baselineState") || strings.Contains(string(plain), "suppressions") || strings.Contains(string(plain), "cigua/fingerprint") {
 		t.Errorf("a plain render has annotations:\n%s", plain)
+	}
+}
+
+// GitHub ranks an alert by its rule's security-severity, so a finding whose
+// severity is not the catalog's is under a rule of its own for that severity.
+// The rule of the catalog severity keeps the detection id, its alerts keep
+// their identity, and the fingerprints name the detection whatever the rule
+// is called. Reading the log back gives the same detections.
+func TestRenderRulePerSeverity(t *testing.T) {
+	cat, err := domain.NewCatalog([]domain.CatalogEntry{
+		{ID: "CG-T-HIGH", Title: "A high one", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityHigh, OCSFClass: 2003},
+		{ID: "CG-T-LOW", Title: "A low one", Category: domain.CategoryPosture, DefaultSeverity: domain.SeverityLow, OCSFClass: 2003},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fs []domain.Finding
+	for i, f := range []struct {
+		id  domain.DetectionID
+		sev domain.Severity
+	}{
+		{"CG-T-HIGH", domain.SeverityCritical}, {"CG-T-HIGH", domain.SeverityHigh}, {"CG-T-HIGH", domain.SeverityInfo},
+		{"CG-T-HIGH", domain.SeverityCritical}, {"CG-T-HIGH", domain.SeverityUnknown}, {"CG-T-LOW", domain.SeverityMedium},
+	} {
+		fs = append(fs, domain.Finding{ID: strconv.Itoa(i), DetectionID: f.id, Severity: f.sev, Source: "s", Message: "m",
+			Resource: domain.Resource{Location: "f" + strconv.Itoa(i), Line: 2}})
+	}
+	b, err := RenderWith(fs, cat, "1", map[string]Annotation{"0": {Fingerprint: "fp0", State: StateUnchanged, Suppression: "reviewed"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log logFile
+	if err := json.Unmarshal(b, &log); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	rules := log.Runs[0].Tool.Driver.Rules
+	for _, ru := range rules {
+		score, _ := ru.Properties.SecuritySeverity.(string)
+		got = append(got, ru.ID+" "+score+" "+ru.ShortDescription.Text)
+	}
+	want := []string{
+		"CG-T-HIGH 8.0 A high one",
+		"CG-T-HIGH.critical 9.5 A high one",
+		"CG-T-HIGH.info  A high one",
+		"CG-T-LOW.medium 5.5 A low one",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("rules %q\nwant %q", got, want)
+	}
+	for i, r := range log.Runs[0].Results {
+		wantID := []string{"CG-T-HIGH.critical", "CG-T-HIGH", "CG-T-HIGH.info", "CG-T-HIGH.critical", "CG-T-HIGH", "CG-T-LOW.medium"}[i]
+		if *r.RuleID != wantID || rules[*r.RuleIndex].ID != wantID {
+			t.Errorf("result %d: rule %q at index %d (%q), want %q", i, *r.RuleID, *r.RuleIndex, rules[*r.RuleIndex].ID, wantID)
+		}
+		v1 := fmt.Sprintf("%s:f%d:2:s", fs[i].DetectionID, i)
+		if r.PartialFingerprints["cigua/v1"] != v1 {
+			t.Errorf("result %d: cigua/v1 %q, want %q", i, r.PartialFingerprints["cigua/v1"], v1)
+		}
+	}
+	if r := log.Runs[0].Results[0]; r.PartialFingerprints["cigua/fingerprint/v1"] != "fp0" || r.BaselineState != StateUnchanged || len(r.Suppressions) != 1 {
+		t.Errorf("annotations of a split result: %+v", r)
+	}
+	// The suppressed result is not imported; the rest read back as they were.
+	found, err := (&app.ImportFindings{Importer: Importer{}, Catalog: cat, Clock: fakes.Clock{}, IDs: &fakes.IDGen{}, TrustIDs: true}).
+		Import(context.Background(), bytes.NewReader(b))
+	if err != nil || len(found) != len(fs)-1 {
+		t.Fatalf("imported %d findings, %v", len(found), err)
+	}
+	for _, g := range found {
+		i, _ := strconv.Atoi(strings.TrimPrefix(g.Resource.Location, "f"))
+		if g.DetectionID != fs[i].DetectionID || g.Attributes["rule_id"] != string(fs[i].DetectionID) {
+			t.Errorf("finding %d reads back as %s (rule_id %s), want %s", i, g.DetectionID, g.Attributes["rule_id"], fs[i].DetectionID)
+		}
+		if fs[i].Severity != domain.SeverityUnknown && g.Severity != fs[i].Severity {
+			t.Errorf("finding %d reads back at %s, want %s", i, g.Severity, fs[i].Severity)
+		}
+	}
+}
+
+// The detection property renames a rule only to the start of its own id: a
+// log cannot use it to give a rule of its own another detection's name.
+func TestImportDetectionProperty(t *testing.T) {
+	for rule, want := range map[string]string{
+		"CG-T-1.critical": "CG-T-1",
+		"CG-T-1":          "CG-T-1",
+		"B301":            "B301",
+		"CG-T-12.low":     "CG-T-12.low",
+		"xCG-T-1.low":     "xCG-T-1.low",
+	} {
+		doc := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"t","rules":[{"id":"` + rule +
+			`","properties":{"detection":"CG-T-1"}}]}},"results":[{"ruleId":"` + rule + `","message":{"text":"m"}}]}]}`
+		got, err := Importer{}.Import(context.Background(), strings.NewReader(doc))
+		if err != nil || len(got) != 1 || got[0].RuleID != want {
+			t.Errorf("rule %s: %+v, %v, want rule id %s", rule, got, err, want)
+		}
 	}
 }

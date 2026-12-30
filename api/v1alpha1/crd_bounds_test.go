@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"sigs.k8s.io/yaml"
 
@@ -435,6 +436,38 @@ func TestCRDFailureModesRules(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("failureModes rules:\n  %s\nwant:\n  %s", strings.Join(got, "\n  "), strings.Join(want, "\n  "))
+	}
+}
+
+// The API server refuses the a2a.delegateTTL values the guard refuses: the
+// pattern leaves only what time.ParseDuration reads, as CEL's duration() does,
+// and the rule states the bounds.
+func TestCRDDelegateTTLAgreesWithTheGoValidation(t *testing.T) {
+	ttl := child(child(crdSpec(t, "cigua.dev_agentpolicies.yaml"), "a2a"), "delegateTTL")
+	pattern, _ := ttl["pattern"].(string)
+	if pattern != domain.A2ADelegateTTLPattern {
+		t.Fatalf("pattern %q, want %q", pattern, domain.A2ADelegateTTLPattern)
+	}
+	rules, _ := ttl["x-kubernetes-validations"].([]any)
+	want := fmt.Sprintf("duration(self) >= duration('%dm') && duration(self) <= duration('%dh')",
+		int(domain.MinA2ADelegateTTL.Minutes()), int(domain.MaxA2ADelegateTTL.Hours()))
+	if len(rules) != 1 || rules[0].(map[string]any)["rule"] != want {
+		t.Fatalf("rules %v, want %q", rules, want)
+	}
+	re := regexp.MustCompile(pattern)
+	for in, ok := range map[string]bool{
+		"1m": true, "60s": true, "8h": true, "1h30m": true, "720h": true, "0h1m": true,
+		"59s": false, "0s": false, "720h1s": false, "999999h": false, "999999h999999h999999h": false,
+		"-1h": false, "+1h": false, "1.5h": false, "90": false, "1d": false, "1000ms": false, " 1h": false, "1h\n": false, "inf": false, "": false,
+	} {
+		if _, err := domain.ParseA2ADelegateTTL(in); (err == nil) != ok {
+			t.Errorf("domain.ParseA2ADelegateTTL(%q): %v, want ok=%v", in, err, ok)
+		}
+		// What the API server does with the pattern and the rule.
+		d, err := time.ParseDuration(in)
+		if got := re.MatchString(in) && err == nil && d >= domain.MinA2ADelegateTTL && d <= domain.MaxA2ADelegateTTL; got != ok {
+			t.Errorf("CRD on %q = %v, want %v", in, got, ok)
+		}
 	}
 }
 

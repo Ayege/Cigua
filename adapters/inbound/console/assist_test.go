@@ -54,13 +54,18 @@ func flashOf(t *testing.T, h http.Handler, hdr map[string]string, target string,
 
 func TestDenyNeedsAReasonAndRefusalsExplain(t *testing.T) {
 	d := newFake()
+	d.snap.AgentPolicies[0].Spec.ToolClasses = []v1alpha1.ToolClass{{Tool: "*", Class: "write"}} // one step to approve
 	s, h, hdr := local(t, d)
 	csrf := s.csrf(user{Name: "local"})
 
+	// The console has no check of its own: the guard refuses the blank
+	// reason, and its refusal is what the person reads.
+	d.decideErr = errors.New("scan api: 400: deny: " + app.ErrReasonRequired.Error())
 	_, body := flashOf(t, h, hdr, "/approvals/ap-1/deny", url.Values{"csrf": {csrf}, "reason": {"  "}})
-	if len(d.decided) != 0 || !strings.Contains(body, "was not denied: give a reason") {
-		t.Fatalf("a denial without a reason must not reach the guard: %v", d.decided)
+	if len(d.decided) != 1 || d.decided[0] != "ap-1|deny|local|" || !strings.Contains(body, "ap-1 was not denied: give a reason") {
+		t.Fatalf("a refused denial: %v", d.decided)
 	}
+	d.decideErr, d.decided = nil, nil
 	// Approving needs no reason.
 	if _, body = flashOf(t, h, hdr, "/approvals/ap-1/approve", url.Values{"csrf": {csrf}}); len(d.decided) != 1 || !strings.Contains(body, "ap-1: approved") {
 		t.Fatalf("approve without a reason: %v", d.decided)
@@ -81,6 +86,7 @@ func TestDenyNeedsAReasonAndRefusalsExplain(t *testing.T) {
 
 func TestApprovalsWatchReloadsOnlyWhenNothingWaits(t *testing.T) {
 	d := newFake()
+	d.snap.AgentPolicies[0].Spec.ToolClasses = []v1alpha1.ToolClass{{Tool: "*", Class: "write"}} // one step to approve
 	s, h, hdr := local(t, d)
 	const meta = `http-equiv="refresh"`
 	if b := do(h, "GET", "/approvals", nil, hdr).Body.String(); strings.Contains(b, meta) || !strings.Contains(b, `href="/approvals?watch=1"`) {
@@ -173,6 +179,12 @@ func TestPrivilegedApprovalNeedsASecondStep(t *testing.T) {
 	if strings.Contains(b, xss) {
 		t.Fatal("arguments must be escaped on the confirm page")
 	}
+	// Enter in the reason field presses the form's first button. A disabled
+	// one there keeps Enter from approving.
+	form := b[strings.Index(b, `action="/approvals/ap-1/approve"`):]
+	if first := form[strings.Index(form, "<button"):]; !strings.HasPrefix(first, `<button type="submit" disabled hidden></button>`) {
+		t.Errorf("the first button of the confirm form is %.60q", first)
+	}
 	// The confirm step is still a POST under the CSRF check.
 	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"confirm": {"1"}}, hdr); w.Code != http.StatusForbidden || len(d.decided) != 0 {
 		t.Fatalf("confirm without CSRF: %d", w.Code)
@@ -189,6 +201,19 @@ func TestPrivilegedApprovalNeedsASecondStep(t *testing.T) {
 	d.decided = nil
 	if flashOf(t, h, hdr, "/approvals/ap-1/approve", url.Values{"csrf": {csrf}}); len(d.decided) != 1 {
 		t.Fatal("a write tool takes one step")
+	}
+	// A tool no class names is privileged to the guard: it is reviewed too.
+	d.snap.AgentPolicies[0].Spec.ToolClasses = nil
+	d.decided = nil
+	if b := do(h, "GET", "/approvals", nil, hdr).Body.String(); !strings.Contains(b, "Unclassified; treated as privileged by the guard") || !strings.Contains(b, "Review and approve</button>") {
+		t.Fatal("the card of an unclassified tool must say a confirm step follows")
+	}
+	if w := do(h, "POST", "/approvals/ap-1/approve", url.Values{"csrf": {csrf}}, hdr); w.Code != http.StatusOK || len(d.decided) != 0 ||
+		!strings.Contains(w.Body.String(), "No class in the agent's policy names this tool") || !strings.Contains(w.Body.String(), `<span class="pill warnc">unclassified</span>`) {
+		t.Fatalf("the first click on an unclassified tool must approve nothing and say why: %d %v", w.Code, d.decided)
+	}
+	if flashOf(t, h, hdr, "/approvals/ap-1/approve", url.Values{"csrf": {csrf}, "confirm": {"1"}}); len(d.decided) != 1 {
+		t.Fatal("the second click approves an unclassified tool")
 	}
 }
 

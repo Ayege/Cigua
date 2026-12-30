@@ -6,7 +6,10 @@ exporters:
       site: "${env:DD_SITE}"   # datadoghq.com, datadoghq.eu, ...
     logs:
       endpoint: "${env:DD_LOGS_URL:-https://http-intake.logs.datadoghq.com}"
-    # On disk until Datadog has taken them; retried without a time limit.
+    # On disk until the exporter has taken them. The exporter hands them to an
+    # embedded Datadog agent, which holds them in memory while Datadog does
+    # not answer: they are delivered once it does, but a collector that stops
+    # in between loses them.
     sending_queue:
       enabled: true
       storage: file_storage

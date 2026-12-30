@@ -49,6 +49,10 @@ type DetectorAnswer struct {
 type DetectResult struct {
 	Detections []domain.Detection
 	Redacted   []byte // optional replacement content
+	// Checked lists the declared ids the plugin says it evaluated: those in
+	// DetectResponse.checked_ids, or every one when it sends no list. A
+	// built-in check leaves it empty: it reads only some content.
+	Checked []domain.DetectionID
 	// Unchecked lists declared ids the plugin did not evaluate
 	// (DetectResponse.checked_ids, ADR-0046).
 	Unchecked []domain.DetectionID
@@ -166,6 +170,9 @@ type SkillSource interface {
 	// that changed since by its size, its Stamp or its Sum) or is larger
 	// than maxBytes.
 	Read(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
+	// Raw is Read for a digest: the bytes as they are on the disk, where Read
+	// gives text as UTF-8. It refuses what Read refuses.
+	Raw(ctx context.Context, s domain.SkillRef, f domain.SkillFile, maxBytes int64) ([]byte, error)
 	// Place names p, an absolute path or one that starts with "~/", the one
 	// way the disk does, so that two names of one file compare equal: "~"
 	// expanded to the home folder, links followed as far as the path exists
@@ -461,6 +468,22 @@ type AdvisoryStore interface {
 	List(ctx context.Context) ([]domain.Advisory, error)
 }
 
+// IndicatorSource fetches the feed of known malicious skills (ADR-0086). It
+// returns a feed only when its signature verified against the configured
+// signer and its form is valid; whether the feed is recent enough to use is
+// for the caller to say.
+type IndicatorSource interface {
+	Fetch(ctx context.Context) (domain.IndicatorFeed, error)
+}
+
+// IndicatorStore keeps the last good feed, so that a scan matches offline,
+// and the newest version seen from each signer. Load gives an empty cache
+// when nothing was saved, and an error for one that cannot be read whole.
+type IndicatorStore interface {
+	Load(ctx context.Context) (domain.IndicatorCache, error)
+	Save(ctx context.Context, c domain.IndicatorCache) error
+}
+
 // ExtractorRef describes one Extractor plugin.
 type ExtractorRef struct {
 	Name       string
@@ -692,7 +715,9 @@ type A2ABindingLimits struct{ Max, PerAgent int }
 // when that binding is b's agent's, it takes b's ExpiresAt (renewed). A
 // binding for a new ref is refused with ErrCapacity when the store holds
 // lim.Max live bindings, or ErrLimit when b's agent holds lim.PerAgent; a
-// live binding is never evicted. Get returns the live binding for ref.
+// live binding is never evicted, and expired ones make room (a shared store
+// may keep counting a renewed one for a renewal slack, ttl/40, past its
+// expiry). Get returns the live binding for ref.
 type A2ABindingStore interface {
 	Bind(ctx context.Context, b domain.A2ABinding, now time.Time, lim A2ABindingLimits) (domain.A2ABinding, error)
 	Get(ctx context.Context, ref domain.A2ARef, now time.Time) (domain.A2ABinding, bool, error)

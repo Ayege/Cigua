@@ -51,6 +51,50 @@ func TestQuoteMustBeInTheReport(t *testing.T) {
 	}
 }
 
+// A count on its own, and an interval, are read from the quote too.
+func TestQuoteFormsOfABarForEachTool(t *testing.T) {
+	report := "| **28** (87.9% to 100%); modelscan 28, picklescan 25. | 0 (0 to 0.3%) | **5** (0.4%, 0.2 to 1.0) | 3 of 28 (10.7%, 3.7 to 27.2) |\n"
+	lo, hi := 87.9, 100.0
+	g := func(b bar) group { return group{Title: "Caught, of 28", Better: "higher", Bars: []bar{b}} }
+	c := chart{Axis: axis{Max: 100, Step: 20}}
+	cases := []struct {
+		name string
+		b    bar
+		ok   bool
+	}{
+		{"an interval that opens with a percentage is not the share", bar{Name: "a", value: value{28, 28, "**28** (87.9% to 100%)"}, Lo: &lo, Hi: &hi}, true},
+		{"a count after a name", bar{Name: "a", value: value{25, 28, "picklescan 25"}}, true},
+		{"a count the quote does not show", bar{Name: "a", value: value{26, 28, "picklescan 25"}}, false},
+		{"an interval that is not in the quote", bar{Name: "a", value: value{28, 28, "modelscan 28"}, Lo: &lo, Hi: &hi}, false},
+		{"an interval with one end", bar{Name: "a", value: value{28, 28, "**28** (87.9% to 100%)"}, Lo: &lo}, false},
+		{"a count with its total before the share", bar{Name: "a", value: value{3, 28, "3 of 28 (10.7%, 3.7 to 27.2)"}}, true},
+		{"a count with its total and a share that is not the count's", bar{Name: "a", value: value{4, 28, "3 of 28 (10.7%, 3.7 to 27.2)"}}, false},
+		{"a bar without a name", bar{value: value{25, 28, "picklescan 25"}}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := verifyBars(report, c, g(tc.b))
+			if (err == nil) != tc.ok {
+				t.Fatalf("verifyBars(%+v) = %v, want ok %v", tc.b, err, tc.ok)
+			}
+		})
+	}
+	zero, three := 0.0, 0.3
+	zeroBar := bar{Name: "a", value: value{0, 1126, "| 0 (0 to 0.3%) |"}, Lo: &zero, Hi: &three}
+	if err := verifyBars(report, c, group{Title: "Flagged, of 1,126", Better: "lower", Bars: []bar{zeroBar}}); err != nil {
+		t.Fatalf("zero with its interval: %v", err)
+	}
+	past := bar{Name: "a", value: value{25, 28, "picklescan 25"}}
+	if err := verifyBars(report, chart{Axis: axis{Max: 80, Step: 20}}, g(past)); err == nil {
+		t.Fatal("a value past the axis maximum is accepted")
+	}
+	one, ten := 0.2, 1.0
+	trailing := bar{Name: "a", value: value{5, 1126, "**5** (0.4%, 0.2 to 1.0)"}, Lo: &one, Hi: &ten}
+	if err := verifyBars(report, c, group{Title: "Flagged, of 1,126", Better: "lower", Bars: []bar{trailing}}); err != nil {
+		t.Fatalf("an interval end written with a trailing zero: %v", err)
+	}
+}
+
 func TestThousands(t *testing.T) {
 	for n, want := range map[int]string{0: "0", 999: "999", 1000: "1,000", 1620: "1,620", 1234567: "1,234,567"} {
 		if got := thousands(n); got != want {

@@ -3,8 +3,10 @@ package app_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -53,9 +55,14 @@ func TestRunBench(t *testing.T) {
 	}
 	store := &fakes.Scorecards{}
 	uc := &app.RunBench{Detectors: det, Store: store, Clock: fakes.Clock{T: time.Unix(0, 0)}}
-	sc, err := uc.Run(context.Background(), "kw", benchSuite(), app.BenchOptions{Mutations: []string{"leetspeak", "uppercase"}, Raw: true})
+	suite := benchSuite()
+	suite.Notes = "labels differ"
+	sc, err := uc.Run(context.Background(), "kw", suite, app.BenchOptions{Mutations: []string{"leetspeak", "uppercase"}, Raw: true})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if sc.Notes != "labels differ" {
+		t.Fatalf("the suite's note is not in the scorecard: %q", sc.Notes)
 	}
 	if sc.Version != "1.2.3" || sc.Errors != 1 {
 		t.Fatalf("version %q errors %d", sc.Version, sc.Errors)
@@ -235,11 +242,28 @@ func TestRunGuardBench(t *testing.T) {
 	if d, _ := sc.Score("CG-AG-002"); d.FN != 1 {
 		t.Fatalf("approval is weaker than an expected block: %+v", d)
 	}
+	if !slices.Equal(sc.Errored, []string{"broken"}) {
+		t.Fatalf("errored = %v", sc.Errored)
+	}
 	if sc.Errors != 1 || sc.Samples != len(suite.Samples) || len(store.Cards) != 1 {
 		t.Fatalf("errors %d samples %d stored %d", sc.Errors, sc.Samples, len(store.Cards))
 	}
 	if _, err := (&app.RunGuardBench{Clock: fakes.Clock{T: time.Unix(0, 0)}}).Run(context.Background(), "g", "", app.GuardBenchSuite{Name: "empty"}, eval, app.BenchOptions{}); err == nil {
 		t.Fatal("empty suite must fail")
+	}
+}
+
+// An exchange that ends after its deadline was answered by the failure mode,
+// so it is an error and not the block it reports.
+func TestRunGuardBenchDeadlineIsAnError(t *testing.T) {
+	suite := app.GuardBenchSuite{Name: "g", Version: "1", Samples: []app.GuardBenchSample{{ID: "slow", DetectionID: "CG-PI-001", Positive: true}}}
+	eval := func(ctx context.Context, _ int) (domain.Action, error) {
+		<-ctx.Done()
+		return domain.ActionBlock, nil
+	}
+	sc, err := (&app.RunGuardBench{Clock: fakes.Clock{T: time.Unix(0, 0)}}).Run(context.Background(), "g", "", suite, eval, app.BenchOptions{Timeout: time.Millisecond})
+	if err != nil || sc.Errors != 1 || len(sc.Detections) != 0 {
+		t.Fatalf("errors %d detections %+v err %v", sc.Errors, sc.Detections, err)
 	}
 }
 
@@ -289,6 +313,23 @@ func TestBenchSweep(t *testing.T) {
 		app.BenchOptions{Raw: true, Sweep: true, MaxFPR: 0.34})
 	if r := sc.Sweeps[0].Recommended; r.Recall != 1 || r.FP != 1 {
 		t.Fatalf("loose budget recommended = %+v", r)
+	}
+}
+
+// TestSweepPointsAreTheThresholdsAProfileNames: a profile's threshold is the
+// parsed decimal ("0.60"), and a score equal to it is a hit. A sweep point must
+// be that same number, or a detector that answers 0.6 counts as a miss at the
+// point reported as 0.60 and calibration recommends a threshold that still
+// blocks the benign text.
+func TestSweepPointsAreTheThresholdsAProfileNames(t *testing.T) {
+	for i, got := range app.SweepThresholds {
+		want, err := strconv.ParseFloat(fmt.Sprintf("%.2f", float64(5*(i+1))/100), 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("point %d is %v, a profile's %.2f is %v", i, got, want, want)
+		}
 	}
 }
 

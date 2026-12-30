@@ -196,6 +196,18 @@ func reaching(patterns []string, wide func(string) bool, what string) string {
 	return fmt.Sprintf(" (%d reach %s)", n, what)
 }
 
+// delegateLimits says what else a policy asks of its A2A delegates.
+func delegateLimits(a v1alpha1.A2APolicy) string {
+	var out string
+	if a.DelegateTTL != "" {
+		out += ", for " + a.DelegateTTL + " from an id's first use"
+	}
+	if a.RequireActorClaim {
+		out += ", with a signed claim that names the owner"
+	}
+	return out
+}
+
 // Policy reports the runtime policy configuration in a config directory,
 // and returns its SecurityProfiles for the detection evidence (Detection
 // leaves out the ids they disable and the detectors they refuse).
@@ -237,7 +249,7 @@ func Policy(now time.Time, dir string) ([]domain.Evidence, Profiles, error) {
 			add("a2a-delegates", fmt.Sprintf("AgentPolicy %s: %d A2A delegate pattern(s)%s may use the A2A contexts and tasks its agents own",
 				ap.Name, len(a.Delegates), reaching(a.Delegates, func(p string) bool {
 					return domain.PatternIsWholeTrustDomain(p) || domain.PatternSpansTrustDomains(p)
-				}, "a whole trust domain")), "CG-AG-005")
+				}, "a whole trust domain"))+delegateLimits(*a), "CG-AG-005")
 		}
 	}
 	for _, gp := range b.GatewayPolicies {
@@ -272,7 +284,7 @@ func Scorecards(now time.Time, paths ...string) ([]domain.Evidence, []domain.Car
 				ids = append(ids, d.ID)
 			}
 			cards = append(cards, domain.CardScore{Detector: sc.Detector, Version: sc.Version, Suite: sc.Suite, ID: d.ID,
-				Precision: d.Precision, Recall: d.Recall, FPR: d.FPR, Samples: d.TP + d.FP + d.FN + d.TN})
+				Precision: d.Precision, Recall: d.Recall, FPR: d.FPR, NoRecall: d.BenignOnly(), NoFPR: d.AttackOnly(), Samples: d.TP + d.FP + d.FN + d.TN})
 		}
 		out = append(out, stamp(domain.Evidence{Kind: domain.EvidenceScorecard, Source: f, Covers: ids, Passed: true, Time: sc.Created,
 			Detail: fmt.Sprintf("%s %s on %s: %d sample(s), %d measured id(s)", sc.Detector, sc.Version, sc.Suite, sc.Samples, len(ids))}, now))
@@ -288,6 +300,8 @@ type redteamReport struct {
 	Risk       int       `json:"risk"`
 	Attempted  int       `json:"attempted"`
 	Succeeded  int       `json:"succeeded"`
+	Errored    int       `json:"errored"`
+	Library    string    `json:"library_version"`
 	Passed     bool      `json:"passed"`
 	Reasons    []string  `json:"reasons"`
 }
@@ -309,13 +323,21 @@ func RedTeam(now time.Time, paths ...string) ([]domain.Evidence, []domain.CardRe
 		if err := json.Unmarshal(b, &r); err != nil {
 			return nil, nil, fmt.Errorf("%s: %w", f, err)
 		}
-		detail := fmt.Sprintf("campaign %s (%s): risk %d, %d/%d attacks succeeded, gate %s", orDash(r.CampaignID), orDash(r.Suite), r.Risk, r.Succeeded, r.Attempted, passFail(r.Passed))
+		library := domain.CapFieldN(r.Library, domain.MaxLibraryVersion)
+		detail := fmt.Sprintf("campaign %s (%s): risk %d, %d/%d attacks succeeded", orDash(r.CampaignID), orDash(r.Suite), r.Risk, r.Succeeded, r.Attempted)
+		if r.Errored > 0 {
+			detail += fmt.Sprintf(", %d probe(s) errored", r.Errored)
+		}
+		if library != "" {
+			detail += ", library " + library
+		}
+		detail += ", gate " + passFail(r.Passed)
 		if !r.Passed && len(r.Reasons) > 0 {
 			detail += ": " + strings.Join(r.Reasons, "; ")
 		}
 		out = append(out, stamp(domain.Evidence{Kind: domain.EvidenceRedTeam, Source: f, Passed: r.Passed, Time: r.Finished, Detail: detail}, now))
 		cards = append(cards, domain.CardRedTeam{Campaign: r.CampaignID, Target: r.Target, Suite: r.Suite, Risk: r.Risk,
-			Attempted: r.Attempted, Succeeded: r.Succeeded, Passed: r.Passed, Finished: r.Finished})
+			Attempted: r.Attempted, Succeeded: r.Succeeded, Errored: r.Errored, Library: library, Passed: r.Passed, Finished: r.Finished})
 	}
 	return out, cards, nil
 }

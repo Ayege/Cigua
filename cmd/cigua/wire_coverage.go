@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/ayege/cigua/adapters/inbound/cli"
+	"github.com/ayege/cigua/adapters/present/table"
 	"github.com/ayege/cigua/api/v1alpha1"
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
@@ -58,7 +60,11 @@ func readGuard(ctx context.Context, env *cli.Env, api string) (guardSettings, er
 	}
 	// The generated client: https, or http to loopback only, and no
 	// redirect, so the key goes nowhere but api.
-	c, err := scanapi.New(api, scanapi.WithAPIKey(firstKey(env, "CIGUA_QUERY_KEY", "CIGUA_APPROVER_KEY")))
+	opts := []scanapi.Option{scanapi.WithAPIKey(firstKey(env, "CIGUA_QUERY_KEY", "CIGUA_APPROVER_KEY"))}
+	if allowInsecureHTTP(env) {
+		opts = append(opts, scanapi.WithInsecureHTTP())
+	}
+	c, err := scanapi.New(api, opts...)
 	if err != nil {
 		return guardSettings{}, fmt.Errorf("--scan-api: %w", err)
 	}
@@ -66,11 +72,26 @@ func readGuard(ctx context.Context, env *cli.Env, api string) (guardSettings, er
 	if err != nil {
 		return guardSettings{}, fmt.Errorf("--scan-api: the guard's status (GET /v1/status needs a query or approver key in CIGUA_QUERY_KEY or CIGUA_APPROVER_KEY): %w", err)
 	}
+	g, err := guardSettingsOf(st)
+	if err != nil {
+		return guardSettings{}, fmt.Errorf("--scan-api: %w", err)
+	}
+	return g, nil
+}
+
+// guardSettingsOf takes from the guard's status what a coverage report
+// depends on: the one reading of it, for `cigua coverage --scan-api` and the
+// console.
+func guardSettingsOf(st *scanapi.DeploymentStatus) (guardSettings, error) {
 	if st.DefaultProfile == "" {
-		return guardSettings{}, fmt.Errorf("--scan-api: the guard's status names no default profile")
+		return guardSettings{}, errors.New("the guard's status names no default profile")
 	}
 	return guardSettings{Source: "scan-api", DefaultProfile: st.DefaultProfile, ReasoningBind: st.ReasoningBind}, nil
 }
+
+// rate applies the settings to what coverage is rated with: CG-AG-009 has a
+// control only while the guard binds reasoning items.
+func (g guardSettings) rate(f *wiring.CoverageFiles) { f.NoReasoningBinding = !g.ReasoningBind }
 
 type stringVarer interface {
 	StringVar(*string, string, string, string)
@@ -97,7 +118,7 @@ func runCoverage(ctx context.Context, env *cli.Env, args []string) int {
 	fs.StringVar(&o.require, "require", "", "exit 1 when an id at or above this `SEVERITY` is not covered (critical|high|medium)")
 	fs.BoolVar(&o.probe, "probe", false, "ask each Detector plugin of --plugins to describe itself: one that does not answer is rated as configured only")
 	fs.StringVar(&o.scanAPI, "scan-api", "", "cigua-guard Scan API `URL`: read the default profile the guard runs and whether it binds reasoning items from its GET /v1/status (key: CIGUA_QUERY_KEY, else CIGUA_APPROVER_KEY); without it the profile named default and -reasoning-bind on are assumed")
-	if _, err := cli.Parse(fs, args); err != nil {
+	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
 	var err error
@@ -156,7 +177,7 @@ func printCoverage(env *cli.Env, rep app.CoverageReport) {
 			}
 		}
 		if r.Suite != "" {
-			suite, rec, fpr = r.Suite, fmt.Sprintf("%.3f", r.Recall), fmt.Sprintf("%.3f", r.FPR)
+			suite, rec, fpr = r.Suite, table.Rate(r.Recall, !r.NoRecall), table.Rate(r.FPR, !r.NoFPR)
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.ID, r.Severity, r.Status, dash(who), suite, rec, fpr, r.Reason)
 	}
@@ -293,8 +314,8 @@ func coverageReport(ctx context.Context, env *cli.Env, o coverageOpts) (app.Cove
 	} else if name != "default" {
 		return app.CoverageReport{}, fmt.Errorf("the guard runs default profile %q, which --config does not hold: pass the guard's configuration directory", name)
 	}
-	files := wiring.CoverageFiles{Plugins: o.plugins, Index: wiring.PluginIndexPath(o.index), Scorecards: wiring.ScorecardDir(o.bench),
-		NoReasoningBinding: !gs.ReasoningBind}
+	files := wiring.CoverageFiles{Plugins: o.plugins, Index: wiring.PluginIndexPath(o.index), Scorecards: wiring.ScorecardDir(o.bench)}
+	gs.rate(&files)
 	if o.probe {
 		files.Probe = wiring.ProbeDetectors
 	}

@@ -27,9 +27,9 @@ before it merges.
 | [0012](0012-expansion-security-baseline.md) | Strict security baseline for the expansion phases | Accepted (SEC-21 to SEC-27 proposed 2026-12-04) |
 | [0013](0013-kserve-ml-serving.md) | KServe as the optional serving layer for heavy ML plugins | Accepted |
 | [0014](0014-multimodal-extraction.md) | Multimodal extraction contract and extractor plugins | Accepted |
-| [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted |
-| [0016](0016-agent-information-flow-control.md) | Information-flow control for agents | Accepted (amended 2026-12-04, twice, and 2026-12-07, three times: provider-run tools, scoped egress entries, written locations) |
-| [0017](0017-detector-strategy.md) | Detector strategy: measured, published, improvable | Accepted |
+| [0015](0015-inspect-by-default.md) | Inspect by default, and fail closed on what cannot be read | Accepted (amended 2026-12-28: HTML that no extractor serves) |
+| [0016](0016-agent-information-flow-control.md) | Information-flow control for agents | Accepted (amended 2026-12-04, twice, and 2026-12-07, three times: provider-run tools, scoped egress entries, written locations; 2026-12-29: a held call says where its values came from) |
+| [0017](0017-detector-strategy.md) | Detector strategy: measured, published, improvable (Cigua trains no model since 2026-12-28) | Accepted |
 | [0018](0018-coverage-honesty.md) | Coverage honesty: no silent gaps | Accepted |
 | [0019](0019-plugin-lifecycle.md) | Plugin lifecycle: support tiers, deprecation, quarantine | Accepted |
 | [0020](0020-standards-posture.md) | Standards posture: build on existing standards, contribute upstream | Accepted |
@@ -44,12 +44,12 @@ before it merges.
 | [0032](0032-translation-pass.md) | Translation pass for non-English prompts | Accepted |
 | [0033](0033-console-pages-and-api-tokens.md) | Console pages for stored data, and read-only API tokens | Accepted |
 | [0034](0034-documentation-site.md) | Documentation site built from docs/ with MkDocs | Accepted |
-| [0035](0035-detector-lifecycle.md) | Detector lifecycle: feedback, scheduled checks, shadow mode, retraining | Accepted |
+| [0035](0035-detector-lifecycle.md) | Detector lifecycle: feedback, scheduled checks, shadow mode (retraining withdrawn 2026-12-28) | Accepted |
 | [0036](0036-session-assessment.md) | Session assessment across turns | Accepted |
 | [0037](0037-vendor-integrations.md) | Vendor integrations (Phase 11) | Accepted |
 | [0038](0038-api-versions-and-compatibility.md) | API versions, compatibility and FIPS builds (Phase 14) | Accepted (amended 2026-12-08: refusal statuses by kind; 2026-12-10: strict FIPS mode, component versions in the matrix) |
 | [0039](0039-session-bound-approvals.md) | Session-bound approvals and standing denials | Accepted |
-| [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted |
+| [0040](0040-flow-state-behind-ports.md) | Flow state and plans behind ports; a typed policy contract | Accepted (amended 2026-12-10, 2026-12-11 and 2026-12-28: every rule input is typed) |
 | [0041](0041-shared-flow-state.md) | Shared flow state on NATS JetStream key-value | Accepted, built 2026-12-07 |
 | [0042](0042-authenticated-guard-edge.md) | Authenticated guard edge | Accepted |
 | [0043](0043-policy-inputs-from-the-gateway.md) | Policy inputs from the gateway, not the client | Accepted |
@@ -73,5 +73,17 @@ before it merges.
 | [0079](0079-bring-your-own-detector.md) | Bring your own detector: admission (shipped, signed, scored) is Cigua's, use behind the contract is the operator's, labelled; `spec.detectors.source: admitted` refuses the others | Accepted (amended 2026-12-23: the console and compliance evidence apply admission) |
 | [0080](0080-asset-labels-groups-and-scoped-compliance.md) | Asset labels, groups, classification, compliance scoped to groups, and the asset query language: Kubernetes labels and selectors, OSCAL catalogs and profiles, the ADR-0028 grammar for search and Rego for conditions | Proposed |
 | [0081](0081-correlation.md) | Correlation: one bounded entity graph in core, incidents as OCSF Incident Findings (2005), Sigma-schema rules over time, and an explained priority that never lowers a severity | Accepted (not built) |
-| [0082](0082-license-agpl-and-commercial-plan.md) | Cigua is open source under AGPL-3.0 with a commercial license for those who cannot meet it (SDKs stay Apache-2.0), the CNCF Sandbox goal is dropped, and revenue comes from a hosted service, team features, a detection feed, support and commercial licenses | Accepted |
+| [0082](0082-license-agpl-and-commercial-plan.md) | Cigua is open source under AGPL-3.0 with a commercial license for those who cannot meet it (SDKs stay Apache-2.0), the CNCF Sandbox goal is dropped, and revenue comes from a hosted service, team features, a detection feed, support and commercial licenses | Superseded in part by 0095 |
 | [0083](0083-approved-tool-locks.md) | An approval covers the tool that was reviewed, not its name: a lock file for an MCP server's code (a change fails CI) and a fingerprint of each tool's description and schema (a change holds the call) | Proposed |
+| [0084](0084-zstd-layers-decode-only.md) | zstd OCI layers are decoded, never encoded, with one package of `klauspost/compress` that only the registry adapter imports and only the `cigua` CLI links; frames over a 128 MiB window are refused; the gate checks it (amends ADR-0001) | Proposed (built 2026-12-28) |
+| [0085](0085-skill-instructions-read-as-orders.md) | The instructions of a skill are read as orders, by rules: classes of words, a finding only for a combination, no model | Proposed (built 2026-12-28) |
+| [0086](0086-skill-indicator-feed.md) | A signed feed of indicators for known malicious skills (content digests, near copies, addresses used by code), synced ahead of a scan and matched offline in the core; it catches copies and reuse, not new campaigns | Accepted (mechanism built 2026-12-29; no feed published) |
+| [0087](0087-tool-descriptions-by-rules-in-the-guard.md) | The guard reads live MCP tool definitions with the scan's own rules, beside the injection model | Accepted |
+| [0088](0088-injection-findings-restrict.md) | A prompt-injection finding restricts the session instead of blocking: the user's own prompt is trusted by default, a finding in other content holds the session's sensitive tool calls, and it blocks where nothing can hold them | Accepted |
+| [0089](0089-programs-in-tool-calls-are-read.md) | A Python program in a tool call is judged by what it does: harm is a finding, a program followed to its end without an act passes the web-attack rules by, and everything else keeps them | Accepted |
+| [0090](0090-command-injection-by-form.md) | A command injection is recognised by its form: a value that ends the word it is put into and goes on with something a shell runs, read in every quoting and encoding; an argument declared as a command is not read | Accepted |
+| [0091](0091-approvals-on-the-local-guard.md) | The local guard decides held calls on a second loopback port: off by default, approver keys only, and a tool call that names the port is blocked | Accepted |
+| [0092](0092-console-palm-canopy-look-and-one-embedded-font.md) | The console's Palm canopy look: a palm-green frame and a cream work area, status color on the icon, rule-based never green, a pattern for not measured, and one embedded font allowed by `font-src 'self'` | Accepted |
+| [0093](0093-programs-by-the-effects-they-combine.md) | A Python program in a tool call is stopped for the effects it combines or carries out; what the reader cannot follow counts only beside something it could hide | Accepted |
+| [0094](0094-a-character-that-changes-no-structure-is-data.md) | A rule of CRS that matched a character counts in a tool call only where the character can change the command line or the statement the value is put into; a value that is base64 as a whole and a command in a host argument are read | Accepted |
+| [0095](0095-apache-license-with-attribution.md) | Cigua is Apache-2.0 again, SDKs and plugins included; a `NOTICE` file that redistributors must keep gives the attribution; no commercial license is sold; the foundation decision and the rest of the commercial plan of ADR-0082 stand | Accepted |

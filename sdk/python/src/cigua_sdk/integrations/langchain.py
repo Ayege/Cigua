@@ -40,10 +40,10 @@ class CiguaCallbackHandler(BaseCallbackHandler):
         super().__init__()
         self.client = client
 
-    def _scan(self, text: str, direction: str) -> None:
+    def _scan(self, text: str, direction: str, provenance: str = "") -> None:
         if not text.strip():
             return
-        v = self.client.scan(text, direction)
+        v = self.client.scan(text, direction, provenance=provenance)
         if not v.passes:
             raise CiguaBlocked(v)
 
@@ -59,7 +59,7 @@ class CiguaCallbackHandler(BaseCallbackHandler):
 
     def on_llm_start(self, serialized: Any, prompts: list[str], **kwargs: Any) -> None:
         for p in prompts:
-            self._scan(p, PROMPT)
+            self._scan(p, PROMPT, "unknown")  # a formatted template: it may hold retrieved text
 
     def on_llm_end(self, response: Any, **kwargs: Any) -> None:
         for gens in getattr(response, "generations", []):

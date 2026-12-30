@@ -1617,7 +1617,9 @@ func (r *shEval) globCommand(a *argvRun, j int) {
 	if i := strings.IndexByte(base, '['); !strings.ContainsAny(base, "*?"+hiddenAny) && (i < 0 || !strings.Contains(base[i:], "]")) {
 		return // [ and [[ are commands, not patterns
 	}
-	system := slices.ContainsFunc(r.paths(f.pat), func(p string) bool { return programDir(path.Dir(p)) })
+	// An escaped backslash is a letter of the name and no folder: \\[nr], which
+	// ends many regular expressions, names no file of the root directory.
+	system := slices.ContainsFunc(r.paths(strings.ReplaceAll(f.pat, `\\`, "_")), func(p string) bool { return programDir(path.Dir(p)) })
 	if literals := len(base) - strings.Count(base, "*") - strings.Count(base, "?"); !system && literals < 2 && !strings.Contains(base, hiddenAny) {
 		// Every file of a directory that is not the system's (./bin/*):
 		// which programs it holds is not in the call.

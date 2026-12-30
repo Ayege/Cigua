@@ -1,0 +1,6 @@
+# The upstream scanner wrappers as Bench runs them without their images: the
+# tool itself must be on PATH, at the version of the wrapper's requirements.txt
+# (hack/bench/nightly.sh). Paths are relative to the repository root.
+plugins:
+  - {name: modelscan, kind: Scanner, command: [python3, plugins/upstream-scanners/wrap.py, modelscan], kinds: [model]}
+  - {name: picklescan, kind: Scanner, command: [python3, plugins/upstream-scanners/wrap.py, picklescan], kinds: [model]}

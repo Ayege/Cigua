@@ -10,6 +10,7 @@ import (
 
 	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
+	"github.com/ayege/cigua/internal/httpjson"
 )
 
 // Kill switch and task grants (Phase 17.5, 17.9). Both change what an agent
@@ -29,11 +30,11 @@ func (a *API) approver(w http.ResponseWriter, r *http.Request) (string, bool) {
 				return n, true
 			}
 		}
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "an approver key is required"})
+		httpjson.Write(w, http.StatusForbidden, map[string]any{"error": "an approver key is required"})
 		return "", false
 	}
 	if !p.Approver {
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "this API key is not an approver key"})
+		httpjson.Write(w, http.StatusForbidden, map[string]any{"error": "this API key is not an approver key"})
 		return "", false
 	}
 	return p.Name, true
@@ -78,7 +79,7 @@ var statusOf = map[error]int{
 // error's kind; an error of no kind is a store failure: 503, retryable.
 func refuse(w http.ResponseWriter, err error) {
 	if code, ok := statusOf[domain.ErrorKind(err)]; ok {
-		writeJSON(w, code, map[string]any{"error": err.Error()})
+		httpjson.Write(w, code, map[string]any{"error": err.Error()})
 		return
 	}
 	writeUnavailable(w, err)
@@ -90,7 +91,7 @@ func refuseActingFor(w http.ResponseWriter, r *http.Request, agent string) bool 
 	if mayActFor(r, agent) {
 		return false
 	}
-	writeJSON(w, http.StatusForbidden, map[string]any{"error": "this API key may not act for agent " + agent})
+	httpjson.Write(w, http.StatusForbidden, map[string]any{"error": "this API key may not act for agent " + agent})
 	return true
 }
 
@@ -103,7 +104,7 @@ func (a *API) audit(ctx context.Context, actor, action, subject string, detail m
 
 func (a *API) quarantine(w http.ResponseWriter, r *http.Request) {
 	if a.Engine.Quarantine == nil {
-		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "quarantine is not enabled"})
+		httpjson.Write(w, http.StatusNotImplemented, map[string]any{"error": "quarantine is not enabled"})
 		return
 	}
 	by, ok := a.approver(w, r)
@@ -122,7 +123,7 @@ func (a *API) quarantine(w http.ResponseWriter, r *http.Request) {
 	if in.Until != "" {
 		t, err := time.Parse(time.RFC3339, in.Until)
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "until must be RFC 3339"})
+			httpjson.Write(w, http.StatusBadRequest, map[string]any{"error": "until must be RFC 3339"})
 			return
 		}
 		e.Until = t
@@ -138,12 +139,12 @@ func (a *API) quarantine(w http.ResponseWriter, r *http.Request) {
 	}) {
 		return
 	}
-	writeJSON(w, http.StatusCreated, quarantineJSON(got))
+	httpjson.Write(w, http.StatusCreated, quarantineJSON(got))
 }
 
 func (a *API) release(w http.ResponseWriter, r *http.Request) {
 	if a.Engine.Quarantine == nil {
-		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "quarantine is not enabled"})
+		httpjson.Write(w, http.StatusNotImplemented, map[string]any{"error": "quarantine is not enabled"})
 		return
 	}
 	by, ok := a.approver(w, r)
@@ -169,7 +170,7 @@ func (a *API) release(w http.ResponseWriter, r *http.Request) {
 	if len(held) > 0 {
 		out["still_quarantined_by"] = app.QuarantineActors(held)
 	}
-	writeJSON(w, http.StatusOK, out)
+	httpjson.Write(w, http.StatusOK, out)
 }
 
 // listQuarantines lists the quarantines of the agents the key is bound to
@@ -179,7 +180,7 @@ func (a *API) listQuarantines(w http.ResponseWriter, r *http.Request) {
 	for _, q := range a.Engine.Quarantine.ListWithin(agentScope(r)) {
 		out = append(out, quarantineJSON(q))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"quarantines": out})
+	httpjson.Write(w, http.StatusOK, map[string]any{"quarantines": out})
 }
 
 func quarantineJSON(q domain.Quarantine) map[string]any {
@@ -192,7 +193,7 @@ func quarantineJSON(q domain.Quarantine) map[string]any {
 
 func (a *API) createGrant(w http.ResponseWriter, r *http.Request) {
 	if a.Engine.ToolCalls == nil || a.Engine.ToolCalls.Grants == nil {
-		writeJSON(w, http.StatusNotImplemented, map[string]any{"error": "task grants are not enabled"})
+		httpjson.Write(w, http.StatusNotImplemented, map[string]any{"error": "task grants are not enabled"})
 		return
 	}
 	by, ok := a.approver(w, r)
@@ -212,7 +213,7 @@ func (a *API) createGrant(w http.ResponseWriter, r *http.Request) {
 	}
 	ttl, err := time.ParseDuration(in.TTL)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "ttl must be a duration such as 15m"})
+		httpjson.Write(w, http.StatusBadRequest, map[string]any{"error": "ttl must be a duration such as 15m"})
 		return
 	}
 	g := domain.Grant{Agent: in.Agent, TTL: ttl, MaxCalls: in.MaxCalls, Session: in.Session, DataScopes: in.DataScopes, Name: "runtime"}
@@ -234,6 +235,6 @@ func (a *API) createGrant(w http.ResponseWriter, r *http.Request) {
 	}) {
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"id": got.ID, "agent": got.Agent, "expires_at": got.ExpiresAt,
+	httpjson.Write(w, http.StatusCreated, map[string]any{"id": got.ID, "agent": got.Agent, "expires_at": got.ExpiresAt,
 		"max_calls": got.MaxCalls, "session": got.Session, "granted_by": got.GrantedBy})
 }

@@ -8,9 +8,12 @@
     python3 -I skills.py score OUT TABLE --cigua DIR --only-cigua --half dev  # the development half alone
     python3 -I skills.py join FIRST.tsv LATER.tsv > TABLE                 # LATER's Cigua as the column cigua-later
     python3 -I skills.py join FIRST.tsv LATER.tsv --lead --as NAME > TABLE # LATER's Cigua as cigua, FIRST's cigua as NAME
+    python3 -I skills.py score OUT TABLE --skillspector SKILLSPECTOR       # NVIDIA's SkillSpector, alone: two columns
+    python3 -I skills.py join FIRST.tsv LATER.tsv --column NAME --as NAME > TABLE  # another column of LATER
     python3 -I skills.py tables TABLE
     python3 -I skills.py lures TABLE                                       # Cigua's numbers without the two lure rules
-    python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv [--used EARLIER/repositories.tsv] --seen MSB-OUT   # the new set of PROTOCOL.md
+    python3 -I skills.py skillhub OUT --used EARLIER/repositories.tsv --seen MSB-OUT [--seen-table EARLIER/scores.tsv]   # the set of PROTOCOL-skillhub.md
+    python3 -I skills.py published SEARCH.json OUT --used PUBLISHED.tsv [--used EARLIER/repositories.tsv] --seen MSB-OUT [--seen EARLIER-OUT] [--seen-table EARLIER/scores.tsv]   # the new set of PROTOCOL.md
 
 fetch checks out the benchmark's skills at the pinned commit, with links kept as
 plain files, and copies each skill alone into OUT/skills/BATCH/ROW/NAME.
@@ -54,10 +57,12 @@ SKILLS = "Dataset/Skills"
 INVENTORY = "malware/_source_inventory.txt"
 BATCH = 250
 NONET = "(version 1)(allow default)(deny network*)"
-TIMEOUT = {"cigua": 300, "agent-audit": 300, "cisco": 3600, "cisco-flow": 3600}
+TIMEOUT = {"cigua": 300, "agent-audit": 300, "cisco": 3600, "cisco-flow": 3600, "skillspector": 300}
 TOOLS = ("cigua", "cisco", "cisco-flow", "agent-audit")
 FIELDS = ("row", "set", "half", "group", "vector", "behavior", "name", "content", "files", "bytes", "dir")
 HIGH = ("high", "critical")
+# One run of SkillSpector gives two columns: its own gate, and the rule the other scanners are counted by.
+SKILLSPECTOR = ("skillspector", "skillspector-high")
 
 Row = dict[str, str]
 
@@ -237,20 +242,31 @@ def prefetch(work: str, commit: str, dirs: list[str]) -> None:
             return
 
 
-def published(search: str, out: str, used_files: list[str], seen_out: str) -> None:
+def seen_before(outs: list[str], tables: list[str]) -> tuple[set[str], set[str]]:
+    """The SKILL.md texts of the skills in earlier outputs, and the content digests of the skills in earlier tables."""
+    texts = set()
+    for out in outs:
+        base = os.path.join(out, "skills")
+        if not os.path.isdir(base):
+            raise SystemExit(f"no skills in {out}")
+        for root, _, files in os.walk(base):
+            if "SKILL.md" in files:
+                with open(os.path.join(root, "SKILL.md"), "rb") as h:
+                    texts.add(text_key(h.read()))
+    return texts, {r["content"] for t in tables for r in read(t)}
+
+
+def published(search: str, out: str, used_files: list[str], seen_outs: list[str], seen_tables: list[str],
+              take: int = TAKE) -> None:
     with open(search, encoding="utf-8") as f:
         items = json.load(f)["items"]
     used = used_repos(used_files)
-    seen = set()
-    for root, _, files in os.walk(os.path.join(seen_out, "skills")):
-        if "SKILL.md" in files:
-            with open(os.path.join(root, "SKILL.md"), "rb") as h:
-                seen.add(text_key(h.read()))
+    seen, digests = seen_before(seen_outs, seen_tables)
     os.makedirs(out)  # a new directory: an earlier run is never mixed in
     rows: list[tuple] = []
     repos: list[tuple] = []
     for item in candidates(items, used):
-        if len([r for r in repos if r[4] == "taken"]) == TAKE:
+        if len([r for r in repos if r[4] == "taken"]) == take:
             break
         name = item["full_name"]
         work = os.path.join(out, "repos", name.replace("/", "__"))
@@ -282,7 +298,7 @@ def published(search: str, out: str, used_files: list[str], seen_out: str) -> No
                             ignore=shutil.ignore_patterns(".git") if d == "" else None)
             digest, count, size = content(os.path.join(out, "skills", rel))
             with open(os.path.join(src, "SKILL.md"), "rb") as h:
-                part = "seen" if text_key(h.read()) in seen else "new"
+                part = "seen" if text_key(h.read()) in seen or digest in digests else "new"
             rows.append((n, "published", part, plain(name), "", "", plain(f"{name}/{d}"), digest, count, size, plain(rel)))
         repos.append((name, item["stargazers_count"], commit, len(dirs), "taken"))
         shutil.rmtree(work)
@@ -297,6 +313,63 @@ def published(search: str, out: str, used_files: list[str], seen_out: str) -> No
     print(len(rows), "skills from", sum(r[4] == "taken" for r in repos), "repositories", Counter(r[2] for r in rows))
 
 
+HUB = "https://github.com/NVlabs/Skill2Env"
+HUB_PIN = "8cef4aeeb1e859a9ea9b8963e13af981672724fe"
+HUB_TABLE = "SkillHub/skillhub_source_licenses.csv"
+
+
+def hub_rows(text: str, used: set[str]) -> tuple[list[tuple[str, str]], int, int]:
+    """The directory and the source repository of each skill of the licence table whose repository was not used.
+
+    Also how many skills, and how many repositories, were left out for that.
+    """
+    kept, left, repos = [], 0, set()
+    for r in csv.DictReader(text.splitlines()):
+        repo = r["source_link"].strip().removeprefix("https://github.com/").removesuffix("/").removesuffix(".git")
+        where = r["local_path"]
+        if not re.fullmatch(r"SkillHub/skills/.+/SKILL\.md", where) or ".." in where.split("/"):
+            raise SystemExit(f"not a skill's path: {plain(where)}")
+        if repo.lower() in used:
+            left += 1
+            repos.add(repo.lower())
+        else:
+            kept.append((os.path.dirname(where), repo))
+    return sorted(kept), left, len(repos)
+
+
+def skillhub(out: str, used_files: list[str], seen_outs: list[str], seen_tables: list[str]) -> None:
+    texts, digests = seen_before(seen_outs, seen_tables)
+    os.makedirs(out)  # a new directory: an earlier run is never mixed in
+    work = os.path.join(out, "repo")
+    os.makedirs(work)
+    git("init", "-q", cwd=work)
+    git("config", "core.symlinks", "false", cwd=work)
+    git("remote", "add", "origin", HUB, cwd=work)
+    git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", HUB_PIN, cwd=work)
+    git("checkout", "-q", HUB_PIN, "--", HUB_TABLE, cwd=work)
+    with open(os.path.join(work, HUB_TABLE), encoding="utf-8") as f:
+        chosen, left, repos = hub_rows(f.read(), used_repos(used_files))
+    dirs = [d for d, _ in chosen]
+    for i in range(0, len(dirs), 200):
+        prefetch(work, HUB_PIN, dirs[i:i + 200])
+        git("--literal-pathspecs", "checkout", "-q", HUB_PIN, "--", *dirs[i:i + 200], cwd=work)
+    rows = []
+    for n, (d, repo) in enumerate(chosen):
+        src = os.path.join(work, d)
+        rel = os.path.join(f"b{n // BATCH:03d}", f"{n:05d}", os.path.basename(d))
+        shutil.copytree(src, os.path.join(out, "skills", rel), symlinks=True)
+        digest, count, size = content(src)
+        with open(os.path.join(src, "SKILL.md"), "rb") as h:
+            part = "seen" if text_key(h.read()) in texts or digest in digests else "new"
+        rows.append((n, "published", part, plain(repo), "", "", plain(d), digest, count, size, plain(rel)))
+    with open(os.path.join(out, "manifest.tsv"), "w", encoding="utf-8") as f:
+        print(*FIELDS, sep="\t", file=f)
+        for r in rows:
+            print(*r, sep="\t", file=f)
+    print(f"left out by repository: {left} skills of {repos} repositories; fetched {len(rows)}:", Counter(r[2] for r in rows),
+          f"different contents not seen: {len({r[7] for r in rows if r[2] == 'new'})}")
+
+
 def read(path: str) -> list[Row]:
     with open(path, encoding="utf-8") as f:
         return list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
@@ -309,6 +382,23 @@ def agent_audit(out: str) -> str:
         return "error"
     hit = any(not f.get("suppressed") and str(f.get("severity", "")).lower() in HIGH for f in findings)
     return "flagged" if hit else "clean"
+
+
+def skillspector(out: str) -> tuple[str, str]:
+    """SkillSpector's two answers to one scan: its recommendation is DO_NOT_INSTALL; a finding is high or critical.
+
+    A scan that did not finish, or whose output is not its report, is an error in both.
+    """
+    try:
+        data = json.loads(out)
+        risk = data["risk_assessment"]
+        if data["execution_successful"] is not True:
+            return "error", "error"
+        gate = str(risk["recommendation"]).upper() == "DO_NOT_INSTALL"
+        high = str(risk["max_issue_severity"]).lower() in HIGH
+    except (ValueError, KeyError, TypeError):
+        return "error", "error"
+    return "flagged" if gate else "clean", "flagged" if high else "clean"
 
 
 def cisco(out: str, batch_dir: str) -> dict[str, str]:
@@ -339,7 +429,12 @@ def run(cmd: list[str], timeout: int) -> tuple[int, str, str]:
 
 
 def answer(tool: str, unit: str, code: int, so: str, se: str, skills: str) -> dict[str, str]:
-    """The answers one saved run gives: a row's for Cigua and agent-audit, each row's of a batch or one skill for Cisco."""
+    """The answers one saved run gives: a row's for Cigua and agent-audit, each row's of a batch or one skill for Cisco.
+
+    A run of SkillSpector gives the row's answer by its own gate; scoring adds the second column from the same run.
+    """
+    if tool == "skillspector":
+        return {unit: "error" if code == -1 else skillspector(so)[0]}
     if tool in ("cigua", "agent-audit"):
         if code == -1:
             return {unit: "error"}
@@ -427,24 +522,25 @@ def lures(path: str) -> None:
 
 
 def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, jobs: int, only_cigua: bool = False,
-            reuse: str = "", half: str = "") -> None:
+            reuse: str = "", half: str = "", ss_bin: str = "", no_indicators: bool = False) -> None:
     rows = read(os.path.join(out, "manifest.tsv"))
     if half:
         # Cisco's batches and an earlier run's saved outputs hold both halves, so a run of one half has neither.
         if not only_cigua or reuse:
             raise SystemExit("--half scans each skill of the half alone: it needs --only-cigua and no --reuse")
         rows = of_half(rows, half)
-    tools = ("cigua",) if only_cigua else TOOLS
+    tools = ("skillspector",) if ss_bin else ("cigua",) if only_cigua else TOOLS
     skills = os.path.join(os.path.abspath(out), "skills")
     whole(skills, rows)
     answers: dict[tuple[str, str], str] = {}
-    flow = {} if only_cigua else {"cisco": [], "cisco-flow": ["--use-behavioral"]}
+    flow = {} if only_cigua or ss_bin else {"cisco": [], "cisco-flow": ["--use-behavioral"]}
     old = [w for w in saved(reuse) if w["tool"] in tools] if reuse else []
     done = {(w["tool"], w["unit"]) for w in old}
 
     def per_skill(tool: str, r: Row) -> tuple:
         path = os.path.join(skills, r["dir"])
-        cmd = ([os.path.join(cigua_dir, "cigua"), "scan", "-format", "json", path] if tool == "cigua" else
+        cmd = ([os.path.join(cigua_dir, "cigua"), "scan", *(["-no-indicators"] if no_indicators else []), "-format", "json", path] if tool == "cigua" else
+               [ss_bin, "scan", path, "--no-llm", "--format", "json"] if tool == "skillspector" else
                [aa_bin, "scan", path, "--format", "json", "--min-tier", "info", "--no-color"])
         code, so, se = run(cmd, TIMEOUT[tool])
         return tool, r["row"], code, so, se
@@ -463,6 +559,8 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
             got = answer(tool, unit, code, so, se, skills).items()
             # One skill scanned alone only fills the gap its batch left.
             answers.update({(tool, row): a for row, a in got if "/" not in unit or (tool, row) not in answers})
+            if tool == "skillspector":
+                answers[(SKILLSPECTOR[1], unit)] = "error" if code == -1 else skillspector(so)[1]
 
         def drain(work: list) -> None:
             for n, w in enumerate(concurrent.futures.as_completed(work), 1):
@@ -474,11 +572,13 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
             keep(w["tool"], w["unit"], w["code"], w["stdout"], w["stderr"])
         print(f"runs read again from {reuse}: {len(old)}" if reuse else "no runs read again", file=sys.stderr)
         drain([pool.submit(per_batch, t, b) for t in flow for b in batches if (t, b) not in done]
-              + [pool.submit(per_skill, t, r) for t in tools if t in ("cigua", "agent-audit") for r in rows
+              + [pool.submit(per_skill, t, r) for t in tools if t in ("cigua", "agent-audit", "skillspector") for r in rows
                  if (t, r["row"]) not in done])
         missing = [(t, r["dir"]) for t in flow for r in rows if (t, r["row"]) not in answers and (t, r["dir"]) not in done]
         print(f"skills scanned alone by Cisco's scanner: {len(missing)}", file=sys.stderr)
         drain([pool.submit(per_batch, t, d) for t, d in missing])
+    if ss_bin:
+        tools = SKILLSPECTOR
     with open(table, "w", encoding="utf-8") as f:
         print(*FIELDS, *tools, sep="\t", file=f)
         for r in rows:
@@ -487,8 +587,10 @@ def scoring(out: str, table: str, cigua_dir: str, cisco_bin: str, aa_bin: str, j
         print(counts(rows, answers, tools))
 
 
-def join(first: str, later: str, name: str = "cigua-later", lead: bool = False) -> None:
+def join(first: str, later: str, name: str = "cigua-later", lead: bool = False, column: str = "cigua") -> None:
     """The first run's table with the later Cigua's answers added as the last column, cigua-later.
+
+    With column, the later table's column of that name is added in place of its cigua (another scanner's answers).
 
     With lead, the later Cigua becomes the column cigua (the one the tables compare the others with) and the
     first table's cigua is renamed to name.
@@ -499,14 +601,18 @@ def join(first: str, later: str, name: str = "cigua-later", lead: bool = False) 
     tools = [t for t in old[0] if t not in FIELDS]
     if name in tools or (lead and name == "cigua"):
         raise SystemExit(f"the table already has a column {name}")
+    if column not in new[0] or column in FIELDS:
+        raise SystemExit(f"the later table has no column {column}")
+    if lead and column != "cigua":
+        raise SystemExit("--lead is for a later Cigua, not for another column")
     if lead:
         print(*FIELDS, "cigua", *(name if t == "cigua" else t for t in tools), sep="\t")
         for o, n in zip(old, new):
-            print(*(o[k] for k in FIELDS), n["cigua"], *(o[t] for t in tools), sep="\t")
+            print(*(o[k] for k in FIELDS), n[column], *(o[t] for t in tools), sep="\t")
         return
     print(*FIELDS, *tools, name, sep="\t")
     for o, n in zip(old, new):
-        print(*(o[k] for k in (*FIELDS, *tools)), n["cigua"], sep="\t")
+        print(*(o[k] for k in (*FIELDS, *tools)), n[column], sep="\t")
 
 
 def tools_of(rows: list[Row]) -> list[str]:
@@ -583,7 +689,7 @@ def report(path: str) -> None:
     if pub:
         table("Published skills not seen before, each content once (flagged is a false alarm)",
               [r for r in pub if r["half"] == "new"])
-        table("Published skills whose SKILL.md is in MalSkillBench", [r for r in pub if r["half"] == "seen"])
+        table("Published skills seen before", [r for r in pub if r["half"] == "seen"])
         print("\n## Published skills flagged, by tool")
         for r in pub:
             hit = [t for t in tools_of(rows) if r[t] == "flagged"]
@@ -604,37 +710,58 @@ def main() -> int:
         ap.add_argument("out")
         ap.add_argument("--used", required=True, action="append",
                         help="a list of repositories left out; repeat it for each earlier list")
-        ap.add_argument("--seen", required=True)
+        ap.add_argument("--seen", required=True, action="append",
+                        help="an output of this script whose SKILL.md texts count as seen; repeat it for each")
+        ap.add_argument("--take", type=int, default=TAKE, help="how many repositories that hold a skill are taken")
+        ap.add_argument("--seen-table", default=[], action="append",
+                        help="an earlier table of scores whose skills, by content, count as seen; repeat it for each")
         a = ap.parse_args(sys.argv[2:])
-        published(a.search, a.out, a.used, a.seen)
+        published(a.search, a.out, a.used, a.seen, a.seen_table, a.take)
+    elif sys.argv[1:2] == ["skillhub"]:
+        ap = argparse.ArgumentParser()
+        ap.add_argument("out")
+        ap.add_argument("--used", required=True, action="append", help="a list of repositories left out; repeat it for each")
+        ap.add_argument("--seen", required=True, action="append", help="as for published")
+        ap.add_argument("--seen-table", default=[], action="append", help="as for published")
+        a = ap.parse_args(sys.argv[2:])
+        skillhub(a.out, a.used, a.seen, a.seen_table)
     elif sys.argv[1:2] == ["join"]:
         ap = argparse.ArgumentParser()
         ap.add_argument("first")
         ap.add_argument("later")
         ap.add_argument("--as", dest="name", default="cigua-later")
         ap.add_argument("--lead", action="store_true")
+        ap.add_argument("--column", default="cigua", help="the column of LATER to add, when it is not its cigua")
         a = ap.parse_args(sys.argv[2:])
-        join(a.first, a.later, a.name, a.lead)
+        join(a.first, a.later, a.name, a.lead, a.column)
     elif sys.argv[1:2] == ["score"]:
         ap = argparse.ArgumentParser()
         ap.add_argument("out")
         ap.add_argument("table")
-        ap.add_argument("--cigua", required=True)
+        ap.add_argument("--cigua", default="")
+        ap.add_argument("--skillspector", default="", help="score NVIDIA's SkillSpector alone, with this program")
         ap.add_argument("--cisco", default="")
         ap.add_argument("--agent-audit", default="")
         ap.add_argument("--only-cigua", action="store_true")
         ap.add_argument("--jobs", type=int, default=6)
         ap.add_argument("--reuse", default="")
+        ap.add_argument("--no-indicators", action="store_true",
+                        help="Cigua's rules alone, without the feed of known malicious skills (a Cigua that has the flag)")
         ap.add_argument("--half", choices=["dev"], default="",
                         help="score the development half alone: the other rows are dropped from the manifest first")
         a = ap.parse_args(sys.argv[2:])
         if a.half and (not a.only_cigua or a.reuse):
             ap.error("--half needs --only-cigua and no --reuse: Cisco's batches and saved runs hold both halves")
-        if not a.only_cigua and not (a.cisco and a.agent_audit):
+        if a.skillspector and (a.cigua or a.cisco or a.agent_audit or a.only_cigua or a.half):
+            ap.error("--skillspector scores that scanner alone, on both halves")
+        if not a.skillspector and not a.cigua:
+            ap.error("--cigua is needed unless --skillspector")
+        if not a.skillspector and not a.only_cigua and not (a.cisco and a.agent_audit):
             ap.error("--cisco and --agent-audit are needed unless --only-cigua")
         if a.reuse and os.path.realpath(a.reuse) == os.path.realpath(a.table + ".raw.jsonl"):
             ap.error("--reuse must name a file other than the one this run writes")
-        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs, a.only_cigua, a.reuse, a.half)
+        scoring(a.out, a.table, a.cigua, a.cisco, a.agent_audit, a.jobs, a.only_cigua, a.reuse, a.half, a.skillspector,
+                a.no_indicators)
     else:
         print(__doc__, file=sys.stderr)
         return 2

@@ -1,0 +1,106 @@
+
+## Files read, safe-natural.tsv
+| Tool | Kind | Files | Verdict | Not supported | Unread | Error | Flagged, of all | Flagged, of verdicts |
+|---|---|---|---|---|---|---|---|---|
+| cigua | all | 1094 | 1091 | 0 | 0 | 3 | 12 of 1094 | 12 of 1091, 1.1% (0.6 to 1.9) |
+| cigua | format | 94 | 94 | 0 | 0 | 0 | 0 of 94 | 0 of 94, 0.0% (0.0 to 3.9) |
+| cigua | gguf | 150 | 150 | 0 | 0 | 0 | 6 of 150 | 6 of 150, 4.0% (1.8 to 8.5) |
+| cigua | keras | 7 | 7 | 0 | 0 | 0 | 0 of 7 | 0 of 7, 0.0% (0.0 to 35.4) |
+| cigua | lookup | 6 | 6 | 0 | 0 | 0 | 1 of 6 | 1 of 6, 16.7% (3.0 to 56.4) |
+| cigua | pickle | 643 | 640 | 0 | 0 | 3 | 5 of 643 | 5 of 640, 0.8% (0.3 to 1.8) |
+| cigua | template | 194 | 194 | 0 | 0 | 0 | 0 of 194 | 0 of 194, 0.0% (0.0 to 1.9) |
+| cigua-r4 | all | 1094 | 1091 | 0 | 0 | 3 | 12 of 1094 | 12 of 1091, 1.1% (0.6 to 1.9) |
+| cigua-r4 | format | 94 | 94 | 0 | 0 | 0 | 0 of 94 | 0 of 94, 0.0% (0.0 to 3.9) |
+| cigua-r4 | gguf | 150 | 150 | 0 | 0 | 0 | 6 of 150 | 6 of 150, 4.0% (1.8 to 8.5) |
+| cigua-r4 | keras | 7 | 7 | 0 | 0 | 0 | 0 of 7 | 0 of 7, 0.0% (0.0 to 35.4) |
+| cigua-r4 | lookup | 6 | 6 | 0 | 0 | 0 | 1 of 6 | 1 of 6, 16.7% (3.0 to 56.4) |
+| cigua-r4 | pickle | 643 | 640 | 0 | 0 | 3 | 5 of 643 | 5 of 640, 0.8% (0.3 to 1.8) |
+| cigua-r4 | template | 194 | 194 | 0 | 0 | 0 | 0 of 194 | 0 of 194, 0.0% (0.0 to 1.9) |
+| picklescan | all | 1094 | 504 | 481 | 0 | 109 | 6 of 1094 | 6 of 504, 1.2% (0.5 to 2.6) |
+| picklescan | format | 94 | 0 | 94 | 0 | 0 | 0 of 94 | 0 of 0 |
+| picklescan | gguf | 150 | 0 | 150 | 0 | 0 | 0 of 150 | 0 of 0 |
+| picklescan | keras | 7 | 0 | 4 | 0 | 3 | 0 of 7 | 0 of 0 |
+| picklescan | lookup | 6 | 0 | 6 | 0 | 0 | 0 of 6 | 0 of 0 |
+| picklescan | pickle | 643 | 504 | 33 | 0 | 106 | 6 of 643 | 6 of 504, 1.2% (0.5 to 2.6) |
+| picklescan | template | 194 | 0 | 194 | 0 | 0 | 0 of 194 | 0 of 0 |
+| picklescan-file | all | 1094 | 538 | 2 | 0 | 554 | 6 of 1094 | 6 of 538, 1.1% (0.5 to 2.4) |
+| picklescan-file | format | 94 | 0 | 2 | 0 | 92 | 0 of 94 | 0 of 0 |
+| picklescan-file | gguf | 150 | 0 | 0 | 0 | 150 | 0 of 150 | 0 of 0 |
+| picklescan-file | keras | 7 | 1 | 0 | 0 | 6 | 0 of 7 | 0 of 1, 0.0% (0.0 to 79.3) |
+| picklescan-file | lookup | 6 | 0 | 0 | 0 | 6 | 0 of 6 | 0 of 0 |
+| picklescan-file | pickle | 643 | 537 | 0 | 0 | 106 | 6 of 643 | 6 of 537, 1.1% (0.5 to 2.4) |
+| picklescan-file | template | 194 | 0 | 0 | 0 | 194 | 0 of 194 | 0 of 0 |
+| modelscan | all | 1094 | 464 | 547 | 0 | 83 | 5 of 1094 | 5 of 464, 1.1% (0.5 to 2.5) |
+| modelscan | format | 94 | 2 | 92 | 0 | 0 | 0 of 94 | 0 of 2, 0.0% (0.0 to 65.8) |
+| modelscan | gguf | 150 | 0 | 150 | 0 | 0 | 0 of 150 | 0 of 0 |
+| modelscan | keras | 7 | 0 | 6 | 0 | 1 | 0 of 7 | 0 of 0 |
+| modelscan | lookup | 6 | 0 | 6 | 0 | 0 | 0 of 6 | 0 of 0 |
+| modelscan | pickle | 643 | 462 | 99 | 0 | 82 | 5 of 643 | 5 of 462, 1.1% (0.5 to 2.5) |
+| modelscan | template | 194 | 0 | 194 | 0 | 0 | 0 of 194 | 0 of 0 |
+| fickling | all | 1094 | 227 | 0 | 0 | 867 | 225 of 1094 | 225 of 227, 99.1% (96.8 to 99.8) |
+| fickling | format | 94 | 2 | 0 | 0 | 92 | 2 of 94 | 2 of 2, 100.0% (34.2 to 100.0) |
+| fickling | gguf | 150 | 150 | 0 | 0 | 0 | 150 of 150 | 150 of 150, 100.0% (97.5 to 100.0) |
+| fickling | keras | 7 | 5 | 0 | 0 | 2 | 4 of 7 | 4 of 5, 80.0% (37.6 to 96.4) |
+| fickling | lookup | 6 | 0 | 0 | 0 | 6 | 0 of 6 | 0 of 0 |
+| fickling | pickle | 643 | 70 | 0 | 0 | 573 | 69 of 643 | 69 of 70, 98.6% (92.3 to 99.7) |
+| fickling | template | 194 | 0 | 0 | 0 | 194 | 0 of 194 | 0 of 0 |
+| modelaudit | all | 1094 | 1087 | 0 | 0 | 7 | 673 of 1094 | 673 of 1087, 61.9% (59.0 to 64.8) |
+| modelaudit | format | 94 | 89 | 0 | 0 | 5 | 48 of 94 | 48 of 89, 53.9% (43.6 to 63.9) |
+| modelaudit | gguf | 150 | 150 | 0 | 0 | 0 | 150 of 150 | 150 of 150, 100.0% (97.5 to 100.0) |
+| modelaudit | keras | 7 | 7 | 0 | 0 | 0 | 3 of 7 | 3 of 7, 42.9% (15.8 to 75.0) |
+| modelaudit | lookup | 6 | 6 | 0 | 0 | 0 | 1 of 6 | 1 of 6, 16.7% (3.0 to 56.4) |
+| modelaudit | pickle | 643 | 641 | 0 | 0 | 2 | 463 of 643 | 463 of 641, 72.2% (68.6 to 75.6) |
+| modelaudit | template | 194 | 194 | 0 | 0 | 0 | 8 of 194 | 8 of 194, 4.1% (2.1 to 7.9) |
+
+## Files read, safe-quota.tsv
+| Tool | Kind | Files | Verdict | Not supported | Unread | Error | Flagged, of all | Flagged, of verdicts |
+|---|---|---|---|---|---|---|---|---|
+| cigua | all | 318 | 318 | 0 | 0 | 0 | 20 of 318 | 20 of 318, 6.3% (4.1 to 9.5) |
+| cigua | format | 20 | 20 | 0 | 0 | 0 | 0 of 20 | 0 of 20, 0.0% (0.0 to 16.1) |
+| cigua | gguf | 30 | 30 | 0 | 0 | 0 | 0 of 30 | 0 of 30, 0.0% (0.0 to 11.4) |
+| cigua | joblib | 93 | 93 | 0 | 0 | 0 | 4 of 93 | 4 of 93, 4.3% (1.7 to 10.5) |
+| cigua | keras | 98 | 98 | 0 | 0 | 0 | 16 of 98 | 16 of 98, 16.3% (10.3 to 24.9) |
+| cigua | pickle | 47 | 47 | 0 | 0 | 0 | 0 of 47 | 0 of 47, 0.0% (0.0 to 7.6) |
+| cigua | template | 30 | 30 | 0 | 0 | 0 | 0 of 30 | 0 of 30, 0.0% (0.0 to 11.4) |
+| cigua-r4 | all | 318 | 318 | 0 | 0 | 0 | 37 of 318 | 37 of 318, 11.6% (8.6 to 15.6) |
+| cigua-r4 | format | 20 | 20 | 0 | 0 | 0 | 0 of 20 | 0 of 20, 0.0% (0.0 to 16.1) |
+| cigua-r4 | gguf | 30 | 30 | 0 | 0 | 0 | 0 of 30 | 0 of 30, 0.0% (0.0 to 11.4) |
+| cigua-r4 | joblib | 93 | 93 | 0 | 0 | 0 | 6 of 93 | 6 of 93, 6.5% (3.0 to 13.4) |
+| cigua-r4 | keras | 98 | 98 | 0 | 0 | 0 | 31 of 98 | 31 of 98, 31.6% (23.3 to 41.4) |
+| cigua-r4 | pickle | 47 | 47 | 0 | 0 | 0 | 0 of 47 | 0 of 47, 0.0% (0.0 to 7.6) |
+| cigua-r4 | template | 30 | 30 | 0 | 0 | 0 | 0 of 30 | 0 of 30, 0.0% (0.0 to 11.4) |
+| picklescan | all | 318 | 78 | 163 | 0 | 77 | 1 of 318 | 1 of 78, 1.3% (0.2 to 6.9) |
+| picklescan | format | 20 | 0 | 20 | 0 | 0 | 0 of 20 | 0 of 0 |
+| picklescan | gguf | 30 | 0 | 30 | 0 | 0 | 0 of 30 | 0 of 0 |
+| picklescan | joblib | 93 | 21 | 0 | 0 | 72 | 1 of 93 | 1 of 21, 4.8% (0.8 to 22.7) |
+| picklescan | keras | 98 | 17 | 80 | 0 | 1 | 0 of 98 | 0 of 17, 0.0% (0.0 to 18.4) |
+| picklescan | pickle | 47 | 40 | 3 | 0 | 4 | 0 of 47 | 0 of 40, 0.0% (0.0 to 8.8) |
+| picklescan | template | 30 | 0 | 30 | 0 | 0 | 0 of 30 | 0 of 0 |
+| picklescan-file | all | 318 | 81 | 74 | 0 | 163 | 1 of 318 | 1 of 81, 1.2% (0.2 to 6.7) |
+| picklescan-file | format | 20 | 0 | 2 | 0 | 18 | 0 of 20 | 0 of 0 |
+| picklescan-file | gguf | 30 | 0 | 0 | 0 | 30 | 0 of 30 | 0 of 0 |
+| picklescan-file | joblib | 93 | 21 | 0 | 0 | 72 | 1 of 93 | 1 of 21, 4.8% (0.8 to 22.7) |
+| picklescan-file | keras | 98 | 17 | 72 | 0 | 9 | 0 of 98 | 0 of 17, 0.0% (0.0 to 18.4) |
+| picklescan-file | pickle | 47 | 43 | 0 | 0 | 4 | 0 of 47 | 0 of 43, 0.0% (0.0 to 8.2) |
+| picklescan-file | template | 30 | 0 | 0 | 0 | 30 | 0 of 30 | 0 of 0 |
+| modelscan | all | 318 | 149 | 86 | 0 | 83 | 8 of 318 | 8 of 149, 5.4% (2.7 to 10.2) |
+| modelscan | format | 20 | 1 | 19 | 0 | 0 | 0 of 20 | 0 of 1, 0.0% (0.0 to 79.3) |
+| modelscan | gguf | 30 | 0 | 30 | 0 | 0 | 0 of 30 | 0 of 0 |
+| modelscan | joblib | 93 | 17 | 0 | 0 | 76 | 1 of 93 | 1 of 17, 5.9% (1.0 to 27.0) |
+| modelscan | keras | 98 | 92 | 4 | 0 | 2 | 7 of 98 | 7 of 92, 7.6% (3.7 to 14.9) |
+| modelscan | pickle | 47 | 39 | 3 | 0 | 5 | 0 of 47 | 0 of 39, 0.0% (0.0 to 9.0) |
+| modelscan | template | 30 | 0 | 30 | 0 | 0 | 0 of 30 | 0 of 0 |
+| fickling | all | 318 | 139 | 0 | 0 | 179 | 136 of 318 | 136 of 139, 97.8% (93.8 to 99.3) |
+| fickling | format | 20 | 0 | 0 | 0 | 20 | 0 of 20 | 0 of 0 |
+| fickling | gguf | 30 | 30 | 0 | 0 | 0 | 30 of 30 | 30 of 30, 100.0% (88.6 to 100.0) |
+| fickling | joblib | 93 | 80 | 0 | 0 | 13 | 77 of 93 | 77 of 80, 96.2% (89.5 to 98.7) |
+| fickling | keras | 98 | 25 | 0 | 0 | 73 | 25 of 98 | 25 of 25, 100.0% (86.7 to 100.0) |
+| fickling | pickle | 47 | 4 | 0 | 0 | 43 | 4 of 47 | 4 of 4, 100.0% (51.0 to 100.0) |
+| fickling | template | 30 | 0 | 0 | 0 | 30 | 0 of 30 | 0 of 0 |
+| modelaudit | all | 318 | 283 | 0 | 0 | 35 | 177 of 318 | 177 of 283, 62.5% (56.8 to 68.0) |
+| modelaudit | format | 20 | 19 | 0 | 0 | 1 | 10 of 20 | 10 of 19, 52.6% (31.7 to 72.7) |
+| modelaudit | gguf | 30 | 30 | 0 | 0 | 0 | 30 of 30 | 30 of 30, 100.0% (88.6 to 100.0) |
+| modelaudit | joblib | 93 | 61 | 0 | 0 | 32 | 55 of 93 | 55 of 61, 90.2% (80.2 to 95.4) |
+| modelaudit | keras | 98 | 97 | 0 | 0 | 1 | 41 of 98 | 41 of 97, 42.3% (32.9 to 52.2) |
+| modelaudit | pickle | 47 | 47 | 0 | 0 | 0 | 40 of 47 | 40 of 47, 85.1% (72.3 to 92.6) |
+| modelaudit | template | 30 | 29 | 0 | 0 | 1 | 1 of 30 | 1 of 29, 3.4% (0.6 to 17.2) |

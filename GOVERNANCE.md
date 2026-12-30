@@ -1,9 +1,10 @@
 # Governance
 
 Cigua is a pre-1.0 project owned by its copyright holder, who licenses it
-under AGPL-3.0 and sells commercial licenses
-([ADR-0082](docs/adr/0082-license-agpl-and-commercial-plan.md)). It is not
-offered to a foundation: the CNCF Sandbox goal was dropped on 2026-12-23.
+under Apache-2.0 with a [`NOTICE`](NOTICE) file that redistributors must keep
+([ADR-0095](docs/adr/0095-apache-license-with-attribution.md)). It is not
+offered to a foundation: the CNCF Sandbox goal was dropped on 2026-12-23
+([ADR-0082](docs/adr/0082-license-agpl-and-commercial-plan.md)).
 
 ## Roles
 

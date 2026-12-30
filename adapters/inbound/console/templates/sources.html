@@ -1,4 +1,4 @@
-{{define "lead"}}<p class="lead">Which data sources is the console connected to, and how do you connect the rest? Every page reads one or more of them. Each is optional: a page whose source is missing says so and shows how to connect it. Keys and credentials are never shown.</p>{{end}}
+{{define "lead"}}<p class="lead">Which data sources is the console connected to, and how do you connect the rest? Every page reads one or more of them. Each is optional: a page whose source is missing says so and shows how to connect it. Connecting a source is not done in the browser: set the flag or Helm value shown on its card, then restart the console. Keys and credentials are never shown.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
 <p class="muted small">{{$v.Configured}} of {{len $v.Sources}} sources connected.</p>
 <div class="cards sources">
@@ -15,5 +15,19 @@
 </article>
 {{end}}
 </div>
-<p class="muted small">Policies, inventory, scorecards and Prometheus are read at most every 15 seconds. The Scan API, the findings store, compliance reports and the audit log are read on every page load. <code>docs/console.md</code> lists every flag.</p>
+{{with $v.Deployment}}
+<section aria-labelledby="deployment">
+<h2 id="deployment">Deployment trust</h2>
+<p class="small muted">The settings of the running guard that decide whether identity, policy and flow state can be trusted, as the guard reports them.</p>
+{{if .Risks}}<div class="{{if .Urgent}}warn{{else}}card{{end}}"{{if .Urgent}} role="alert"{{end}}><strong>Settings that weaken this deployment</strong>
+{{template "risks" .Risks}}<p class="foot small muted">Change them in the chart values (or the guard's flags), then run <code class="cmd">helm upgrade</code>.</p></div>{{end}}
+<div class="card">
+{{if .Why}}<p class="small">{{.Why}}</p>{{end}}
+{{template "guard-profile" $.Snap.DefaultProfile}}
+{{range .Rows}}<div class="ag"><span class="muted">{{.Name}}</span> {{if .State}}<span class="st {{.State}}">{{.Value}}</span>{{else}}{{.Value}}{{end}}{{if .Note}} <span class="muted small">{{.Note}}</span>{{end}}</div>
+{{end}}
+</div>
+</section>
+{{end}}
+<p class="muted small">Policies, the guard's status, inventory, scorecards and Prometheus are read at most every 15 seconds. The Scan API's approvals and quarantines, the findings store, compliance reports and the audit log are read on every page load. <code>docs/console.md</code> lists every flag.</p>
 {{end}}

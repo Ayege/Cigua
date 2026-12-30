@@ -164,6 +164,14 @@ func TestScanAPIParentSession(t *testing.T) {
 	if e := seen.last(domain.KindToolCall); e.ParentAgent != vectorAgent || e.ParentSession != "task-41" || e.RootSession != "task-41" {
 		t.Errorf("a signed parent: parent %q/%q, root %q", e.ParentAgent, e.ParentSession, e.RootSession)
 	}
+	// A tool call inside a scanned message has the same parent.
+	message := `{"agent":"` + vectorAgent + `","path":"/mcp","peer":"crm","body":{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"lookup","arguments":{}}}}`
+	if code, out := do(t, srv, "POST", "/v1/scan/message", "apptok", message, "X-Cigua-Session-Claim", vectorParentClaim); code != http.StatusOK {
+		t.Fatalf("a message with a signed parent: %d %v", code, out)
+	}
+	if e := seen.last(domain.KindToolCall); e.Server != "crm" || e.ParentSource != domain.SessionFromClaim || e.ParentSession != "task-41" {
+		t.Errorf("a message with a signed parent: server %q, parent %q from %q", e.Server, e.ParentSession, e.ParentSource)
+	}
 	pol.SessionSource = domain.SessionSourceClient
 	if code, _ := do(t, srv, "POST", "/v1/toolcall", "apptok", call("elsewhere")); code != http.StatusOK {
 		t.Fatalf("under sessionSource client: %d", code)

@@ -2,19 +2,26 @@
 # Phase 7 exit criterion on kind: AIAsset inventory + PolicyReports from the
 # operator's inventory loop, plus the CLI, AI-BOM and Falco rule validation.
 # Needs a kind cluster with the PolicyReport CRD (installed by Kyverno);
-# hack/e2e/phase3-admission.sh --keep creates one.
+# hack/e2e/phase3-admission.sh --keep creates one. The kubeconfig of the kind
+# cluster CLUSTER is fetched into a temp dir; CTX=name uses that context of
+# your own kubeconfig instead.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$ROOT"
+. "$ROOT/hack/lib/e2e.sh"
+. "$ROOT/hack/lib/chart.sh"
 export GOTOOLCHAIN=${GOTOOLCHAIN:-auto}
-CTX=${CTX:-kind-cigua-e2e}
+CLUSTER=${CLUSTER:-cigua-e2e}
+# A CTX of the caller's own is looked up in their kubeconfig.
+own_ctx=${CTX:-}
+CTX=${CTX:-kind-$CLUSTER}
 NS=ai-demo
 WORK=$(mktemp -d)
 OP_PID=
-cleanup() { [ -n "$OP_PID" ] && kill "$OP_PID" 2>/dev/null || true; kubectl --context "$CTX" delete namespace "$NS" --wait=false >/dev/null 2>&1 || true; rm -rf "$WORK"; }
+cleanup() { [ -z "$OP_PID" ] || stop_pids "$OP_PID"; kubectl --context "$CTX" delete namespace "$NS" --wait=false >/dev/null 2>&1 || true; rm -rf "$WORK"; }
 trap cleanup EXIT
-log() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 k() { kubectl --context "$CTX" "$@"; }
+[ -n "$own_ctx" ] || kind_use
 
 go build -o bin/cigua ./cmd/cigua
 go build -o bin/cigua-operator ./cmd/cigua-operator
@@ -98,9 +105,6 @@ spec:
   agents: ["spiffe://cluster.local/ns/$NS/sa/support"]
   allow: [{server: "*", tool: "lookup_*"}]
 YAML
-fail=0
-check() { if eval "$2"; then echo "  PASS $1"; else echo "  FAIL $1"; fail=1; fi; }
-
 log "CLI: cigua posture --cluster"
 bin/cigua posture --cluster --policyreport "$WORK/pr.yaml" > "$WORK/posture.txt" || true
 grep -E "^(critical|high|medium|low)" "$WORK/posture.txt" | grep -E "$NS|vllm|planner|github-mcp" | head -12

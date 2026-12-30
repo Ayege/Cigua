@@ -15,10 +15,10 @@ import (
 )
 
 // OCI pulls one artifact from an OCI registry (distribution API v2) with the
-// standard library only: manifest by tag or digest, then every layer blob,
-// each checked against its sha256 digest. ECR, Artifact Registry, ACR and
-// Harbor are plain OCI registries; they differ only in how the user name and
-// password are obtained.
+// standard library and a zstd decoder (ADR-0084): manifest by tag or digest,
+// then every layer blob, each checked against its sha256 digest. ECR, Artifact
+// Registry, ACR and Harbor are plain OCI registries; they differ only in how
+// the user name and password are obtained.
 //
 // Reference: oci://HOST[:PORT]/REPOSITORY[:TAG][@sha256:HEX].
 //
@@ -516,7 +516,7 @@ func (o *OCI) fetch(ctx context.Context, ref string, untrusted bool) (art ports.
 			continue // the same untitled blob listed twice
 		}
 		var u unpacked
-		if p.tar || p.gzip {
+		if p.tar || p.gzip || p.zstd {
 			u, err = s.unpack(ctx, dst, l, p)
 		} else {
 			err = s.blob(ctx, dst, p.name, l.Digest, l.Size)

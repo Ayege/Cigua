@@ -98,8 +98,13 @@ func (s *ReasoningItems) Record(ctx context.Context, key domain.ReasoningKey, ha
 	if lim.Max > 0 {
 		share = (lim.Max + s.shards - 1) / s.shards
 	}
+	unlock, err := s.b.lock(ctx, ik)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	snap := s.witness.before(ik, t)
-	for range maxRetries {
+	for attempt := range maxRetries {
 		cur, rev, ok, err := s.b.get(ctx, ik)
 		if err != nil {
 			return err
@@ -149,6 +154,9 @@ func (s *ReasoningItems) Record(ctx context.Context, key domain.ReasoningKey, ha
 		if !conflict {
 			s.witness.wrote(ik, set.writes, set.expires(), t)
 			return result
+		}
+		if err := backoff(ctx, attempt); err != nil {
+			return err
 		}
 	}
 	return fmt.Errorf("flow store: %s: %d concurrent writes in a row", reasoningWhat(key), maxRetries)

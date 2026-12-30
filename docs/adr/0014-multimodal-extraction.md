@@ -136,7 +136,8 @@ Options for publishing (user decision):
    (no x264, x265 or other encoders). This gives an LGPL-only image, at the
    cost of building and maintaining that FFmpeg.
 
-Option 2 is preferred for a published image.
+Option 2 is preferred for a published image. It is what the Dockerfile now
+builds: see the amendment of 2026-12-28.
 
 ## Amendment (2026-12-11): one part's views are one inspection (B413, B468)
 
@@ -168,3 +169,43 @@ Decision:
   attachment's provenance (untrusted, ADR-0016) and derives `CG-PI-004` and
   `CG-DLP-003` as the extracted text does, whether or not the part could be
   extracted.
+
+## Amendment (2026-12-28): the asr-extractor image is built without the GPL codecs (G6, B286)
+
+Option 2 of the licensing amendment above is done. The Dockerfile builds
+FFmpeg 9.0.2 from its release tarball with `--disable-everything` and only
+the audio demuxers, parsers, decoders and filters the worker needs, and
+compiles PyAV 19.0.2 from source against it. The PyAV wheel, with its bundled
+x264 and x265, is not in the image. The image was built and listed on
+2026-12-28 (linux/arm64):
+
+- FFmpeg reports **LGPL version 2.1 or later** (`avutil_license`). Its
+  configuration has no `--enable-gpl`, `--enable-version3`,
+  `--enable-nonfree` or external library, and PyAV sees 17 codecs, all audio.
+- PyAV links only the FFmpeg libraries in `/opt/ffmpeg/lib` and the C
+  library. There is no `av.libs` directory and no file named after x264 or
+  x265.
+- The other Python packages declare MIT, BSD, Apache-2.0, PSF or MPL-2.0
+  (`tqdm`) licenses. Two of their wheels carry a GCC runtime library:
+  `libgomp` in CTranslate2, and `libgfortran` inside NumPy's OpenBLAS. Both
+  are GPL-3.0-or-later **with the GCC Runtime Library Exception**, which lets
+  programs under any license ship them.
+- The Debian base image has GPL programs of its own (bash, coreutils), as
+  every image on that base does. The extractor does not link them.
+
+The build fails if FFmpeg reports anything but LGPL, if PyAV brings its own
+FFmpeg, or if x264 or x265 is among its codecs.
+
+Running it showed that an image from the first version of this Dockerfile
+could not transcribe anything. The decode worker runs with an environment of
+its own, so it did not get the image's `LD_LIBRARY_PATH` and could not load
+FFmpeg: every audio part was an extraction error. FFmpeg is now registered with the dynamic linker, the
+worker's environment stays as small as it was, and the build imports PyAV
+the way the worker does.
+
+What is left before the image is published: whoever distributes it must
+offer the FFmpeg source for the version shipped (LGPL-2.1 section 6; the
+tarball's address and SHA-256 are in the Dockerfile, the license text is in
+the image under `/usr/share/common-licenses/LGPL-2.1`). `plugins/index.yaml`
+keeps `status: unpublished` until that is decided, and `tier: community`
+until the plugin has a scorecard.

@@ -192,6 +192,9 @@ func (s *Stream) Write(ctx context.Context, chunk []byte, end bool) StreamChunk 
 	out := Outcome{Format: s.format, Stream: true, Model: p.model}
 	quiet := *s.e
 	quiet.Metrics = nil // the final pass records the stream once
+	if s.m.Listing {
+		p.answersDefine()
+	}
 	quiet.inspect(app.PartialInspection(ctx), s.m, s.route.Profile, p, protocolOf(s.format), &out)
 	switch out.Action {
 	case domain.ActionBlock, domain.ActionRequireApproval:
@@ -411,11 +414,7 @@ func (s *Stream) errorEvent(out Outcome) []byte {
 
 // blockMessage is the text of the error event of a blocked stream.
 func blockMessage(out Outcome) string {
-	msg := "Blocked by Cigua security policy"
-	if ids := detectionIDs(out.Verdicts); len(ids) > 0 {
-		msg += " (" + strings.Join(ids, ", ") + ")"
-	}
-	return msg
+	return "Blocked by Cigua security policy" + heldBecause(&out)
 }
 
 // streamError renders a block as the error event of the stream's protocol,

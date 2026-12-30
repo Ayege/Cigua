@@ -1,15 +1,17 @@
-{{define "lead"}}<p class="lead">This tool is classed <strong>privileged</strong> by its agent policy (money, identity, deletion or code execution). Nothing has been approved yet. Check the call, then approve it or go back.</p>{{end}}
+{{define "lead"}}<p class="lead">{{if .Body.Unclassified}}No class in the agent's policy names this tool, so the guard treats it as <strong>privileged</strong> (as it does money, identity, deletion or code execution){{else}}This tool is classed <strong>privileged</strong> by its agent policy (money, identity, deletion or code execution){{end}}. Nothing has been approved yet. Check the call, then approve it or go back.</p>{{end}}
 {{define "content"}}{{$c := .Body}}{{$a := $c.Approval}}
 <article class="card approval{{if urgent $a.ExpiresAt}} urgent{{end}}" aria-labelledby="ap-h">
-  <div class="ah"><h2 id="ap-h"><span class="pill">{{$a.Server}}</span> {{$a.Tool}} <span class="pill warnc">privileged</span></h2><div class="small">{{if urgent $a.ExpiresAt}}<span class="pill warnc">expires {{template "until" $a.ExpiresAt}}</span>{{else}}<span class="muted">expires {{template "until" $a.ExpiresAt}}</span>{{end}}</div></div>
+  <div class="ah"><h2 id="ap-h"><span class="pill">{{$a.Server}}</span> {{$a.Tool}} <span class="pill warnc">{{if $c.Unclassified}}unclassified{{else}}privileged{{end}}</span></h2><div class="small">{{if urgent $a.ExpiresAt}}<span class="pill warnc">expires {{template "until" $a.ExpiresAt}}</span>{{else}}<span class="muted">expires {{template "until" $a.ExpiresAt}}</span>{{end}}</div></div>
   <div class="ag"><span class="muted">agent</span> <code>{{$a.Agent}}</code></div>
-  <div class="ag"><span class="muted">why held</span> {{$why := reasons $a.Reason}}{{if gt (len $why) 1}}<ul class="plain">{{range $why}}<li>{{.}}</li>{{end}}</ul>{{else}}{{$a.Reason}}{{end}}</div>
+  <div class="ag"><span class="muted">why held</span> {{template "hold" $c.Hold}}</div>
   <div class="ag"><span class="muted">approval</span> <code>{{$a.ID}}</code></div>
-  <div class="ag"><span class="muted">args digest</span> <code class="small cmd">{{digest $a.Arguments}}</code></div>
+  <div class="ag"><span class="muted">args digest</span> <code class="small cmd">{{digest $a}}</code></div>
   <h3 class="args-h" id="args-h">Exact arguments</h3>
-  <pre aria-labelledby="args-h" tabindex="0">{{json $a.Arguments}}</pre>
+  <pre aria-labelledby="args-h" tabindex="0">{{json $a.ShownArguments}}</pre>
   <form method="post" action="/approvals/{{$a.ID}}/approve" class="decide">
     <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm" value="1">{{if $c.Watch}}<input type="hidden" name="watch" value="1">{{end}}
+    {{/* Enter in the reason field presses the first button. It is disabled, so Enter approves nothing. */}}
+    <button type="submit" disabled hidden></button>
     <label class="sr" for="reason">Reason (recorded with your name)</label>
     <input id="reason" type="text" name="reason" maxlength="500" value="{{$c.Reason}}" placeholder="Reason (recorded with your name)" autocomplete="off">
     <button class="ok">Approve this call once</button>

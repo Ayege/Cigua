@@ -12,7 +12,7 @@ import (
 )
 
 func covScore(id domain.DetectionID, f1 float64) domain.DetectionScore {
-	return domain.DetectionScore{ID: id, TP: 90, FN: 10, F1: f1, Recall: f1, FPR: 0.001}
+	return domain.DetectionScore{ID: id, TP: 90, FN: 10, FP: 1, TN: 999, F1: f1, Recall: f1, FPR: 0.001}
 }
 
 // differing is a coverage input on which a rating from scorecards alone
