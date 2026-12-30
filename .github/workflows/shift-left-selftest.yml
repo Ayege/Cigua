@@ -2,10 +2,15 @@
 # vulnerable fixture repo and pass on the clean one.
 name: shift-left self-test
 
+# Not on a change to docs/, mkdocs.yml or root Markdown only: the scanner is
+# built from code and the fixtures are in examples/. No check here is a
+# required one, so a pull request that skips the workflow is not left waiting.
 on:
   push:
     branches: [main]
+    paths-ignore: ["docs/**", "mkdocs.yml", "*.md"]
   pull_request:
+    paths-ignore: ["docs/**", "mkdocs.yml", "*.md"]
 
 permissions:
   contents: read
@@ -16,22 +21,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  clean-passes:
+  # One job for both fixtures: the action builds the scanner from this
+  # checkout, and the second build reuses what the first compiled.
+  fixtures:
+    name: clean passes, vulnerable fails
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./actions/scan
+      - name: The clean repository passes
+        uses: ./actions/scan
         with:
           path: examples/clean-agent-repo
           upload-sarif: "false"
-
-  vulnerable-fails:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: scan
+      - name: The vulnerable repository is scanned
+        id: scan
         continue-on-error: true
         uses: ./actions/scan
         with:

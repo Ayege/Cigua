@@ -433,8 +433,9 @@ find.
     counted is the redacted one, which is never longer than the file's, and
     the count on a file's first line fits the room that the bound gives the
     lines around a file (a test holds both).
-    The margin is an allowance: the judge has never called the API, so no
-    request has measured it. A request that would pass the cap does not start.
+    The margin is an allowance. It was set before any request; in the first
+    run (1,191 requests, 2026-12-30) no reply cost more than its reservation.
+    A request that would pass the cap does not start.
     **If a reply's usage costs more than its reservation, the bound failed:
     the excess is recorded as an overrun (an `overrun` line in the ledger file,
     `overrun_dollars` in `--judge-report`, the scan's summary), and no later
@@ -510,8 +511,10 @@ find.
   pass 100,000 tokens, so it is priced at the long table) and about $0.16 for
   200 KB, the size limit (`cigua skill judge-estimate` on a synthetic set,
   2026-12-22). These are worst cases: most text is far fewer than one token a
-  byte, so the cost of a request is expected to be a fraction of its
-  reservation, **but that is not measured: the judge has never called the API.**
+  byte, so the cost of a request is a fraction of its reservation: in the first
+  run, 1,191 requests on 2026-12-30, the usage came to about a tenth of what was
+  reserved, 1.55 of 16.23 USD
+  ([report](../../bench/reports/2026-12-30-wild-skills-judge.md)).
   A cap below one request's worst case judges nothing. The cap is the control,
   and what it guarantees is the one of decision 10, not "never past the cap".
 

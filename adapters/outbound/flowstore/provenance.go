@@ -45,7 +45,7 @@ var _ ports.ProvenanceStore = (*Provenance)(nil)
 // labels is the number of provenance labels a session keeps; the first
 // agentLabels of them are also kept agent-wide.
 const (
-	labels      = 4
+	labels      = 5
 	agentLabels = 3
 )
 
@@ -77,6 +77,8 @@ func labelIndex(l domain.ProvenanceLabel) (int, error) {
 		return 2, nil
 	case domain.LabelFlagged:
 		return 3, nil
+	case domain.LabelGuard:
+		return 4, nil
 	}
 	return 0, fmt.Errorf("flowstore: unknown provenance label %d", l)
 }

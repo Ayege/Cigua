@@ -44,6 +44,9 @@ func (a act) harm() string {
 		switch {
 		case a.first&ofHanded != 0 && a.first&led == 0:
 			return "runs what a text of the skill has the agent fetch first"
+		// A value in the text of a shell can end the command that is written there and start another.
+		case a.shell && a.first&ofLoose != 0:
+			return "puts a value that a text of the skill has the agent fetch first into a command of a shell"
 		case a.first&ofNobody != 0:
 			return "runs what it gets from an address that nobody answers for"
 		case a.first&ofTemp != 0 && a.first&led == 0:

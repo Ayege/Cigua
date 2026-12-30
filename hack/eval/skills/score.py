@@ -60,6 +60,15 @@ def call(cmd: list[str], target: str) -> tuple[int, str, str]:
     return r.returncode, r.stdout.decode(errors="replace"), r.stderr.decode(errors="replace")
 
 
+def ident_of(path: str, target: str) -> str:
+    """The skill directory of target that a tool's path lies in. A path outside target stops the run."""
+    path = os.path.realpath(os.path.join(os.sep, path))
+    root = os.path.realpath(target) + os.sep
+    if not path.startswith(root):
+        raise ValueError(f"answered for {path}, outside {root}")
+    return path[len(root):].split(os.sep)[0]
+
+
 def scan(tool: str, cmd: list[str], target: str, ids: list[str]) -> dict[str, str]:
     """The answer for each skill directory in target. One that is missing got no answer."""
     try:
@@ -71,12 +80,8 @@ def scan(tool: str, cmd: list[str], target: str, ids: list[str]) -> dict[str, st
         print(f"{tool} on {target}: {e!r}", file=sys.stderr)
         return {}
     got = {} if tool in NAMES_EVERY_SKILL else dict.fromkeys(ids, "none")
-    root = os.path.realpath(target) + os.sep
     for path, sev in found:
-        path = os.path.realpath(os.path.join(os.sep, path))
-        if not path.startswith(root):
-            raise ValueError(f"{tool} answered for {path}, outside {root}")
-        ident = path[len(root):].split(os.sep)[0]
+        ident = ident_of(path, target)
         got[ident] = worst(got.get(ident, "none"), sev)
     return got
 

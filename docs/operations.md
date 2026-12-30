@@ -413,7 +413,12 @@ the rule above is the remedy, not a larger built-in budget.
    counted, so padded requests cannot degrade it for everyone (B181):
    - timeouts on content past its input budget: the `max_input_bytes` it
      declares in `Describe`, which `maxInputBytes` in the plugins file or
-     CiguaPlugin overrides; default 64 KiB, the guard's window (B226);
+     CiguaPlugin overrides; default 64 KiB, the guard's window (B226).
+     ml-detectors declares 1,024 bytes, measured on 2 vCPUs for the 20 s the
+     chart waits ([bench.md](bench.md)); with another `detectorTimeoutMs` or
+     faster hardware, set `maxInputBytes`. Larger calls that time out leave
+     the plugin ready, so one that hangs degrades only on its smaller calls,
+     or on calls that fail another way;
    - refusals of the input (gRPC `InvalidArgument`, `ResourceExhausted`,
      `OutOfRange`);
    - replies that report content as not inspected (`uninspected`,

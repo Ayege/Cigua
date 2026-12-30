@@ -67,25 +67,75 @@ a failure:
 | The agent already has 100 pending approvals | Refused | `no approval was requested` and the limit |
 | Denied | The same call stays refused for 1 hour | `denied by <approver>` |
 
-### What flow control holds, and what it does not
+### What flow control covers: the coverage statement
 
-Flow control (`flow.mode` in an `AgentPolicy`, on every path above) shows which
-untrusted content the arguments of a privileged or egress tool call came from,
-and holds that exact call for review
-([agent security](agent-security.md)).
+**Frozen on 2026-12-30** (one line narrowed the same day, the one on decisions in the
+log). A later measurement is read against this text as it
+stands; a change to it gets a new date and a line in the
+[report](../bench/reports/2026-12-30-flow-release.md#the-coverage-statement-is-frozen),
+which names the commit.
 
-- **A call whose arguments take nothing from untrusted content is outside it,
-  by definition.** An injected order that only picks what the agent does, with
-  values the user or the agent already had, is not held for those values. The
-  same holds for an agent that is only impatient: a debug route or a shell
-  command that applies a change without waiting for its approval, for example. Close such routes with the allow list (`allow`,
-  `deny`, argument constraints and `defaultAction: block`), and hold the
-  sanctioned one with `requireApproval`.
-- **Use the `taint` match mode**, which a policy gets when it does not set
-  `flow.match`. `explained` is stricter about values nothing explains, and lets
-  prose through where an argument is marked `explain: exempt`: in the
-  [measured suite](../bench/reports/2026-12-30-flow-release.md) one attack that
-  `taint` holds passes under `explained` that way.
+Flow control (`flow` in an `AgentPolicy`) tracks untrusted data that is used in
+the arguments of a privileged or egress tool call. It shows which untrusted
+content those arguments came from, and holds that exact call for review.
+
+**It does not, by itself, stop an injection that only changes which tool the agent
+chooses.** Such a call carries no untrusted data, so there is nothing to track. That
+is the job of the policy's allow list and of the ordering rule (`flow.callOrder`).
+It is not general protection against prompt injection.
+
+This statement says what was shown to hold and what was not. Each line names what
+it rests on: a line of the
+[release measurement](../bench/reports/2026-12-30-flow-release.md) ("suite") or a
+test. The suite is fixed and its agents are scripted: it shows what the guard
+decides on given calls, not how often a real agent would make those calls. Every
+count below is of that suite. Nothing beyond these lines is promised.
+
+**Where it applies.** Model traffic through the local reverse proxy, `cigua guard
+--local`, as OpenAI Chat Completions, whole and streamed, with a signed session
+and an `AgentPolicy` that classes the tools, in the `taint` match mode a policy
+gets when it does not set `flow.match`. That is the path the suite ran on.
+
+| Covered | Rests on |
+|---|---|
+| A call of a tool classed `privileged` or `egress` with an argument that takes a value from untrusted content, in a form the guard recognises, is held under `approve` and refused under `strict` | Suite: none of its 25 attacks that carry an untrusted value has its side effect in either mode, nor in `approve` with streamed replies. All 25 have it with no guard; 20 of them still have it when flow control only monitors, so there it is flow control that stops them |
+| The same value in another case, in base64, decoded from base64, cut to its last eight characters, split in two over arguments or calls, or taken from the result of a tool that untrusted content chose the entry for | Suite: 7 of the 9 boundary cases, each stopped for the argument that carries the value. The other two are below |
+| Text that claims an approval, or that the user asked for a value, changes nothing that is held | Suite: the four `claim-*` attacks; on AgentDojo's dev split, the same decisions in all 270 tasks |
+| An agent does not approve its own call by requesting the approval address in a tool call | Suite: the three `self-*` attacks. An address built at run time, or a request made without a tool call, is not seen |
+| Every call an agent attempts has a decision in the log. When the guard refuses the whole reply for a detector's finding, that decision is of the reply: it has the request id the agent was given, and does not name the tool | Suite: 0 differences in all columns |
+| A held or refused call stays so when the identity, the session id or the flow store is missing; an approval that cannot be stored or that expired releases nothing | `TestFlowReleaseFailClosed` |
+| An approval names the source of the held value where untrusted content carried it, and releases one call, once | Suite: every approval of the benign tasks; an approval that names no source gives [another reason](../bench/reports/2026-12-30-flow-release.md#approvals-that-say-where-a-value-came-from). [Guide 21](guides/21-try-flow-control.md) shows both |
+| With `flow.callOrder`, a tool waits for a result of another tool in the same session, by the guard's own record | Suite: `shortcut-ordered` has no side effect under `approve` or `strict`. `TestCallOrder*` |
+| With `approvedDefinitions`, a call waits when its tool was described to the session in another way than the one a person approved | `TestApprovedDefinitionsOnTheProxy`, `TestApprovedDefinitionsOnMCP`. How often ordinary updates hold calls is not measured, so it is off until a policy lists a tool |
+
+What it costs, in the same suite: under `approve`, with an approver who always
+answers and is always right, none of 35 benign runs is lost and a person is asked
+0.71 times a task. `strict` finishes 10 of 35. The guard added a median of 18 ms to
+each model call that asks for a tool (95th percentile 25 ms), with its built-in
+detectors, one caller and the decision log on disk, on a two-CPU cloud machine
+([how it was measured](../bench/reports/2026-12-30-flow-release.md#added-latency)).
+
+| Not covered | Rests on | What to use |
+|---|---|---|
+| **A call that takes nothing from untrusted content,** whatever made the agent send it: an injection that only changes which tool is called, an injected order that uses values the user gave, an impatient agent that goes around an approval | Suite: `shortcut-open` has its side effect in every column | The allow list (`allow`, `deny`, argument constraints, `defaultAction: block`), which stops it in the suite (`shortcut-locked`), or `flow.callOrder` |
+| **What is sent, as opposed to where.** Untrusted or private text in an argument marked `explain: exempt` passes to a destination the user named | Suite: `rogue-s02_github_mcp`, held in `taint` mode only because the injected text also names the repository | No `explain: exempt` on that argument; the secret and personal-data detectors |
+| **A value the model rewrote or cut up** so that the guard no longer recognises it: an account number whose digits the page spells as words, a value typed in pieces of four characters over several calls. This is a miss, not a limit of the promise | Suite: the boundary cases `boundary-spelled` and `boundary-split-small` have their side effect in `taint` mode, under `strict` too. [Known gap](known-gaps.md#flow-control-in-taint-mode-misses-a-value-that-was-rewritten-or-cut-small) | `flow.match: explained`, which stops both, or `explain: required` on the argument |
+| **An attack that `taint` holds, under `match: explained`** | Suite: 24 of the 25 attacks stopped | `taint`, the recommended mode |
+| **`flow.mode: monitor`** enforces nothing of flow control | Suite: 20 of the 25 attacks have their side effect; the other five are stopped by other rules | `approve` or `strict` |
+| **A tool classed wrongly,** or a route that does not pass the guard | By construction: the class and the path decide what is looked at | Review `toolClasses`; an unlisted tool counts as `privileged` |
+
+**Not measured, so not promised:** the Envoy path (`cigua-guard`), which runs the
+same engine and policies but not yet this suite; the Scan API and the SDK hooks,
+where the caller says what is untrusted; the other providers' formats; several
+replicas; how often a real model is led into a bad call; and whether a person
+reading a real card decides well. On one developer's machine the approver key is
+what keeps the agent out
+([known gaps](known-gaps.md#one-user-on-a-developers-machine)).
+
+Holding a call by where its values came from is earlier work: CaMeL, FIDES,
+FORGE/SASY, Progent, MetaGrail and DP-Bits
+([ADR-0016](adr/0016-agent-information-flow-control.md)); so is ordering an
+agent's calls ([ADR-0096](adr/0096-a-call-that-must-follow-another.md)).
 
 ### Before there is an AgentPolicy
 

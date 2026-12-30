@@ -627,3 +627,53 @@ func TestSecurityProfileInjection(t *testing.T) {
 		}
 	}
 }
+
+// An order rule that would order nothing, or that could be read two ways, is
+// refused at load.
+func TestCallOrderIsValidated(t *testing.T) {
+	convert := func(c CallOrder) (domain.AgentPolicy, error) {
+		p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"spiffe://a/b"}, Flow: &FlowControl{CallOrder: []CallOrder{c}}}}
+		return p.ToDomain()
+	}
+	got, err := convert(CallOrder{Tool: "apply_*", After: ToolRef{Tool: "check"}})
+	if want := (domain.OrderRule{Tool: "apply_*", After: domain.ToolRef{Server: "*", Tool: "check"}}); err != nil || len(got.CallOrder) != 1 || got.CallOrder[0] != want {
+		t.Fatalf("%+v, %v", got.CallOrder, err)
+	}
+	for name, c := range map[string]CallOrder{
+		"no tool":              {After: ToolRef{Tool: "check"}},
+		"no earlier tool":      {Tool: "apply"},
+		"a glob to wait for":   {Tool: "apply", After: ToolRef{Tool: "check_*"}},
+		"a server glob":        {Tool: "apply", After: ToolRef{Server: "ci-*", Tool: "check"}},
+		"a broken glob":        {Tool: "apply[", After: ToolRef{Tool: "check"}},
+		"a broken server glob": {Server: "{a", Tool: "apply", After: ToolRef{Tool: "check"}},
+		"waits for itself":     {Server: "ops", Tool: "check", After: ToolRef{Tool: "check"}},
+	} {
+		if _, err := convert(c); err == nil || !strings.Contains(err.Error(), "flow.callOrder[0]") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestApprovedDefinitionsAreValidated(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	convert := func(d ApprovedDefinition) (domain.AgentPolicy, error) {
+		p := &AgentPolicy{Spec: AgentPolicySpec{Agents: []string{"spiffe://a/b"}, ApprovedDefinitions: []ApprovedDefinition{d}}}
+		return p.ToDomain()
+	}
+	got, err := convert(ApprovedDefinition{ToolRef: ToolRef{Tool: "pay"}, Digest: digest})
+	if want := (domain.ToolDefinition{ToolRef: domain.ToolRef{Server: "*", Tool: "pay"}, Digest: digest}); err != nil || len(got.Definitions) != 1 || got.Definitions[0] != want {
+		t.Fatalf("%+v, %v", got.Definitions, err)
+	}
+	for name, d := range map[string]ApprovedDefinition{
+		"no tool":        {Digest: digest},
+		"a tool glob":    {ToolRef: ToolRef{Tool: "pay_*"}, Digest: digest},
+		"a server glob":  {ToolRef: ToolRef{Server: "*.example", Tool: "pay"}, Digest: digest},
+		"no digest":      {ToolRef: ToolRef{Tool: "pay"}},
+		"a short digest": {ToolRef: ToolRef{Tool: "pay"}, Digest: "sha256:aa"},
+		"upper case":     {ToolRef: ToolRef{Tool: "pay"}, Digest: "sha256:" + strings.Repeat("A", 64)},
+	} {
+		if _, err := convert(d); err == nil || !strings.Contains(err.Error(), "approvedDefinitions[0]") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

@@ -132,6 +132,21 @@ type AgentPolicyInput struct {
 	RequireApproval []ToolRuleInput `json:"require_approval"`
 	DefaultAction   string          `json:"default_action"`
 	AllowedPeers    []string        `json:"allowed_peers"`
+	CallOrder       []OrderInput    `json:"call_order"`
+}
+
+// OrderInput is one order rule: a call matching Server and Tool (globs) may
+// follow only a result of After (ADR-0096).
+type OrderInput struct {
+	Server string   `json:"server"`
+	Tool   string   `json:"tool"`
+	After  RefInput `json:"after"`
+}
+
+// RefInput names one tool; Server "*" is any server.
+type RefInput struct {
+	Server string `json:"server"`
+	Tool   string `json:"tool"`
 }
 
 // ToolRuleInput is one tool rule; Server and Tool are globs ("*" for any).
@@ -175,6 +190,13 @@ type FlowInput struct {
 	// UnknownSession: a session the guard never saw, after the agent read
 	// untrusted content in another one (ADR-0044).
 	UnknownSession bool `json:"unknown_session"`
+	// Answered are the prerequisites of policy.call_order whose result the
+	// guard saw in this session, by its own record.
+	Answered []RefInput `json:"answered"`
+	// Definition is how the tool's definition compares with the approved ones:
+	// "" when the policy approves none, else approved, changed, unseen or
+	// unlisted (ADR-0083).
+	Definition string `json:"definition"`
 }
 
 // GrantInput says whether the policy requires a task grant and whether a
@@ -483,7 +505,24 @@ func newToolRules(rs []domain.ToolRule) []ToolRuleInput {
 
 func newAgentPolicyInput(ap domain.AgentPolicy) AgentPolicyInput {
 	return AgentPolicyInput{Name: ap.Name, Agents: list(ap.Agents), Allow: newToolRules(ap.Allow), Deny: newToolRules(ap.Deny),
-		RequireApproval: newToolRules(ap.RequireApproval), DefaultAction: ap.DefaultAction.String(), AllowedPeers: list(ap.AllowedPeers)}
+		RequireApproval: newToolRules(ap.RequireApproval), DefaultAction: ap.DefaultAction.String(), AllowedPeers: list(ap.AllowedPeers),
+		CallOrder: newOrderRules(ap.CallOrder)}
+}
+
+func newOrderRules(rules []domain.OrderRule) []OrderInput {
+	out := make([]OrderInput, len(rules))
+	for i, r := range rules {
+		out[i] = OrderInput{Server: orStar(r.Server), Tool: orStar(r.Tool), After: RefInput(r.After)}
+	}
+	return out
+}
+
+func newRefs(refs []domain.ToolRef) []RefInput {
+	out := make([]RefInput, len(refs))
+	for i, r := range refs {
+		out[i] = RefInput(r)
+	}
+	return out
 }
 
 func newFlowInput(mode string, f FlowFacts) FlowInput {
@@ -491,7 +530,7 @@ func newFlowInput(mode string, f FlowFacts) FlowInput {
 		TaintedArgs: list(f.TaintedArgs), UnexplainedArgs: list(f.UnexplainedArgs), UnexplainedNumbers: list(f.UnexplainedNumbers),
 		UnsourcedIDs: list(f.UnsourcedIDs),
 		Destinations: list(f.Destinations), OffAllowlist: list(f.OffAllowlist), Saturated: f.Saturated, StoreError: f.StoreError,
-		UnknownSession: f.UnknownSession}
+		UnknownSession: f.UnknownSession, Answered: newRefs(f.Answered), Definition: f.Definition}
 }
 
 // inputMap converts a typed rule input into the map the PolicyDecider port

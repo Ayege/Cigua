@@ -59,6 +59,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua plugin verify`](#cigua-plugin-verify) | run the conformance kit against a Detector plugin |
 | [`cigua policy sign`](#cigua-policy-sign) | sign a policy directory: write bundle.dsse over the digest of every file (ADR-0045) |
 | [`cigua policy test`](#cigua-policy-test) | run Rego unit tests (bundle + --policy-dir) and report rule coverage |
+| [`cigua policy tool-digests`](#cigua-policy-tool-digests) | print the approvedDefinitions entries of an AgentPolicy for a tool list (ADR-0083) |
 | [`cigua policy verify`](#cigua-policy-verify) | verify a policy directory against its bundle.dsse and compile it, as the guard loads it |
 | [`cigua posture`](#cigua-posture) | evaluate AI posture rules over the inventory; PolicyReports |
 | [`cigua redteam probes`](#cigua-redteam-probes) | list the attack library (built-in + --probes files) |
@@ -844,6 +845,14 @@ run Rego unit tests (bundle + --policy-dir) and report rule coverage
 | `-coverage` |  | also print the coverage of each policy file |
 | `-policy-dir DIR` |  | extra directory DIR of .rego files and tests (repeatable) |
 | `-threshold float` |  | fail when the policy lines covered are below this percentage (0 to 100) |
+
+## cigua policy tool-digests
+
+print the approvedDefinitions entries of an AgentPolicy for a tool list (ADR-0083)
+
+| Flag | Default | Description |
+|---|---|---|
+| `-server NAME` |  | server NAME to bind the entries to, as the guard names it (default: any server) |
 
 ## cigua policy verify
 
