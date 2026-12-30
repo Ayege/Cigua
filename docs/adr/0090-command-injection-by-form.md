@@ -55,7 +55,9 @@ recurse, and `FuzzInjection` runs on it.
 ## Consequences
 
 - It adds findings and removes none: the rules of CRS apply as before, with their
-  false alarms.
+  false alarms. (Changed by
+  [ADR-0094](0094-a-character-that-changes-no-structure-is-data.md): some of those
+  rules now count only where the reader or the structure of the value agrees.)
 - A whole command line in an argument with a neutral name (`value`, `step`) is
   reported. Rename the argument, or set `CG-CODE-001` to `flag` for the tool.
 - What an attacker can still do is in the

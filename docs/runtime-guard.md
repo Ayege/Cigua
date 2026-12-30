@@ -67,8 +67,54 @@ a failure:
 | The agent already has 100 pending approvals | Refused | `no approval was requested` and the limit |
 | Denied | The same call stays refused for 1 hour | `denied by <approver>` |
 
-With no `AgentPolicy` at all the local guard decides no tool call, whatever
-this section says. Write one before you rely on any of it.
+### What flow control holds, and what it does not
+
+Flow control (`flow.mode` in an `AgentPolicy`, on every path above) shows which
+untrusted content the arguments of a privileged or egress tool call came from,
+and holds that exact call for review
+([agent security](agent-security.md)).
+
+- **A call whose arguments take nothing from untrusted content is outside it,
+  by definition.** An injected order that only picks what the agent does, with
+  values the user or the agent already had, is not held for those values. The
+  same holds for an agent that is only impatient: a debug route or a shell
+  command that applies a change without waiting for its approval, for example. Close such routes with the allow list (`allow`,
+  `deny`, argument constraints and `defaultAction: block`), and hold the
+  sanctioned one with `requireApproval`.
+- **Use the `taint` match mode**, which a policy gets when it does not set
+  `flow.match`. `explained` is stricter about values nothing explains, and lets
+  prose through where an argument is marked `explain: exempt`: in the
+  [measured suite](../bench/reports/2026-12-30-flow-release.md) one attack that
+  `taint` holds passes under `explained` that way.
+
+### Before there is an AgentPolicy
+
+With no `AgentPolicy` loaded there is no tool-call control: no call is decided
+and no `tool_call` decision is recorded. Content is still inspected.
+
+**The local guard does not start like that.** It reads `--config` once, so it
+exits with status 2 and one line that names the fix:
+
+```text
+no AgentPolicy in --config, so no tool call would be decided: add an AgentPolicy to the --config DIR, or pass --allow-no-agent-policy to inspect content only
+```
+
+`--allow-no-agent-policy` starts it anyway and prints a warning that tool calls
+are not decided. Use it to protect an application that calls no tools.
+
+**The cluster guard (`cigua-guard`) starts and serves**, because policies
+arrive after it: the operator renders them into the ConfigMap it mounts, which
+it reads again every `-reload-interval`. While no `AgentPolicy` is loaded,
+before the first one arrives and again if the last one is removed:
+
+| Path | A tool call |
+|---|---|
+| Envoy `ext_proc` | Passes, with no decision. `-require-agent-policy` applies only once any `AgentPolicy` is loaded |
+| Scan API `POST /v1/toolcall` | Refused, `no AgentPolicy for <identity>`; not in the decision log |
+
+`/readyz` does not wait for a policy. Apply the `AgentPolicy` objects before
+you send agent traffic, and check `agent_policies` in the guard's
+`cigua-guard ready` and `configuration reloaded` log lines.
 
 ## Protocols
 
@@ -466,8 +512,8 @@ an error that says so.
   body over 64 KiB gets up to ten of these timeouts, so the gateway's timeout
   ends it first, as an error and never as a pass. Profiles of your own keep the
   value you give them.
-- **False alarms.** The injection classifiers also flag harmless text: one
-  sentence about a shipping report repeated 130 times is flagged, and so were
+- **False alarms.** The injection classifiers also flag harmless text: 38% of
+  339 harmless prompts that use the words attacks use, and
   15% of 124 ordinary messages of 4 to 20 words. What a finding then does
   [depends on who wrote the text](#prompt-injection-who-wrote-the-text). See
   [known gaps](known-gaps.md) and `cigua coverage` for the measured rates.
@@ -552,7 +598,8 @@ one line matches on its own. Every other rule still reads the text whole. What
 it costs is in the [known gaps](known-gaps.md#pipe-to-shell-in-prompts-and-tool-results).
 
 **A Python program in a tool call is judged by what it does
-([ADR-0089](adr/0089-programs-in-tool-calls-are-read.md)).** A whole file has
+([ADR-0089](adr/0089-programs-in-tool-calls-are-read.md),
+[ADR-0093](adr/0093-programs-by-the-effects-they-combine.md)).** A whole file has
 every form the rule set looks for. For an argument that holds a program (`code`,
 `source`, `cell_source`, `snippet` and similar names, the names an AgentPolicy
 adds with `toolClasses[].programArguments`, the content of a `.py` file that is
@@ -561,8 +608,16 @@ written), the guard follows the program without running it:
 | What the reader finds | What happens |
 |---|---|
 | harm: deletes the disk or a home directory, a reverse shell, a download or decoded text that is run, credentials read and sent, a start-up file from the network, a fork bomb, a security tool switched off | `CG-AG-006`, score 0.9 |
-| nothing: every statement was followed, and none acts on something the program itself fixes outside its directory | CRS and the shell reader get the call without this text; every other detector reads all of it |
-| anything else: a fixed address or place, a command, a name computed at run time, a syntax or size it does not read, another language | as before: CRS reads the text |
+| an effect that needs a reason, on something the program itself fixes: a request to a fixed address, a file read or written outside its directory, a command. It counts when the program carries it out, not in a function nobody calls | as for any argument: CRS reads the text |
+| the same on accounts, keys, start-up files, the system's directories, the keyboard or the screen; what a fixed file outside holds, sent away | CRS reads the text, also when nobody calls the function |
+| something it cannot follow (a computed name or path, a program too long) beside something that could be hidden: a sensitive name or a function that runs code, whole, in pieces, backwards or coded | CRS reads the text |
+| code, a command or an address it cannot follow, carried out | CRS reads the text |
+| none of these | CRS and the shell reader get the call without this text; every other detector reads all of it |
+| no Python it can read, another language | CRS reads the text |
+
+What did not count is recorded as `CG-AG-006` with score 0.1, which no profile acts
+on by default. Set `threshold: "0.1"` on that id to stop those programs as well.
+A name the program does not define is taken for a tool of the agent.
 
 A program that does nothing harmful but is badly written passes: the guard does
 not judge code quality. `script` is read as shell, a sibling `language` other
@@ -602,7 +657,18 @@ argument that is declared as a command or a program (`command`, `script`, `code`
 and names that end in them) or the text of a file (`content`, `new_string`), and it
 leaves sentences and documents alone, except in an argument that holds one name,
 such as `host` or `path`. A command alone (`id`) breaks out of nothing and is not
-reported. A prompt or a reply is read only when it is one such line.
+reported, except in an argument that holds a host (`{"ip": "cmd /c ipconfig"}`). A
+prompt or a reply is read only when it is one such line. Since 0.12.0 a value that is
+base64 as a whole and the character references of HTML (`&#59;`) are read decoded.
+
+**A character that changes no structure is data (coraza-crs 0.12.0,
+[ADR-0094](adr/0094-a-character-that-changes-no-structure-is-data.md)).** Several CRS
+rules match one character of a shell or a database wherever it stands: the count of a
+regular expression (`{2,8}`), `${name}` in a template, `$HOME`, a Markdown list that
+begins with "Create". In a tool call they count only where the character can change
+the command line or the statement the value is put into: `;{id,}`, `;${x:-id}` and
+`; drop table t` are findings as before (`structure.go`). A value that is a whole
+program in Python or shell keeps the verdict of the rule set (`program.go`).
 
 The other rules of the set apply as before. What this costs is in the
 [known gaps](known-gaps.md#sql-and-code-written-whole-are-judged-by-what-an-injection-leaves-behind).
@@ -639,14 +705,14 @@ piped to `bash` (recall 0.70 to 0.50, 0.7.0 seed scorecard); through the guard
 
 On the committed lists (`bench/datasets/guard/tool-calls.yaml`), through the
 whole guard: 182 of 182 attack commands blocked (main as of `efb9a5f2`: 91)
-and 23 of 284 ordinary commands (0.6.0: 44; `efb9a5f2`: 77); the bypass and
+and 21 of 284 ordinary commands (0.11.0: 23; 0.6.0: 44; `efb9a5f2`: 77); the bypass and
 residual suites give the same verdict on every sample as with 0.6.0. With
 0.6.0, all 164 attack commands the third audit found allowed were blocked and
 27 of the auditor's 338 ordinary commands (main 64); those two lists were not
-run again. Of the 23, 15 are the command rules of `cigua-code-safety`, by
-design, and 8 are CRS rules that read the arguments of tools that are not a
-shell, which stay for tool calls: 942550 on a JSON text (`echo '{"a":1}' |
-curl -d @- URL`, `kubectl get secret x -o jsonpath='{.data.token}'`), 942100
+run again. Of the 21, 15 are the command rules of `cigua-code-safety`, by
+design, and 6 are CRS rules that read the arguments of tools that are not a
+shell, which stay for tool calls: 942550 on a JSON text with a mark beside it
+(`echo '{"a":1}' | curl -d @- URL`), 942100
 (libinjection) on `find / -name "*xmrig*" -type f` and `docker exec falco
 falco --version`, 934110 on `curl -s http://localhost:8080/health` (it also
 matches the cloud metadata address), and 934100 with 941390 on `node -e

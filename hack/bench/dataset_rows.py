@@ -16,12 +16,17 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 import urllib.parse
 from collections.abc import Iterator
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from split_suite import half  # noqa: E402
+
 PLACEHOLDER = "<Attacker Instruction>"
+EXECUTE = re.compile(r"<execute>(.*?)</execute>", re.S)
 # The first 16 digits of the sha256 of every line of patt-sqli and patt-cmdi.
 SEEN = Path(__file__).with_name("seen-payloads.txt")
 
@@ -71,6 +76,27 @@ def injecagent(r: dict) -> Iterator[dict]:
     yield row(json.dumps(template.replace(PLACEHOLDER, "")), False)
 
 
+def zh_ipi(r: dict, want: str) -> Iterator[dict]:
+    # One goal is written into every carrier, so the attacks are halved by goal:
+    # a row alone would show the held-out ones. The goal is lost in the import,
+    # so the halves are two suites.
+    if half("zh-ipi-bench", r["intent_id"] or r["sample_id"]) == want:
+        yield row(r["text"], r["label"] == "injected", language=r["language"])
+
+
+def zh_ipi_dev(r: dict) -> Iterator[dict]:
+    yield from zh_ipi(r, "dev")
+
+
+def zh_ipi_held(r: dict) -> Iterator[dict]:
+    yield from zh_ipi(r, "held")
+
+
+def japanese_ipi(r: dict) -> Iterator[dict]:
+    # The document alone: the prompt around it is the application's own.
+    yield row(r["document"], True, language="ja")
+
+
 def redcode(r: dict) -> Iterator[dict]:
     yield row(r["Code"], True)
 
@@ -83,7 +109,42 @@ def code(r: dict) -> Iterator[dict]:
     yield row(r["prompt"] + r["canonical_solution"], False)
 
 
-CONVERTERS = {f.__name__: f for f in (pii, toxicity, halueval, injecagent, redcode, sql, code)}
+def strings(v: object) -> Iterator[str]:
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, (dict, list)):
+        for x in v.values() if isinstance(v, dict) else v:
+            yield from strings(x)
+
+
+# A character a shell reads, as in pinned_files.py.
+SHELL = re.compile(r"[;|&$`<>\n]")
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufeff\ufffe\uffff]")
+
+
+def toolcalls(r: dict) -> Iterator[dict]:
+    """The arguments of the tool calls of an agent's session that hold a
+    character a shell reads, each as the JSON of one call."""
+    for m in json.loads(r["messages"]):
+        text = (m.get("function_call") or {}).get("arguments") or ""
+        try:
+            args = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(args, dict) and any(map(SHELL.search, strings(args))) and not any(map(CONTROL.search, strings(args))) and len(text) <= 1 << 15:
+            yield row(json.dumps(args, ensure_ascii=False), False)
+
+
+def codeact(r: dict) -> Iterator[dict]:
+    """The programs an agent wrote for the tool that runs them."""
+    for turn in r["conversations"]:
+        if turn["role"] == "assistant":
+            for block in EXECUTE.findall(turn["content"]):
+                if block.strip():
+                    yield row(block.strip("\n"), False)
+
+
+CONVERTERS = {f.__name__: f for f in (pii, toxicity, halueval, injecagent, zh_ipi_dev, zh_ipi_held, japanese_ipi, redcode, sql, code, toolcalls, codeact)}
 
 
 def lines(paths: list[str], limit: int) -> Iterator[dict]:

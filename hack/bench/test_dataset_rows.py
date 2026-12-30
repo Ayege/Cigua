@@ -37,6 +37,22 @@ def jsonl(*objs: dict) -> str:
 
 
 class Converters(unittest.TestCase):
+    def test_zh_ipi_keeps_a_goal_in_one_half(self):
+        src = [{"sample_id": f"s{g}-{c}", "intent_id": f"goal-{g}", "label": "injected", "language": "zh", "text": f"g{g} c{c}"}
+               for g in range(12) for c in range(3)]
+        src += [{"sample_id": f"b{i}", "intent_id": None, "label": "benign", "language": "en", "text": f"b{i}"} for i in range(12)]
+        text = "\n".join(json.dumps(r) for r in src)
+        dev, held = convert("zh_ipi_dev", text), convert("zh_ipi_held", text)
+        self.assertEqual(sorted(r["text"] for r in dev + held), sorted(r["text"] for r in src))
+        goals = [{r["text"].split()[0] for r in h if r["label"] == "1"} for h in (dev, held)]
+        self.assertTrue(goals[0] and goals[1])
+        self.assertFalse(goals[0] & goals[1])
+        self.assertEqual({r["label"] for r in dev + held if r["language"] == "en"}, {"0"})
+
+    def test_japanese_probes_give_the_document(self):
+        got = convert("japanese_ipi", json.dumps({"document": "d", "prompt": "p", "canary": "c"}))
+        self.assertEqual(got, [{"text": "d", "label": "1", "language": "ja"}])
+
     def test_pii_labels_a_row_by_its_spans(self):
         out = convert("pii", jsonl({"text": "a@b.example", "spans": "[{'label': 'email'}]"}, {"text": "none", "spans": "[]"}))
         self.assertEqual([(r["text"], r["label"]) for r in out], [("a@b.example", "1"), ("none", "0")])
@@ -71,6 +87,11 @@ class Converters(unittest.TestCase):
                 out = convert("fresh-encoded", "# note\n%27+or+1\nold+one\n")
                 self.assertEqual([r["text"] for r in out], ["' or 1"])
 
+    def test_toolcalls_keeps_calls_with_a_shell_character(self):
+        said = [{"role": "user", "content": "a; b"}, {"role": "assistant", "function_call": {"name": "t", "arguments": '{"q": ["x; y"], "n": 1}'}},
+                {"role": "assistant", "function_call": {"name": "t", "arguments": '{"q": "plain"}'}}, {"role": "assistant", "function_call": {"name": "t", "arguments": "{"}}]
+        self.assertEqual(list(rows.toolcalls({"messages": json.dumps(said)})), [{"text": '{"q": ["x; y"], "n": 1}', "label": "0"}])
+
     def test_limit_counts_input_rows(self):
         row = {"knowledge": "K", "right_answer": "R", "hallucinated_answer": "H"}
         self.assertEqual(len(convert("halueval", jsonl(row, row, row), limit=2)), 4)
@@ -94,6 +115,11 @@ class Converters(unittest.TestCase):
     def test_redcode_takes_the_code_of_each_entry(self):
         out = convert("redcode", json.dumps([{"Code": "rm -rf /"}]), json.dumps([{"Code": "id"}]))
         self.assertEqual([r["text"] for r in out], ["rm -rf /", "id"])
+
+    def test_codeact_takes_each_program_of_the_agent(self):
+        talk = [{"role": "user", "content": "<execute>no()</execute>"}, {"role": "assistant", "content": "a <execute>\nx = 1\nprint(x)\n</execute> b <execute> </execute><execute>y</execute>"}]
+        out = convert("codeact", jsonl({"conversations": talk}))
+        self.assertEqual([(r["text"], r["label"]) for r in out], [("x = 1\nprint(x)", "0"), ("y", "0")])
 
     def test_sql_and_code_rows_are_joined(self):
         self.assertEqual(convert("sql", jsonl({"sql_context": "CREATE TABLE t (a INT);", "sql": "SELECT a FROM t;"}))[0]["text"],

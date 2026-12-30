@@ -19,7 +19,7 @@ How to read it:
 | Rule | Consequence for design |
 |---|---|
 | One action only: approve or deny a held tool call | Every other change is a CLI command shown on the page (a "command card"). No edit forms, no delete buttons |
-| No JavaScript; CSP `default-src 'none'`, no inline style | Filters, sorting and paging are links and GET forms. No modals, toasts, live updates, client validation or spinners. Disclosure uses `<details>`. Charts use fixed CSS height classes |
+| No JavaScript; CSP `default-src 'none'`, no inline style; the one font is the console's own (`font-src 'self'`, ADR-0092) | Filters, sorting and paging are links and GET forms. No modals, toasts, live updates, client validation or spinners. Disclosure uses `<details>`. Charts use fixed CSS height classes |
 | Server-rendered, data cached 15 seconds | There is no in-page loading state (section 4.2). The header says when data was read |
 | Every source is optional | A missing source is a setup card, never an error |
 | Coverage honesty (ADR-0018) | A detection id is never green without a scorecard. "Not measured" is its own state |
@@ -185,13 +185,14 @@ a placeholder; anything outside a small safe set is single-quoted.
 | Element | Spec |
 |---|---|
 | Time | Relative text ("5m ago", "in 20m"), exact UTC on hover and in `<time datetime>` |
-| Severity badge | Word plus ordinal mark: critical ▮▮▮▮, high ▮▮▮, medium ▮▮, low ▮, informational |
-| Status badge | Word plus icon: ✓ pass, ▲ warning, ✕ fail, ℹ info, – not measured |
+| Severity badge | Icon, word and color; the color is on the icon and the word stays in the text color |
+| Status badge | Icon, word and color, the color on the icon: green check for a measured pass, teal rule mark for Rule-based (never green), amber for a warning, red cross for a failure, gray streaks for not measured |
 | Action badge | `allow`, `block`, `redact`, `hold`, `flag` |
 | Id | Monospace, selects in one click, long values shortened with the full value in `title` |
 | Empty cell | Left blank, or a word ("None", "Not measured"); never "–" |
 | Empty state | One sentence and at most one action ("No waiting call matches these filters." [Clear all filters]). Good news is one quiet line with a pass mark |
-| Meter | A bar split by tone (pass, warning, fail, not measured), with its numbers in words beside it |
+| Meter | A thin bar split by tone (pass, rule-based, warning, fail, not measured), with its numbers in words beside it. Not measured is drawn as slanted streaks, never as a solid gray that could read as a value |
+| Look | Palm canopy (ADR-0092): royal-palm navigation, cream work area, white panels; the dark theme is the same place at night. One motif, the shadow of a frond at the top of the page. Plus Jakarta Sans in five sizes (14, 16, 18, 26, 40 px), tabular figures, no uppercase labels |
 | Pill | Small label for server, kind, protocol, role |
 
 ### 4.7 Global search
@@ -239,7 +240,7 @@ the user selected **Hide**.
 
 ### W2. Triage from the overview
 
-1. Overview → "Needs attention", most severe first.
+1. Overview → "Needs attention": one sentence says how many things need a person now and how many can wait, then the items, numbered, most severe first.
 2. Each line's button goes to the page that handles it: Review approvals,
    Open quarantines, See agents, Open campaign, See failures, Open alerts.
 3. Handle it there (W3 to W10), return to Overview.
@@ -361,8 +362,8 @@ States:
 | No inventory | Posture says "Not measured", never 0% |
 | No findings store | Findings says so in its header and links to Settings |
 
-Setup strip: a meter of connected sources, "Next: connect NAME to see
-WHAT.", **Connect** (to that source on Settings), "All integrations" and
+Setup strip: a meter of connected sources, "Next: connect NAME." (with "to see
+WHAT" where the line has room, and always in the title), **Connect** (to that source on Settings), "All integrations" and
 **Hide**. Hide posts to `/setup/hide` (CSRF-checked) and sets
 `cigua_setup_hidden` for a year; Settings still lists every source.
 
@@ -382,7 +383,7 @@ red-team risk with no gated campaign is left out rather than shown as 0.
 | **Entry** | Overview, alert link, nav |
 | **Exit** | Agent timeline, decision log |
 | **Layout** | Sub line "N calls wait for a person. The next expires in 8m." Banner when a call expires within 5 minutes, linking to it. Filter bar: views (All waiting, Expiring within 1 hour, Privileged tools, Decided by me) and filters (agent, tool, tool class; for decisions, status and decided by). "Waiting for a decision": a queue of cards, least time left first. "Recent decisions" table: Status, Tool, Agent, Decided by, Reason, When |
-| **Approval card** | Left: time left, large ("8m", "left to decide"), or "Expired". Right: tool "on SERVER", then agent by name (link to timeline; full SPIFFE id in the title and under Technical details), the tool's class ("Reads data", "Changes data", "Sends data out", "Not classified", or the amber "Privileged tool") and "Requested 2m ago". "Why was this held?" (`<details>`). "Exact arguments" as preformatted JSON, focusable and scrollable. Decision form. "Technical details": approval id, agent id, session, arguments digest, exact expiry |
+| **Approval card** | Left: time left, large ("8m", "left to decide"), or "Expired". Right: tool "on SERVER", then agent by name (link to timeline; full SPIFFE id in the title and under Technical details), the tool's class ("Reads data", "Changes data", "Sends data out", "Not classified", or the amber "Privileged tool") and "Requested 2m ago". "Why was this held?" with the guard's reasons, shown without a click. "Exact arguments" as preformatted JSON, focusable and scrollable. Decision form. "Technical details": approval id, agent id, session, arguments digest, exact expiry |
 | **Why held** | The guard's reasons. When it joined several (`; `), each is a line of a list. With none: "The guard recorded no reason for this call." An approval also keeps the flow facts and sources of its decision, shown as the console page describes ([why a call was held](console.md#why-a-call-was-held)) |
 | **Primary CTA** | "Approve once" ("Review and approve" for a privileged tool) |
 | **Secondary CTA** | "Deny" (equal size, visually distinct, never adjacent without a gap) |
@@ -469,6 +470,7 @@ cooldown); a mute expiring within 5 minutes gets a "Soon" status.
 | | |
 |---|---|
 | **Goal** | Answer "which findings need me, and what are they?", then act on one |
+| **Order** | Most severe first. Grouped by detection unless `?group=` says otherwise (`none` for a flat list): the heading carries severity, title, id and count, and each row says where the finding is. A location keeps its last part whole and shortens the directories before it |
 | **Entry** | Overview severity bars and detections, alert links, global search, nav count |
 | **Layout** | Views as tabs (All, Last 24 hours, Critical and high, Blocked, From red teaming), then saved views. Search box, "+ Filter" (the indexed fields, each value with its count and include or exclude), Saved views ("Save this view" shows the YAML for `--views-file`), time range (1h, 24h, 7d, 30d) and "Custom range" (from and to dates). Count and chips: every query term is a chip in words ("Severity at least High"), plus Clear all. Table tools: Display (group by severity, detection, agent or asset; columns; comfortable or compact), Suppress (the filled-in `cigua suppressions add` command, shown when the query has a term other than time), Download (CSV, OCSF, SARIF). Table: Severity, Finding (title and id), Asset, Verdict, Age; Source is optional. "Show more" |
 | **Side panel** | `?open=UID` opens the finding beside the list: severity, title, the facts in words, "Open full record" (primary), Agent timeline, then "Suppress alerts like this", "Report a false positive" and "Stop this agent" as filled-in commands, related records and Technical details (the OCSF JSON). A link closes it and keeps the filters |
@@ -641,7 +643,7 @@ not held):
 | | |
 |---|---|
 | **Goal** | Find routes whose protection is weak |
-| **Layout** | Filter bar (search; protocol; risks with or none). Table: Route, Profile, Protocols, Coverage of its detections, Risks (the route's and its profile's, each with its severity word, most severe first). Routes are ordered by their most severe risk, then by the number of risks, then by name |
+| **Layout** | Filter bar (search; protocol; risks with or none). List (ADR-0092): for each route one line with its name, profile, protocols and the coverage of its detections, then its risks (the route's and its profile's, each with its severity word, most severe first), one per line and in full. Routes are ordered by their most severe risk, then by the number of risks, then by name |
 | **Lead** | "Which routes does the guard inspect, how well are their detections measured, and which settings weaken them? A route is a GatewayPolicy: it names the profile the guard runs and the protocols it carries. The most severe risk comes first." |
 
 Route risks come from `app.ReviewRoute` and profile risks from
@@ -763,7 +765,7 @@ Probe prompts are never shown or exported.
 | | |
 |---|---|
 | **Goal** | Know, per detection id, whether quality is proven |
-| **Layout** | Status counts as filter links (meets target, below target, not measured, deterministic). Filter bar. Table: Id, Detection, Severity, Status, Detector · suite, F1, Recall, FPR |
+| **Layout** | Status counts as filter links (meets target, below target, not measured, deterministic). Filter bar. Table, six columns: Detection (with its id), Severity, Status, Run by, F1, FPR; Recall is in the F1 cell's title and on the detection's page |
 | **Lead** | "Which detections are proven to work, and which are not measured? Each detection is rated as `cigua coverage` rates it: the Bench scorecard of the detector version that runs, against the quality target of its category (for prompt injection, F1 ≥ 90% and a false-positive rate (FPR) ≤ 1%). A detection with no scorecard reads Not measured and never counts as covered. Open one to see its target and why it has its status." |
 
 Status vocabulary (fixed): **meets target** (✓, success), **below target**
@@ -777,7 +779,7 @@ reads not measured and its page says why.
 ### 6.21 Detector `/detectors/{id}`
 
 Cards: summary (title, severity, OWASP and ATLAS mappings), "Measurements"
-(Detector, Suite, F1, Recall, FPR, Target), "Shadow candidates" (only when
+(Detector and suite, TP / FN / FP, F1, Recall, FPR, Target; the reason a measurement misses or was not measured is one line under its row), "Shadow candidates" (only when
 a shadow plugin reports the id), "Compliance controls it gives evidence for", "Security profiles"
 (Profile, Enabled, Action, Threshold).
 
@@ -817,8 +819,8 @@ detection, so each profile applies its default action."
 
 ### 6.22 Benchmarks `/benchmarks`
 
-Table: Detector, Suite, Run, Samples, Detections meeting target ("1 of 2"),
-Latency p50 / p95 ("–" when the scorecard has none), Notes; the latest run per detector and suite carries a "latest" pill.
+Table: Detector, Suite (its version in the title), Run, Samples, Meet target ("1 of 2"),
+p50 / p95 in whole milliseconds from 10 ms up (the exact values in the title; the not-measured mark when the scorecard has none); the latest run per detector and suite reads "latest", and "not normalized" is one line under its row.
 States: setup card "No scorecards loaded" (`cigua bench run --endpoint
 HOST:PORT --suite SUITE.yaml`); "**No scorecard matches the filter.**" Edge
 case: a run with errors shows the error count in Notes with a warning pill.
@@ -855,7 +857,7 @@ disagreements show no new misses on real traffic; the agreement rate is
 | | |
 |---|---|
 | **Goal** | Read what evidence exists per control and what is missing |
-| **Layout** | One card per report: title, framework and version, generated, signed. KPI row: Evidence found, Gaps, Not applicable, Controls. `<details open>` "N controls, gaps first": Control, Status, Gaps, reason or note. Disclaimer |
+| **Layout** | One card per report: title, framework and version, generated, signed. Summary row: Evidence found, Gaps, Not applicable, Controls. "N controls of FRAMEWORK, gaps first" as a list (ADR-0092): status, title and id on one line, then one line per gap, reason or note. Disclaimer |
 | **Lead** | "Which controls of a framework does Cigua have evidence for, and where are the gaps? Each control reads evidence found, gap or not applicable. It is evidence for an assessor, never a verdict of compliance." |
 
 States: not connected (setup card "Point the console at evidence reports");
@@ -871,7 +873,7 @@ or a percentage score.
 | | |
 |---|---|
 | **Goal** | Confirm the log is intact and find who changed what |
-| **Layout** | KPI row: Chain ("Verified" or "Failed", with the number of entries), Signed up to entry (with the number of checkpoints), Not yet signed, Anchored. Verification problems banner. Filter bar: Subject or detail; Actor; Action. Table: #, Time, Actor, Action, Subject, Detail, Hash. Pager. Download |
+| **Layout** | KPI row: Chain ("Verified" or "Failed", with the number of entries), Signed up to entry (with the number of checkpoints), Not yet signed, Anchored. Verification problems banner. Filter bar: Subject or detail; Actor; Action. Table: Entry and hash, Time, Actor, Action, Subject; an entry's detail is one line under its row. Pager. Download |
 | **Footnote** | "Verify offline with `cigua audit verify`. A ✓ marks entries a signed checkpoint commits to." |
 
 States: not connected (setup card "Point the console at the audit log");

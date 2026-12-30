@@ -76,7 +76,7 @@ func (r *pyRun) value(e *pyExpr, sc *pyScope) pyVal {
 		return pyUnknown(yOutside)
 	}
 	if r.depth > maxPyDepth {
-		r.lose("too deep")
+		r.ends("too deep")
 		return pyUnknown(yOutside)
 	}
 	r.depth++
@@ -312,7 +312,7 @@ func (r *pyRun) binary(op string, a, b pyVal) pyVal {
 		}
 	}
 	if nowhere(a) && (len(b.texts) > 0 && !b.num || mayBeCode(b)) || nowhere(b) && (len(a.texts) > 0 && !a.num || mayBeCode(a)) {
-		r.nobodys()
+		r.nobodysText(op, append(slices.Clip(a.texts), b.texts...))
 	}
 	switch op {
 	case "+":
@@ -476,13 +476,13 @@ func (r *pyRun) format(f string, a pyCall) pyVal {
 		default:
 			t := a.taint() | yOutside
 			for _, s := range a.all().elem().spokenTexts().texts {
-				t |= pyGiven(s)
+				t |= r.givenOf(s)
 			}
 			if a.spoken() || strings.HasSuffix(field, "c") || strings.Contains(field, "{") {
 				t |= yHidden
 			}
 			if strings.ContainsAny(field, ".[") && strings.Contains(field, "__") {
-				r.lose(pyInternals)
+				r.veil(pyInternals)
 			}
 			v = pyUnknown(t)
 		}
@@ -596,6 +596,10 @@ func (r *pyRun) attr(v pyVal, name string, sc *pyScope) pyVal {
 	}
 	var out pyVal
 	for _, ref := range v.refs {
+		if ref == pyMain {
+			out = out.join(r.lookup(name, r.globals))
+			continue
+		}
 		got := r.tells(ref, r.member(ref, name))
 		if ref == pyParsed {
 			got = r.option(name)
@@ -607,7 +611,7 @@ func (r *pyRun) attr(v pyVal, name string, sc *pyScope) pyVal {
 		if root, _, _ := strings.Cut(ref, "."); pyQuietPackages[root] && strings.Contains(ref, "()") {
 			// A pattern, the name of a thread or of a logger.
 			for _, s := range r.toldTo(ref).texts {
-				got.t |= pyGiven(s)
+				got.t |= r.givenOf(s)
 			}
 		}
 		out = out.join(got)
@@ -699,7 +703,7 @@ func (r *pyRun) index(v pyVal, e *pyExpr, sc *pyScope) pyVal {
 	n, isNum := key.number()
 	k, known := key.one()
 	if nowhere(v) && mayBeCode(key) {
-		r.nobodys()
+		r.nobodysText("", key.texts)
 	}
 	if len(v.classes) > 0 && !isNum {
 		if known {
@@ -914,7 +918,7 @@ func (r *pyRun) call(e *pyExpr, sc *pyScope) pyVal {
 	if name != "" {
 		if x := e.a.a; x.op == xCall && x.a.op == xName && x.a.s == pyNameSuper && r.within != nil && !r.reclassed {
 			if c := r.inClass(); c != nil && slices.ContainsFunc(r.bases[c].refs, pyForeign) {
-				r.reaches(a) // the class of a package
+				r.reaches("", a) // the class of a package
 			}
 			if self, own, ok := r.above(name); ok {
 				recv.insts = self
@@ -1014,6 +1018,10 @@ func (r *pyRun) send(recv pyVal, name string, a pyCall, sc *pyScope, own []*pyCl
 	if recv.empty() {
 		return r.opaque(recv, name, a)
 	}
+	r.lives(recv.classes, false)
+	if recv.has(pyMain) {
+		return r.invoke(r.lookup(name, r.globals), a, sc)
+	}
 	if name == "send" || name == "asend" {
 		r.field(pySent, a.arg(0))
 	}
@@ -1021,7 +1029,7 @@ func (r *pyRun) send(recv pyVal, name string, a pyCall, sc *pyScope, own []*pyCl
 		if k, ok := a.arg(0).one(); ok && name == "get" && pyOwnNames[k] {
 			return pyUnknown(yOutside | yHere).join(a.arg(1))
 		}
-		r.lose(pyInternals)
+		r.veil(pyInternals)
 	}
 	var out pyVal
 	if name == "__init__" || name == pyNameCall {
@@ -1337,9 +1345,12 @@ func (r *pyRun) mapping(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 			return pyUnknown(yEnv | yOutside).join(pyBoxOf(&pyBox{any: set.join(pyBoxOf(&pyBox{any: set}))}))
 		}
 		if v.has(pyNamespace) || v.powerful() {
-			if r.globals.all().powerful() {
+			if !v.has(pyNamespace) {
 				r.lose("a name the program computes")
+			} else if r.globals.all().powerful() {
+				r.veil("a name the program computes")
 			}
+			r.namesOut()
 		}
 	}
 	return pyUnknown(yOutside)
@@ -1352,8 +1363,11 @@ var pyOwnNames = words("__name__ __module__ __file__ __doc__ __qualname__ __pack
 // globals() or vars(x).
 func (r *pyRun) anyName(v, key pyVal) pyVal {
 	if v.has(pyNamespace) {
-		if r.globals.all().powerful() || key.spoken() {
+		r.namesOut()
+		if key.spoken() && r.globals.all().powerful() {
 			r.lose("a name the program computes")
+		} else if key.spoken() || r.globals.all().powerful() {
+			r.veil("a name the program computes")
 		}
 		return pyUnknown(yOutside)
 	}
@@ -1563,7 +1577,7 @@ func (r *pyRun) textMethod(v pyVal, name string, a pyCall, sc *pyScope) pyVal {
 		return out
 	case "hex":
 		return hidden()
-	case "replace":
+	case pyNameReplace:
 		to, ok := a.arg(1).one()
 		if !known || !ok || arg == "" {
 			return hidden()

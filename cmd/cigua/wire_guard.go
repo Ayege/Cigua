@@ -45,6 +45,7 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	sessionKeys := fs.String("session-keys", env.Getenv("CIGUA_SESSION_KEYS_DIR"), "`DIR` of session keys (one file per key id) to verify the session claims an SDK hook signs (ADR-0044)")
 	apiListen := fs.String("api-listen", "", "also serve approvals and decision search on this loopback `ADDR`, to the keys in CIGUA_APPROVER_KEYS and CIGUA_QUERY_KEYS")
 	storeDir := fs.String("store-dir", "", "keep every decision in a local store in `DIR` (read it with `cigua decisions --store DIR`)")
+	allowNoPolicy := fs.Bool("allow-no-agent-policy", false, "start with no AgentPolicy in --config: content is inspected, and tool calls are not decided or recorded")
 	if err := cli.ParseFlags(fs, args); err != nil {
 		return 2
 	}
@@ -95,6 +96,15 @@ func runGuard(ctx context.Context, env *cli.Env, args []string) int {
 	}
 	defer g.Close()
 	cli.Warn(env, g.Bundle.Warnings...)
+	// This guard never reads its policies again, so none now is none for as
+	// long as it runs.
+	if len(g.Bundle.AgentPolicies) == 0 {
+		if !*allowNoPolicy {
+			fmt.Fprintln(env.Err, "no AgentPolicy in --config, so no tool call would be decided: add an AgentPolicy to the --config DIR, or pass --allow-no-agent-policy to inspect content only")
+			return 2
+		}
+		cli.Warn(env, "no AgentPolicy: tool calls are not decided or recorded")
+	}
 	if apiListener != nil {
 		defer serveLocalAPI(env, g, principals, apiListener)()
 	}

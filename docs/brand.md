@@ -15,20 +15,51 @@ sharp.
 | File | Use |
 |---|---|
 | [`assets/logo.svg`](assets/logo.svg) | Light backgrounds |
-| [`assets/logo-dark.svg`](assets/logo-dark.svg) | Dark backgrounds (console, dark-mode GitHub, slides) |
+| [`assets/logo-dark.svg`](assets/logo-dark.svg) | Dark backgrounds (dark-mode GitHub, slides) |
+| [`assets/brand/mark.svg`](assets/brand/mark.svg) | The mark alone: avatars, favicons, stickers |
 
-The mark is a perched palmchat (olive-brown with streaked cream breast) inside
-a shield shaped like the shared nest. The shield's gradient runs from
-Caribbean turquoise to royal-palm green.
-- Keep clear space of at least the shield's width on every side.
+The mark is one arching royal-palm frond with a small palmchat perched
+where the frond starts to bend. Frond and bird are one flat shape in one
+color: royal palm on light backgrounds, plumage cream on dark ones. There is
+no gradient, no outline and no shield. The logo follows the Palm canopy
+direction chosen for the console, where a palm-green frame holds a bright
+cream work area.
+
+The wordmark is "cigua" in lowercase, set in Fraunces SemiBold with soft
+corners (SIL Open Font License) and drawn as outlines, so the logo needs no
+font where it is shown.
+
+- Keep clear space of at least half the mark's width on every side.
 - Minimum size: 24 px tall on screen, 10 mm in print.
-- Never recolor the bird red, orange or yellow.
+- One color only. For merchandise the mark also works in ink, and in cream on
+  a royal-palm square or circle.
+- Never recolor the mark red, orange or yellow, and never set it in the
+  success green: palm green is not a status color.
 
-The console uses a flat, single-color version at 28 px
-(`adapters/inbound/console/static/logo.svg`, `logo-dark.svg` and
-`mark.svg` for the collapsed menu). It keeps the shield and the bird's
-silhouette in Caribe, without the gradient and plumage detail, which
-blur at that size. Use the full logo everywhere else.
+The console uses the logo at 28 px
+(`adapters/inbound/console/static/logo.svg` and `logo-dark.svg`), and
+`mark.svg`, the cream frond on a royal-palm square, as the favicon. Use the
+full logo everywhere else.
+
+## Console
+
+The built-in console uses the Palm canopy look
+([ADR-0092](adr/0092-console-palm-canopy-look-and-one-embedded-font.md)).
+
+- **Frame and work area.** The navigation is royal palm (`#1B4A2D` to
+  `#2A6540`) with cream text. The work area is paper (`#FAF7F0`) under a wash
+  of plumage cream at the top, with white panels.
+- **Night.** The dark theme is the same place at night: page `#123524`,
+  panels `#1A4530`, navigation `#081A11` to `#0C2418`. It is not gray-black.
+- **Motif.** One: the shadow of a frond at the top right of each page.
+- **Type.** Plus Jakarta Sans, embedded (23 KB, SIL Open Font License), with
+  system fonts behind it. Sizes 14, 16, 18, 26 and 40 px. Monospace only for
+  ids, commands and arguments.
+- **Status.** The color is on the icon; the word stays in the text color.
+  Palm green is the frame and never a status. Success green appears only with
+  its check mark. Rule-based is Caribe teal with its own icon. Not measured is
+  a pattern of slanted streaks, after the streaks of the palmchat's breast.
+- **Shape.** 8 px for controls, 14 px for panels.
 
 ## Summary
 
@@ -154,6 +185,23 @@ stays readable in monochrome logs and with `NO_COLOR`.
 | Success / allowed | `#4CC26E` | 8.16 AAA | `#1A7F37` | 5.08 AA | green (32) |
 | Highlight / ids / links | `#3CC4C9` | 8.76 AAA | `#0A6670` | 6.67 AA | cyan (36) |
 | Secondary / dim | `#A2B1AC` | 8.31 AAA | `#4A5753` | 7.56 AAA | default + dim (2) |
+
+### Recordings and charts
+
+The terminal pictures of the README and the docs are recorded with one
+theme, [`hack/demo/theme.tape`](../hack/demo/theme.tape), which every tape
+loads: the console's night navigation green `#0C2418` as the background,
+plumage cream `#F1E6CC` text, Caribe `#3CC4C9` for the prompt, the cursor and
+ids, and the status colors of the table above for results. Nothing in it is
+pink or purple: the terminal's magenta slots hold Cigua olive `#CDB676`. On
+`#0C2418` the contrast is 13.2 for cream, 7.8 for Caribe, 6.5 for error red,
+7.2 for success green and 8.4 for warning amber (WCAG, computed with
+`hack/brand/palette.py`'s formula).
+
+The README's result charts (`hack/benchcharts`) use the same palette: royal
+palm for the bars (`#245A37` for Cigua and a lighter step for the other
+tools on a white panel; plumage cream for Cigua and a mid green for the
+others on the night green `#123524`). No bar takes a status color.
 
 ## Print
 

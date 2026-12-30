@@ -270,6 +270,9 @@ fails on 11 (15.9%, [report](../bench/reports/2026-12-29-wild-skills-set-1.md)),
 any other scanner run on them (18 to 22 at their own gates). It misses all 39 skills of one
 campaign that tell the reader to install a program from an outside web page
 before use. The label of those 69 skills is Datadog's and was not checked.
+Nine rules written since for such skills are frozen and
+[counted on seen data only](../bench/reports/2026-12-30-wild-attack-rules.md); they have no figure on
+unseen skills yet.
 
 **The check of agent skills is not good enough to rely on.** On a
 [public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md) that

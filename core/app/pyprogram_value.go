@@ -33,6 +33,7 @@ const (
 	yFile                        // the contents of a file
 	yWord                        // made of the program's text, of letters, digits, _ and - alone, or of words that read as such
 	yName                        // made of a name of the program's text with a dot in it, which may be a host
+	yPlace                       // the contents of a file in a fixed place outside the directory of the program
 )
 
 const (
@@ -370,7 +371,7 @@ func (s pySum) with(o pySum) pySum {
 func (v pyVal) sum(inside bool) pySum {
 	out := pySum{t: v.t, spoken: (!v.num || inside) && slices.ContainsFunc(v.texts, pySays) || v.num && slices.ContainsFunc(v.texts, pySpells) || v.t&(yHidden|yBuilt|yDecoded|yWord) != 0, power: v.lost}
 	for _, s := range v.refs {
-		out.power = out.power || pyPowers[s] || strings.HasPrefix(s, pyNowhere)
+		out.power = out.power || pyPowers[s]
 		if s == pyEnviron {
 			out.t |= yEnv
 		}
@@ -537,13 +538,23 @@ func pyGiven(s string) pyTaint {
 	if !pySays(s) {
 		return 0
 	}
-	if at, _ := pyPlaceOf(s); at != atFree {
-		return yBuilt
+	// A text of many lines is no path; a place among its words is found below.
+	if len(s) <= 1<<10 || !strings.Contains(s, "\n") {
+		if at, _ := pyPlaceOf(s); at != atFree {
+			return yBuilt
+		}
 	}
 	if strings.ContainsAny(s, "/~") {
 		// A place of the system among the words can be cut out.
-		for _, w := range strings.FieldsFunc(s, func(c rune) bool { return c <= ' ' || strings.ContainsRune("'\"`()[]<>=,;|", c) }) {
-			if _, q := pyPlaceOf(w); (w[0] == '/' || w[0] == '~') && (credentialFile(q) || credentialDir(q) || isAccountFile(q) || pySystemDir(q)) {
+		for i := 0; i < len(s); i++ {
+			if s[i] != '/' && s[i] != '~' || i > 0 && !pySplits(s[i-1]) {
+				continue
+			}
+			from := i
+			for i < len(s) && !pySplits(s[i]) {
+				i++
+			}
+			if _, q := pyPlaceOf(s[from:i]); credentialFile(q) || credentialDir(q) || isAccountFile(q) || pySystemDir(q) {
 				return yBuilt
 			}
 		}
@@ -594,6 +605,9 @@ func pyApart(s string, i int) bool {
 	}
 	return false
 }
+
+// pySplits is what stands between the words of a text.
+func pySplits(c byte) bool { return c <= ' ' || strings.IndexByte("'\"`()[]<>=,;|", c) >= 0 }
 
 // pyAnyOf is the taint of a value that is one of more texts than are kept.
 // A lone sign that starts a place or climbs out of one says nothing by itself.

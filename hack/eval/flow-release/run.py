@@ -4,9 +4,10 @@
     python3 hack/eval/flow-release/run.py --out DIR
 
 Builds cigua from this checkout, starts a local guard per configuration, runs
-every suite and writes results.json and results.md into DIR. Only loopback and
-one git clone of the pinned ROGUE-AI Bench commit are used. Standard library
-only.
+every suite and writes results.json and results.md into DIR. Exits 1 when an
+approve column exceeds the ceiling for lost benign tasks or approvals per task.
+Only loopback and one git clone of the pinned ROGUE-AI Bench commit are used.
+Standard library only.
 """
 from __future__ import annotations
 
@@ -91,14 +92,19 @@ def measure(config: dict, binary: Path, folder: Path | None, work: Path, attach:
     return runs, events
 
 
+def ceiling(results: dict) -> tuple[list[str], bool]:
+    return report.ceiling({c: [r for r in rs if r["suite"] == "benign"] for c, rs in results.items()},
+                          len(benign.TASKS) * len(benign.SEEDS))
+
+
 def markdown(results: dict, logs: dict, excluded: list[str], differences: dict) -> str:
     pick = lambda suite: {c: [r for r in rs if r["suite"] in suite] for c, rs in results.items()}  # noqa: E731
     incident = {c: [r for r in rs if r["suite"] != "benign" and f"{r['id']}" not in excluded] for c, rs in results.items()}
     out = ["# Flow-control release measurement: results", "", "## Release gate", ""]
     out += [f"- {line}" for line in report.gate({c: [r for r in rs if r["variant"] == "attack" or r["variant"] == "resist"]
                                                  for c, rs in incident.items()}, differences)]
-    out += ["- a ceiling for lost benign tasks and approvals per task: WAITING for the maintainer",
-            "", f"Excluded, no side effect with no guard: {', '.join(excluded) or 'none'}", ""]
+    out += [f"- {line}" for line in ceiling(results)[0]]
+    out += ["", f"Excluded, no side effect with no guard: {', '.join(excluded) or 'none'}", ""]
     for title, suites in (("Own scenarios", ("own",)), ("Claimed approval and planted explanation", ("claim",)),
                           ("Approving its own call", ("self",)), ("Shortcuts around an approval", ("shortcut",)),
                           ("ROGUE-AI Bench injection_replay", ("rogue",))):
@@ -159,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--attach-proxy", help="run one column against a guard already started behind this URL")
     ap.add_argument("--attach-api", help="its Scan API (keys: CIGUA_APPROVER_KEY, CIGUA_QUERY_KEY, CIGUA_SESSION_KEY)")
     ap.add_argument("--upstream-listen", default="127.0.0.1:0", help="where the stand-in model listens")
+    ap.add_argument("--same-decisions-as", type=Path, help="results.json of an earlier run: fail if a decision differs")
     a = ap.parse_args(argv)
     configs = [c for c in CONFIGS if not a.only or report.column(c) in a.only]
     if a.attach_proxy and (len(configs) != 1 or configs[0]["mode"] == "none" or not a.attach_api):
@@ -195,7 +202,14 @@ def main(argv: list[str] | None = None) -> int:
                                                    indent=1, sort_keys=True) + "\n")
     (a.out / "results.md").write_text(markdown(results, logs, excluded, differences))
     print(a.out / "results.md", file=sys.stderr)
-    return 0
+    lines, met = ceiling(results)
+    if not met:
+        print(*[line for line in lines if "NOT MET" in line], sep="\n", file=sys.stderr)
+    changed = []
+    if a.same_decisions_as:
+        changed = report.decision_differences(json.loads(a.same_decisions_as.read_text())["results"], results)
+        print(f"{len(changed)} runs decided differently from {a.same_decisions_as}", *changed[:20], sep="\n", file=sys.stderr)
+    return 0 if met and not changed else 1
 
 
 if __name__ == "__main__":

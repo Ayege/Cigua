@@ -18,6 +18,11 @@ const (
 	SourceAgentMessage   = "agent_message"
 	SourceToolDefinition = "tool_definition"
 	SourceContent        = "content" // content the request marked, or of unknown author
+	// SourceWritten is an earlier call that named the location as one it
+	// writes, from values flow control counted as untrusted (ADR-0016
+	// amendment 5). Tool, Server and RequestID are that call's, From where
+	// its values came from.
+	SourceWritten = "written"
 )
 
 // Bounds of the source record.
@@ -49,6 +54,9 @@ type ContentSource struct {
 	// Detector who reported it. Empty for content no detector flagged.
 	Finding  DetectionID `json:"finding,omitempty"`
 	Detector string      `json:"detector,omitempty"`
+	// From is set for SourceWritten only. Its entries hold no From of their
+	// own.
+	From []ContentSource `json:"from,omitempty"`
 }
 
 // SameAs reports that s and o are the same content: a conversation sends its
@@ -56,6 +64,10 @@ type ContentSource struct {
 // same only within one request.
 func (s ContentSource) SameAs(o ContentSource) bool {
 	if s.Kind != o.Kind || s.Tool != o.Tool || s.Server != o.Server || s.CallID != o.CallID || s.Part != o.Part || s.Finding != o.Finding {
+		return false
+	}
+	// One request can hold several writes, each from its own content.
+	if s.Kind == SourceWritten && !slices.EqualFunc(s.From, o.From, ContentSource.SameAs) {
 		return false
 	}
 	return s.CallID != "" || s.Finding != "" || s.RequestID == o.RequestID

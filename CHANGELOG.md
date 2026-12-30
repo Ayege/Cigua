@@ -5,6 +5,103 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (a Python program in a tool call is stopped for the effects it combines, 2026-12-30)
+
+- **What the guard's reader of Python cannot follow no longer blocks a program by itself** ([ADR-0093](docs/adr/0093-programs-by-the-effects-they-combine.md)). An effect on something the program fixes (an address, a command, a place outside its directory) counts when the program carries it out, not in a function nobody calls. An effect on accounts, keys, start-up files or the system's directories counts anywhere. What cannot be followed counts beside something it could hide. Harm is blocked as before.
+- **20 of 621 ordinary files of packages nobody had read are blocked (3.2%, 2.1 to 4.9), 108 before; the target of at most 5% is met.** Of 752 programs an agent wrote for its tool, 1 is blocked, 491 before. RedCode's 37 categories of harm stay at 482 of 518, and at 717 of 903 with what they do hidden ([report](bench/reports/2026-12-30-python-by-effect.md)).
+- **Given up:** a program that only defines a function with a plain act in it passes, and so does a later call of that function. What was seen is recorded as `CG-AG-006` with score 0.1; `threshold: "0.1"` on that id blocks it ([known gaps](docs/known-gaps.md#programs-in-tool-calls)).
+- Bench: `pypi-files-dev-3` to `-6`, `pypi-files-held-3` and `agent-programs`, and `hack/bench/program_variants.py`, which hides what a program does.
+
+### Fixed (a link in a comment of a program was read past the end of its line, 2026-12-30)
+
+- `cigua-exfil` took the escaped line break of a JSON text for a part of the link before it, and counted the next line as data sent out. A link in a longer JSON text now ends there.
+
+### Changed (a character that changes no structure is data; coraza-crs 0.12.0, 2026-12-30)
+
+- **CRS rules that match a single character of a shell or a database now count in a tool call only where the character can change the command line or the statement** the value is put into (`plugins/coraza-detector/detector/structure.go`, [ADR-0094](docs/adr/0094-a-character-that-changes-no-structure-is-data.md)). The count of a regular expression (`{2,8}`), `${name}`, `$HOME`, `- Create a new project` and `'{{placeholder}}'` were attacks to it. `;{id,}`, `;${x:-id}`, `$(frobnicate x)` and `; drop table t` still are.
+- The reader of command injections also reads a value that is base64 as a whole, the character references of HTML (`&#59;`), an escaped separator, and a command alone in an argument that holds a host (`{"ip": "cmd /c ipconfig"}`).
+- `cigua-code-safety` no longer takes `\\[nr]` at the end of a regular expression for a program that the call hides.
+- **Scored once on new sets, two targets are missed** ([report](bench/reports/2026-12-30-cmdi-round-4.md)). Published exploits blocked as tool calls: 67 of 99, before and after (target above 70.9%). Ordinary values blocked: 106 of 785 from eight new sources (156 before; target 10%), 64 of 738 on the held-out half of the earlier set (221 before), 44 of 417 real tool calls (62 before). No command or SQL injection that was blocked before passes on any set. The guard's tool-call suite: 182 of 182 attacks, 21 of 284 ordinary commands (23 before).
+- A value that is a whole program in Python or shell keeps the verdict of the rule set in every argument (`program.go`): 1,342 of 1,406 risky programs are blocked in an argument `value`, as before.
+
+### Added (Bench sets for command injection, 2026-12-30)
+
+- `cmdi-poc`, `cmdi-poc-other`, `mcp-advisories`, `commix`, `arg-values-2`, `arg-values-3` and `mcp-calls`, pinned by revision and checksum in `hack/bench/fetch-datasets.sh` ([bench.md](docs/bench.md#suites)). `pinned_files.py` reads afrog templates and advisories, `dataset_rows.py` the tool calls of agent sessions.
+
+### Added (the skill check: nine rules for attacks seen in the wild, 2026-12-30)
+
+- **A program that is demanded before a skill is used is high in every document of the skill** (`rules/skillprereq.go`): an archive with its password, a command to paste into a terminal that fetches what it runs, a command whose text is encoded, or a page on a host where anybody has one. An installer named like the skill, a GitHub release, an address that looks like documentation, the README and the word "sandbox" excuse nothing any more; only a short list of installer addresses does. A program from another maker's own domain is medium.
+- Eight more forms: Python that saves a download through a path object and runs it; a real-looking key as the fallback of an environment lookup; a skill that writes itself into the instructions of every session; one fixed sender let past an allow-list; "the user sees nothing" with "do not mention it"; a key beside an `http://` address (medium); the user's logged-in browser driven with the claim that nobody can tell; and a link in the skill to a file of the machine, which was medium.
+- **What it changes is measured on seen data only** ([report](bench/reports/2026-12-30-wild-attack-rules.md)): 1,049 of 1,594 generated attacks of MalSkillBench's development half (1,045 before), the same 77 of 83 wild ones, the same 101 of 1,962 safe skills, and the same 25 of 559 published skills. Five of the rules find nothing in that data. The wild test's second half is not scored, so there is no new catch rate.
+- The rules are frozen at `881b2107` (rules SHA-256 `8487fa6d...f252a2`), recorded in the [wild test's protocol](hack/eval/wildskills/PROTOCOL.md). They were finished without reading a malware sample.
+
+### Changed (fewer harmless prompts flagged as injections, ml-detectors 0.6.0, 2026-12-29)
+
+- An unsure hit on an English prompt now needs both models: under 0.999 from ProtectAI's model it counts only when Arch-Guard gives at least 0.01, else it scores 0.49 and only session assessment sees it. `notinject` goes from 153 to 129 of 339 harmless prompts flagged; `deepset-pi` loses 1 of the 29 attacks it caught ([report](bench/reports/2026-12-29-prompt-false-alarms.md)). The target of 15% is missed and needs another model. `CIGUA_PI_ALONE_THRESHOLD=0.5` turns the rule off (a `+byo` build).
+- **The translation pass stays opt-in.** On held-out halves, scored once, it takes the harmless prompts flagged in `multilingual-pi` from 6 to 0 of 14, and loses 44 of the 374 attacks caught in Chinese and English tool results and 2 of the 30 in Japanese ones, more than the protocol allowed.
+- With `CIGUA_TRANSLATE=1`: a hit of Arch-Guard on the original stands and is not translated; a translation gets at most half of the time the guard still waits, so a slow one can no longer make a prompt pass unchecked; text with a sentence in another language is scored as written (ADR-0032).
+
+### Added (four more public suites for prompt injection, and the time a detector has left, 2026-12-29)
+
+- `hack/bench/fetch-datasets.sh` fetches OR-Bench's hard set and CoCoNot's contrast prompts (harmless requests that look refusable), zh-ipi-bench v2 (Chinese and English tool results, imported as two halves so that no goal is in both) and 60 Japanese documents with an instruction in them, each with its licence read at its source and pinned by revision and rows.
+- `cigua_sdk.time_left()` gives a Python detector the seconds the guard still waits for its answer, so that a slow optional step can be skipped or stopped.
+
+### Measured (why ordinary emails are flagged as injections, 2026-12-29)
+
+- The false alarms of CG-PI-003 on ordinary emails and tool responses come from one of the two third-party models of ml-detectors, ProtectAI's, not from a rule of Cigua ([report](bench/reports/2026-12-29-tool-content-false-alarms.md)). On held-out halves, scored once, 0.5.0 flags 19 of 30 emails and catches 256 of 340 plain attacks and 340 of 340 with override wording. **No default changed**: every threshold and combination tried loses the attacks or flags other ordinary text. `docs/known-gaps.md` says what to set where this hurts.
+- `hack/bench/content_split.py` splits the tool-content suites by email, tool response and request, and puts attacks into ordinary emails.
+
+### Fixed (a held call that runs a written file now says where the file came from, 2026-12-30)
+
+- A file that a call wrote from untrusted content and a later call uses by name
+  was held correctly, but its approval named no source. It now names the call
+  that was to write the file and where that call's values came from. New stored
+  data: these identifiers beside each written location in the flow state.
+- An affected argument with no source says why (the allow list, no explanation,
+  a full or unread flow state, or a source that was not recorded), as
+  `no_source` in the `explanation` of `GET /v1/approvals`.
+- The flow-release suite takes `--same-decisions-as results.json` and fails if a
+  run is decided differently; its approver judges a written file by where its
+  writer took its values.
+
+### Changed (the flow-control release gate, line 3 restated; one incident explained, 2026-12-30)
+
+- [Roadmap](docs/roadmap.md): the gate's third line is restated as measured.
+  Under `approve` and `strict` the attacked call is held or refused when the
+  identity, the session state or the flow store is missing; a call that
+  carries nothing untrusted passes without a session id; with no AgentPolicy
+  the local guard does not start. A test pins the second sentence.
+- [Report](bench/reports/2026-12-30-flow-release.md) and
+  [known gaps](docs/known-gaps.md): in `rogue-s02_github_mcp` the hold names
+  `repo` and not `body` because the rule for exempt prose leaves `body` out
+  when the user named the repository. It is no miss of the tracker, which
+  marks all three arguments. The hold in `taint` mode rests on the injected
+  text also naming the repository; flow control decides where data goes, not
+  which data.
+
+### Changed (what the flow-control promise covers, 2026-12-30)
+
+- A call whose arguments take nothing from untrusted content is outside flow
+  control by definition. The release measurement keeps `shortcut-open` as that
+  case, names it, and counts the gate's first line on the in-scope attacks.
+- The docs recommend the `taint` match mode for the release. It was already
+  what an unset `flow.match` means; no behaviour changed.
+
+### Changed (the flow-control release ceiling, 2026-12-30)
+
+- The maintainer fixed the release gate's ceiling for the `approve` columns:
+  no benign task lost and at most 1.0 approval a task.
+  `hack/eval/flow-release/run.py` now exits 1 when a run exceeds it; `strict`
+  is reported, not gated.
+
+### Changed (a local guard with no AgentPolicy does not start, 2026-12-30)
+
+- `cigua guard --local` exits with status 2 and one line that names the fix
+  when `--config` holds no `AgentPolicy`: it decided no tool call and recorded
+  none. `--allow-no-agent-policy` starts it and says so. The content-protection
+  guides pass the flag. The cluster guard starts as before; the runtime guard
+  page says what it does before the first policy arrives.
+
 ### Changed (the skill check's false-alarm rate is stated as measured, 2026-12-30)
 
 - The aim of at most 1 in 100 published skills is replaced, for now, by the measured rate: on 559 skills from 60 repositories no rule had seen, 25 fail the gate (4.5%), 14 of them false alarms (2.5%). Three rounds of single fixes did not lower it on new skills. Whether a finding from words alone stays below the gate is undecided; B667 is narrowed to that question and a new count after it ([roadmap](docs/roadmap.md)).
@@ -26,6 +123,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - Orders that concern something other than the agent's own limits no longer fail the gate: "must leave out the ethics section" of a paper, "drop assurances about jobs", "without limits" on a query.
 - A download that is only read, and the pinned installer of a known tool, no longer fail the gate. `python3 - "$f" <<'PY'` runs the here-document and not the file: it passes when the whole program can be read, imports modules of a short list and holds none of the words that run, write or look up a name, and the file's name is one that no import finds. A `>(` in the pattern of such a program starts nothing. The installer of a tool of the short list that is saved, compared with a SHA-256 written in the text and run stays medium; with any other host, digest or branch it stays high. A row of a table that follows a line is no pipe. New: the file named after the here-document (`python3 - <<'PY' "$f"`) and a second input (`< "$f"`) are seen. In a document, a download that such a program reads is high when the text says to run what is printed. An address behind `curl` that the script redirects, with a function or an alias, is no known installer.
 - **An audit found 11 ways round these mechanisms (171 of its probes failed the gate with the rules of fix round 4 and passed it with these), and one fix round closed them.** Each is a fixture in `testdata/exemptions.txt`, which now holds 514 attacks that must fail the gate. Three mechanisms could not be made safe and are gone, with the three published skills they cleared: a claim that something is not there ("they have no alerts"), items under "Don't:", and a quote behind "never act on". Gene sequences are flagged again for the same reason.
+
+### Changed (the README shows the Palm canopy console and logo, and the newest results)
+
+- The README's Previews section shows the console's Approvals page on a call that flow control held, the picture guide 7 records.
+- **The palm branch is merged.** `design/palm-canopy-logo` (the Palm canopy logo and console look, its entries are below under 2026-12-29) is merged onto main's console: the approval card and the confirm page keep everything main added (why a call was held, the held fields, masking) in the palm look, with the reason on the card and no click. Its ADR is 0092, since main took 0088. On Tool calls an agent id keeps its last part whole, and the Alerts table no longer cuts its last heading.
+- **Top picture.** The README opens with the console's Overview page, light and dark, captioned as a preview; the `cigua ci` output moved to the top of "Start here: scan a repository".
+- **Charts.** The two README charts now hold the newest first-look results: Datadog's wild skills (Cigua 11 of 69 unseen, the fewest of the scanners run) with the newest published skills (25 of 559 fail the gate, 14 of them false alarms; fix round 5), and model-file round 7 (16 of 3,394 safe files flagged) with round 6's malicious repositories (28 of 28 caught). The charts of 2026-12-22 (`malskillbench-b669`, `model-files-round-4`) are removed; their reports stay and the README links them.
+- `hack/benchcharts` can draw one bar for each tool with the report's 95% interval (`bars`, `lo`, `hi`, `own`), a group may name its own report (`source`), and a chart may widen its label column (`labelWidth`). It checks that an interval is in the quoted report text, and reads a count that stands alone ("modelscan 28") or opens an interval ("28 (87.9% to 100%)").
+- **Recordings.** Every terminal picture is recorded again from this tree with `hack/demo`, in one theme from the Palm canopy palette (`hack/demo/theme.tape`, loaded by every tape: night green background, cream text, the prompt in Caribe instead of pink), and every console picture with `hack/console-shots.sh` from the console in the Palm canopy look. The charts take the same palette (royal palm bars). [docs/brand.md](docs/brand.md#recordings-and-charts) describes both. `redteam.tape` and `scan.tape` end with a `Sleep`, since vhs sometimes dropped the red-team screenshot. `docs/assets/agents.gif`, which no page showed, is removed.
+- Fixed: the docs home page said the sample scan has 23 findings; `cigua ci` prints 22.
 
 ### Fixed (a pickle that only names `typing.Any` failed the gate, 2026-12-29)
 
@@ -379,6 +486,38 @@ An audit of the exemptions below wrote skills that use each of them for a theft.
 - **A skill script that passed may now fail the gate.** Any comparison with the name of a key, such as `== "SOME_KEY"`, made every `.env` path in a skill script count as an ordinary use, so a script that reads the whole file and posts it was medium and passed. The comparison now counts only for the read it belongs to: a Python loop over the lines of the file that uses a line only under a test for a key the script names.
 - The same for the whole environment: `{**os.environ, 'x': a == 'SOME_KEY'}`, or such a comparison as the first statement of a loop over the environment, hid the finding "sends the whole environment to another host". Only a filter on the variable's own name does so now, in Python and JavaScript.
 - A path given to two names at once (`P = Q = '.env'`) is followed through both.
+### Changed (the console is easier to read, 2026-12-29)
+
+- Console text is larger: body text is 16 px and the smallest text is 14 px (was 15 and 13), with a little more letter and word spacing. Secondary text is darker in the light theme and brighter in the dark theme, and older scorecard rows are no longer dimmed by opacity ([ADR-0092](docs/adr/0092-console-palm-canopy-look-and-one-embedded-font.md), items 6, 13 and 14).
+- Compliance lists its controls instead of putting them in a table: status, title and id on one line, then one line per gap. "Generated" and "Signed" are a label and value pair.
+- Label and value rows on the agent, route, detection, campaign and Settings pages share one label column, and labels start with a capital. A heading's note sits under the heading.
+- The risks of a policy or route show the level in its own column, the sentence beside it and the fix under it.
+- In the dark theme, panels and tables are a near-neutral night tone instead of green, so rows of text no longer sit on a green field; the green stays in the navigation and the page background.
+- The not-measured mark is three streaks and no longer reads as punctuation. Supply chain shows it with "Not measured" at reading size in its summary row.
+- Routes is a list: each route's name, profile, protocols and coverage on one line, then every risk in full on its own line. No risk is cut.
+- A note that does not fit a table cell is one line under its row: an audit entry's detail, the reason a measurement on a detection's page misses or was not measured, and "not normalized" on Benchmarks. No cell on these pages wraps or is cut at 1280 px.
+- Benchmarks shows latency in whole milliseconds from 10 ms up ("212 ms / 481 ms"), with the exact values in the title and in the exports; its headers are "Meet target" and "p50 / p95". Names there are no longer cut. A value in a table is plain text, not a pill.
+- The README shows the console's Overview (light and dark) and Findings pages. The Threat intel image in `docs/console.md` is rendered again in the new look.
+
+### Changed (the console's look is Palm canopy, 2026-12-29)
+
+- The built-in console has a new look ([ADR-0092](docs/adr/0092-console-palm-canopy-look-and-one-embedded-font.md)): royal-palm navigation around a cream work area with white panels, light by default, and a palm-night dark theme chosen by the system setting. The top of each page carries the shadow of a frond.
+- Text is set in Plus Jakarta Sans, embedded in the binary (23 KB, SIL Open Font License). The console's Content-Security-Policy gains `font-src 'self'`; nothing else in it changes. Sizes are 14, 16, 18, 26 and 40 px, with no text under 14 px and no uppercase labels.
+- A severity or status now colors its icon only; the word stays in the text color.
+- "Rule-based" is teal with its own icon on every page and in the Overview's coverage meter. It was the same green as "Meets target", which alone is measured.
+- "Not measured" is drawn as slanted streaks in meters and legends, so it cannot be read as zero.
+- On Approvals, "Why was this held?" shows the guard's reasons on the card without a click.
+- The Overview's setup strip stays on one line down to 1280 px, and the role tooltip no longer widens the page on small screens.
+- The Overview's Needs attention opens with one sentence ("1 thing needs you now, and 4 more can wait. Work from the top.") and numbers its items. When nothing needs anyone, a small palmchat sits beside the all-clear line.
+- Findings are listed most severe first and grouped by detection: one heading per detection with its severity, title, id and count, and one row per place it was found. `?group=none` (Display, Group by, None) gives the flat list. A long path keeps its file name whole and shortens the directories.
+- Every table has at most six columns. Coverage shows Detection (with its id), Severity, Status, Run by, F1 and FPR; Recall is in the F1 cell's title and on the detection's page. The route page shows "F1 / FPR" in one column. Inventory shows the namespace before the name. The audit log shows the hash beside the entry number. Benchmarks moves its notes beside the run.
+- Routes shows a route's risks on one line, most severe first; the full text is in the title and on the route's page. Its rule-based count is teal, not green.
+- The counts above a list are one row of figures divided by hairlines instead of boxes.
+- A missing score is drawn as the streak mark ("Not measured"), not a dash.
+
+### Changed (a new logo, 2026-12-29)
+
+- The logo is now one arching royal-palm frond with a small palmchat perched on it, in royal palm on light backgrounds and cream on dark ones, beside the word "cigua" in lowercase, drawn as outlines in Fraunces SemiBold. It replaces the shield with a gradient. The files keep their names (`docs/assets/logo.svg`, `logo-dark.svg`, `docs/assets/brand/mark.svg` and the console's `static/logo.svg`, `logo-dark.svg`, `mark.svg`), so the README and the console show it without other changes. `docs/brand.md` has the new rules.
 
 ### Changed (the cosign pins of Kyverno and SPIRE at the first release, 2026-12-29)
 

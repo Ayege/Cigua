@@ -3,7 +3,8 @@
 - Status: Accepted (built 2026-12-29)
 - Date: 2026-12-29
 - Related: ADR-0005 (Coraza and CRS), ADR-0016 (tool classes), ADR-0046
-  (fail closed at a limit), threats T314 and T323
+  (fail closed at a limit), ADR-0093 (changes the third answer below), threats T314
+  and T323
 
 ## Context
 

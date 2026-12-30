@@ -297,8 +297,11 @@ the clean page and waits after the hijack. Read calls go on. To block instead, s
 SecurityProfile.
 
 > **Note:** a detector can miss a well-disguised injection. Cigua's
-> information-flow control stops untrusted content from driving a
-> privileged or data-sending tool call even when no detector fires. See
+> information-flow control holds a privileged or data-sending tool call whose
+> arguments came from untrusted content, even when no detector fires. It does
+> not hold a call that takes nothing from untrusted content: an injected order
+> that only picks an action is for the allow list and `requireApproval` to
+> stop. Leave `flow.match` unset: that is `taint`, the recommended mode. See
 > [Agent security](../agent-security.md) (`toolClasses` and `flow`).
 
 > **Before you enforce:** `flow: {mode: monitor}` enforces nothing of flow

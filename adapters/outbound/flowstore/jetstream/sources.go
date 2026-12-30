@@ -3,6 +3,7 @@ package jetstream
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 
 	"github.com/ayege/cigua/core/domain"
@@ -17,6 +18,10 @@ import (
 // maxSourced bounds the values one key names a source for: the record stays
 // well under the message limit.
 const maxSourced = 12000
+
+// maxSourceBytes is the size past which a record drops the origins of its
+// written locations, to stay under the server's default message limit.
+const maxSourceBytes = 768 << 10
 
 // sourceRecord is domain.SourceList as stored: per source, the keyed hashes
 // of its values, joined.
@@ -48,6 +53,14 @@ func encodeSources(l domain.SourceList[[hashLen]byte], expires int64) ([]byte, e
 	r := sourceRecord{Expires: expires, Sources: l.All, Values: make([][]byte, len(l.All))}
 	for v, i := range l.Of {
 		r.Values[i] = append(r.Values[i], v[:]...)
+	}
+	b, err := json.Marshal(r)
+	if err != nil || len(b) <= maxSourceBytes {
+		return b, err
+	}
+	r.Sources = slices.Clone(r.Sources)
+	for i := range r.Sources {
+		r.Sources[i].From = nil
 	}
 	return json.Marshal(r)
 }

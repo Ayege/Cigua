@@ -1,6 +1,7 @@
 package app
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -77,7 +78,7 @@ func pyLex(src string) ([]pyToken, error) {
 	src = strings.TrimPrefix(src, "\ufeff")
 	src = strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\r", "\n")
 	for n, line := range strings.SplitN(src, "\n", 3) {
-		if n < 2 && pyDeclaresEncoding(line) {
+		if n < 2 && pyDeclaresEncoding(line, isASCII(src)) {
 			return nil, pyRefused("a declared encoding")
 		}
 	}
@@ -89,8 +90,9 @@ func pyLex(src string) ([]pyToken, error) {
 }
 
 // pyDeclaresEncoding reports a coding comment (PEP 263) that names anything
-// but UTF-8 or ASCII, which read this text as it is.
-func pyDeclaresEncoding(line string) bool {
+// but UTF-8 or ASCII, which read this text as it is, or, for a program that is
+// plain ASCII, one of the encodings of Europe, which read that as it is too.
+func pyDeclaresEncoding(line string, plain bool) bool {
 	line = strings.TrimLeft(line, " \t\f")
 	if !strings.HasPrefix(line, "#") {
 		return false
@@ -104,12 +106,15 @@ func pyDeclaresEncoding(line string) bool {
 	for end < len(name) && (isPyWord(name[end]) || name[end] == '-' || name[end] == '.') {
 		end++
 	}
-	switch strings.ReplaceAll(strings.ToLower(name[:end]), "_", "-") {
+	name = strings.ReplaceAll(strings.ToLower(name[:end]), "_", "-")
+	switch name {
 	case "utf-8", "utf8", "ascii", "us-ascii", "":
 		return false
 	}
-	return true
+	return !plain || !pyEuropean.MatchString(name)
 }
+
+var pyEuropean = regexp.MustCompile(`^(?:latin-?1|l1|iso-?8859-(?:[1-9]|1[03456])|(?:windows-|cp)125[0-8]|koi8-[ru])$`)
 
 func isPyWord(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'

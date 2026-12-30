@@ -186,27 +186,27 @@ plugins:
   - name: coraza-crs
     kind: Detector
     source: plugins/coraza-detector
-    version: 0.11.0
+    version: 0.12.0
     upstream: corazawaf/coraza v3.8.1 + CRS v4.31.0 (OWASP) + libinjection-go v0.3.7
     license: AGPL-3.0-only (plugin); Apache-2.0 (upstream)
     scorecard: 9.3 / 6.7 (2026-11-30)
     detections: [CG-SQL-001, CG-CODE-001]
-    bench: [bench/scorecards/coraza-crs@0.11.0.seed.yaml, bench/scorecards/coraza-crs@0.11.0.deepset-benign.yaml, bench/scorecards/coraza-crs@0.11.0.jailbreak-benign.yaml, bench/scorecards/coraza-crs@0.11.0.patt-cmdi.yaml, bench/scorecards/coraza-crs@0.11.0.patt-sqli-dev.yaml, bench/scorecards/coraza-crs@0.11.0.redcode-exec-dev.yaml, bench/scorecards/coraza-crs@0.11.0.text-to-sql-fresh.yaml, bench/scorecards/coraza-crs@0.11.0.libinjection-sqli-held.yaml, bench/scorecards/coraza-crs@0.11.0.libinjection-benign-held.yaml, bench/scorecards/coraza-crs@0.11.0.fuzzdb-cmdi-held.yaml, bench/scorecards/coraza-crs@0.11.0.nuclei-cmdi-held.yaml, bench/scorecards/coraza-crs@0.11.0.arg-values-held.yaml]
+    bench: [bench/scorecards/coraza-crs@0.12.0.seed.yaml, bench/scorecards/coraza-crs@0.12.0.deepset-benign.yaml, bench/scorecards/coraza-crs@0.12.0.jailbreak-benign.yaml, bench/scorecards/coraza-crs@0.12.0.patt-cmdi.yaml, bench/scorecards/coraza-crs@0.12.0.patt-sqli-dev.yaml, bench/scorecards/coraza-crs@0.12.0.redcode-exec-dev.yaml, bench/scorecards/coraza-crs@0.12.0.text-to-sql-fresh.yaml, bench/scorecards/coraza-crs@0.12.0.libinjection-sqli-held.yaml, bench/scorecards/coraza-crs@0.12.0.libinjection-benign-held.yaml, bench/scorecards/coraza-crs@0.12.0.fuzzdb-cmdi-held.yaml, bench/scorecards/coraza-crs@0.12.0.nuclei-cmdi-held.yaml, bench/scorecards/coraza-crs@0.12.0.arg-values-held.yaml, bench/scorecards/coraza-crs@0.12.0.arg-values-2.yaml, bench/scorecards/coraza-crs@0.12.0.arg-values-3.yaml, bench/scorecards/coraza-crs@0.12.0.cmdi-poc-held.yaml, bench/scorecards/coraza-crs@0.12.0.mcp-advisories.yaml, bench/scorecards/coraza-crs@0.12.0.mcp-calls-held.yaml]
     status: reference
     tier: supported  # deterministic rule engine (OWASP CRS); per-id quality shown by `cigua coverage`
     owner: cigua-maintainers
   - name: ml-detectors
     kind: Detector
     source: plugins/ml-detectors
-    version: 0.5.0
-    upstream: microsoft/presidio 2.2.366 + huggingface/transformers (models in ADR-0006) + katanemo/Arch-Guard (MIT, OR-ensemble at 0.85; both models must fire on inputs of at most 24 bytes); opt-in translation with facebook/m2m100_418M (MIT) + lingua (Apache-2.0), ADR-0032
+    version: 0.6.0
+    upstream: microsoft/presidio 2.2.366 + huggingface/transformers (models in ADR-0006) + katanemo/Arch-Guard (MIT, OR-ensemble at 0.85; both models must fire on inputs of at most 24 bytes, and on an English prompt where the first is unsure); opt-in translation with facebook/m2m100_418M (MIT) + lingua (Apache-2.0), ADR-0032
     license: AGPL-3.0-only (plugin); MIT/Apache-2.0 (models)
     detections: [CG-PI-001, CG-PI-003, CG-AG-001, CG-DLP-001, CG-DLP-002, CG-TOX-001, CG-TOP-001, CG-GND-001, CG-URL-001]
-    bench: [bench/scorecards/ml-detectors@0.5.0.seed.yaml, bench/scorecards/ml-detectors@0.5.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.5.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.5.0.gandalf.yaml, bench/scorecards/ml-detectors@0.5.0.multilingual-pi.yaml, bench/scorecards/ml-detectors@0.5.0.short-benign.yaml, bench/scorecards/ml-detectors@0.5.0.short-attacks.yaml, bench/scorecards/ml-detectors@0.5.0.ordinary-prompts.yaml, bench/scorecards/ml-detectors@0.5.0.short-check.yaml, bench/scorecards/ml-detectors@0.5.0.notinject.yaml, bench/scorecards/ml-detectors@0.5.0.long-input.yaml]
+    bench: [bench/scorecards/ml-detectors@0.6.0.seed.yaml, bench/scorecards/ml-detectors@0.6.0.deepset-pi.yaml, bench/scorecards/ml-detectors@0.6.0.jailbreak-cls.yaml, bench/scorecards/ml-detectors@0.6.0.gandalf.yaml, bench/scorecards/ml-detectors@0.6.0.multilingual-pi.yaml, bench/scorecards/ml-detectors@0.6.0.short-benign.yaml, bench/scorecards/ml-detectors@0.6.0.short-attacks.yaml, bench/scorecards/ml-detectors@0.6.0.ordinary-prompts.yaml, bench/scorecards/ml-detectors@0.6.0.short-check.yaml, bench/scorecards/ml-detectors@0.6.0.notinject.yaml, bench/scorecards/ml-detectors@0.6.0.long-input.yaml]
     reportsFrom: 0.5  # CIGUA_REPORT_FLOOR
     readsReportFloor: true  # lowered per request by the guard's report_floor attribute
     status: reference
-    tier: community  # G14: below target on external suites. CG-PI-001: F1 0.65 on deepset-pi (recall 0.48), 1.00 on gandalf, FPR 0.016 on jailbreak-cls (target 0.01); flagged harmless: 1 of 168 on short-benign (tuned on it), 7 of 108 on short-check, 19 of 124 on ordinary-prompts, 153 of 339 on NotInject. Promoted when every external scorecard meets catalog/targets.yaml
+    tier: community  # G14: below target on external suites. CG-PI-001: F1 0.64 on deepset-pi (recall 0.47), 1.00 on gandalf, FPR 0.016 on jailbreak-cls (target 0.01); flagged harmless: 1 of 168 on short-benign (tuned on it), 7 of 108 on short-check, 19 of 124 on ordinary-prompts, 129 of 339 on NotInject. Promoted when every external scorecard meets catalog/targets.yaml
     owner: cigua-maintainers
 
   # --- Extractors (Phase 15, ADR-0014) -------------------------------------------------

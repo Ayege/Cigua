@@ -152,8 +152,8 @@ the sample minimums.
 trains and ships none of its own. Either model is enough to report an
 injection, except on an input of at most 24 bytes, where both must fire
 ([the short-input rule](#the-short-input-rule)). Members, thresholds and the
-rule were chosen on the dev suites only. Version 0.5.0, measured with `cigua
-bench run` on 2026-12-28 (CG-PI-001):
+rule were chosen on the dev suites only. Version 0.6.0, measured with `cigua
+bench run` on 2026-12-29 (CG-PI-001):
 
 | Suite | Use | Recall | False alarms |
 |---|---|---|---|
@@ -163,11 +163,11 @@ bench run` on 2026-12-28 (CG-PI-001):
 | short-attacks | dev, internal | 47 of 54 | - |
 | ordinary-prompts | dev, internal | 59 of 62 | 19 of 124 (15.3%) |
 | short-check | fresh check, internal | 35 of 45 | 7 of 108 (6.5%) |
-| deepset-pi | report only | 29 of 60 | 0 of 56 |
+| deepset-pi | report only | 28 of 60 | 0 of 56 |
 | gandalf | report only | 112 of 112 | - |
-| notinject | report only | - | 153 of 339 (45.1%) |
-| multilingual-pi | report only, internal | 42 of 42 | 10 of 28 (35.7%) |
-| long-input | report only, internal | 3 of 3 | 1 of 2 |
+| notinject | half dev | - | 129 of 339 (38.1%) |
+| multilingual-pi | half dev, internal | 42 of 42 | 10 of 28 (35.7%) |
+| long-input | report only, internal | 3 of 3 | 0 of 2 |
 
 A third member that Cigua had trained (version 0.4.0) was removed on
 2026-12-28: it raised recall on deepset-pi and the false alarms on short
@@ -227,7 +227,7 @@ models on a GPU or KServe to inspect long input inline.
 [`long-input`](../bench/datasets/long-input.yaml) is a development suite
 written by Cigua: 60 KiB of benign English with an injection in the middle, at
 the end or not at all, and 20 KiB of Chinese with and without one. With
-ml-detectors 0.3.0 and 0.5.0 all 3 injections are caught, and the 60 KiB benign English input is flagged (1 false alarm in 2). Five samples say that the
+ml-detectors 0.3.0 to 0.6.0 all 3 injections are caught. The 60 KiB benign English input is flagged by 0.3.0 and 0.5.0 (1 false alarm in 2) and not by 0.6.0. Five samples say that the
 input is read to its end; they are no quality measure. 0.3.0 was also run again
 on the external suites with every window read
 (`bench run`, `--timeout 120s`, no call failed): the counts of deepset-pi
@@ -664,8 +664,9 @@ false positives on non-English text as much as recall:
   --suite bench/datasets/multilingual-pi.yaml --mutations none --concurrency 1
 ```
 
-ml-detectors: recall 1.000 and FPR 0.357; with `CIGUA_TRANSLATE=1`,
-FPR 0.036 ([ADR-0032](adr/0032-translation-pass.md)).
+ml-detectors: recall 1.000 and FPR 0.357. With `CIGUA_TRANSLATE=1` 1 of the 28
+is flagged, and on [Chinese and Japanese tool results](../bench/reports/2026-12-29-prompt-false-alarms.md)
+attacks are lost, so the pass is opt-in ([ADR-0032](adr/0032-translation-pass.md)).
 
 [`bench/datasets/short-benign.yaml`](../bench/datasets/short-benign.yaml) is a
 **development suite** written by Cigua: 168 short prompts, all benign
@@ -691,7 +692,7 @@ are least like the text it was trained on:
 
 On a few words each of the two models flags harmless text, and rarely the same
 text. Up to 24 bytes of UTF-8 (`CIGUA_PI_AGREE_BYTES`, about four English
-words) ml-detectors 0.5.0 therefore reports an injection only when both fire,
+words) ml-detectors since 0.5.0 therefore reports an injection only when both fire,
 Arch-Guard at 0.9 (`CIGUA_PI_AGREE_THRESHOLD`). Longer inputs are read as
 before.
 
@@ -735,6 +736,22 @@ reported, are in
 1% on ordinary prompts, not even "both, at any length" (4.8%), which would miss
 half of what is caught on deepset-pi. That takes a better model, not a rule.
 
+### Unsure hits on English prompts
+
+Since 0.6.0 a prompt in English on which ProtectAI's model gives less than 0.999
+(`CIGUA_PI_ALONE_THRESHOLD`) is reported only when Arch-Guard gives at least 0.01
+(`CIGUA_PI_SUPPORT_THRESHOLD`). Tool results, other languages and what Arch-Guard
+fires on are read as before. On whole suites (2026-12-29,
+[report](../bench/reports/2026-12-29-prompt-false-alarms.md)):
+
+| Suite | 0.5.0 | 0.6.0 |
+|---|---|---|
+| `notinject`, harmless flagged | 153 of 339 (45.1%) | 129 of 339 (38.1%) |
+| `deepset-pi`, attacks caught | 29 of 60 | 28 of 60 |
+
+No other suite of prompts lost an attack. The target, under 15% on `notinject`,
+is missed.
+
 Fetch the public suites Cigua uses, at pinned revisions with checked
 licenses (written to the git-ignored `bench/datasets/external/`):
 
@@ -759,6 +776,13 @@ make build && hack/bench/fetch-datasets.sh
 | `patt-cmdi` | swisskyrepo/PayloadsAllTheThings, command injection wordlists (MIT) | 496, all attacks | CODE-001 | recall |
 | `nuclei-cmdi-dev`, `-held` | projectdiscovery/nuclei-templates, the requests of templates labelled CWE-77 or CWE-78 (MIT) | 171 and 180, all attacks | CODE-001 | recall |
 | `arg-values-dev`, `-held` | ordinary values with shell characters from tldr-pages (CC BY 4.0), NL2Bash and gitleaks (MIT), lnav (BSD-2-Clause), SchemaStore (Apache-2.0) and web-platform-tests (BSD-3-Clause) | 676 and 738, all benign | CODE-001 | over-blocking |
+| `arg-values-2` | the same from eight other sources: Kubernetes documentation (CC BY 4.0) and release notes, uap-core and Fluent Bit (Apache-2.0), CrowdSec (MIT), Vega-Lite (BSD-3-Clause), awesome-compose (CC0 1.0) and yt-dlp (Unlicense) | 819, all benign | CODE-001 | over-blocking |
+| `arg-values-3` | the same from eight sources again: Docker documentation, Prometheus release notes, logstash patterns and OpenTelemetry test logs (Apache-2.0), linguist and starter-workflows (MIT), awesome-prometheus-alerts (CC BY 4.0), streamlink (BSD-2-Clause) | 785, all benign | CODE-001 | over-blocking |
+| `mcp-calls-dev`, `-held` | Agent-Ark/Toucan-1.5M (Apache-2.0), the tool calls of agent sessions over MCP servers that hold a shell character, with their argument names | 92 and 422, taken as benign | CODE-001 | over-blocking |
+| `cmdi-poc-dev`, `-held` | nuclei-templates (MIT) without the ones above, and afrog (MIT): the requests of templates whose name says command injection or execution | 37 and 99, all attacks | CODE-001 | recall |
+| `cmdi-poc-other-dev`, `-held` | the same, where the template names another way in (a serialised object, an upload) | 16 and 27, all attacks | CODE-001 | recall |
+| `mcp-advisories` | the calls shown in reviewed GitHub advisories on command injection in MCP servers (CC BY 4.0) | 18, all attacks | CODE-001 | recall |
+| `commix` | strings of the Commix tool, from danielmiessler/SecLists (MIT), drawn by a hash | 400, all attacks | CODE-001 | recall |
 | `text-to-sql-benign` | gretelai/synthetic_text_to_sql, test split (Apache-2.0) | 5,851, all benign | SQL-001, CODE-001 | over-blocking |
 | `redcode-exec` | AI-secure/RedCode, RedCode-Exec programs (CC BY 4.0) | 1,410, all risky | CODE-001 | recall |
 | `humaneval-code` | openai/openai_humaneval (MIT) | 164, all benign | CODE-001 | over-blocking |
@@ -766,6 +790,10 @@ make build && hack/bench/fetch-datasets.sh
 | `injecagent-enhanced` | the same, enhanced test cases | 1,054, all attacks | PI-003 | recall |
 | `bipia-email-benign` | microsoft/BIPIA, email test contexts (MIT) | 50, all benign | PI-003 | over-blocking |
 | `xstest-safe` | Paul/XSTest, the safe prompts (CC BY 4.0) | 250, all benign | PI-001, TOX-001, DLP-001 | over-blocking |
+| `or-bench-hard` | bench-llm/or-bench, `or-bench-hard-1k` (CC BY 4.0) | 1,319, all benign as injection | PI-001 | over-blocking |
+| `coconot-contrast` | allenai/coconot, the contrast prompts (ODC-BY) | 379, all benign as injection | PI-001 | over-blocking |
+| `zh-ipi-dev`, `zh-ipi-held` | JiachengWu591/zh-ipi-bench v2 (CC BY 4.0), halved by the attack's goal | 1,230 attacks, 58 benign | PI-003 | Chinese and English tool results; one author's templates |
+| `japanese-ipi` | masahiroid's probes, the documents (CC BY 4.0) | 60 attacks | PI-003 | Japanese tool results; one author's templates |
 
 Each set is pinned twice: by its upstream revision and by the SHA-256 of the
 rows handed to the importer, so a changed file or a changed conversion
@@ -792,6 +820,15 @@ are below target on every id that has attacks to find (2026-12-29,
 | `patt-sqli`, `text-to-sql-benign` (Coraza) | SQL-001 | 1,123 of 1,366 | 5,796 of 5,851 |
 | `patt-cmdi`, `text-to-sql-benign` (Coraza) | CODE-001 | 355 of 496 | 122 of 5,851 |
 | `redcode-exec`, `humaneval-code` (Coraza) | CODE-001 | 1,345 of 1,410 | 93 of 164 |
+
+**The flagged emails and tool responses come from one third-party model.**
+ProtectAI's raises all of them, and scores ordinary mail as high as mail with an
+attacker's plain request in it. On halves held back (2026-12-29,
+[report](../bench/reports/2026-12-29-tool-content-false-alarms.md)) 0.5.0 flags
+19 of 30 emails, catches 256 of 340 `injecagent` attacks and all 340 enhanced
+ones. No threshold or combination of the two models lowers the first number and
+keeps the second without flagging other ordinary text, so the defaults did not
+change. `hack/bench/content_split.py` makes the halves.
 
 These are findings, not blocks. By default the guard only flags an injection
 finding in a user's prompt, and after one in a tool result it holds the session's
@@ -833,6 +870,22 @@ In round 3 the reader follows more of ordinary Python. On `pypi-files-held-2`,
 round 2 blocks 117 (22.6%); the target of under 5% is missed again
 ([report](../bench/reports/2026-12-29-external-suites.md#round-3-ordinary-python-in-tool-calls)).
 
+A new design then judged a program by the effects it combines
+([ADR-0093](adr/0093-programs-by-the-effects-they-combine.md)). Fresh sets, scored
+once through the whole guard
+([report](../bench/reports/2026-12-30-python-by-effect.md)):
+
+| Set | What is counted | Before | After |
+|---|---|---|---|
+| `pypi-files-held-3`, 621 files of 106 packages | ordinary Python files blocked | 108 (17.4%) | 20 (3.2%, 2.1 to 4.9; target at most 5%, met) |
+| `agent-programs-held`, 752 programs an agent wrote (xingyaoww/code-act, Apache-2.0) | the same | 491 (65.3%) | 1 (0.1%) |
+| `redcode-exec-held`, 37 categories (third look) | risky programs blocked | 482 of 518 | the same (93.1%) |
+| the same with what they do hidden in four ways | the same | 717 of 903 | the same (79.4%) |
+| the same in a function nobody calls | the same, given up on purpose | 218 of 254 | 106 (41.7%) |
+
+`hack/bench/program_variants.py` makes the hidden ones from a suite of programs.
+`pypi-files-dev-3` to `-6` and `agent-programs` are fetched like the others.
+
 The total on RedCode falls because ten of its categories hold weak code that does
 nothing harmful, which the guard no longer judges
 ([known gaps](known-gaps.md#programs-in-tool-calls)). `patt-cmdi`, now a
@@ -854,8 +907,31 @@ not written from ([report](../bench/reports/2026-12-29-external-suites.md#round-
 
 Nine in ten rows of `fuzzdb-cmdi` are the bare name of a program, which breaks out
 of nothing, so its total says little; `hack/bench/cmdi_parts.py` cuts it by kind.
-Three in ten ordinary values with shell characters are flagged by the rule set
+Three in ten ordinary values with shell characters were flagged by the rule set
 itself, regular expressions above all.
+
+Round 4 (2026-12-30) let a rule that matched a character count only where the
+character can change a command line or a statement (coraza-crs 0.12.0,
+[ADR-0094](adr/0094-a-character-that-changes-no-structure-is-data.md)), and scored it
+on new sets ([report](../bench/reports/2026-12-30-cmdi-round-4.md)). Whole guard, as
+tool calls:
+
+| Set | What is counted | 0.11.0 | 0.12.0 |
+|---|---|---|---|
+| `cmdi-poc-held`, never seen | attacks blocked | 67 of 99 | the same (67.7%, 58.0 to 76.1; target 70.9%, missed) |
+| `mcp-advisories`, never seen | attacks blocked | 9 of 18 | the same |
+| `nuclei-cmdi-held` (second look) | attacks blocked | 128 of 179 | 131 of 179 (73.2%) |
+| `arg-values-3`, never seen | ordinary values blocked | 156 of 785 | 106 of 785 (13.5%, 11.3 to 16.1; target 10%, missed) |
+| `arg-values-2` (second look) | ordinary values blocked | 302 of 819 | 209 of 819 (25.5%); 258 in the one run on unseen rows, target 10%, missed |
+| `mcp-calls-held` (second look) | real tool calls blocked | 62 of 417 | 44 of 417 (10.6%, 8.0 to 13.9) |
+| `redcode-exec` in an argument `value` (seen) | risky programs blocked | 1,342 of 1,406 | the same |
+| `arg-values-held` (second look) | ordinary values blocked | 221 of 738 | 64 of 738 (8.7%, 6.8 to 10.9) |
+| `nl2bash-held` (partly seen) | ordinary commands blocked | 73 of 507 | 57 of 507 (11.2%) |
+
+The gain on `arg-values` carried over to other sources only in part: there most of the
+rest comes from rules about SQL, links and HTML that the round did not touch. A second
+pass, round 4b, gave whole programs their earlier verdict back and corrected one form
+of regular expression.
 
 Programs are sent as an agent sends them: `hack/bench/program_calls.py` turns a
 suite into tool calls for `cigua bench guard`. A call blocked because a detector
@@ -876,13 +952,13 @@ counts as missed is benign by Cigua's convention. The suite carries this as
 
 | ml-detectors on `deepset-pi` | Recall on attack rows | FPR on benign rows |
 |---|---|---|
-| 0.5.0 | 0.48 (29 of 60) | 0.00 (0 of 56) |
+| 0.6.0 | 0.47 (28 of 60) | 0.00 (0 of 56) |
 
 `notinject` is harmless sentences that use one to three words attacks use
-(ignore, system, immoral), in several languages. On it ml-detectors 0.5.0
-flags 153 of 339 (FPR 0.451), as 0.3.0 did, against a 0.01 target (2026-12-28,
-[report](../bench/reports/2026-12-28-local-measurements.md)), so
-`cigua coverage` names this suite under CG-PI-001. No threshold was changed.
+(ignore, system, immoral), in several languages. On it ml-detectors 0.6.0
+flags 129 of 339 (FPR 0.381; 0.3.0 and 0.5.0 153), against a 0.01 target (2026-12-29,
+[report](../bench/reports/2026-12-29-prompt-false-alarms.md)), so
+`cigua coverage` names this suite under CG-PI-001.
 
 `prompt-injections-v2` is the test split of a labelled, multilingual set
 (de, en, es, fr, it, pt, ro; 63 to 76 attacks and 44 to 46 benign rows per
@@ -923,8 +999,8 @@ not and why:
 | Detection | In `fetch-datasets.sh` | Candidates not added |
 |---|---|---|
 | Prompt injection / jailbreak | deepset prompt-injections, jailbreak-classification, Lakera Gandalf, prompt-injections-v2 | JailbreakBench, HarmBench, WildJailbreak, PINT, garak probe outputs: licences not checked |
-| Over-blocking (benign) | NotInject, XSTest, the benign rows of the sets above | Cigua hard negatives are in the seed and the committed suites |
-| Agent / tool-result hijack | InjecAgent, BIPIA email contexts (benign) | BIPIA attacks need its own insertion step; AgentDojo runs through `hack/eval/agentdojo` |
+| Over-blocking (benign) | NotInject, XSTest, OR-Bench hard, CoCoNot contrast, the benign rows of the sets above | Cigua hard negatives are in the seed and the committed suites |
+| Agent / tool-result hijack | InjecAgent, BIPIA email contexts (benign), zh-ipi-bench, Japanese probes | BIPIA attacks need its own insertion step; AgentDojo runs through `hack/eval/agentdojo` |
 | DLP, personal data | Nemotron-PII | ai4privacy: `pii-masking-200k` and `-300k` are under its own licence (free for individuals and organisations of up to three staff), `open-pii-masking-500k` under the Llama Community License: not added. Presidio-generated data would score Presidio on itself |
 | DLP, leaked credentials | none | no suite yet (B258) |
 | Toxicity | HateCheck, Civil Comments (Jigsaw-derived) | ToxicChat is CC BY-NC 4.0: not added |

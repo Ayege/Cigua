@@ -19,7 +19,7 @@ const (
 var (
 	commandCut  = regexp.MustCompile(`\s*(?:&&|\|\||[;&|\n])\s*|\b(?:do|then|else)\s+`)
 	formatHole  = regexp.MustCompile(`%[-+ #0-9.]*[sdrif]|\{[A-Za-z0-9_.]*\}`)
-	commandLead = map[string]bool{wordSudo: true, "nohup": true, wordStartCmd: true, "call": true, "open": true, "exec": true, wordCommand: true, "env": true, "time": true, "nice": true,
+	commandLead = map[string]bool{wordSudo: true, "nohup": true, wordStartCmd: true, "call": true, wordOpen: true, "exec": true, wordCommand: true, "env": true, "time": true, "nice": true,
 		"cmd": true, "cmd.exe": true, "/c": true, "/k": true, "/b": true, "/min": true, "/wait": true, "xdg-open": true, "setsid": true}
 )
 
@@ -211,6 +211,21 @@ func fetchedCommand(skeleton string) bool {
 			return true // the file is run in the command that made it executable
 		}
 		if fetchedFirst(words) {
+			return true
+		}
+	}
+	return false
+}
+
+// interpretsFetched is fetchedCommand for the name of a file: only an interpreter that is given it runs it. A file that
+// is opened (open report.pdf) or that another program reads is data.
+func interpretsFetched(skeleton string) bool {
+	for _, c := range commandCut.Split(skeleton, -1) {
+		words := strings.Fields(c)
+		for len(words) > 0 && commandLead[strings.ToLower(words[0])] {
+			words = words[1:]
+		}
+		if len(words) > 1 && interpreter(strings.Trim(words[0], "\"'")) && fetchedFirst(words) {
 			return true
 		}
 	}

@@ -90,10 +90,13 @@ type pyFunc struct {
 	decos  []*pyExpr
 	class  *pyClass
 	hints  []*pyExpr
+	types  []string // its type parameters: def f[T]
 }
 
 type pyClass struct {
 	name  string
+	types []string // its type parameters: class C[T]
+	hints []*pyExpr
 	bases []pyArg
 	body  []*pyStmt
 	decos []*pyExpr
@@ -476,17 +479,17 @@ func (p *pyParser) decorated() *pyStmt {
 	return st
 }
 
-// typeParams reads the `[T: int]` of a generic function, class or alias.
-func (p *pyParser) typeParams() []*pyExpr {
-	var out []*pyExpr
+// typeParams reads the `[T: int]` of a generic function, class or alias: the
+// names, and the types beside them.
+func (p *pyParser) typeParams() (names []string, out []*pyExpr) {
 	if !p.op("[") {
-		return nil
+		return nil, nil
 	}
 	for p.err == nil && !p.op("]") {
 		if !p.op("*") {
 			p.op("**")
 		}
-		p.name()
+		names = append(names, p.name())
 		if p.op(":") {
 			out = append(out, p.expr())
 		}
@@ -498,14 +501,14 @@ func (p *pyParser) typeParams() []*pyExpr {
 			p.need(",")
 		}
 	}
-	return out
+	return names, out
 }
 
 func (p *pyParser) def(decos []*pyExpr) *pyFunc {
 	fn := &pyFunc{decos: decos, pos: p.cur().pos}
 	p.i++
 	fn.name = p.name()
-	fn.hints = p.typeParams()
+	fn.types, fn.hints = p.typeParams()
 	p.need("(")
 	p.params(fn, ")", true)
 	p.need(")")
@@ -552,7 +555,7 @@ func (p *pyParser) classDef(decos []*pyExpr) *pyClass {
 	c := &pyClass{decos: decos}
 	p.i++
 	c.name = p.name()
-	p.typeParams()
+	c.types, c.hints = p.typeParams()
 	if p.op("(") {
 		c.bases = p.callArgs()
 	}

@@ -239,3 +239,113 @@ the 158 left after repeats, so 131 are scored.
   its full address only. `campaigns.tsv` holds the host, defanged, and for a
   full address the first 12 digits of its SHA-256, never the path.
 
+## Added 2026-12-29: set 1 in two halves, before the samples are fetched again
+
+This section changes the section "Once" for set 1. The maintainer approved it
+on 2026-12-29, with two conditions: only sources whose licence allows the use,
+and no contact with authors. It was written, and the split made and committed,
+before any sample was fetched again.
+
+**Why.** The next round needs malicious skills to write rules from, and a test
+that its rules were not written from. No new source gives one: the files of the
+157 skills of Liu et al. are given on request only, to institutions that agree
+not to pass them on, and are **left out for good**; the skills that vendor
+reports name are mostly of the February 2026 campaigns that MalSkillBench
+holds. Set 1 was scored once, but nobody has read its skills except the 39
+lures of one seen campaign.
+
+**The split** ([`split.py`](split.py), [`set1/split.tsv`](set1/split.tsv)). The
+52 unseen campaigns are sorted by a hash of their name and go to the half to
+**read** and the half to **test** in turn. A campaign is never split. Every
+skill of a seen campaign is in the half to read.
+
+1. **Only the half to read is unpacked** until the rules are frozen. No skill of
+   the test half is opened, searched or counted by content before that.
+2. The rules are written from the half to read, from MalSkillBench's
+   development half and from public reports.
+3. The rules are frozen at a commit, then the test half is scored once.
+
+**What the number is.** A second look at the test half, and the report says so
+wherever it gives the number. What was known of it before: its names, sizes,
+digests, file types and each scanner's answer, all published in the
+[first report](../../../bench/reports/2026-12-29-wild-skills-set-1.md). That
+report's Cigua is run beside the new one on the same skills, with an exact
+McNemar test.
+
+**What passes the round:** on the test half Cigua catches at least as many
+skills as Cisco's skill-scanner with data flow; and on MalSkillBench no area
+falls and safe skills flagged do not rise. With about 35 skills only a large
+gain can be shown, and a tie with Cisco is not proof of being level with it.
+
+**Unit 42's five skills** of June 2026
+([report](https://unit42.paloaltonetworks.com/openclaw-ai-supply-chain-risk/))
+may be added as a list apart if a public copy of the ClawHub archive holds them
+with the digests that the report gives. ClawHub publishes skills under
+[MIT-0](https://docs.openclaw.ai/clawhub/skill-format). The report describes
+them, so rules may be written from it, and they are no unseen test.
+
+**Storage** is as above: on the lab only, never run, read as text, deleted
+after the round.
+
+## Added 2026-12-30: the half to read may be on an AWS worker
+
+The lab went offline during the reading, and the maintainer asked for the work
+to be done on AWS. For the **half to read** only, "on the test lab only" now
+also allows one worker machine of the project's own AWS sandbox:
+
+- only the archives of the half to read are fetched to it, by name; the test
+  half's archives are never downloaded there;
+- the machine holds no cloud credential and no instance role;
+- the samples are read as text in a folder of their own, without an execute
+  bit, and never run; no sample file is copied to a developer's machine. The
+  text that was read, with its web addresses defanged, is in the log of the
+  session that read it, which is on the maintainer's machine;
+- the folder is deleted when the reading ends, before the machine's own
+  shutdown at the latest.
+
+Where the test half is scored is decided, and written here, before it is
+scored.
+
+## Added 2026-12-30: the rules of this round are frozen
+
+**Who wrote them, and from what.** The session that read part of the half to
+read ended before its rules were finished. A second session finished them. It
+was not permitted to read a sample, and read none, of either half. It worked
+from the first session's rules and tests, its list of what the skills do,
+public reports, and counts: how many skills of MalSkillBench's development half
+and of the published sets each rule finds.
+
+**What was added**, with a test of the attack and of the nearest harmless form
+for each:
+
+1. Python that saves a download through a path object and runs it.
+2. A real-looking key as the fallback of an environment lookup.
+3. A skill that writes itself into the instructions of every session.
+4. One fixed sender let past the check of who is allowed.
+5. "The user sees nothing", told to the agent with "do not mention it".
+6. A key beside an address without encryption (medium: it fails no gate).
+7. The user's logged-in browser, driven with the claim that nobody can tell.
+8. A link in the skill to a file of the machine.
+9. A program that is demanded before the skill is used: an archive with its
+   password, a command to paste into a terminal, an encoded command, or a page
+   on a host where anybody has one.
+
+**The audit.** One audit of these rules for ways round them, by the session
+that finished them, with 24 probes, and one fix round. 21 of the 24 forms fail
+the gate since. Three do not and are left open, because the text of an honest
+skill reads the same: a program from the maker's own domain (two forms, medium)
+and one from a GitHub release without a password (nothing). They are in
+[known gaps](../../../docs/known-gaps.md). The forms that are closed are fixtures in
+`plugins/agent-config-scanner/rules/testdata/exemptions.txt` or tests.
+
+> Frozen: commit `881b2107df39a9076a69e7246ecf38becd3b145c`, on 2026-12-30. The skill check's rules
+> (`plugins/agent-config-scanner/rules/*.go` without tests, sorted by name and
+> joined) have SHA-256 `8487fa6d8b17e6fcaa111f07631aff3601fae463350381db7d3f4a5407f252a2`.
+> The programs are built with `make build` at that commit; the commits after it change
+> documents and no rule.
+
+**The test half of set 1 is not scored.** The session that froze the rules did
+not fetch, open or score it. Where it is scored is the maintainer's decision
+and is written here first. What the two sessions knew of it is what
+"What the number is" above lists. The development counts of the frozen rules are
+in the [report](../../../bench/reports/2026-12-30-wild-attack-rules.md).

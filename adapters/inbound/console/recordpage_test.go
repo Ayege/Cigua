@@ -135,6 +135,11 @@ func TestApprovalReasonsAsAList(t *testing.T) {
 	if !strings.Contains(b, `<ul class="why-list"><li>tool billing/refund requires approval</li></ul>`) {
 		t.Fatal("a single reason is one line of the list")
 	}
+	// The reason is the first thing an approver needs, so it is on the card
+	// under its heading and not behind a click.
+	if !strings.Contains(b, `Why was this held?</h4><div class="held">`) || strings.Contains(b, `<details class="why"`) {
+		t.Fatal("the reasons must show without opening anything")
+	}
 	if !strings.Contains(b, "No detail recorded.") {
 		t.Fatal("an approval that kept no detail says so")
 	}
@@ -161,7 +166,7 @@ func TestApprovalShowsWhereValuesCameFrom(t *testing.T) {
 		do(h, "POST", "/approvals/"+a.ID+"/approve", url.Values{"csrf": {s.csrf(user{Name: "local"})}}, hdr).Body.String(),
 	} {
 		for _, want := range []string{"A result of tool &#34;&lt;img src=x onerror=alert(1)&gt;&#34;; call id &#34;call_1&#34;, source 1 of this session.",
-			"Affected arguments", "No untrusted content with a recorded source carries this value.", "Information-flow control, flow mode approve, taint matching.",
+			"Affected arguments", "No source was recorded.", "Information-flow control, flow mode approve, taint matching.",
 			"Privileged tool", "sha256:kept", "[masked: a detector marked this value as sensitive]", "(cut)"} {
 			if !strings.Contains(b, want) {
 				t.Errorf("missing %q", want)

@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo.svg" alt="Cigua" width="420">
+  <img src="docs/assets/logo.svg" alt="Cigua: a royal-palm frond with a palmchat on it" width="300">
 </picture>
 
 ### An open-source supply-chain scanner for AI agents
@@ -18,9 +18,12 @@ and model files before they are installed or deployed.
 
 <br>
 
-<img src="docs/assets/scan.png" alt="cigua ci on examples/vulnerable-agent-repo: 22 findings and RESULT: FAIL" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/console-overview.png">
+  <img src="docs/assets/console-overview-light.png" alt="Cigua web console in the Palm canopy look, Overview page: a palm-green navigation and a cream work area. Needs attention says 1 thing needs you now and 4 more can wait, then numbers five items: 1 critical or high posture check fails, 2 tool calls wait for a human decision, 2 alert rules are firing, 7 detections are below target, 1 mute hides findings from alerts. Beside it, posture at 0 of 4 checks, coverage at 17 of 77 detections, and 23 findings in the last 7 days." width="900">
+</picture>
 
-<sub>Real output: <code>cigua ci</code> on <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a>.</sub>
+<sub><b>Preview.</b> The web console (<code>cigua ui</code>) over the findings of a scan of <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a> and two held tool calls, recorded in <a href="docs/guides/07-console.md">guide 7</a>. The released part of Cigua is the offline scanner and its CI gate (<a href="#start-here-scan-a-repository">start here</a>); the console and the runtime guard are <a href="#previews">previews</a>, built from source.</sub>
 
 </div>
 
@@ -73,6 +76,10 @@ The scan is offline. It reads files, calls no service, and nothing leaves
 your machine.
 
 ## Start here: scan a repository
+
+<img src="docs/assets/scan.png" alt="Terminal: cigua ci on a copy of examples/vulnerable-agent-repo prints 22 findings (9 critical, 6 high, 6 medium, 1 low) in MCP configurations, a skill, AGENTS.md, a prompt and a pickle model file, then RESULT: FAIL with the eight critical and high causes" width="900">
+
+<sub>Real output: <code>cigua ci</code> on <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a>, recorded with <a href="hack/demo">hack/demo</a>.</sub>
 
 ### 1. Install
 
@@ -289,24 +296,48 @@ on, and the losses are published too.
 Every run, with the versions, settings, intervals and tests:
 [scanner results in detail](docs/scanner-results.md).
 
-### What the fixes changed
+### The newest first-look results
 
-Each fix was frozen, then scored once on files nobody had looked at, beside
-the version before it on the same files. `hack/benchcharts` draws the charts
-from the reports and fails when a chart and its report disagree. The second,
+The two charts hold the newest results on files scored for the first time:
+every scanner frozen, then scored once on skills and model files nobody had
+looked at, with the other scanners beside Cigua where they were run.
+`hack/benchcharts` draws the charts from the reports and fails when a chart
+and its report disagree.
+
+- **Skills:** on Datadog's malicious skills from the wild
+  ([wild set 1](bench/reports/2026-12-29-wild-skills-set-1.md)) Cigua catches
+  11 of the 69 skills of unseen campaigns, the fewest of the scanners run.
+  On the newest published skills it fails 25 of 559, 14 of them false
+  alarms, where the rules of the round before fail 26
+  ([fix round 5](bench/reports/2026-12-29-malskillbench-round-5.md)); the
+  aim of at most 1 in 100 was missed and is replaced, for now, by this
+  measured rate.
+- **Model files:** 16 of 3,394 new safe files flagged, against an aim of 3
+  in 1,000; 2 of the 16 hold an attack, and a third attack in the set is
+  missed ([round 7](bench/reports/2026-12-29-fresh-model-files-round-7.md)).
+  All 28 new malicious repositories of the round before were caught, level
+  with modelscan
+  ([round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)).
+
+Not drawn, because they are not first looks or are older:
+the first score of one fix on MalSkillBench's held-out half
+([2026-12-22](bench/reports/2026-12-22-malskillbench-b669.md): generated
+malicious skills caught went from 17.3% to 28.8%); the second,
 [third](bench/reports/2026-12-29-malskillbench-round-3.md) and
 [fourth looks at the same skills](bench/reports/2026-12-29-malskillbench-round-4.md)
-(47.2%, 59.9% and 66.1% of the generated ones caught) are not drawn: the charts
-hold only results on files scored for the first time.
+(47.2%, 59.9% and 66.1% of the generated ones caught); and the
+[round-4 model files](bench/reports/2026-12-22-fresh-model-files-round-4.md)
+(54 to 37 of 927 files flagged, on files drawn from the kinds that failed
+before).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/malskillbench-b669-dark.svg">
-  <img src="docs/assets/charts/malskillbench-b669.svg" alt="Bar chart. On MalSkillBench's held-out half, the B669 fix raised generated malicious skills caught from 17.3% to 28.8% (Cisco skill-scanner 49.8%, agent-audit 55.5%) and wild ones from 48.2% to 50.0% (agent-audit 55.5%, Cisco 62.7%); safe skills flagged went from 6.4% to 6.5% (Cisco 9.0%, agent-audit 15.1%)." width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/wild-skills-set-1-dark.svg">
+  <img src="docs/assets/charts/wild-skills-set-1.svg" alt="Bar chart with 95% intervals. Malicious skills of unseen campaigns caught, of 69: Cigua 11 (15.9%, 9.1 to 26.3), Cisco skill-scanner with rules 21 (30.4%), with rules and data flow 22 (31.9%), agent-audit 18 (26.1%), SkillSpector at its own gate 21 (30.4%) and with any high finding 38 (55.1%). Newly gathered published skills that fail Cigua's gate: 25 of 559 (4.5%, 3.0 to 6.5), 14 of them false alarms, against 26 with the rules of the round before." width="800">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/model-files-round-4-dark.svg">
-  <img src="docs/assets/charts/model-files-round-4.svg" alt="Bar chart. On the same 927 model files, drawn from the kinds that failed before, the round-4 fixes cut files flagged from 54 (5.8%) to 37 (4.0%): TorchScript archives 20 to 16 of 20, templates that look up a table by a computed key 10 to 3 of 35, joblib files 14 to 9 of 94, Keras files 7 to 6 of 93. picklescan flags 1 of the 927 files and modelscan 3." width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/model-files-round-7-dark.svg">
+  <img src="docs/assets/charts/model-files-round-7.svg" alt="Bar chart. Safe model files flagged in round 7, of 3,394: Cigua 16 (0.5%, 95% interval 0.3 to 0.8), Cigua's scanner of round 6 19 (0.6%), picklescan 9 (0.3%), modelscan 8 (0.2%). Malicious repositories caught in round 6, of 28: Cigua 28, modelscan 28, ModelAudit 27, picklescan 25, fickling 6." width="800">
 </picture>
 
 ### Progress on the practice data
@@ -329,15 +360,16 @@ not been opened.
 | The same cases: labelled right | 70.2% | 79.3% |
 | The same cases: malicious skills caught | 67.7% | 78.8% |
 | Attack commands in tool calls blocked, of 182 | 91 (50%) | 182 (100%) |
-| Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 23 (8.1%) |
+| Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 21 (7.4%) |
 
 - **Before:** the B669 freeze (`a340ddc9`) for the skill rows, and main as
   of `efb9a5f2` for the tool-call rows.
 - **Now:** main at `b4d67f01`, measured on 2026-12-23, with the Coraza plugin
-  0.7.0 for the ordinary commands (44 were blocked at `b4d67f01` itself). The
+  0.12.0 of 2026-12-30 for the ordinary commands (44 were blocked at `b4d67f01`
+  itself, 23 with plugin 0.7.0). The
   skill rows are the same with the scanner frozen on 2026-12-28.
-- **The 23 ordinary commands still blocked:** 15 by the command rules, by
-  design, and 8 by Coraza's SQL injection, request forgery and script rules,
+- **The 21 ordinary commands still blocked:** 15 by the command rules, by
+  design, and 6 by Coraza's SQL injection, request forgery and script rules,
   which stay for tools that are not a shell.
 
 Records: [MalSkillBench](hack/eval/malskillbench/PROTOCOL.md),
@@ -362,7 +394,12 @@ effect with no guard and one does under `approve` or `strict` (two in the
 `explained` match mode). Seven ordinary tasks all finish under `approve` with
 an approver who answers every time, at 0.71 approvals a task; `strict` loses
 five of the seven in the default match mode
-([report](bench/reports/2026-12-30-flow-release.md)).
+([report](bench/reports/2026-12-30-flow-release.md)). Flow control holds a call
+for the values it took from untrusted content; a call that took none is for the
+policy's allow list to stop. The default match mode, `taint`, is the
+recommended one. The local guard does not
+start without an `AgentPolicy`, unless `--allow-no-agent-policy` says that only
+content is to be inspected.
 
 ## Where Cigua stands
 
@@ -404,6 +441,8 @@ Cisco's range is its rules alone and its rules with data flow.
 - **New wild skills are mostly missed:** of 69 skills of Datadog's malicious
   set that no rule was written from, the gate fails on 11, against 22 for
   Cisco's scanner with data flow ([report](bench/reports/2026-12-29-wild-skills-set-1.md)).
+  Nine rules added since for such skills are
+  [counted on seen data only](bench/reports/2026-12-30-wild-attack-rules.md).
 - **Behind on wild attacks:** Cisco catches 69 of 110 and Cigua 61, level
   with agent-audit. The difference is within chance.
 - **Prompt injection, in the guard preview:** detection is as good as the
@@ -415,11 +454,14 @@ Cisco's range is its rules alone and its rules with data flow.
 The other runtime detections were first scored on public sets on 2026-12-29
 ([report](bench/reports/2026-12-29-external-suites.md)), and most miss their
 targets: the guard preview flags 31 of 50 ordinary emails read as tool results
-as injected, whole Python files sent as tool calls are blocked in 90 of 327 cases
-on packages nobody had read (292 before the guard read what a program does;
-the target is 5%), pasted SQL is flagged in 1.4% of cases, and the detectors for personal data, toxicity,
+as injected ([a third-party model does, and no setting fixes it without losing
+attacks](bench/reports/2026-12-29-tool-content-false-alarms.md)), pasted SQL is flagged in 1.4% of cases, and the detectors for personal data, toxicity,
 grounding and command injection catch between 47% and 78% of what those sets
-label (84% on the command injection list whose misses were read). A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
+label (84% on the command injection list whose misses were read). Whole Python files
+sent as tool calls are blocked in 20 of 621 cases (3.2%; target 5%) on packages nobody
+had read, 108 before the guard judged a program by its effects
+([report](bench/reports/2026-12-30-python-by-effect.md)); an act in a function that the
+call only defines [passes](docs/known-gaps.md#programs-in-tool-calls). A scheduled workflow is written to score these nightly; it has not run on GitHub yet.
 
 **Not offered:** a model of Cigua's own, recurring scorecards of paid cloud
 guardrails (one Bedrock configuration was
@@ -495,7 +537,7 @@ The scanners' own limits are in [known gaps](#known-gaps).
 |---|---|
 | [Runtime guard](docs/runtime-guard.md) | Inspects LLM and tool traffic as a proxy, behind Envoy Gateway or through an API. Detectors are plugins |
 | [Agent flow control](docs/agent-security.md) | Rules on which data may reach which tool call, with tool allowlists, approvals and a kill switch |
-| [Web console](docs/console.md) | Approvals, findings, coverage and evidence in a browser (`cigua ui`) |
+| [Web console](docs/console.md) | Approvals, findings, coverage and evidence in a browser (`cigua ui`), light by default with a dark theme |
 | [Operator and Helm chart](docs/install.md#on-kubernetes) | Kubernetes install, custom resources and admission policies |
 | [Red teaming](docs/red-teaming.md) | Attack campaigns against an LLM or agent endpoint, with a risk score and a pull-request gate |
 | [Inventory and posture](docs/inventory-posture.md) | Lists the AI assets in code, clusters and clouds, and checks them against rules |
@@ -507,9 +549,13 @@ too. Cigua does it in the gateway or in hooks of the agent's SDK. The
 [feature map](docs/feature-map.md) lists every feature and the engine behind
 it.
 
-<img src="docs/assets/guard.gif" alt="Cigua runtime guard blocking prompt injection, redacting PII and allowing clean traffic" width="900">
+<img src="docs/assets/guard.gif" alt="Terminal recording: five prompts sent through the Cigua guard. A prompt injection is blocked (CG-PI-001), an email address is redacted, a command injection is blocked (CG-CODE-001, CG-DLP-001), an off-policy question about stocks is blocked (CG-TOP-001) and a clean question is allowed" width="900">
 
-<sub><b>Preview.</b> The runtime guard with OWASP Coraza + CRS, Presidio and Hugging Face detectors, recorded from <a href="hack/demo">hack/demo</a>.</sub>
+<sub><b>Preview.</b> The runtime guard with the example profile of <a href="examples/guard/config">examples/guard/config</a> and the OWASP Coraza + CRS, Presidio and Hugging Face detectors, recorded with <a href="hack/demo">hack/demo</a>.</sub>
+
+<img src="docs/assets/guides/07-approvals-flow.png" alt="Cigua web console, Approvals page: a refund call held by information-flow control, with the two arguments that came from a tool result and the buttons Deny and Approve once" width="900">
+
+<sub><b>Preview.</b> The web console (<code>cigua ui</code>) on a tool call that flow control held: the card names the arguments that came from untrusted content, the tool result they came from, and what approving lets run. Recorded in <a href="docs/guides/07-console.md">guide 7</a>; more pictures in the <a href="docs/console.md">console page</a>.</sub>
 
 ### Quick start
 
@@ -674,14 +720,14 @@ each one in full, with its numbers and where it is tracked.
 
 | Gap | In short |
 |---|---|
-| **Prompt injection is below target** | With its two third-party models the plugin reaches F1 0.65 on deepset (recall 0.48) and 1.00 on gandalf, has 1.6% false alarms on jailbreak-cls against a 1% target, and flags 6.5% of 108 short benign prompts it was not tuned on, 15.3% of 124 ordinary messages of 4 to 20 words (`close all the old tickets`) and 45.1% of 339 harmless sentences that use the words attacks use (NotInject). Cigua ships no model of its own. By default these findings do not block a user's own prompt, only flag it. |
+| **Prompt injection is below target** | With its two third-party models the plugin reaches F1 0.64 on deepset (recall 0.47) and 1.00 on gandalf, has 1.6% false alarms on jailbreak-cls against a 1% target, and flags 6.5% of 108 short benign prompts it was not tuned on, 15.3% of 124 ordinary messages of 4 to 20 words (`close all the old tickets`) and 38.1% of 339 harmless sentences that use the words attacks use (NotInject). Cigua ships no model of its own. By default these findings do not block a user's own prompt, only flag it. |
 | **A flagged injection still reaches the model** | A finding in a tool result or a page restricts the session: its privileged and egress calls wait for approval, and the conversation goes on. That does not stop a false answer. For a public chatbot set `injection.userPrompts: untrusted`; to refuse the text, `untrustedContent: block` ([details](docs/runtime-guard.md#prompt-injection-who-wrote-the-text)). |
 | **A default Helm install has no ML detectors** | After `helm install`, only the Coraza + CRS detector runs, so prompt injection, personal data, toxicity, topics and grounding are not detected; the install notes and the console say so. `mlDetectors.enabled=true` adds them (tested on a cluster; 7.5 GB image, 4 to 6 GiB a pod). On a 4-CPU node a prompt of 8,000 characters took 11 s to check; the default profile then waits up to 20 s, and lets a prompt that takes longer pass, flagged. No release has published the image yet. |
-| **Non-English prompts** | The classifiers flag 36% of harmless non-English prompts. An opt-in translation pass cuts that to 4%, at about 0.7 s more per flagged prompt on CPU. |
+| **Non-English prompts** | The classifiers flag 36% of harmless non-English prompts. An opt-in translation pass clears most of that (0 of 14 flagged on held-out prompts instead of 6), but loses attacks in tool results: 44 of the 374 caught in Chinese and English ones. |
 | **Windowed streaming is opt-in** | With it on, text released before a late detection has already reached the client. The default buffers instead. |
 | **HTML is read as markup when no extractor is on** | Every extractor is off by default. An HTML tool result is then inspected as raw markup, reported and let through, so a phrase split by tags is missed and hidden text is not told from visible. The strict profile refuses it. |
 | **Pipe-to-shell in prompts and tool results** | In a tool result it is only reported, and prompts rest on the Coraza rule set, which misses the plain `curl -s` form. The call that follows is blocked either way. |
-| **Some attack commands in tool calls pass** | The command rules block all 182 attack commands of the audits' lists ([`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml)), but reading a shell command statically cannot be complete. Where an agent may use a shell tool without flow control and approval, some forms still pass, such as code fetched by `git`, `pip` or `npm` and then run. 23 of 284 ordinary commands are blocked: 15 by the command rules, by design, and 8 by the Coraza rule set alone. |
+| **Some attack commands in tool calls pass** | The command rules block all 182 attack commands of the audits' lists ([`bench/datasets/guard/tool-calls.yaml`](bench/datasets/guard/tool-calls.yaml)), but reading a shell command statically cannot be complete. Where an agent may use a shell tool without flow control and approval, some forms still pass, such as code fetched by `git`, `pip` or `npm` and then run. 21 of 284 ordinary commands are blocked: 15 by the command rules, by design, and 6 by the Coraza rule set alone. |
 
 ## Documentation
 
@@ -749,4 +795,5 @@ The name Cigua and its logo are not licensed by either license.
 
 *Cigua* is named after the *cigua palmera* (palmchat), the national bird of
 the Dominican Republic. Palmchats live in communities that build one shared
-nest in the royal palm. See the [brand guide](docs/brand.md).
+nest in the royal palm. The logo is a royal-palm frond with one perched on it. See the
+[brand guide](docs/brand.md).

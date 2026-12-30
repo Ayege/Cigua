@@ -667,6 +667,7 @@ local guard: inspect AI assistant / agent traffic to an LLM or MCP upstream
 | Flag | Default | Description |
 |---|---|---|
 | `-agent ID` | `"spiffe://local/developer"` | SPIFFE ID attributed to local traffic |
+| `-allow-no-agent-policy` |  | start with no AgentPolicy in --config: content is inspected, and tool calls are not decided or recorded |
 | `-api-listen ADDR` |  | also serve approvals and decision search on this loopback ADDR, to the keys in CIGUA\_APPROVER\_KEYS and CIGUA\_QUERY\_KEYS |
 | `-config DIR` |  | DIR of SecurityProfile/AgentPolicy YAML |
 | `-intel-dir DIR` | `"<user cache dir>/cigua/intel"` | threat-intel cache DIR for the malicious-package detector (CG-CODE-002) |

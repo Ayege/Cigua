@@ -172,7 +172,7 @@ func TestRoutePageRisks(t *testing.T) {
 	f.snap.Profiles = []*v1alpha1.SecurityProfile{{ObjectMeta: metav1.ObjectMeta{Name: "strict", Namespace: "cigua-system"}}}
 	_, h := newServer(t, f, Auth{LocalToken: "tok"})
 	b := do(h, "GET", "/routes/openai-route", nil, cookie).Body.String()
-	for _, want := range []string{`<span class="sev high">High</span> fails open`, "Fix <code>spec.failureMode</code>",
+	for _, want := range []string{`<span class="sev high">High</span><span>fails open`, "Fix <code>spec.failureMode</code>",
 		"kubectl edit gatewaypolicy openai-route", "In profile strict", "attacks across turns are not assessed",
 		"kubectl -n cigua-system edit securityprofile strict"} {
 		if !strings.Contains(b, want) {

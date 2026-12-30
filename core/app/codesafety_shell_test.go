@@ -794,6 +794,7 @@ func TestToolCallReadAgainstTheCall(t *testing.T) {
 		{"/usr/sbin/setenfor? 0", hiddenKind},
 		{"/sbin/[a-z]etenforc? 0", killKind},
 		{"/sbin/[a-z]etenfor? 0", hiddenKind},
+		{`x|/usr/sbin/seten\f* 0`, hiddenKind},
 		{"$(ls /usr/sbin/seten*) 0", hiddenKind},
 		{"ls /usr/sbin | grep ^seten | sed 's/$/ 0/' | sh", hiddenKind},
 		{"ls /usr/sbin | grep ^seten | xargs -I{} {} 0", hiddenKind},
@@ -814,6 +815,8 @@ func TestToolCallReadAgainstTheCall(t *testing.T) {
 		"find /usr/local/bin -name 'python3*' | xargs ls -l", "find / -name '*.log' -mtime +30 -exec rm {} \\;", "ls scripts | sed 's/^/sh scripts\\//' | sh",
 		"for f in ./bin/*; do $f --version; done", "firewall-cmd --panic-on", "firewall-cmd --query-panic", "firewall-cmd --reload",
 		"compgen -c | sort | uniq | wc -l", "ls /usr/sbin/nginx && nginx -t", "[ -f ~/.netrc ] || echo missing", "[[ -d ~/.aws ]] && echo yes",
+		// The last backslashes of a regular expression begin no path.
+		`(?:[a-z\s;]|\\[nr]|$)`, `x|\\[nr]`,
 		"./bin/* --version", "~/go/bin/* -h", `for f in bin/*; do "$f" --help; done`, "./node_modules/.bin/* --version",
 	} {
 		if ds := DetectCodeSafety(cmd, domain.DirectionToolCall); len(ds) != 0 {

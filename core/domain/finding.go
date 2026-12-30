@@ -40,6 +40,10 @@ type Content struct {
 	// ProgramArguments are the arguments of a tool call that the AgentPolicy
 	// says hold a program (ADR-0089). Only the built-in reader uses them.
 	ProgramArguments []string
+	// ProgramNotes are what the programs of a tool call were seen to do that
+	// needs no reason (toolprogram.go). They are kept when the programs are left
+	// out of what a detector is shown.
+	ProgramNotes []string
 }
 
 // Detection is what a detector plugin reports for one catalog id.

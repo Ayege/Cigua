@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	corazaconf "github.com/corazawaf/coraza-coreruleset/coraza/v3"
 	crs "github.com/corazawaf/coraza-coreruleset/crs/v4"
@@ -144,6 +145,12 @@ func inCommandArgs(mds []types.MatchData) bool {
 	return len(mds) > 0
 }
 
+// inSinkArgs reports whether a value a rule matched is one the reader of
+// shellform.go leaves alone because its tool runs it (sinkArg).
+func inSinkArgs(mds []types.MatchData) bool {
+	return slices.ContainsFunc(mds, func(md types.MatchData) bool { return sinkArg(md.Key()) })
+}
+
 // ArgumentsLimit is the most arguments (JSON leaves) one call inspects. New
 // sets it as SecArgumentsLimit, so the engine and the check in Detect use
 // one number. Coraza keeps the first SecArgumentsLimit arguments and drops
@@ -228,7 +235,7 @@ SecResponseBodyAccess Off
 // Describe lists the catalog ids this plugin implements.
 func (s *Server) Describe(context.Context, *pluginv1.DescribeRequest) (*pluginv1.PluginDescriptor, error) {
 	return &pluginv1.PluginDescriptor{
-		Name: "coraza-crs", Version: "0.11.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
+		Name: "coraza-crs", Version: "0.12.0", Kind: pluginv1.PluginKind_PLUGIN_KIND_DETECTOR,
 		DetectionIds: []string{"CG-SQL-001", "CG-CODE-001"},
 		Upstream:     "corazawaf/coraza v3 + coreruleset/coreruleset v4 (OWASP)",
 	}, nil
@@ -385,13 +392,38 @@ func (s *Server) matchedIDs(args [][2]string) (map[string]bool, error) {
 // rule that is not in the map counts as it matched.
 func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, dir pluginv1.Direction) (map[string]bool, error) {
 	out := map[string]bool{}
+	call := dir == pluginv1.Direction_DIRECTION_TOOL_CALL
+	whole := sync.OnceValue(func() map[string]bool {
+		if !call {
+			return nil
+		}
+		return programs(args)
+	})
 	for _, set := range []struct {
 		rules map[string]bool
 		rest  func(string) []string
 	}{
 		// Words around SQL are ordinary in a text and not in an argument.
-		{sqlFormRules, func(v string) []string { return sqlRest(v, dir != pluginv1.Direction_DIRECTION_TOOL_CALL) }},
-		{codeFormRules, func(v string) []string { return []string{codeRest(v)} }},
+		{sqlFormRules, func(v string) []string { return sqlRest(v, !call, whole()[v]) }},
+		{sqlDataRules, func(v string) []string {
+			if !whole()[v] {
+				v = sqlDataRest(v)
+			}
+			return []string{v}
+		}},
+		{codeFormRules, func(v string) []string {
+			rest := codeRest(v)
+			if call && !whole()[v] {
+				rest = shellRest(rest) // 932130 is in both sets
+			}
+			return []string{rest}
+		}},
+		{shellFormRules, func(v string) []string {
+			if call && !whole()[v] {
+				v = shellRest(v)
+			}
+			return []string{v}
+		}},
 	} {
 		if !slices.ContainsFunc(matched, func(mr types.MatchedRule) bool { return set.rules[fmt.Sprint(mr.Rule().ID())] }) {
 			continue
@@ -405,7 +437,9 @@ func (s *Server) secondReading(args [][2]string, matched []types.MatchedRule, di
 			return nil, err
 		}
 		for id := range set.rules {
-			out[id] = still[id]
+			if counts, read := out[id]; !read || counts {
+				out[id] = still[id]
+			}
 		}
 	}
 	return out, nil
@@ -435,13 +469,19 @@ func (s *Server) inspect(args [][2]string, dir pluginv1.Direction, text bool) (*
 	if err != nil {
 		return nil, err
 	}
+	call := dir == pluginv1.Direction_DIRECTION_TOOL_CALL
+	added := sync.OnceValue(func() bool { return adds(args, call && !text) })
+	inProgram := func(mds []types.MatchData) bool {
+		return slices.ContainsFunc(mds, func(md types.MatchData) bool {
+			return !sinkArg(md.Key()) && slices.ContainsFunc(values[strings.ToLower(md.Key())], readsAsProgram)
+		})
+	}
 	hits := map[string][]string{}
 	sqlSeen := false              // a rule matched SQL that is ordinary
 	var libinjectionKeys []string // arguments matched by CRS 942100 (libinjection)
 	for _, mr := range matched {
 		id := fmt.Sprint(mr.Rule().ID())
-		if dir == pluginv1.Direction_DIRECTION_TOOL_CALL &&
-			(toolCallSkipped[id] || commandArgSkipped[id] && inCommandArgs(mr.MatchedDatas())) {
+		if call && (toolCallSkipped[id] || commandArgSkipped[id] && inCommandArgs(mr.MatchedDatas()) || separatorRules[id] && !text && !inSinkArgs(mr.MatchedDatas()) && !added() && !inProgram(mr.MatchedDatas())) {
 			continue
 		}
 		if alone != nil && lineRules[id] && !alone[id] {
@@ -469,12 +509,7 @@ func (s *Server) inspect(args [][2]string, dir pluginv1.Direction, text bool) (*
 			DetectionId: "CG-SQL-001", Score: 0.3, Message: "OWASP CRS: SQL without injection markers",
 		})
 	}
-	if hits["CG-CODE-001"] == nil && slices.ContainsFunc(args, func(kv [2]string) bool {
-		if text || dir != pluginv1.Direction_DIRECTION_TOOL_CALL {
-			return injection(kv[1], "")
-		}
-		return injection(kv[1], kv[0])
-	}) {
+	if hits["CG-CODE-001"] == nil && added() {
 		resp.Detections = append(resp.Detections, &pluginv1.Detection{
 			DetectionId: "CG-CODE-001", Score: 0.75, Message: "the value ends a command and adds one",
 		})

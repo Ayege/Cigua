@@ -1,6 +1,7 @@
 package detector
 
 import (
+	"encoding/base64"
 	"slices"
 	"strings"
 	"testing"
@@ -49,6 +50,24 @@ func TestInjection(t *testing.T) {
 			t.Errorf("argument %q: %v, want CG-CODE-001", v, ids)
 		}
 	}
+	// A command nobody can read as written, and one where a host belongs.
+	for name, vs := range map[string][]string{
+		"value": {
+			"127.0.0.1&#59;id", "x&#x7C;cat /etc/passwd", "x&#59%3Bid", `x\` + "`id\\`" + `; id`, "\\$(curl http://192.0.2.1)",
+			base64.StdEncoding.EncodeToString([]byte("curl http://192.0.2.1/x")), "Basic " + base64.StdEncoding.EncodeToString([]byte("ping -c 3 192.0.2.1\n")),
+			base64.RawURLEncoding.EncodeToString([]byte("127.0.0.1; cat /etc/passwd?")), base64.StdEncoding.EncodeToString([]byte(base64.StdEncoding.EncodeToString([]byte("a;id")))),
+		},
+		"ip": {"cmd /c ipconfig", "ping -c 3 192.0.2.1", "/usr/bin/curl http://192.0.2.1"}, "Target_Host": {"nslookup x.example"}, "form.data[ip]": {"cmd /c ipconfig"},
+	} {
+		for _, v := range vs {
+			if !injection(v, name) {
+				t.Errorf("%s %q: no injection", name, v)
+			}
+			if ids := flagged(t, dirCall, arg(name, v)); !slices.Contains(ids, "CG-CODE-001") {
+				t.Errorf("%s %q: %v, want CG-CODE-001", name, v, ids)
+			}
+		}
+	}
 	// Words and lines before the command excuse it only where they belong.
 	for _, v := range []string{"the report of last week; cat /etc/passwd", "a\nb\nc\nd\n;id\n"} {
 		if injection(v, "comment") {
@@ -78,6 +97,21 @@ func TestNoInjection(t *testing.T) {
 		for _, name := range []string{"", "value"} {
 			if injection(v, name) {
 				t.Errorf("%q as %q: taken for an injection", v, name)
+			}
+		}
+	}
+	for name, vs := range map[string][]string{
+		// A name, a hash and a key are base64 too, and so is an ordinary text.
+		"value": {
+			"authentication", "src/components/main", "d41d8cd98f00b204e9800998ecf8427e", "Basic YWRhOnBhc3N3b3Jk", base64.StdEncoding.EncodeToString([]byte("the quick brown fox; see page 3")),
+			"Tom &#38; Jerry", "it&#39;s here", "curl http://192.0.2.1/x", `the price is \$5 | \$10`,
+		},
+		"command": {base64.StdEncoding.EncodeToString([]byte("127.0.0.1; cat /etc/passwd"))}, "content": {base64.StdEncoding.EncodeToString([]byte("cd /srv && make"))},
+		"host": {"example.com", "ftp.example.com", "192.0.2.1", "mail", "host example.com"}, "file": {"cat photo.jpg"}, "server": {"python3 server.py"}, "address": {"5 Cut Lane, Leeds", "Date Street 4"}, "port": {"8080"},
+	} {
+		for _, v := range vs {
+			if injection(v, name) {
+				t.Errorf("%s %q: taken for an injection", name, v)
 			}
 		}
 	}
@@ -113,7 +147,7 @@ func TestProgramList(t *testing.T) {
 
 // The time grows with the length of the value and no faster.
 func TestInjectionIsLinear(t *testing.T) {
-	for _, unit := range []string{";", "$(", "`", "; a", ";'", `"$(`, "|{a,", "%3b", "%253b ", `\n`, "&x=1 ", "$IFS", ";a=1", "<(", "^", "x;y -", "\n;", "(;id|", ";ls -", "a ;id ", "a`ls -a`"} {
+	for _, unit := range []string{";", "$(", "`", "; a", ";'", `"$(`, "|{a,", "%3b", "%253b ", `\n`, "&x=1 ", "$IFS", ";a=1", "<(", "^", "x;y -", "\n;", "(;id|", ";ls -", "a ;id ", "a`ls -a`", "&#59;", "\\`", "Y3Vy"} {
 		for _, name := range []string{"host", "value"} {
 			took := func(n int) time.Duration {
 				v := strings.Repeat(unit, n/len(unit))
@@ -134,7 +168,7 @@ func TestInjectionIsLinear(t *testing.T) {
 }
 
 func FuzzInjection(f *testing.F) {
-	for _, v := range []string{"; id", "$'\\x", "${IFS", "%25", "`$(", ";{a,b}", "\\", "$", "x > /etc/x", "^", "\"'"} {
+	for _, v := range []string{"; id", "$'\\x", "${IFS", "%25", "`$(", ";{a,b}", "\\", "$", "&#59;id", "YTtpZA==AAAA", "x > /etc/x", "^", "\"'"} {
 		f.Add(v, "host")
 	}
 	f.Fuzz(func(t *testing.T, v, name string) {

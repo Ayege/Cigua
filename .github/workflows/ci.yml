@@ -223,6 +223,7 @@ jobs:
       # ml-detectors with stub models: no weights, torch or Presidio needed;
       # pytest, grpcio and protobuf come from the SDK's lockfile.
       - run: uv run --project sdk/python --extra dev pytest -q plugins/ml-detectors
+      - run: uv run --no-project --with pyyaml==6.0.3 python -m unittest hack/bench/test_content_split.py
 
   console:
     name: Backstage plugin type-check

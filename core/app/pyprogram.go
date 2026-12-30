@@ -40,8 +40,9 @@ type pyReading struct {
 	harms   []string
 	unread  []string
 	acts    []string
-	runs    bool // it has a statement that is no bare value: 1 or 1 is one
-	spent   int  // of the budget (pyBudget)
+	notes   []string // what stands in no way: acts nobody calls, and what is not followed with nothing to hide
+	runs    bool     // it has a statement that is no bare value: 1 or 1 is one
+	spent   int      // of the budget (pyBudget)
 }
 
 // harmless reports a program the reader followed to its end and found nothing
@@ -52,7 +53,7 @@ func (p pyReading) harmless() bool {
 
 // pyBudget is the work the reader may spend on a program of n bytes: each
 // expression, statement and joined value costs one.
-func pyBudget(n int) int { return 1<<19 + 48*n }
+func pyBudget(n int) int { return 1<<18 + 24*n }
 
 const (
 	maxPyDepth = 400 // calls and expressions inside one another
@@ -61,12 +62,20 @@ const (
 
 type pyRun struct {
 	left       int
+	aside      int // what is left for functions nothing calls
 	depth      int
 	maybe      int // above 0 where the program may not come by
 	code       int
 	harms      map[string]bool
 	unread     map[string]bool
 	acts       map[string]bool
+	notes      map[string]bool     // what counts for nothing by itself
+	veiled     map[string]bool     // what was not followed, until settleVeiled
+	givens     map[string]pyTaint  // givenOf
+	cut        bool                // the reader stopped before the end
+	dormant    bool                // reading what nothing in the program calls
+	given      map[*pyClosure]bool // the functions a call that is reached gave to others
+	alive      map[*pyClass]bool   // the classes there are objects of; true where others call their methods
 	globals    *pyScope
 	fields     map[string]pyVal        // every value an attribute of this name was given
 	methods    map[string][]*pyClosure // the methods of the program's classes, by name
@@ -119,9 +128,18 @@ type pyLoop struct {
 func readPython(src string) pyReading {
 	body, err := pyParse(src)
 	if err != nil {
-		return pyReading{refused: err.Error()}
+		// What runs a program takes the space around it away, and Python takes
+		// none with space before its first line.
+		plain, again := pyUnindent(src)
+		if !again {
+			return pyReading{refused: err.Error()}
+		}
+		src = plain
+		if body, err = pyParse(src); err != nil {
+			return pyReading{refused: err.Error()}
+		}
 	}
-	r := &pyRun{left: pyBudget(len(src)), harms: map[string]bool{}, unread: map[string]bool{}, acts: map[string]bool{}, fields: map[string]pyVal{},
+	r := &pyRun{left: pyBudget(len(src)), aside: pyBudget(len(src)) / 4, harms: map[string]bool{}, unread: map[string]bool{}, acts: map[string]bool{}, notes: map[string]bool{}, veiled: map[string]bool{}, givens: map[string]pyTaint{}, fields: map[string]pyVal{},
 		methods: map[string][]*pyClosure{}, props: map[*pyFunc]bool{}, bases: map[*pyClass]pyVal{}, modules: map[string]bool{},
 		files: map[string]pyVal{}, ran: map[string]bool{}, told: map[string]pyVal{}, toldAs: map[string]string{}, handedOn: map[string]bool{}, calling: map[string]bool{}, plainCalls: map[string]bool{}, gave: map[*pyFunc]pyVal{}, partly: map[*pyFunc]pyVal{}, globals: &pyScope{hist: map[string]pyVal{}},
 		argv: pyArgvBox(), options: &pyBox{keys: map[string]pyVal{}, any: pyUnknown(yOutside), kept: true}}
@@ -133,29 +151,19 @@ func readPython(src string) pyReading {
 		r.memo, r.active, r.nest, r.seen = map[string]pyVal{}, map[string]bool{}, map[*pyFunc]int{}, map[*pyFunc]int{}
 		r.closures, r.within, r.loops, r.escaped, r.prints, r.handed, r.ran = nil, nil, nil, nil, nil, pyVal{}, map[string]bool{}
 		r.sites = map[*pyExpr]*pySite{}
+		r.given, r.alive = map[*pyClosure]bool{}, map[*pyClass]bool{}
 		r.globals.vars, r.owed, r.reads = map[string]pyVal{}, map[*pyFunc]*pyOwed{}, map[*pyFunc]int{}
 		r.block(body, r.globals)
 		then := r.revisions()
 		// The functions, whoever calls them.
-		r.alone = true
-		for i := 0; i < len(r.closures) && r.left > 0; i++ {
-			r.callFunc(r.closures[i], pyCall{unknown: true}, nil)
-		}
-		r.alone = false
-		// What unknown code was given by one call it may give to a function it
-		// was given by another.
-		if !r.handed.empty() {
-			for _, f := range r.escaped {
-				r.callFunc(f, pyCall{more: r.handed.join(pyUnknown(yOutside))}, nil)
-			}
-		}
-		r.payOff()
+		r.everyone()
 		r.late = r.grownSince(then)
 	}
 	if r.left <= 0 {
-		r.unread["too much to follow"] = true
+		r.ends(pyTooMuch)
 	}
-	return pyReading{spent: pyBudget(len(src)) - r.left, runs: pyRuns(body), harms: pySorted(r.harms), unread: pySorted(r.unread), acts: pySorted(r.acts)}
+	r.settleVeiled(src)
+	return pyReading{spent: pyBudget(len(src)) - r.left, runs: pyRuns(body), harms: pySorted(r.harms), unread: pySorted(r.unread), acts: pySorted(r.acts), notes: pySorted(r.notes)}
 }
 
 // revisions says how far the containers of the program have changed.
@@ -199,12 +207,6 @@ func (r *pyRun) charge(v pyVal) {
 		r.spend(n)
 	}
 }
-
-func (r *pyRun) harm(kind string) { r.harms[kind] = true }
-
-func (r *pyRun) lose(why string) { r.unread[why] = true }
-
-func (r *pyRun) act(what string) { r.acts[what] = true }
 
 func (r *pyRun) block(body []*pyStmt, sc *pyScope) {
 	for _, st := range body {
@@ -259,7 +261,13 @@ func (r *pyRun) stmt(st *pyStmt, sc *pyScope) {
 	case sWhile:
 		cond := r.eval(st.value, sc)
 		loop := &pyLoop{endless: st.value.op == xConst && st.value.s == "True" || cond.num && !cond.unk && len(cond.texts) == 1 && cond.texts[0] != "0"}
-		r.loop(loop, func() { r.block(st.body, sc) })
+		r.loop(loop, func() {
+			r.block(st.body, sc)
+			if loop.endless && st.value.op == xName && sets(st.body, st.value.s) {
+				again := r.eval(st.value, sc)
+				loop.endless = again.num && !again.unk && !slices.Contains(again.texts, "0")
+			}
+		})
 		r.perhaps(st.other, sc)
 	case sFor:
 		r.forLoop(st, sc)
@@ -352,6 +360,14 @@ func (r *pyRun) stmt(st *pyStmt, sc *pyScope) {
 			r.loops[n-1].leaves = true
 		}
 	}
+}
+
+// sets reports statements that give name a value other than by counting up.
+func sets(body []*pyStmt, name string) bool {
+	return slices.ContainsFunc(body, func(st *pyStmt) bool {
+		return (st.kind == sAssign || st.kind == sAug && st.s != "+") && slices.ContainsFunc(st.list, func(e *pyExpr) bool { return e.op == xName && e.s == name }) ||
+			sets(st.body, name) || sets(st.other, name)
+	})
 }
 
 func (r *pyRun) leaveLoops() {
@@ -495,7 +511,10 @@ func (r *pyRun) assign(t *pyExpr, v pyVal, sc *pyScope) {
 			r.reclassed = true
 		}
 		if pyInnerNames[t.s] && t.s != "__dict__" && t.s != "__spec__" && t.s != "__loader__" {
-			r.lose(pyInternals)
+			r.veil(pyInternals)
+		}
+		if r.others(base) {
+			r.goesOut(v) // sys.excepthook = f
 		}
 		r.field(t.s, v)
 		r.puts(base, t.s, v)
@@ -687,7 +706,7 @@ func (r *pyRun) importFrom(st *pyStmt, sc *pyScope) {
 func (r *pyRun) attrOf(ref, name string) pyVal {
 	if r.modules[ref] {
 		// Modules import others, and hand them on: logging.os is os.
-		if m := pyModule(strings.TrimLeft(name, "_")); pyHandedOn[m] && m != ref && ref != "copyreg" { // socket.socket is a class
+		if m := pyModule(strings.TrimLeft(name, "_")); pyHandedOn[m] && m != ref && ref != "copyreg" && name != "commands" { // socket.socket is a class
 			r.addModule(m)
 			return pyRef(m)
 		}
@@ -809,10 +828,29 @@ func nowhere(v pyVal) bool {
 	return slices.ContainsFunc(v.refs, func(s string) bool { return strings.HasPrefix(s, pyNowhere) })
 }
 
-// nobodys is a use of such a thing that may do anything.
-func (r *pyRun) nobodys() {
-	if r.last {
-		r.lose("a name the program does not define")
+// nobodys is a call of such a thing: most often a tool of the agent. What it
+// is given says whether it needs a reason: a text for a name that runs
+// commands, a place of the system, a fixed place to delete.
+func (r *pyRun) nobodys(name string, a pyCall) {
+	if !r.last {
+		return
+	}
+	r.veil("a name the program does not define")
+	switch {
+	case pyMayRun[name] && name != "execute" && a.spoken():
+		r.lose("a command for a name the program does not define")
+	case strings.HasPrefix(name, "rm") || strings.HasPrefix(name, "del") || strings.HasPrefix(name, "remove") || strings.HasPrefix(name, "unlink"):
+		r.deletes(a.arg(0), false)
+	}
+	r.reaches(name, a)
+}
+
+// nobodysText is a text that such a thing is given by an operator or as a key:
+// sh | "reboot" runs it, a table looks it up.
+func (r *pyRun) nobodysText(op string, texts []string) {
+	if r.last && (op == "|" || op == ">>" || op == "<<" || op == "@" ||
+		slices.ContainsFunc(texts, func(s string) bool { return strings.Contains(s, "import ") || pyNamesPower(s) || harmfulCommand(s) })) {
+		r.lose("a text for a name the program does not define")
 	}
 }
 
@@ -824,9 +862,22 @@ func (r *pyRun) hint(e *pyExpr, sc *pyScope) {
 	}
 }
 
+// pyTypeVars are the type parameters of a function or a class.
+func pyTypeVars(names []string) map[string]pyVal {
+	out := map[string]pyVal{}
+	for _, n := range names {
+		out[n] = pyRef("typing.TypeVar()")
+	}
+	return out
+}
+
 func (r *pyRun) define(fn *pyFunc, sc *pyScope) {
+	named := sc
+	if len(fn.types) > 0 {
+		named = &pyScope{up: sc, vars: pyTypeVars(fn.types)}
+	}
 	for _, h := range fn.hints {
-		r.hint(h, sc)
+		r.hint(h, named)
 	}
 	for i := range fn.params {
 		if d := fn.params[i].def; d != nil {
@@ -843,12 +894,12 @@ func (r *pyRun) define(fn *pyFunc, sc *pyScope) {
 		if d.has("builtins.property") || d.has("functools.cached_property") || len(d.bound) > 0 {
 			r.props[fn] = true
 		}
-		if len(d.fns)+len(d.classes) > 0 || d.powerful() || d.has(pyAnyName) {
-			v = v.join(r.invoke(d, pyCall{pos: []pyVal{v}}, sc))
+		if len(d.fns)+len(d.classes) > 0 || d.powerful() || d.has(pyAnyName) || runsNow(d) {
+			v = v.join(r.decorated(d, v, sc))
 		} else if slices.ContainsFunc(d.refs, func(s string) bool { return strings.HasPrefix(s, "functools.singledispatch") }) {
 			v = v.join(r.invoke(d, pyCall{pos: []pyVal{v}}, sc))
 		} else if d.unk || slices.ContainsFunc(d.refs, func(s string) bool { root, _, _ := strings.Cut(s, "."); return !pyStandard[root] }) {
-			r.escapes(v.fns)
+			r.asleep(func() { r.escapes(v.fns) })
 		}
 	}
 	r.set(sc, fn.name, v)
@@ -887,7 +938,7 @@ func (r *pyRun) class(c *pyClass, sc *pyScope) {
 			continue
 		}
 		if nowhere(v) {
-			r.nobodys()
+			r.nobodys("", pyCall{})
 		}
 		bases = bases.join(v)
 		if a.name != "" {
@@ -899,13 +950,19 @@ func (r *pyRun) class(c *pyClass, sc *pyScope) {
 	}
 	r.bases[c] = bases.join(made)
 	in := &pyScope{up: sc, class: true, vars: map[string]pyVal{}}
+	if len(c.types) > 0 {
+		in.up = &pyScope{up: sc, vars: pyTypeVars(c.types)}
+		for _, h := range c.hints {
+			r.hint(h, in.up)
+		}
+	}
 	pySetClass(c.body, c)
 	save := r.maybe
 	r.maybe = 0
 	r.block(c.body, in)
 	r.maybe = save
 	for _, k := range pySorted(in.vars) {
-		if len(in.vars[k].fns) == 0 {
+		if fns := in.vars[k].fns; len(fns) == 0 || slices.ContainsFunc(fns, func(f *pyClosure) bool { return f.fn.class != c }) {
 			r.field(k, in.vars[k])
 		}
 	}
@@ -926,7 +983,7 @@ func (r *pyRun) class(c *pyClass, sc *pyScope) {
 	for i := len(c.decos) - 1; i >= 0; i-- {
 		d := r.eval(c.decos[i], sc)
 		if len(d.fns)+len(d.classes) > 0 || d.powerful() {
-			v = v.join(r.invoke(d, pyCall{pos: []pyVal{v}}, sc))
+			v = v.join(r.decorated(d, v, sc))
 		}
 	}
 	r.set(sc, c.name, v)
@@ -1015,7 +1072,7 @@ func (r *pyRun) callFunc(c *pyClosure, a pyCall, self *pyVal) pyVal {
 		return unknown
 	}
 	if r.depth > maxPyDepth {
-		r.lose("too deep")
+		r.ends("too deep")
 		return unknown
 	}
 	if r.nest[c.fn] >= 2 && !a.owed {
@@ -1025,6 +1082,12 @@ func (r *pyRun) callFunc(c *pyClosure, a pyCall, self *pyVal) pyVal {
 	key := r.bind(c, a, self, sc)
 	if v, ok := r.memo[key]; ok {
 		return v
+	}
+	if r.dormant {
+		key = "not called " + key
+		if v, ok := r.memo[key]; ok {
+			return v
+		}
 	}
 	if r.active[key] {
 		return unknown
@@ -1073,6 +1136,7 @@ type pyOwed struct {
 	given pyVal
 	key   string
 	reads int
+	live  bool // one of them in a function that is called
 }
 
 // maxPyReads is how often a function is read with arguments kept apart, call
@@ -1096,6 +1160,7 @@ func (r *pyRun) putOff(c *pyClosure, a pyCall, self *pyVal) pyVal {
 		o.self = o.self.join(*self)
 	}
 	o.given = o.given.join(given)
+	o.live = o.live || !r.dormant
 	// The second reading knows what else it gave.
 	t := given.deep()
 	if given.spoken() {
@@ -1104,13 +1169,14 @@ func (r *pyRun) putOff(c *pyClosure, a pyCall, self *pyVal) pyVal {
 	return r.gave[c.fn].join(pyUnknown(yOutside | t))
 }
 
-// payOff reads the calls put off, until no function is given anything new.
+// payOff reads the calls put off, until no function is given anything new:
+// those of functions that are called, or all where what nothing calls is read.
 func (r *pyRun) payOff() {
 	for again := true; again && r.left > 0; {
 		again = false
 		for _, c := range r.closures {
 			o := r.owed[c.fn]
-			if o == nil {
+			if o == nil || !o.live && !r.dormant {
 				continue
 			}
 			var b strings.Builder
@@ -1127,7 +1193,7 @@ func (r *pyRun) payOff() {
 			if o.reads++; o.reads > maxPyReads {
 				o.given, o.self = o.given.widest(), o.self.widest()
 				if o.reads > 3*maxPyReads {
-					r.lose("a recursion not followed to its end")
+					r.ends("a recursion not followed to its end")
 					continue
 				}
 			}
@@ -1227,7 +1293,7 @@ func (r *pyRun) callback(f, given pyVal) pyVal {
 		// put together. What unknown code makes of a text is another matter.
 		each = given.join(pyVal{boxes: given.boxes}.elem())
 		for _, s := range given.spokenTexts().texts {
-			each.t |= pyGiven(s) &^ yWord
+			each.t |= r.givenOf(s) &^ yWord
 		}
 	}
 	return r.invoke(f, pyCall{more: each.join(pyUnknown(yOutside))}, r.globals)
@@ -1242,16 +1308,16 @@ func talks(v pyVal) bool {
 // invoke calls everything a value may be.
 func (r *pyRun) invoke(f pyVal, a pyCall, sc *pyScope) pyVal {
 	if r.depth > maxPyDepth || !r.spend(2) {
-		r.lose("too deep")
+		r.ends("too deep")
 		return pyUnknown(yOutside)
 	}
 	r.depth++
 	defer func() { r.depth-- }()
 	if f.t&yInner != 0 {
-		r.lose(pyInternals)
+		r.veil(pyInternals)
 	}
 	if f.lost {
-		r.lose("too many possibilities")
+		r.ends("too many possibilities")
 	}
 	if f.many {
 		// Any function of the program.
@@ -1308,6 +1374,12 @@ func (r *pyRun) once(f pyVal, a pyCall, sc *pyScope) pyVal {
 	if v, ok := r.memo[key]; ok {
 		return v
 	}
+	if r.dormant {
+		key = "not called " + key
+		if v, ok := r.memo[key]; ok {
+			return v
+		}
+	}
 	var out pyVal
 	if len(f.bound) == 1 && len(f.refs)+len(f.fns)+len(f.classes)+len(f.insts) == 0 && !f.unk && !f.many && !f.lost && f.t == 0 {
 		out = r.method(*f.bound[0].self, f.bound[0].name, a, sc)
@@ -1328,6 +1400,7 @@ func pyDecorated(a pyCall) []*pyClosure {
 
 func (r *pyRun) construct(c *pyClass, a pyCall, sc *pyScope) pyVal {
 	self := pyVal{insts: []*pyClass{c}}
+	r.lives(self.insts, false)
 	for _, name := range []string{"__new__", "__init__", "__post_init__"} {
 		for _, m := range r.methodsOf(self, name) {
 			r.callFunc(m, a, &self)
@@ -1351,7 +1424,7 @@ func (r *pyRun) construct(c *pyClass, a pyCall, sc *pyScope) pyVal {
 			if r.known(ref) {
 				out = out.join(r.library(ref, a, sc))
 			} else if pyForeign(ref) {
-				r.reaches(a)
+				r.reaches("", a)
 			}
 		}
 		return out
@@ -1455,7 +1528,7 @@ func (r *pyRun) opaque(recv pyVal, name string, a pyCall) pyVal {
 	all := a.all()
 	r.charge(all)
 	if all.powerful() && !r.plainNames(a) {
-		r.lose("a system function given to code not known")
+		r.gives(all)
 	}
 	out := pyUnknown(yOutside | recv.t | a.taint())
 	if a.spoken() {
@@ -1468,7 +1541,7 @@ func (r *pyRun) opaque(recv pyVal, name string, a pyCall) pyVal {
 		}
 		out.t |= texts.t & yBuilt // more of them than are kept
 		for _, s := range texts.texts {
-			out.t |= pyGiven(s)
+			out.t |= r.givenOf(s)
 			switch pyKindOf(strings.ReplaceAll(s, ":", ".")) {
 			case kCommand, kCode, kPickle:
 				// os.system, by its name: a configuration that makes objects.
@@ -1494,6 +1567,7 @@ func (r *pyRun) opaque(recv pyVal, name string, a pyCall) pyVal {
 		out = out.join(a.pos[1])
 	}
 	var gave pyVal
+	r.goesOut(all)
 	for i, v := range a.pos {
 		if len(v.fns)+len(v.bound)+len(v.insts) > 0 {
 			rest := a
@@ -1522,10 +1596,10 @@ func (r *pyRun) opaque(recv pyVal, name string, a pyCall) pyVal {
 	if !gave.empty() {
 		// What the functions it was given give back, it may hand on.
 		if gave.powerful() {
-			r.lose("a system function given to code not known")
+			r.gives(gave)
 		}
 		for _, s := range gave.spokenTexts().texts {
-			out.t |= pyGiven(s)
+			out.t |= r.givenOf(s)
 		}
 		r.field(pyResults, gave)
 	}
@@ -1582,11 +1656,14 @@ var pyMayRun = words("run execute exec call spawn command cmd shell local sudo b
 // harm, or names a credential file, is no answer to whether it is one.
 func (r *pyRun) mayRun(texts []string) {
 	for _, s := range texts {
-		if !strings.Contains(s, " ") || len(s) > maxValueLen || !r.spend(256+16*len(s)) {
+		if !strings.Contains(s, " ") || len(s) > maxValueLen || !r.first(r.ran, "m"+s) || !r.spend(256+16*len(s)) {
 			continue
 		}
+		if strings.Contains(s, hiddenAny) {
+			r.veil("a command that is not read")
+		}
 		if harmfulCommand(s) {
-			r.act("may run a harmful command")
+			r.grave("may run a harmful command")
 		}
 	}
 }
@@ -1594,9 +1671,11 @@ func (r *pyRun) mayRun(texts []string) {
 // harmfulCommand reports a line of the shell that does harm, or that names a
 // credential file or a program of the classes.
 func harmfulCommand(s string) bool {
+	// What whoever calls it fills in is that one's to answer for.
+	s = fillIn.Replace(s)
 	cs := newCodeScan(domain.DirectionToolCall, len(s))
-	cs.noSpans, cs.mention = true, mentionsSensitive(s)
-	return cs.harms(s, unreadKind, unsureKind, hiddenKind) || cs.mention
+	cs.noSpans, cs.mention = true, mentionsWord(s)
+	return cs.harms(s, unreadKind, unsureKind, hiddenKind, readNameKind) || cs.mention
 }
 
 // harms reads s as shell and reports harm of another kind than those of but.
@@ -1654,6 +1733,9 @@ const maxPyEscaped = 256
 
 func (r *pyRun) escapes(fns []*pyClosure) {
 	for _, f := range fns {
+		if !r.dormant {
+			r.given[f] = true
+		}
 		if len(r.escaped) < maxPyEscaped && !slices.Contains(r.escaped, f) {
 			r.escaped = append(r.escaped, f)
 		}

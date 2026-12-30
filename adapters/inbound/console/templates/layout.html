@@ -10,10 +10,11 @@
 {{block "head" .}}{{end}}
 </head>
 <body>
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><pattern id="nm" width="7" height="8" patternUnits="userSpaceOnUse"><path class="nm-line" d="M2 6.500 5 1.500"/></pattern></defs></svg>
 <a class="skip" href="#main">Skip to content</a>
 <div class="shell">
 <aside class="side">
-  <a class="brand" href="/"><picture><source srcset="/static/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="/static/logo.svg" alt="Cigua home" width="112" height="28"></picture></a>
+  <a class="brand" href="/"><img src="/static/logo-dark.svg" alt="Cigua home" width="112" height="28"></a>
   <input type="checkbox" id="navt" class="navt"><label for="navt" class="navl">Menu</label>
   <nav aria-label="Console" class="nav">
     {{range .Nav}}{{$g := .}}

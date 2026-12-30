@@ -54,6 +54,21 @@ calls. It does not see an address built at run time (a shell variable, an
 encoded command), a port written apart from the host (`nc 127.0.0.1 8788`), or
 a request the agent's process makes without a tool call.
 
+## Amendment 1: the local guard needs an AgentPolicy (2026-12-30)
+
+A local guard with no `AgentPolicy` decided no tool call and recorded none,
+while it looked like a guard in front of the agent. The release promises the
+opposite on this path. The maintainer decided that it does not start: `cigua
+guard --local` exits with status 2 and one line that names the fix.
+`--allow-no-agent-policy` starts it for content inspection only, and it says
+that tool calls are not decided. The guard reads `--config` once, so the check
+at start holds for as long as it runs.
+
+The cluster guard keeps its behaviour. Its policies arrive after it starts, so
+a refusal to start would stop an install before the operator has rendered
+anything; the [runtime guard page](../runtime-guard.md#before-there-is-an-agentpolicy)
+says what it does until then.
+
 ## Alternatives
 
 - **Approval routes on the proxy port:** one port less, and the agent's own base
