@@ -546,11 +546,15 @@ func pyGiven(s string) pyTaint {
 	}
 	if strings.ContainsAny(s, "/~") {
 		// A place of the system among the words can be cut out.
-		for _, w := range strings.FieldsFunc(s, func(c rune) bool { return c <= ' ' || strings.ContainsRune("'\"`()[]<>=,;|", c) }) {
-			if w[0] != '/' && w[0] != '~' {
+		for i := 0; i < len(s); i++ {
+			if s[i] != '/' && s[i] != '~' || i > 0 && !pySplits(s[i-1]) {
 				continue
 			}
-			if _, q := pyPlaceOf(w); credentialFile(q) || credentialDir(q) || isAccountFile(q) || pySystemDir(q) {
+			from := i
+			for i < len(s) && !pySplits(s[i]) {
+				i++
+			}
+			if _, q := pyPlaceOf(s[from:i]); credentialFile(q) || credentialDir(q) || isAccountFile(q) || pySystemDir(q) {
 				return yBuilt
 			}
 		}
@@ -601,6 +605,9 @@ func pyApart(s string, i int) bool {
 	}
 	return false
 }
+
+// pySplits is what stands between the words of a text.
+func pySplits(c byte) bool { return c <= ' ' || strings.IndexByte("'\"`()[]<>=,;|", c) >= 0 }
 
 // pyAnyOf is the taint of a value that is one of more texts than are kept.
 // A lone sign that starts a place or climbs out of one says nothing by itself.

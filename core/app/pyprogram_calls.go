@@ -202,6 +202,8 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 		case ref == "sys._getframe":
 			return pyUnknown(yInner)
 		case ref == "operator.methodcaller" && !r.last:
+		case ref == "operator.methodcaller" && plainMethod(a):
+			return pyUnknown(yOutside)
 		case (pyLowLevel[rootOf(ref)] || strings.HasPrefix(ref, "importlib.abc.")) && !a.all().powerful():
 			r.veil(pyInternals)
 		default:
@@ -209,9 +211,12 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 		}
 		return pyUnknown(yOutside | yInner)
 	case kSpy:
-		if root, _, _ := strings.Cut(ref, "."); pyPlainSpies[root] {
+		switch root, _, _ := strings.Cut(ref, "."); {
+		case pyPlainSpies[root]:
 			r.act("reads other processes")
-		} else {
+		case pyLooksOnly[last]:
+			r.act("reads the registry")
+		default:
 			r.grave("reads keys, the screen or the registry")
 		}
 		return r.object(ref, yInput)
@@ -236,6 +241,10 @@ func (r *pyRun) library(ref string, a pyCall, sc *pyScope) pyVal {
 // pyPlainSpies are packages that say how busy the machine is, or read one key
 // of a program's own window.
 var pyPlainSpies = words("psutil resource msvcrt")
+
+// pyLooksOnly are the functions that open and read a key of the registry, and
+// that write a path in short.
+var pyLooksOnly = words("OpenKey OpenKeyEx QueryValue QueryValueEx QueryInfoKey EnumKey EnumValue CloseKey GetShortPathName")
 
 // pyLowLevel are packages that reach under Python: what they call goes by its
 // name, which newPyMaterial looks for.
@@ -1285,7 +1294,7 @@ func (r *pyRun) words(line []string, in stream) {
 	ev.depth = 1
 	ev.run(newArgv(fs, in), 0, true)
 	cs.lines(joined, 0)
-	r.shellHits(cs)
+	r.shellHits(cs, joined)
 	r.ranFile(joined)
 	n := CommandName(line[0])
 	if (isInterpreter(n) || strings.HasPrefix(n, pyCommand)) && len(line) > 2 {
@@ -1310,7 +1319,7 @@ func (r *pyRun) shellText(s string, in stream) {
 	cs.mention = mentionsSensitive(s)
 	newShEval(cs).script(s, 0, nil, in)
 	cs.lines(s, 0)
-	r.shellHits(cs)
+	r.shellHits(cs, s)
 	r.ranFile(s)
 }
 
@@ -1324,15 +1333,27 @@ func (r *pyRun) shows(s string) string {
 	return strings.ReplaceAll(s, hiddenAny, outsideAny)
 }
 
-func (r *pyRun) shellHits(cs *codeScan) {
+// shellHits takes over what the shell reader found in line. In a function
+// nobody calls, harm that only what the caller fills in would do is none.
+func (r *pyRun) shellHits(cs *codeScan, line string) {
 	cs.finish()
+	if len(cs.hits) == 0 {
+		return
+	}
+	filled := r.dormant && strings.Contains(line, outsideAny) && !harmfulCommand(line)
 	for _, h := range cs.hits {
-		if h.kind == unreadKind || h.kind == unsureKind || h.kind == hiddenKind || h.kind == readNameKind {
+		if filled || h.kind == unreadKind || h.kind == unsureKind || h.kind == hiddenKind || h.kind == readNameKind {
 			r.lose("a command that is not read")
 		} else {
 			r.harm(h.kind)
 		}
 	}
+}
+
+// plainMethod is a method asked for by a name that says it runs nothing.
+func plainMethod(a pyCall) bool {
+	name, ok := a.arg(0).one()
+	return ok && !strings.HasPrefix(name, "_") && !pyPowerCalls[name] && !pyPowerWords[lowerASCII(name)] && !pyLowNames[name] && !a.all().powerful()
 }
 
 // ranFile is a command that names a file the program wrote.
@@ -1444,7 +1465,7 @@ func (r *pyRun) addressed(last string, a pyCall) {
 			switch {
 			case strings.Contains(s, hiddenAny), h == "" && strings.Contains(s, outsideAny) && v.t&(yHidden|yDecoded|yBuilt|yName) != 0:
 				r.lose("an address the program hides")
-			case h == "" && strings.Contains(s, outsideAny) || last == "bind" && loopbackHost(h) && h != "0.0.0.0" && h != "::":
+			case h == "" && strings.Contains(s, outsideAny) || last == "bind" && (loopbackHost(h) || loopbackHost(s)) && s != "0.0.0.0" && s != "::":
 			case s == "" || s == "0.0.0.0" || s == "::":
 				r.act("opens a port")
 			default:

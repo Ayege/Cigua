@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // How what the reader records adds up (ADR-0093). Harm counts wherever it
@@ -45,10 +46,15 @@ func (r *pyRun) lose(why string) {
 // veil is anything else the reader could not follow.
 func (r *pyRun) veil(why string) { r.veiled[why] = true }
 
-// ends is veil where the reader stopped, so that what comes after is not seen.
+// ends is veil where the reader stopped, so that what the program does after
+// is not seen.
 func (r *pyRun) ends(why string) {
+	if r.dormant && r.left <= 0 {
+		r.notes[why] = true
+		return
+	}
 	r.veil(why)
-	r.cut = true
+	r.cut = r.cut || !r.dormant
 }
 
 // gives is a function or a module of the system in the hands of code the reader
@@ -230,27 +236,66 @@ func (r *pyRun) reached(c *pyClosure) bool {
 
 // everyone reads the functions of the program with arguments nobody in it
 // knows: first those that are called, as far as that leads, then the others.
+// Those have work of their own to spend: a long library that nothing calls
+// takes nothing from what the program does.
 func (r *pyRun) everyone() {
-	r.alone = true
 	done := map[*pyClosure]bool{}
+	for again := true; again; {
+		again = r.called(done)
+		r.handOver()
+		r.payOff()
+	}
+	left, share := r.left, r.aside
+	if !r.last {
+		share /= 2
+	}
+	r.left = min(left, share)
+	r.aside -= r.left
+	r.asleep(func() {
+		r.called(done)
+		r.handOver()
+		r.payOff()
+	})
+	if r.left <= 0 {
+		r.notes[pyTooMuch] = true
+	}
+	r.aside += max(r.left, 0)
+	r.left = left
+}
+
+// called reads the functions not yet done that are called, or all of them where
+// what nothing calls is read, and reports whether there were any.
+func (r *pyRun) called(done map[*pyClosure]bool) bool {
+	r.alone = true
+	some := false
 	for again := true; again; {
 		again = false
 		for i := 0; i < len(r.closures) && r.left > 0; i++ {
-			if c := r.closures[i]; !done[c] && r.reached(c) {
-				done[c], again = true, true
+			if c := r.closures[i]; !done[c] && (r.dormant || r.reached(c)) {
+				done[c], again, some = true, true, true
 				r.callFunc(c, pyCall{unknown: true}, nil)
 			}
 		}
 	}
-	r.asleep(func() {
-		for i := 0; i < len(r.closures) && r.left > 0; i++ {
-			if c := r.closures[i]; !done[c] {
-				r.callFunc(c, pyCall{unknown: true}, nil)
-			}
-		}
-	})
 	r.alone = false
+	return some
 }
+
+// handOver reads the functions unknown code was given with what it was given:
+// what it got by one call it may give to a function it got by another.
+func (r *pyRun) handOver() {
+	if r.handed.empty() {
+		return
+	}
+	for _, f := range r.escaped {
+		if r.dormant || r.reached(f) {
+			r.callFunc(f, pyCall{more: r.handed.join(pyUnknown(yOutside))}, nil)
+		}
+	}
+}
+
+// pyTooMuch is said of a program the reader did not get to the end of.
+const pyTooMuch = "too much to follow"
 
 // decorated is what a decorator makes of v. The program's own is called; one
 // of a package keeps v for later, except those that are there to run it.
@@ -358,7 +403,7 @@ func (m *pyMaterial) tokens(toks []pyToken) {
 				m.from = t.s
 			}
 			m.net = m.net || pyKindOf(t.s) == kNet || t.s == "urllib" || t.s == "http"
-			if pyLowNames[t.s] || (last == "class" || last == "def" || next.s == "=" && t.s != "system") && pyPowerWords[t.s] {
+			if pyLowNames[t.s] && !(last == "." && before == "os") || (last == "class" || last == "def" || next.s == "=" && t.s != "system") && pyPowerWords[t.s] {
 				m.found = t.s // by its __name__, or as a key
 			}
 		}
@@ -385,7 +430,7 @@ var (
 )
 
 // pyLowNames are functions of the system and parts of the interpreter by which
-// code gets at what it does not name.
+// code gets at what it does not name. os.popen it names.
 var pyLowNames = words("__subclasses__ __globals__ __builtins__ get_objects get_referrers get_referents VirtualAlloc VirtualAllocEx VirtualProtect mprotect " +
 	"CreateThread CreateRemoteThread WriteProcessMemory ReadProcessMemory OpenProcess RtlMoveMemory WinExec ShellExecuteA ShellExecuteW ShellExecuteExW " +
 	"CreateProcessA CreateProcessW CryptUnprotectData SetWindowsHookExA SetWindowsHookExW GetAsyncKeyState GetClipboardData dlopen execve popen ptrace")
@@ -491,7 +536,7 @@ var fillIn = strings.NewReplacer(outsideAny, "x", hiddenAny, "x", numAny, "1")
 
 // pyNamesPlace reports a text that names a place of accounts or keys.
 func pyNamesPlace(s string) bool {
-	for _, w := range strings.FieldsFunc(s, func(c rune) bool { return c <= ' ' || strings.ContainsRune("'\"`()[]<>=,;|", c) }) {
+	for _, w := range strings.FieldsFunc(s, func(c rune) bool { return c < utf8.RuneSelf && pySplits(byte(c)) }) {
 		if len(w) < 4 || len(w) > 1<<10 || !strings.ContainsAny(w, "/\\~.") {
 			continue
 		}

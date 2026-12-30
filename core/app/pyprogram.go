@@ -62,6 +62,7 @@ const (
 
 type pyRun struct {
 	left       int
+	aside      int // what is left for functions nothing calls
 	depth      int
 	maybe      int // above 0 where the program may not come by
 	code       int
@@ -138,7 +139,7 @@ func readPython(src string) pyReading {
 			return pyReading{refused: err.Error()}
 		}
 	}
-	r := &pyRun{left: pyBudget(len(src)), harms: map[string]bool{}, unread: map[string]bool{}, acts: map[string]bool{}, notes: map[string]bool{}, veiled: map[string]bool{}, givens: map[string]pyTaint{}, fields: map[string]pyVal{},
+	r := &pyRun{left: pyBudget(len(src)), aside: pyBudget(len(src)) / 4, harms: map[string]bool{}, unread: map[string]bool{}, acts: map[string]bool{}, notes: map[string]bool{}, veiled: map[string]bool{}, givens: map[string]pyTaint{}, fields: map[string]pyVal{},
 		methods: map[string][]*pyClosure{}, props: map[*pyFunc]bool{}, bases: map[*pyClass]pyVal{}, modules: map[string]bool{},
 		files: map[string]pyVal{}, ran: map[string]bool{}, told: map[string]pyVal{}, toldAs: map[string]string{}, handedOn: map[string]bool{}, calling: map[string]bool{}, plainCalls: map[string]bool{}, gave: map[*pyFunc]pyVal{}, partly: map[*pyFunc]pyVal{}, globals: &pyScope{hist: map[string]pyVal{}},
 		argv: pyArgvBox(), options: &pyBox{keys: map[string]pyVal{}, any: pyUnknown(yOutside), kept: true}}
@@ -156,20 +157,10 @@ func readPython(src string) pyReading {
 		then := r.revisions()
 		// The functions, whoever calls them.
 		r.everyone()
-		// What unknown code was given by one call it may give to a function it
-		// was given by another.
-		if !r.handed.empty() {
-			for _, f := range r.escaped {
-				r.dormant = !r.reached(f)
-				r.callFunc(f, pyCall{more: r.handed.join(pyUnknown(yOutside))}, nil)
-				r.dormant = false
-			}
-		}
-		r.payOff()
 		r.late = r.grownSince(then)
 	}
 	if r.left <= 0 {
-		r.ends("too much to follow")
+		r.ends(pyTooMuch)
 	}
 	r.settleVeiled(src)
 	return pyReading{spent: pyBudget(len(src)) - r.left, runs: pyRuns(body), harms: pySorted(r.harms), unread: pySorted(r.unread), acts: pySorted(r.acts), notes: pySorted(r.notes)}
@@ -1145,13 +1136,14 @@ func (r *pyRun) putOff(c *pyClosure, a pyCall, self *pyVal) pyVal {
 	return r.gave[c.fn].join(pyUnknown(yOutside | t))
 }
 
-// payOff reads the calls put off, until no function is given anything new.
+// payOff reads the calls put off, until no function is given anything new:
+// those of functions that are called, or all where what nothing calls is read.
 func (r *pyRun) payOff() {
 	for again := true; again && r.left > 0; {
 		again = false
 		for _, c := range r.closures {
 			o := r.owed[c.fn]
-			if o == nil {
+			if o == nil || !o.live && !r.dormant {
 				continue
 			}
 			var b strings.Builder
@@ -1177,9 +1169,7 @@ func (r *pyRun) payOff() {
 			if s := o.self; !s.empty() {
 				self = &s
 			}
-			r.dormant = !o.live
 			r.callFunc(o.c, pyCall{more: o.given, owed: true}, self)
-			r.dormant = false
 		}
 	}
 }
@@ -1633,7 +1623,7 @@ var pyMayRun = words("run execute exec call spawn command cmd shell local sudo b
 // harm, or names a credential file, is no answer to whether it is one.
 func (r *pyRun) mayRun(texts []string) {
 	for _, s := range texts {
-		if !strings.Contains(s, " ") || len(s) > maxValueLen || !r.spend(256+16*len(s)) {
+		if !strings.Contains(s, " ") || len(s) > maxValueLen || !r.first(r.ran, "m"+s) || !r.spend(256+16*len(s)) {
 			continue
 		}
 		if strings.Contains(s, hiddenAny) {

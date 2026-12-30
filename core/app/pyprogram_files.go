@@ -225,17 +225,25 @@ func (r *pyRun) runnable(p string, x pyVal) {
 		switch ext := path.Ext(p); {
 		case ext == ".py" || strings.HasPrefix(s, "#!") && strings.Contains(firstLine(s), pyCommand):
 			if x.t&yDecoded != 0 {
-				r.harm("a program the program hides")
+				r.harm(pyHiddenProgram)
 			}
-			r.program(s, nil)
+			// A template is read with a word in each place left open.
+			whole := fillIn.Replace(s)
+			if whole != s {
+				r.veil(pyHiddenProgram)
+			}
+			r.program(whole, nil)
 		case ext == ".sh" || ext == ".bash" || strings.HasPrefix(s, "#!"):
 			r.shellText(s, stream{})
 		}
 	}
 	if ext := path.Ext(p); (ext == ".py" || ext == ".sh") && x.unk && x.t&(yHidden|yDecoded|yBuilt) != 0 {
-		r.veil("a program the program hides")
+		r.veil(pyHiddenProgram)
 	}
 }
+
+// pyHiddenProgram is a script written with parts the reader does not know.
+const pyHiddenProgram = "a program the program hides"
 
 func firstLine(s string) string {
 	s, _, _ = strings.Cut(s, "\n")
