@@ -13,6 +13,11 @@ vhs hack/demo/tapes/guard.tape           # also: agents, scan, redteam, posture
 The demo stack uses its own ports so it does not collide with the e2e suites.
 
 How the tapes record:
+- Every tape loads [`theme.tape`](theme.tape) with `Source`: the font, the
+  shell and the colours, from the Palm canopy palette of
+  [docs/brand.md](../../docs/brand.md#recordings-and-charts) (night green
+  background, cream text, the prompt in Caribe). Change the look there, not
+  in a tape; `demo-env.sh` sets the prompt.
 - Each tape waits for the output it shows (`Wait+Screen`) before its
   screenshot, so a slow machine records late, never early. A `Screenshot`
   must not be a tape's last command (vhs drops it), so each ends with a

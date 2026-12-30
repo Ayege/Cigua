@@ -20,7 +20,7 @@ and model files before they are installed or deployed.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/console-overview.png">
-  <img src="docs/assets/console-overview-light.png" alt="Cigua web console, Overview page. Needs attention lists five items: 1 critical or high posture check fails, 2 tool calls wait for a human decision, 2 alert rules are firing, 7 detections are below target, 1 mute hides findings from alerts. Beside it, posture at 0 of 4 checks, coverage at 17 of 77 detections, and 23 findings in the last 7 days." width="900">
+  <img src="docs/assets/console-overview-light.png" alt="Cigua web console in the Palm canopy look, Overview page: a palm-green navigation and a cream work area. Needs attention says 1 thing needs you now and 4 more can wait, then numbers five items: 1 critical or high posture check fails, 2 tool calls wait for a human decision, 2 alert rules are firing, 7 detections are below target, 1 mute hides findings from alerts. Beside it, posture at 0 of 4 checks, coverage at 17 of 77 detections, and 23 findings in the last 7 days." width="900">
 </picture>
 
 <sub><b>Preview.</b> The web console (<code>cigua ui</code>) over the findings of a scan of <a href="examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a> and two held tool calls, recorded in <a href="docs/guides/07-console.md">guide 7</a>. The released part of Cigua is the offline scanner and its CI gate (<a href="#start-here-scan-a-repository">start here</a>); the console and the runtime guard are <a href="#previews">previews</a>, built from source.</sub>
@@ -296,8 +296,11 @@ and its report disagree.
   On published skills it fails 24 of 662 and 33 of 1,438
   ([fix round 4](bench/reports/2026-12-29-malskillbench-round-4.md)), against
   an aim of at most 1 in 100.
-- **Model files:** 5 of 1,126 new safe files flagged, and all 28 new
-  malicious repositories caught, level with modelscan
+- **Model files:** 16 of 3,394 new safe files flagged, against an aim of 3
+  in 1,000; 2 of the 16 hold an attack, and a third attack in the set is
+  missed ([round 7](bench/reports/2026-12-29-fresh-model-files-round-7.md)).
+  All 28 new malicious repositories of the round before were caught, level
+  with modelscan
   ([round 6](bench/reports/2026-12-29-fresh-model-files-round-6.md)).
 
 Not drawn, because they are not first looks or are older:
@@ -317,8 +320,8 @@ before).
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/model-files-round-6-dark.svg">
-  <img src="docs/assets/charts/model-files-round-6.svg" alt="Bar chart. Safe model files flagged, of 1,126: Cigua 5 (0.4%, 95% interval 0.2 to 1.0), Cigua's scanner of round 5 7 (0.6%), picklescan 0, modelscan 1 (0.1%), fickling 212 (18.8%), ModelAudit 702 (62.3%). Malicious repositories caught, of 28: Cigua 28, modelscan 28, ModelAudit 27, picklescan 25, fickling 6." width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/charts/model-files-round-7-dark.svg">
+  <img src="docs/assets/charts/model-files-round-7.svg" alt="Bar chart. Safe model files flagged in round 7, of 3,394: Cigua 16 (0.5%, 95% interval 0.3 to 0.8), Cigua's scanner of round 6 19 (0.6%), picklescan 9 (0.3%), modelscan 8 (0.2%). Malicious repositories caught in round 6, of 28: Cigua 28, modelscan 28, ModelAudit 27, picklescan 25, fickling 6." width="800">
 </picture>
 
 ### Progress on the practice data

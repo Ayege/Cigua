@@ -85,4 +85,3 @@
 {{end}}
 
 {{/* A location on one line: the directories give way, the end is always whole. */}}
-{{define "path"}}{{if .}}{{$pp := pathParts .}}{{with index $pp 0}}<span class="dir">{{.}}</span>{{end}}<span class="leaf">{{index $pp 1}}</span>{{else}}<span class="leaf muted">Not recorded</span>{{end}}{{end}}

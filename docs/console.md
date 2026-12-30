@@ -273,7 +273,7 @@ shows the directory as it is named.
 
 ![Approvals](assets/console-approvals.png)
 
-![Findings of the last 24 hours, newest first](assets/console-findings.png)
+![Findings of the last 24 hours, most severe first and grouped by detection](assets/console-findings.png)
 
 ![Alerts: firing rules, mutes and all rules as tabs](assets/console-alerts.png)
 

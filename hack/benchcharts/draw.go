@@ -4,19 +4,21 @@ import (
 	"bytes"
 	"fmt"
 	"html"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 )
 
-// theme is one page colour scheme. The two bar colours are one hue, a light
-// and a dark step (the brand's primary turquoise, docs/brand.md), checked as
-// an ordinal pair against the chart surface; the other tools are dashed
-// lines in the secondary ink, so no third colour has to be told apart.
-// onBefore and onAfter are the label inks inside each bar (contrast above
-// 5.8:1 on its fill in both themes). In a group of one bar for each tool,
-// Cigua's bar takes the after colour and a bold label, the others the
-// before colour.
+// theme is one page colour scheme, from the Palm canopy palette of
+// docs/brand.md: a white panel on a light page and the console's night green
+// on a dark one. The two bar colours are one hue, royal palm, as a light and
+// a dark step: the brand names it for chart series and keeps it out of the
+// status colours. The other tools are dashed lines in the secondary ink, so
+// no third colour has to be told apart. onBefore and onAfter are the label
+// inks inside each bar (contrast above 5.8:1 on its fill in both themes). In
+// a group of one bar for each tool, Cigua's bar takes the after colour and a
+// bold label, the others the before colour.
 type theme struct {
 	suffix                                 string
 	surface, border, text, text2           string
@@ -26,11 +28,11 @@ type theme struct {
 
 var themes = []theme{
 	{suffix: "", surface: "#FFFFFF", border: "#E2DACB", text: "#17211E", text2: "#4A5753",
-		grid: "#ECE6DA", baseline: "#857A63", before: "#7CC3C8", after: "#0A6670", refLine: "#4A5753",
+		grid: "#ECE6DA", baseline: "#857A63", before: "#8DBB9C", after: "#245A37", refLine: "#4A5753",
 		onBefore: "#17211E", onAfter: "#FFFFFF"},
-	{suffix: "-dark", surface: "#141E1B", border: "#26332F", text: "#E9EFEC", text2: "#A2B1AC",
-		grid: "#22302B", baseline: "#6F857E", before: "#1C6E73", after: "#3CC4C9", refLine: "#A2B1AC",
-		onBefore: "#FFFFFF", onAfter: "#0D1513"},
+	{suffix: "-dark", surface: "#123524", border: "#2A6540", text: "#F1E6CC", text2: "#B9CBBF",
+		grid: "#1F4A33", baseline: "#7FA58E", before: "#5C9A76", after: "#F1E6CC", refLine: "#B9CBBF",
+		onBefore: "#081A11", onAfter: "#123524"},
 }
 
 // Layout, in pixels.
@@ -311,7 +313,7 @@ func sources(c chart) []string {
 	const drawn = "Drawn by hack/benchcharts from bench/reports/charts.json."
 	list := []string{c.Source}
 	for _, g := range c.Groups {
-		if g.Source != "" && g.Source != c.Source {
+		if g.Source != "" && !slices.Contains(list, g.Source) {
 			list = append(list, g.Source)
 		}
 	}

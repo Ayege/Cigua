@@ -170,7 +170,8 @@ step "8. see every tool call"
 OUT="$(page /tool-calls)"
 contains "Tool calls 3 last 24h"
 contains "refund 3 0 2"
-contains "spiffe://acme.dev/ns/support/bot-1 3 0 2"
+# The id is two elements, so its last part stays whole in a narrow column.
+contains "spiffe://acme.dev/ns/ support/bot-1 3 0 2"
 shot tool-calls tool-calls 900
 
 step "9. check detectors, coverage and routes"
@@ -216,7 +217,7 @@ sleep 16 # the console caches data for 15 seconds
 OUT="$(page /audit)"
 contains "Signed up to entry 2"
 contains "Not yet signed 0"
-shot audit audit 660
+shot audit audit 760
 shot compliance compliance
 
 step "13. hold a call for what the agent read"
@@ -256,9 +257,9 @@ OUT="$(curl -fsS -b "$WORK/jar4" -H 'Origin: http://127.0.0.1:18907' --data-urle
 contains "Nothing has been approved yet."
 contains 'A result of tool &#34;read_ticket&#34;'
 if [ "${SCREENSHOTS:-0}" = 1 ]; then
-  shot "${FLOW#/}" approvals-flow 1100
+  shot "${FLOW#/}" approvals-flow 1300
   node hack/console-shot.mjs "$WORK/chrome-confirm" "$ROOT/docs/assets/guides/07-confirm-flow.png" \
-    1440 1000 dark "$P4" "$FLOW" 'button[formaction$="/approve"]'
+    1440 1240 dark "$P4" "$FLOW" 'button[formaction$="/approve"]'
   echo "rendered docs/assets/guides/07-confirm-flow.png"
 fi
 

@@ -290,7 +290,7 @@ a.path:hover .leaf{text-decoration:underline}
 .grp-h{display:flex;align-items:center;gap:12px;min-width:0}
 .grp-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .group-row .id{font-weight:400;border:0;background:none;padding:0}
-.w-sev{width:112px}.w-verdict{width:112px}.w-time{width:104px}.w-num{width:96px}.w-agent{width:22%}.w-asset{width:24%}.w-id{width:120px}.w-check{width:44px}
+.w-sev{width:112px}.w-verdict{width:112px}.w-time{width:104px}.w-num{width:96px}.w-agent{width:22%}.w-asset{width:24%}.w-id{width:120px}.w-check{width:44px}.w-again{width:136px}
 .table-tools{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin:0 0 8px}
 .table-foot{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin:12px 0 0;color:var(--text-3);font-size:14px}
 .group-row td{background:var(--surface-2);font-weight:600;color:var(--text);font-size:14px}

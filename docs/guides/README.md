@@ -91,7 +91,10 @@ To change a guide:
    `bash hack/docs/guides/NN-name.sh`.
 3. If an image shows output that changed, render it again from the
    repository root: `vhs hack/docs/guides/tapes/NN-name.tape`. Open the PNG
-   and check it before you commit it.
+   and check it before you commit it. Every tape loads the look from
+   `hack/demo/theme.tape` (the Palm canopy palette,
+   [brand guide](../brand.md#recordings-and-charts)); a tape sets only its
+   size and typing speed.
 4. Preview the site with `make docs-serve` and open
    <http://127.0.0.1:8000>. Pages reload as you save.
 

@@ -186,6 +186,23 @@ stays readable in monochrome logs and with `NO_COLOR`.
 | Highlight / ids / links | `#3CC4C9` | 8.76 AAA | `#0A6670` | 6.67 AA | cyan (36) |
 | Secondary / dim | `#A2B1AC` | 8.31 AAA | `#4A5753` | 7.56 AAA | default + dim (2) |
 
+### Recordings and charts
+
+The terminal pictures of the README and the docs are recorded with one
+theme, [`hack/demo/theme.tape`](../hack/demo/theme.tape), which every tape
+loads: the console's night navigation green `#0C2418` as the background,
+plumage cream `#F1E6CC` text, Caribe `#3CC4C9` for the prompt, the cursor and
+ids, and the status colors of the table above for results. Nothing in it is
+pink or purple: the terminal's magenta slots hold Cigua olive `#CDB676`. On
+`#0C2418` the contrast is 13.2 for cream, 7.8 for Caribe, 6.5 for error red,
+7.2 for success green and 8.4 for warning amber (WCAG, computed with
+`hack/brand/palette.py`'s formula).
+
+The README's result charts (`hack/benchcharts`) use the same palette: royal
+palm for the bars (`#245A37` for Cigua and a lighter step for the other
+tools on a white panel; plumage cream for Cigua and a mid green for the
+others on the night green `#123524`). No bar takes a status color.
+
 ## Print
 
 The CMYK values below are naive conversions from sRGB. They over-use black,
