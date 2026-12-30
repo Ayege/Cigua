@@ -7,13 +7,14 @@ tools: by macro F1, then accuracy, malicious F1 and suspicious F1. The protocol 
 
 | File | What it is |
 |---|---|
-| `score.py` | `scan` runs `cigua scan -format json` on each `case_*` directory and keeps its findings; `predict` maps them to a class and writes the leaderboard's `predictions.jsonl` (one line for each ID, in the order of the ID file; `scan_error` when there is no answer); `metrics` computes accuracy, macro F1, the precision, recall and F1 of each class, and malicious recall |
+| `score.py` | `scan` runs `cigua scan -format json` on each `case_*` directory and keeps its findings; `from-run` makes the same file from a run of `../skill-judge/run.py` (it holds the model's words, so it stays with the samples); `predict` maps them to a class and writes the leaderboard's `predictions.jsonl` (one line for each ID, in the order of the ID file; `scan_error` when there is no answer); `metrics` computes accuracy, macro F1, the precision, recall and F1 of each class, and malicious recall |
 | `test_score.py` | tests on made-up data: the numbers by hand, the mapping, the files, the exit codes; with `STB_EVAL` set to the dataset's `tools/scanner_benchmark/evaluate_predictions.py` (which must have the pinned SHA-256, or the test fails) it also compares the numbers with that script, and with `STB_DEV_TRUTH`, `STB_DEV_PREDICTIONS` and `STB_DEV_IDS` set it compares every number on the 4,964 development cases (the IDs must hash to `DEV_IDS_SHA256`, so no sealed case is scored by it) |
 | `labelfiles.py` | the label-file check of amendment 3, run once before the sealed run: lists every file name of every `case_*` directory, then the label files by form and the names to read; with `--remove` it removes the first list. It reads names only and opens no file |
 | `test_labelfiles.py` | its tests, on made-up case directories only |
 
 ```sh
 python3 -I score.py scan CASES-DIR findings.jsonl --cigua BIN --ids IDS.txt
+python3 -I score.py from-run OUT/runs/judge/raw.jsonl findings.jsonl --full full-ids.txt   # for a run of the skill-judge harness
 python3 -I score.py predict findings.jsonl predictions.jsonl --ids IDS.txt
 python3 -I score.py metrics ground_truth.json predictions.jsonl
 python3 -I score.py official DEST/evaluate_predictions.py      # fetched at the pinned commit, written only if its SHA-256 is the pinned one

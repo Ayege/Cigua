@@ -2,6 +2,7 @@
 """Scores Cigua's skill check on SkillTrustBench's three classes (stdlib only).
 
     python3 -I score.py scan CASES-DIR FINDINGS.jsonl --cigua BIN [--jobs N] [--ids FILE]
+    python3 -I score.py from-run RAW.jsonl FINDINGS.jsonl [--full FILE]
     python3 -I score.py predict FINDINGS.jsonl PREDICTIONS.jsonl --ids FILE
     python3 -I score.py metrics GROUND-TRUTH.json PREDICTIONS.jsonl [--ids FILE]
     python3 -I score.py official DEST        # the dataset's own evaluate_predictions.py, checked by its SHA-256
@@ -122,6 +123,34 @@ def scan(cases: str, out: str, binary: str, jobs: int, ids: list[str] | None) ->
             print(json.dumps(r), file=f)
 
 
+def from_run(raw: str, out: str, full: str = "") -> dict[str, int]:
+    """Writes what predict reads from the raw.jsonl of a run of ../skill-judge/run.py, and to `full` the cases whose
+    every skill the judge rated in full. The file written holds the model's words, so it stays with the samples."""
+    seen: set[str] = set()
+    complete, without = [], 0
+    with open(raw, encoding="utf-8") as f, open(out, "w", encoding="utf-8") as to:
+        for line in f:
+            r = json.loads(line)
+            case = r["case"]
+            if case in seen:
+                raise SystemExit("the run holds a case twice")
+            seen.add(case)
+            found = [x for x in map(finding_of, r.get("stdout", "").splitlines()) if x]
+            answered = r.get("code") in (0, 1)
+            without += not answered
+            print(json.dumps({"id": case, "code": r.get("code"), "findings": found if answered else None}), file=to)
+            report = os.path.join(os.path.dirname(raw), case + ".report.json")
+            if answered and os.path.exists(report):
+                with open(report, encoding="utf-8") as h:
+                    rated = json.load(h)["skills"]
+                if rated and all(s["status"] == "judged" and not s.get("judged_in_part") for s in rated):
+                    complete.append(case)
+    if full:
+        with open(full, "w", encoding="utf-8") as f:
+            f.writelines(c + "\n" for c in complete)
+    return {"cases": len(seen), "without_an_answer": without, "judged_in_full": len(complete)}
+
+
 def predict(findings: str, out: str, ids: list[str]) -> dict[str, int]:
     got = read_findings(findings)
     counts: dict[str, int] = {}
@@ -208,6 +237,10 @@ def main() -> int:
     p.add_argument("findings")
     p.add_argument("out")
     p.add_argument("--ids", required=True)
+    r = sub.add_parser("from-run")
+    r.add_argument("raw")
+    r.add_argument("out")
+    r.add_argument("--full", default="", help="write the cases that the judge rated in full to FILE")
     m = sub.add_parser("metrics")
     m.add_argument("truth")
     m.add_argument("predictions")
@@ -217,6 +250,8 @@ def main() -> int:
     a = ap.parse_args()
     if a.cmd == "scan":
         scan(a.cases, a.out, a.cigua, a.jobs, read_ids(a.ids) if a.ids else None)
+    elif a.cmd == "from-run":
+        print(from_run(a.raw, a.out, a.full))
     elif a.cmd == "predict":
         print(predict(a.findings, a.out, read_ids(a.ids)))
     elif a.cmd == "official":

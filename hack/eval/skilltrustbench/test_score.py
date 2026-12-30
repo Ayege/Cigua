@@ -252,5 +252,36 @@ class Scan(unittest.TestCase):
                 self.assertEqual([json.loads(line)["id"] for line in f], ["case_b", "case_a", "case_c"])
 
 
+class FromRun(unittest.TestCase):
+    """The findings of a run of ../skill-judge/run.py, in the form predict reads."""
+
+    def test_answers_and_the_cases_judged_in_full(self):
+        line = json.dumps({"severity": "Medium", "message": "words of the model", "unmapped": {"cigua": {"detection_id": "CG-SC-013"}}})
+        with tempfile.TemporaryDirectory() as d:
+            records = [{"case": "case_1", "code": 0, "stdout": line + "\ngate passed"}, {"case": "case_2", "code": 1, "stdout": ""},
+                       {"case": "case_3", "code": 2, "stdout": ""}, {"case": "case_4", "code": None, "skipped": "run stopped"},
+                       {"case": "case_5", "code": 0, "stdout": ""}, {"case": "case_6", "code": 0, "stdout": ""}]
+            with open(os.path.join(d, "raw.jsonl"), "w") as f:
+                f.writelines(json.dumps(r) + "\n" for r in records)
+            for case, skills in (("case_1", [{"status": "judged", "judged_in_part": False}]),
+                                 ("case_2", [{"status": "judged", "judged_in_part": True}]),
+                                 ("case_5", [{"status": "judged"}, {"status": "refused"}]), ("case_6", [])):
+                with open(os.path.join(d, case + ".report.json"), "w") as f:
+                    json.dump({"skills": skills}, f)
+            out, full = os.path.join(d, "f.jsonl"), os.path.join(d, "full.txt")
+            self.assertEqual(score.from_run(os.path.join(d, "raw.jsonl"), out, full), {"cases": 6, "without_an_answer": 2, "judged_in_full": 1})
+            got = score.read_findings(out)
+            self.assertEqual(got["case_1"]["findings"], [["CG-SC-013", "medium", "words of the model"]])
+            self.assertEqual([got[f"case_{n}"]["findings"] for n in (2, 3, 4)], [[], None, None])
+            self.assertEqual(score.read_ids(full), ["case_1"])
+
+    def test_a_case_twice_stops_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "raw.jsonl"), "w") as f:
+                f.writelines(json.dumps({"case": "case_1", "code": 0, "stdout": ""}) + "\n" for _ in range(2))
+            with self.assertRaises(SystemExit):
+                score.from_run(os.path.join(d, "raw.jsonl"), os.path.join(d, "f.jsonl"))
+
+
 if __name__ == "__main__":
     unittest.main()
