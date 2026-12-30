@@ -189,7 +189,8 @@ Added on 2026-12-19 from what that measurement showed. The release claims
 build on legitimate files", and each item below is a part of that claim
 that is not yet shown.
 
-- [ ] **At most 1 in 100 safe files fails the gate.** Not reached. On files
+- [x] **At most 1 in 100 safe files fails the gate** (the bar is 0.3% since
+  2026-12-29). Reached 2026-12-30, by the decision at the end of this item. On files
   Cigua was not developed on, 8 of 245 safe pickles (3.3%) and 14 of 58 safe GGUF
   files fail ([report](../bench/reports/2026-12-20-fresh-model-files.md),
   2026-12-20). After the fixes, on 1,042 safe files not used before, 12 fail
@@ -234,8 +235,9 @@ that is not yet shown.
   scored once on 2026-12-30) has 9 of 3,287 flagged (0.27%, interval 0.14 to
   0.52; picklescan 9, modelscan 9), 7 of 3,285 without two attacks (0.21%).
   The point estimate meets the maintainer's bar of 0.3% by one file and the
-  upper limit does not; whether that closes the item is the maintainer's to
-  say. On 2026-12-19 it looked done, on the files the fixes were made for:
+  upper limit does not. **Decided 2026-12-30 by the maintainer: this counts as
+  meeting the release bar**, said with both facts
+  ([roadmap](roadmap.md#priorities-maintainer-2026-12-28)). On 2026-12-19 it looked done, on the files the fixes were made for:
   1 of 230 (0.4%), the file picklescan and modelscan flag too. The scanner
   follows `torch.storage._load_from_bytes` into a bytes literal and reads
   it as `torch.load` does; it stays critical on anything it cannot follow.

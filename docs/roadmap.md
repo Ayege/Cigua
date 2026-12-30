@@ -70,9 +70,18 @@ development data and judged by one frozen round on data nobody tuned on.
 - Not decided: whether a finding that rests on words alone stays below the
   gate. That is taken up together with the design for wild attacks (B667).
 
-After these: the model-file false alarms (B682 and what else the
-[eighth round](../bench/reports/2026-12-30-fresh-model-files-round-8.md) names; its point estimate, 0.27%,
-meets the bar of 0.3% by one file, its upper limit of 0.52% does not), then the
+**Decided on false alarms of the model-file check (maintainer, 2026-12-30).** The
+bar for the release is at most 3 in 1,000 safe files flagged. The
+[eighth round](../bench/reports/2026-12-30-fresh-model-files-round-8.md), 9 of 3,287 (0.27%,
+0.14 to 0.52), counts as meeting it, on the point estimate and with as many
+flags as picklescan and modelscan on the same files. Two facts are said beside
+it wherever it is quoted: it is met by one file (a tenth flagged one would have
+been 0.304%), and the upper limit of the interval, 0.52%, is above the bar. The
+report itself is not changed. The limit is still to be lowered where a sound
+change allows it: a ninth round follows a change to the reader of chat
+templates ([ADR-0098](adr/0098-a-template-key-is-followed-by-value.md)).
+
+After these: the
 release itself (a tag needs working CI on GitHub), then the features of the
 four focus areas below. Better third-party detection models are scored with
 Bench as they appear and swapped in when one beats the current pair and its
