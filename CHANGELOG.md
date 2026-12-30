@@ -5,6 +5,11 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (wild skill set 1: what the missed skills are made of, and which rules of other scanners catch them, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-wild-misses-structure.md) with counts only, as the work list of the next rule round: for the unseen skills of wild set 1 that Cigua's gate misses, the rule ids of Cisco's skill-scanner, agent-audit and SkillSpector that fire at their gates, and counts of fixed structural categories (file kinds, where a fetch-and-run step sits, encoded content, mechanism families) by scanner answer. The whole of set 1 is development data by the maintainer's decision of 2026-12-30; the scanners were run again on a worker to collect ids, not to score.
+- `hack/eval/wildskills/structure.py` and `peerids.py`, with tests on made-up harmless skills. Neither writes text of a skill or of a finding.
+
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
 
 - **Every cluster row of the `compat` components job has passed**, by hand with its script and versions: Envoy Gateway v1.9.5, v1.10.0 and v1.10.1, Kyverno charts 3.9.2 and 3.10.0, Argo Workflows v4.0.16 and v4.1.7, and Istio 1.31.5 and 1.32.1 in ambient mode (hosts of 2 CPUs and 8 GB, Docker 29.1.3, Kubernetes 1.37.0; not yet on a GitHub runner).
