@@ -200,9 +200,12 @@ What follows from that:
    are taken out, primary has **18** rows, stricter **none** and looser 206.
 2. **One definition is added**, "VirusTotal-positive": `clawscan_verdict` is
    malicious and `virustotal_status` is suspicious or malicious, which is what
-   the paper calls a positive scanner. It has 150 rows. It was added after the
-   label counts above were seen, and before any skill was scanned or read, and
-   the report says so wherever it gives the figure.
+   the paper calls a positive scanner. It has 150 rows. **It is the figure to
+   quote, in place of primary.** It was chosen after the label counts above
+   were seen, and before any skill was scanned or read, and the report says so.
+   The reason: 18 skills are too few to say much, and this definition is the
+   paper's own, not one made here. Primary, the empty stricter line and looser
+   stay in the same table under their names.
 3. **No row has the verdict unknown**, and 25,504 rows have no target. A sample
    of 1,000 of them is scored: the first unseen ones, each content once, by the
    SHA-256 of `wild set 2, no target: ` and the `id`.

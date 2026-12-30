@@ -45,7 +45,7 @@ LABELS = ("id", "set", "primary", "stricter", "looser", "vt_positive", "half", "
 ROWS = (*LABELS, "slug_name", "content", "text", "files", "bytes", "left", "dir")
 SCORED = (*LABELS, "seen", "content", "files", "bytes")
 CODE = re.compile(r"[a-z0-9_.-]{1,80}")
-DEFINITIONS = ("primary", "stricter", "looser", "vt_positive")
+DEFINITIONS = ("vt_positive", "primary", "stricter", "looser")  # the first is the figure to quote
 
 Row = dict[str, str]
 
