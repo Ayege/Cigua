@@ -38,6 +38,10 @@ const keyFunctionCall = "function_call"
 // keyToolUse holds a Bedrock Converse tool call.
 const keyToolUse = "toolUse"
 
+// keyCustom is the type and the key of an OpenAI tool, or a call of one, that
+// takes free text instead of arguments.
+const keyCustom = "custom"
+
 // keyDocument is a document block type (Anthropic, Bedrock Converse) and
 // a Cohere citation source's type and field.
 const keyDocument = "document"
@@ -531,7 +535,7 @@ var protocolKeys = func() map[string]string {
 	}
 	for _, k := range []string{"params", "name", "arguments", "input", "args", "result", "error",
 		"messages", "message", "content", "contents", "parts", "text", "tools", "tool_calls",
-		roleFunction, keyFunctionCall, "functionCall", keyToolUse, "custom", "output", "choices",
+		roleFunction, keyFunctionCall, "functionCall", keyToolUse, keyCustom, "output", "choices",
 		"delta", "system", "prompt", "instructions", "action", "operation", "candidates"} {
 		add(k)
 	}
@@ -1353,13 +1357,13 @@ func (p *parsed) findCalls(v any) {
 			return
 		}
 		handled := map[string]bool{}
-		for _, k := range []string{roleFunction, keyFunctionCall, "functionCall", keyToolUse, "custom"} {
+		for _, k := range []string{roleFunction, keyFunctionCall, "functionCall", keyToolUse, keyCustom} {
 			fn := obj(t[k])
 			name, ok := str(fn["name"])
 			if !ok || name == "" {
 				continue
 			}
-			if _, has := fn["input"]; k == "custom" && !has {
+			if _, has := fn["input"]; k == keyCustom && !has {
 				continue // a Chat custom tool definition, not a call
 			}
 			if _, def := fn["parameters"]; def {
@@ -2421,7 +2425,7 @@ func (s *stream) event(ev any) {
 			tm := obj(tc)
 			fn, argsKey := obj(tm["function"]), "arguments"
 			if fn == nil {
-				fn, argsKey = obj(tm["custom"]), "input" // {"type":"custom","custom":{name,input}}
+				fn, argsKey = obj(tm[keyCustom]), "input" // {"type":"custom","custom":{name,input}}
 			}
 			sc := s.call("chat/" + ci + "/" + strconv.Itoa(intOf(tm["index"])))
 			s.fragment(sc, fn, "name", argsKey)

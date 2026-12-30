@@ -70,7 +70,7 @@ func definitionDigest(t map[string]any) string {
 	for _, k := range []string{"_meta", "icons", "cache_control", "strict"} {
 		delete(d, k)
 	}
-	if ty, _ := str(d["type"]); ty == "function" || ty == "custom" {
+	if ty, _ := str(d["type"]); ty == "function" || ty == keyCustom {
 		delete(d, "type")
 	}
 	if _, ok := d["description"]; !ok {
