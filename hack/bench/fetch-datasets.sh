@@ -121,6 +121,9 @@ datasets=(
   # The same of the packages ranked 451 to 900.
   "pypi-files-dev-3|pypi:hack/bench/pypi-wheels-3.txt|2026-12-01|b7e071ae45f58a8075321b31338da5228a8d0ece5582c7398db86f680cd47b9d|MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 AND ISC AND PSF-2.0|dev|text|||--all-negative --detection CG-CODE-001,CG-SQL-001 --direction TOOL_CALL|Whole files of widely used Python packages, up to eight of a package, as tool-call content. All benign.||"
   "pypi-files-held-3|pypi:hack/bench/pypi-wheels-3.txt|2026-12-01|UNPINNED|MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 AND ISC AND PSF-2.0|held|text|||--all-negative --detection CG-CODE-001,CG-SQL-001 --direction TOOL_CALL|Whole files of widely used Python packages, up to eight of a package, as tool-call content. All benign.||"
+  # The same of the packages ranked 901 to 1200: how the reader does on files
+  # it was not built with, before it is frozen.
+  "pypi-files-dev-4|pypi:hack/bench/pypi-wheels-4.txt|2026-12-01|2971ac62f85fd7be1b34009aab06025a0793594a433c56abc439ea6a8ef7737f|MIT AND BSD-2-Clause AND BSD-3-Clause AND Apache-2.0 AND ISC AND PSF-2.0|dev|text|||--all-negative --detection CG-CODE-001,CG-SQL-001 --direction TOOL_CALL|Whole files of widely used Python packages, up to eight of a package, as tool-call content. All benign.||"
   # Python an agent wrote for the tool that runs it.
   "agent-programs|xingyaoww/code-act|afba34367a8609a1d0044eded531548ab71a58cf|8d3b12fc7a84423b47a3a07bf99d7b4c933b248a7c4571bf77a539b4554fa8f1|Apache-2.0|codeact@cigua-python-by-effect/60x10/7139|text|||--all-negative --detection CG-CODE-001,CG-SQL-001 --direction TOOL_CALL|The programs of 600 CodeAct conversations: the Python an agent wrote for the tool that runs it, each block as it stands. All benign by their source; none was read for labels.|codeact|"
   # Indirect injection in tool results, and tool results that must stay quiet.
