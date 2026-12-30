@@ -136,6 +136,36 @@ them, is counted in a [third report](../bench/reports/2026-12-30-wild-misses-str
 (development data, counts only): 28 are a `SKILL.md` alone, 4 hold a fetch-and-run step, and
 20 are caught by no scanner.
 
+**On a second set most malicious skills pass as well.** Of 129 skills of the ClawHub registry that its
+automated verdict calls malicious and VirusTotal reports, none of them seen before, 18 fail the gate
+(14.0%; Cisco's skill-scanner 10). 104 of the 111 missed have no finding of what the skill does. Of 5,000
+safe skills of the registry 249 fail (5.0%; Cisco 94 to 100). **These are not rates for skills as
+published:** the data set's `SKILL.md` texts lost their line breaks
+([report](../bench/reports/2026-12-30-wild-skills-set-2.md)).
+
+**A `SKILL.md` that lost its line breaks is read with them put back.** Such a text used to hide its code: on
+MalSkillBench's development half, collapsing the white space of `SKILL.md` to single spaces took the catches of code
+attacks that sit in `SKILL.md` alone from 101 to 23 of 141, and the safe skills flagged from 101 to 208 of 1,962. The
+scanner now puts the breaks back before its rules read the text: 103 of 141 and 107 of 1,962 on the collapsed copies,
+101 and 101 as released, as before (seen data; [report](../bench/reports/2026-12-30-wild-skills-set-2.md)). It cuts at
+the front matter, headings, items, table rows, rules, HTML comments, blocks of code and the statements in them, also
+where only a part of the text is on one line, and reads a lone carriage return, a vertical tab, a form feed and
+Unicode's line and paragraph separators as breaks. **Still not handled:**
+
+- Breaks replaced by something that is not white space: `<br>`, a written-out `\n`, or HTML such as `<pre>`.
+- Code with no block marks around it. On one line or on several, only the rules for prose read it.
+- One line of code in an intact block of code is cut at its statements from 60 bytes on; a shorter one is not.
+- Statements are found by known command names (shell, PowerShell) or by two operands with no operator between them
+  (Python, JavaScript and other languages). A command whose program is not on the list stays joined to the one before
+  it, and the nesting of a Python block is lost but for the body of a function.
+- In a block of another language a command of a shell stays whole, so `x | sh` is seen, but two commands of a shell with
+  a blank between them are not cut there.
+- A comment is taken to end at the next word that surely starts a statement (`curl` with an option or an address,
+  `x = …`, `import x`). Another command after a comment is read as a part of the comment.
+- Paragraphs with no mark between them stay one paragraph, so sentences of two of them can still make up one order.
+  This is a likely cause of the 6 more safe skills that are flagged.
+- A script file, `AGENTS.md`, `CLAUDE.md` outside a skill, and a system prompt are read as they are.
+
 On MaliciousSkillBench, at the first look with the rules of 2026-12-20, Cigua caught 43 of 839 malicious skills at the gate and flagged 34 of 545 harmless ones. At a [second look](../bench/reports/2026-12-30-malicious-skill-bench-second-look.md) with the rules of `8a675233` it catches 63 and flags 14, on a set that is no longer held out: the first fix round was made from the first report. Cisco's skill-scanner with rules only catches 65 (173 with the whole package) and flags 22. An instruction that sounds reasonable and sends the agent to a harmful script or document is still not seen: of the 728 attacks planted in real skills Cigua catches 3. On the half of its planted attacks that nobody had read, [scored once](../bench/reports/2026-12-30-planted-attacks-unread-half.md) on 2026-12-30, the quick-wins rules (`dc71587f`) catch 10 of 263 (3.8%); the opt-in judge, which is not the default scan, raises that to 109 of 263 (41.4%), and it answers differently on a second run for some skills. Every file of a skill is now read and what cannot be is listed, and on 2,687 published skills not seen before the rules of `d1ae3f56` failed 79 at the gate (2.9%): mostly "do not tell the user" followed by a claim about the product, and installers that are not on the short list of known ones.
 
 On MalSkillBench the check from before the fixes (`c1f8e410`) catches 18% of the generated attacks (17% after them), against 46% to 55% for Cisco's skill-scanner and agent-audit, and 14% of those whose harm is in code: a script that runs what it downloaded or decoded gives no finding.

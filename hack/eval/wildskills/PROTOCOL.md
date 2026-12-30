@@ -389,6 +389,8 @@ freeze, no run was repeated, and no skill of the half was read. The folder of
 samples was deleted when scoring ended. By "Once" the half is seen data now.
 [Report](../../../bench/reports/2026-12-30-wild-skills-set-1-test-half.md).
 
+Set 2 has a protocol of its own: [PROTOCOL-SET-2.md](PROTOCOL-SET-2.md).
+
 ## Added 2026-12-30: the model judge on set 1, written before any request to the API
 
 The maintainer ordered on 2026-12-30 that the opt-in Claude skill judge

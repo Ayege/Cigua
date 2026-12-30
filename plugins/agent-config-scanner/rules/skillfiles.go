@@ -245,7 +245,7 @@ func (k *skill) read(f skillEntry, names *mentions) (fileUse, bool) {
 	}
 	names.add(b)
 	if proseExts[ext] {
-		k.fetched.note(b)
+		k.fetched.note(reline(b).b)
 	}
 	switch {
 	case strings.EqualFold(filepath.Base(f.path), "SKILL.md"):

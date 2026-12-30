@@ -360,8 +360,6 @@ type codeBlock struct {
 // forbidden ends the text before a command that the sentence tells not to run.
 var forbidden = regexp.MustCompile(`(?i)\b(?:never|do not|don['’]t|avoid|without|must not|should not|not)\b[^.!?\n]{0,40}$`)
 
-var inlineCode = regexp.MustCompile("`([^`\n]{12,400})`")
-
 var fenceOpen = regexp.MustCompile("^[ \t]*(`{3,}|~{3,})[ \t]*\\{?\\.?([A-Za-z0-9_+#.-]*)")
 
 // codeBlocks lists the fenced code blocks of a document. A block without a
@@ -381,9 +379,12 @@ func codeBlocks(b []byte) []codeBlock {
 		}
 		l := b[off:end]
 		if cur == nil {
-			for _, m := range inlineCode.FindAllSubmatchIndex(l, -1) {
-				if shellWord.Match(l[m[2]:m[3]]) && !forbidden.Match(l[max(0, m[0]-60):m[0]]) {
-					out = append(out, codeBlock{text: l[m[2]:m[3]], line: line, langs: []flowLang{langSh}})
+			for _, m := range codeSpans(l, 0, len(l)) {
+				if n := m.to - m.from; n < 12 || n > 400 {
+					continue
+				}
+				if text := l[m.from:m.to]; shellWord.Match(text) && !forbidden.Match(l[max(0, m.from-m.fence-60):m.from-m.fence]) {
+					out = append(out, codeBlock{text: text, line: line, langs: []flowLang{langSh}})
 				}
 			}
 			if m := fenceOpen.FindSubmatch(l); m != nil {

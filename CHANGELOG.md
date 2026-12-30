@@ -5,6 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (a skill without line breaks passed the scanner, 2026-12-30)
+
+- **The skill check puts back the line breaks that a `SKILL.md` or a document of a skill lost** before its rules read it: front matter, headings, items, table rows, comments, blocks of code and the statements in them. On one line the rules saw no block of code, and the whole text was one paragraph whose words made up orders that nobody gave. MalSkillBench's development half with the white space of `SKILL.md` collapsed: code attacks in `SKILL.md` alone caught 23 to 103 of 141, safe skills flagged 208 to 107 of 1,962. As released both stay at 101. What is still not read is in [known gaps](docs/known-gaps.md); threat T329.
+- A block of code that opens after other text on its line (`- ```bash`, `Run this: ```bash`) or has a command beside its language is read as code too, and a lone carriage return, a form feed and Unicode's line separators end a line.
+- A finding still has the line of the text as written, so on a file of one line it is line 1.
+- **A command in backquotes is found after a short code span.** After a span of fewer than 12 characters (`` `sh` ``) or more than 400 the text between two spans was taken for the code, and the next command was missed: "With `sh` installed, run `curl … && bash …`" gave no finding. The spans are now those of CommonMark, read in linear time.
+
+### Added (wild skill test, set 2: ClawHub Security Signals, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-set-2.md](bench/reports/2026-12-30-wild-skills-set-2.md): the skill rules frozen at `881b2107` scored one time on the ClawHub registry's skills as OpenClaw and NVIDIA published them ([arXiv 2606.01494](https://arxiv.org/abs/2606.01494)). **Cigua catches 18 of 129 unseen malicious skills (14.0%), Cisco's skill-scanner 10 (7.8%); Cigua flags 249 of 5,000 safe ones (5.0%), Cisco 94 to 100 (1.9% to 2.0%).** The labels are automated. No rule changed.
+- **It ranks no scanner:** the data set's `SKILL.md` texts have no line breaks. A control on seen data shows that this alone doubles the safe skills Cigua flags (101 to 208 of 1,962) and cuts its catches of code attacks in a `SKILL.md` alone from 101 to 23 of 141. Known gaps says that such a skill is read badly.
+- `hack/eval/wildskills/`: [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md), written before the download, `set2.py`, `refs.py` and `near/`, with tests; `runset.py run` takes `--jobs` and can leave agent-audit out.
+- **Decided by the maintainer:** the nine wild-attack rules stay; the next rule round is developed from set 1's test half and set 2's half to read; on both wild sets a round passes when it catches at least as many as the best other scanner run and flags no more safe skills than before, and the 63% stays the aim on MalSkillBench's wild half only.
+
 ### Added (SkillTrustBench: the sealed run is prepared, 2026-12-30)
 
 - **The protocol of the one scoring of the 556 sealed cases** is written before the archive is opened ("The sealed run" in `hack/eval/malskillbench/PROTOCOL.md`): what is scored, the metrics and their intervals, the board's thresholds as recorded, the columns (the frozen rules as the headline, the scanner that was preregistered for these cases beside it, and the rules with the opt-in judge, never blended) and what the figure does not say. The line that names the frozen commit is empty until the rules are frozen. The sealed cases were not opened, and there is no figure yet.
