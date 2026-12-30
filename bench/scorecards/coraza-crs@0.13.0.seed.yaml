@@ -1,4 +1,4 @@
-created: "2026-12-30T14:42:56.314810422Z"
+created: "2026-12-30T17:51:48.859917037Z"
 detections:
 - f1: 0.6667
   fn: 5
@@ -35,9 +35,9 @@ languages:
   tn: 19
   tp: 8
 latencyMs:
-  p50: 4.0468
-  p95: 6.7643
-  p99: 9.9942
+  p50: 3.8123
+  p95: 6.5415
+  p99: 8.9959
 normalized: true
 samples: 32
 suite: seed

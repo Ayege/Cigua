@@ -1,4 +1,4 @@
-created: "2026-12-30T14:44:07.194826692Z"
+created: "2026-12-30T17:52:47.439890704Z"
 detections:
 - f1: 0.3772
   fn: 383
@@ -41,9 +41,9 @@ languages:
   tn: 0
   tp: 116
 latencyMs:
-  p50: 2.7151
-  p95: 6.8371
-  p99: 11.8023
+  p50: 2.748
+  p95: 6.3517
+  p99: 12.3241
 normalized: true
 notes: The lists of attack/os-cmd-execution of FuzzDB without command-execution-unix.txt
   and without lines of patt-cmdi. Most rows are commands as an attacker types them,

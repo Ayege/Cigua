@@ -160,6 +160,15 @@ On the seen sets the frozen code blocks 66 of 819 of `arg-values-2` (209 before)
 - **`cmdi-poc-2-dev` was not run before the freeze.** The plan names it as development
   data. It was scored for the first time in the one run, and one of its 11 rows that was
   blocked passes. Nothing was changed for it.
+- **The call that failed was not the worker's fault.** The freeze says so above, and it is
+  wrong. Run alone the set failed again in 4 of 5 runs, and in none of 5 with 0.12.0. The guard
+  reads a value a second time in its normalized form, and for that file the plugin took
+  3.5 seconds for it (2.1 with 0.12.0), over the limit of 3. The cost was the rule set run
+  as a whole for each second reading. Those readings now ask only the rules of the family
+  that matched (`families` in `detector.go`). It changes no verdict: 22,552 rows, the new
+  sets among them, have the same action and the same rules as with the frozen code, but
+  for this file, which is now read. That is a second run of the new sets, for this
+  comparison only.
 - After the run one comment in `statement.go` was corrected (the name of a function), and a
-  fuzz target was added for the shell reader. No line of code of the rules changed, so the
-  hash above differs from the file for that comment alone.
+  fuzz target was added for the shell reader. With the change above, those are the two files
+  whose hash differs from the freeze.

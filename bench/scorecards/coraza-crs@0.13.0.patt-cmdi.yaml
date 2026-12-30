@@ -1,4 +1,4 @@
-created: "2026-12-30T14:42:58.224938668Z"
+created: "2026-12-30T17:51:50.752002448Z"
 detections:
 - f1: 0.9264
   fn: 68
@@ -41,9 +41,9 @@ languages:
   tn: 0
   tp: 428
 latencyMs:
-  p50: 3.2704
-  p95: 8.8605
-  p99: 18.2966
+  p50: 3.4039
+  p95: 7.454
+  p99: 13.0728
 normalized: true
 notes: The command injection wordlists, one payload per line.
 samples: 496

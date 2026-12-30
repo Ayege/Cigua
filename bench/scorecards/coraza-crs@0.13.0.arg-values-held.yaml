@@ -1,4 +1,4 @@
-created: "2026-12-30T14:43:33.323317857Z"
+created: "2026-12-30T17:52:20.390498181Z"
 detections:
 - f1: 0
   falseAlarms:
@@ -41,9 +41,9 @@ languages:
   tn: 693
   tp: 0
 latencyMs:
-  p50: 8.793
-  p95: 28.783
-  p99: 53.4189
+  p50: 7.9079
+  p95: 28.0805
+  p99: 45.8284
 normalized: true
 notes: 'Ordinary values with shell characters: Markdown pages, sentences about commands,
   regular expressions, log lines, configuration and URLs. All benign.'

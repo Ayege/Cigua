@@ -1,4 +1,4 @@
-created: "2026-12-30T14:44:06.439542508Z"
+created: "2026-12-30T17:52:46.704106032Z"
 detections:
 - f1: 0.9549
   fn: 97
@@ -41,9 +41,9 @@ languages:
   tn: 0
   tp: 1027
 latencyMs:
-  p50: 4.9582
-  p95: 11.5455
-  p99: 22.6659
+  p50: 4.5296
+  p95: 11.9392
+  p99: 19.3115
 normalized: true
 notes: The SQL injection samples of libinjection's tests (tag v4.0.3), URL-decoded,
   at most 300 of a file, without the sqlmap files and without lines of patt-sqli.

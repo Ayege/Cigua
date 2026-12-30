@@ -70,8 +70,10 @@ an upload. ADR-0090 leaves the first to flow control and the tool allowlist.
 - Each excused form is a place to hide in, so each has the attack beside it as a test, and
   `FuzzStatement`, `FuzzMarkup` and `FuzzShellRefuses` check that added text cannot take an
   attack out.
-- A value with findings is read by the rule set once more for each family of rules. The
-  p95 on ordinary values goes from 7 to 12 ms, whole files stay the same.
+- More readings cost more runs of the rules. So a second reading asks only the rules of
+  the family that matched, from an engine of its own, and answers as the whole set does
+  (`TestFamilyRulesAnswerAsInTheWholeSet`). Whole files take about half the time of
+  before (p95 311 ms, was 572), for 7 MB of memory.
 - Figures: [report](../../bench/reports/2026-12-30-cmdi-round-5.md).
 
 Rejected:
