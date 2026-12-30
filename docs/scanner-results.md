@@ -55,6 +55,17 @@ the comparisons behind it, by area, with the caveats of each.
 | Malicious skills caught, MaliciousSkillBench, of 839, whole package ([first report](../bench/reports/2026-12-20-malicious-skill-bench.md), [second look](../bench/reports/2026-12-30-malicious-skill-bench-second-look.md)) | 63 (7.5%; second look, rules of `8a675233`). 43 (5%; first look, earlier rules) | Cisco skill-scanner 173 (20.6%) | Behind at both looks |
 | Harmless skills flagged, MaliciousSkillBench, of 545 (the same two reports) | 14 (second look, rules of `8a675233`; not held out: a fix was made from these files). 34 (first look, earlier rules) | Cisco skill-scanner 22 | Behind at the first look. Fewer at the second, within chance (p = 0.06), and not counted as a lead |
 
+- **Attacks planted in real skills, the half of SkillHarm nobody had read**
+  (263 skills, scored once on 2026-12-30,
+  [report](../bench/reports/2026-12-30-planted-attacks-unread-half.md)). With
+  the quick-wins rules (`dc71587f`) Cigua fails the gate on 10 of 263 (3.8%),
+  with the rules of `main` before them on 2 of 263 (0.8%); Cisco's
+  skill-scanner on 65 of 263 (24.7%), of which 53 only for a file it cannot
+  read, so 12 of 263 (4.6%) without those. On 263 published skills from
+  another source Cigua fails 11 of 263 (4.2%) and Cisco 38 of 263 (14.4%).
+  The opt-in judge, **which is not the default scan**, sends text to a third
+  party and costs money, raises Cigua to 109 of 263 (41.4%) with the
+  quick-wins rules and fails 16 of 263 (6.1%) of the published skills.
 - **NVIDIA's SkillSpector** is not in the "best other scanner" column: it was
   [scored later](../bench/reports/2026-12-28-malskillbench-skillspector.md) on
   the same held-out skills, with rules only (`--no-llm`), which it calls its

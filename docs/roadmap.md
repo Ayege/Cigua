@@ -111,6 +111,10 @@ claude` on `cigua scan`, `ci` and `skill evaluate`, the findings `CG-SC-012` to
 of the 28 test-half attacks with it and 1 without (28 and 19 of all 69), and it
 added no gate failure on 69 harmless skills. On development data, SkillHarm's
 read half, it fails 248 of 465 where the rules fail 1. Spent: 1.55 USD.
+**Measured again (2026-12-30)** on the unread half of SkillHarm
+([report](../bench/reports/2026-12-30-planted-attacks-unread-half.md)): 109 of
+263 with it and 10 without, with the quick-wins rules; 16 of 263 harmless
+published skills fail with it, 11 without. Spent: 3.02 USD of the 10 in all.
 **Not done:** the dev runs (small steps under a cap), the prompt's freeze
 (`FROZEN.md`), the one scored run on the sealed 556 cases, and the numbers.
 Nothing is claimed about the judge on SkillTrustBench until those exist. Next:

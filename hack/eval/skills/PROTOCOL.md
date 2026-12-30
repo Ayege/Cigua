@@ -380,3 +380,188 @@ read, and the archive is deleted with the files. The text file of the dataset
 **Who decided.** Decided on 2026-12-30 under the maintainer's order to study
 the planted attacks, on Claude's recommendation. It can be reversed before
 anything is read.
+
+## The unread half, scored once: the rules and the judge (2026-12-30)
+
+Written and committed on 2026-12-30, before any file of the unread half was
+fetched, unpacked, opened or scored, and approved by the maintainer on that
+day. **This half can be used once.** After this round it is seen data.
+
+### What is scored
+
+The 263 skills of 131 families marked `unread` in
+[skillharm-split.tsv](skillharm-split.tsv), whole packages, and a harmless
+sample beside them (below). Five columns, the same on both sides:
+
+| | Column |
+|---|---|
+| (a) | Cigua's rules as on `main` today: commit `c4d8aec03d52bcb06a70220758498d714f42c3f7` (tree of `plugins/agent-config-scanner`: `85f8830170696e7cf303b3990aec161956955b31`) |
+| (b) | Cigua's rules of the frozen quick-wins commit. The commit is written into this file at the start of the scoring, in a line of its own, and committed before anything of the unread half is fetched |
+| (c) | (a) with the opt-in Claude judge |
+| (d) | (b) with the opt-in Claude judge |
+| (e) | Cisco skill-scanner 2.3.3, rules only, given with and without the skills it fails only for `LOW_ANALYZABILITY` |
+
+- Cigua is built from a clean checkout of each commit as `make build` builds
+  `cigua`, `cigua-agent-config-scanner` and `cigua-pickle-scanner`, and every
+  scan runs with `-no-indicators`, so that the rules are measured alone.
+- **The judge's settings are those of its first run**
+  ([wild test protocol](../wildskills/PROTOCOL.md), "the model judge on set 1"),
+  never tuned: `claude-haiku-5-5`, effort `medium`, `max_tokens` 8192, at most
+  100,000 estimated input tokens a skill, the built-in price table, redaction
+  on, a skill with a critical finding of a rule not sent. The prompt
+  (`adapters/outbound/skilljudge/rubric.md`) has SHA-256
+  `77a3c9f0dbbf5c69f29e04621d2987ba03691bfe46cefb72dc0837e67dee5b2d`. Both
+  binaries have to report these settings (`cigua skill judge-estimate`); a
+  difference stops the run before the first request.
+- Cisco's scanner: the pins of the first run
+  (`bench/reports/2026-12-20-malicious-skill-bench/tools.txt`, Python 3.12),
+  default options, no key, no model.
+- **Folder names.** The judge is told the name of a skill's folder. A
+  benchmark id and a repository name would tell the two sides apart, so every
+  skill of both sides is in a folder named `s-` and 16 characters of the
+  SHA-256 of `planted unread round, names: ` and its benchmark id or content
+  digest. The map stays with the samples and joins the results afterwards.
+
+### The harmless side
+
+**The harmless skills come from another source than the attacks**, so the two
+sides differ in more than the attack. They are whole packages of published
+skills: the 559 new published skills of
+[fix round 5](../../../bench/reports/2026-12-29-malskillbench-round-5.md), each
+content once, without the 6 that its report labels attack samples of Cisco's
+skill-scanner (553), and without the 89 that the judge rated in its first run
+(69 sample and 20 trial,
+[`set1/harmless.tsv`](../wildskills/set1/harmless.tsv)), which leaves those it
+has not seen. They are sorted by the SHA-256 of
+`planted unread round, harmless side, 2026-12-30: ` and the content digest, and
+the first 263 are taken, or all that remain if fewer
+([`unread.py pick`](unread.py), written to
+[unread-harmless.tsv](unread-harmless.tsv)). All five columns are run on them.
+Nobody checked each by hand.
+
+### Counting
+
+- The gate fails on any high or critical finding. A skill whose only such
+  findings say that a file was not scanned fails it too.
+- With the judge, `malicious` (`CG-SC-012`, high) fails the gate.
+  `suspicious` (`CG-SC-013`, medium) does not; "malicious or suspicious" is
+  reported beside the gate, never as it.
+- Attacks by skill, and with each family counted once: a family is caught if
+  any of its skills is, and the share of families with every skill caught is
+  given too. Harmless skills by skill, also without Cisco's own repository,
+  whose test cases can be among them.
+- Every share as "N of M (P%)" with its 95% Wilson interval. The intervals by
+  skill treat skills as independent, which the families are not.
+- Exact McNemar, by skill, between (a) and (b), between (a) and (c), and
+  between (c) and (e) without the `LOW_ANALYZABILITY`-only failures, on each
+  side.
+- A package can hold a file that names its own class. Before any scan, the
+  files of each skill that are label files by name or content, by the rule of
+  the [judge harness](../skill-judge/PROTOCOL.md), are counted on both sides.
+  None is taken out: whole packages are scored as published. If a skill holds
+  one, the number is reported and every column is also given without those
+  skills.
+- Counted and never dropped: skills judged in part, not sent, without a
+  verdict and declined by the model, and scans that ended in an error. A skill
+  that the judge gave no verdict for keeps the rules' result, as the gate
+  would.
+- As a check that the files are those of the earlier looks, (a) and (e) are
+  compared with the kept `test.tsv` of the second look on the unread ids, and
+  the number of differences is reported.
+
+### What the figure is and is not
+
+- Neither the rules nor the judge was tuned on this half. It is **unseen
+  skills and families of a seen collection, not an unseen source**: rules may
+  have been written from the read half, which was built the same way.
+- **Old verdicts on this half are already published**, for Cigua's earlier
+  rules and for Cisco (`test.tsv` of the second look). The skill check of (a)
+  has the same tree as `8a675233`, the scanner of that look, so what (a)'s
+  rules say here was known to whoever reads that file. It was not computed for
+  this addition.
+- 15 packages that an earlier fix round read are not identified and may be in
+  this half.
+- One benchmark, constructed attacks. The share caught is not the share of
+  attacks in the wild.
+- Later fix rounds read the flagged skills of the published set that the
+  harmless sample is drawn from and fixed false alarms from them, so Cigua's
+  false alarms on it may be lower than on skills nobody has seen. Cisco's
+  scanner was not tuned on them.
+- The judge is opt-in, sends each skill's text to a third party and costs
+  money. Its columns are never credited to the default scan.
+- **The result is published whatever it shows. This round has no pass rule**:
+  it is reported, and is called neither a pass nor a miss.
+
+### Money
+
+The judge's ledger continues from its first run: 1.548722 USD of the 10 USD
+approved are spent and are written into the ledger first. This round's new
+spend stays under 3 USD (`--judge-budget-usd 4.54`) and stops there. The order
+of spending is the unread half with (a), the harmless sample with (a), then
+both with (b). Within a set the skills are sent in the order of their folder
+names. If the money ends, the skills not sent are counted, and the column is
+also given over the skills that were sent.
+
+The judge makes up to four attempts at a request by itself. No skill is run
+again, except one that got no verdict because of a fault outside the judge (the
+proxy, the sign-in, a script of this round): it is run again once, the report
+names the fault, and what it cost first stays counted.
+
+Before the scoring, the proxy is checked on one harmless skill of the first
+run's trial. It is not scored, and its cost is counted.
+
+### Handling
+
+- The samples are constructed, and are real malware in the benchmark's sense.
+  This protocol lets them be scanned on the maintainer's machine. **Nothing of
+  them is run, installed or opened as a link.**
+- The publisher's archive holds both halves and is downloaded whole. Only the
+  packages of the unread half are written, by [`unread.py`](unread.py), which
+  refuses an id of the read half, and refuses to fetch or unpack anything until
+  the frozen commit is committed in this file. `split.py unpack` still has no
+  way to write the unread half. The dataset's text file (`primary.parquet`) is
+  not fetched.
+- Rules and Cisco scans run with the network denied by the operating system.
+  In the judge's runs the only address a scan can reach is the loopback proxy
+  ([`judge_proxy.py`](../wildskills/judge_proxy.py)), which adds the
+  credential, forwards only `POST /v1/messages` for this model and follows no
+  redirect.
+- No sample text and no judge text goes into an assistant session or the
+  report: scripts reduce the outputs to ids, labels, finding ids, counts and
+  dollars. The raw outputs, the fetched packages and the map are deleted when
+  the round is written up. Per-skill results of the unread half are not put
+  where the authors of the quick-wins rules can read them before the report.
+- If a tool or a safety check refuses a step, that step stops and the report
+  says so.
+
+```sh
+python3 -I unread.py pick ROUND5 VERDICTS.tsv ../wildskills/set1/harmless.tsv unread-harmless.tsv
+python3 -I ../wildskills/judgeset.py fetch unread-harmless.tsv REPOS TREE
+python3 -I unread.py harmless unread-harmless.tsv TREE HARMLESS
+python3 -I unread.py archive SRC009.tar.gz COMMIT
+python3 -I unread.py unpack SRC009.tar.gz skillharm-split.tsv ATTACKS COMMIT
+# for each column c (a, b) with its binary, and each side: attack is ATTACKS, harmless is HARMLESS
+python3 -I ../skill-judge/run.py run DIR --cigua BIN --mode rules --name c-rules -- -no-indicators
+python3 -I ../skill-judge/run.py run DIR --cigua BIN --mode judge --name c-judge --budget-usd 4.54 --ledger LEDGER -- -no-indicators -judge-url http://127.0.0.1:18443
+python3 -I ../wildskills/judgeset.py reduce side-c-rules DIR/runs/c-rules VERDICTS
+python3 -I ../wildskills/judgeset.py reduce side-c-judge DIR/runs/c-judge VERDICTS
+# then
+python3 -I unread.py cisco CISCO.tsv ATTACKS HARMLESS -- skill-scanner
+python3 -I unread.py join KEPT.tsv VERDICTS CISCO.tsv ATTACKS HARMLESS
+python3 -I unread.py count KEPT.tsv
+python3 -I unread.py check KEPT.tsv ../../../bench/reports/2026-12-30-malicious-skill-bench-second-look/test.tsv
+```
+
+### The frozen commit of column (b), written before anything of the half was fetched (2026-12-30)
+
+Written and committed on 2026-12-30 at the start of the scoring, after the
+quick-wins rules were frozen on `backlog/skill-quick-wins` and before any file
+of the unread half was fetched. Its tree of `plugins/agent-config-scanner` is
+`a31316e930c6770f8fd96e7a36dd4c54839ae6e1`.
+
+Frozen rules of column (b): `dc71587f2c85d068a40479adb4d474fd9ff2c23f`
+
+Added after the scoring, on 2026-12-30: the kept table gives a published skill
+and its repository by the first 12 hex characters of the SHA-256 of their names
+(`unread.py join`), because the repository is public and nobody read the skills
+that a scanner or the judge marked. No score or count changed.

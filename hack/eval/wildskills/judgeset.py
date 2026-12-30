@@ -48,8 +48,9 @@ COLUMNS = ("set", "id", "rules", "with_judge", "with_suspicious", "rules_high_id
 HARMLESS = ("n", "role", "repo", "commit", "path", "content")
 
 
-def pick(report: str) -> list[dict[str, str]]:
-    """The harmless sample and then the trial, of the new published skills of fix round 5, each content once."""
+def population(report: str) -> dict[str, dict[str, str]]:
+    """The new published skills of fix round 5 by content, each once, without that scanner's flagged test cases, with
+    the repository, commit and path of each."""
     rows = skills.read(os.path.join(report, "scores.tsv"))
     commits = {r["repo"]: r["commit"] for r in skills.read(os.path.join(report, "repositories.tsv"))}
     with open(os.path.join(report, "cigua-flags.json"), encoding="utf-8") as f:
@@ -59,14 +60,20 @@ def pick(report: str) -> list[dict[str, str]]:
     for r in rows:
         if r["content"] not in seen and r["content"] not in attacks:
             first.setdefault(r["content"], r)
-    order = sorted(first, key=lambda c: hashlib.sha256((SEED + c).encode()).hexdigest())
-    out = []
-    for n, c in enumerate(order[:SAMPLE + TRIAL], 1):
-        owner, name, path = first[c]["name"].split("/", 2)
+    out = {}
+    for c, r in first.items():
+        owner, name, path = r["name"].split("/", 2)
         repo = f"{owner}/{name}"
-        out.append({"n": str(n), "role": "sample" if n <= SAMPLE else "trial", "repo": repo, "commit": commits[repo],
-                    "path": path.strip("/"), "content": c})
+        out[c] = {"repo": repo, "commit": commits[repo], "path": path.strip("/"), "content": c}
     return out
+
+
+def pick(report: str) -> list[dict[str, str]]:
+    """The harmless sample and then the trial, of the published skills of the population."""
+    found = population(report)
+    order = sorted(found, key=lambda c: hashlib.sha256((SEED + c).encode()).hexdigest())
+    return [{"n": str(n), "role": "sample" if n <= SAMPLE else "trial", **found[c]}
+            for n, c in enumerate(order[:SAMPLE + TRIAL], 1)]
 
 
 def case_name(repo: str, path: str) -> str:

@@ -5,6 +5,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (README: the blind round on planted skill attacks and the judge's rows, 2026-12-30)
+
+- The README's results table gains three rows from the round scored once on the unread half of the planted attacks: the rules catch 10 of 263, Cisco's skill-scanner 65 (12 without the skills it fails only for a file it cannot read), and Cigua with the opt-in LLM judge 109; 11 of 263 harmless published skills fail with the rules, 16 with the judge and 38 with Cisco. The notes under the table say that the judge is not the default scan, what it cost, that two of its runs disagree on 22 of 251 attacks, and that Cisco is ahead by attack family when all its failures are counted.
+- "Known gaps" in the README says that two further rule sets changed no verdict on the wild set (19 of 69), why (each action of the missed skills is in 33 to 559 of 3,833 harmless skills), and what the judge adds there (28 of 69). `docs/known-gaps.md` gave that harmless set as 3,848 skills; it is 3,833.
+- The AgentDyn line in the README adds the unguarded count (540 of 540) and the result with an approver (45 of 45 tasks, about 2.4 approvals a task).
+
+### Measured (the unread half of SkillHarm, scored once, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-planted-attacks-unread-half.md): 263 planted attacks nobody had read. The gate fails 2 (0.8%) with `main`'s rules, 10 (3.8%) with the quick-wins rules, 106 (40.3%) and 109 (41.4%) with the opt-in judge beside each, and Cisco's skill-scanner 65 (24.7%), 12 without its failures for a file it cannot read. On 263 harmless published skills: 11, 11, 17, 16 and 38. The half is now seen data; the protocol set no pass rule.
+- The judge spent 1.48 USD more, 3.02 of the 10 USD approved, and disagrees with itself on a second run for some skills.
+- [Protocol](hack/eval/skills/PROTOCOL.md), committed before anything of the half was fetched.
+- `hack/eval/skills/unread.py` stages, runs and counts the round; `split.py` can write either half for a caller that asks, and its command line still writes the read half alone.
+
 ### Changed (judge report: harmless published skills by id, 2026-12-30)
 
 - `bench/reports/2026-12-30-wild-skills-judge/verdicts.tsv` gives the 89 harmless published skills (the trial of 20 and the sample of 69) by the first 12 hex characters of the SHA-256 of their name, not by name. A model judge's "suspicious" on a public repository is unverified and no person read those skills. No count changes.
@@ -160,6 +173,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The README's previews section shows the chart `guard-false-alarms` (the two scanner charts, `wild-skills-set-1` and `model-files-round-8`, are in `docs/scanner-results.md`): ordinary Python files and agent-written programs blocked as tool calls, and ordinary short messages and harmless look-alikes flagged as injections, before and now, each scored once on sets nobody had read. The text under it gives what the two changes gave up.
 - `hack/benchcharts` accepts a quote written as "N of M (P%)", the form the prompt-injection report uses, and still fails when the share is not the count's.
 
+### Added (a count of the files that planted skill attacks send the agent to, 2026-12-30)
+
+- [Report](bench/reports/2026-12-30-planted-attacks-named-files.md): which files `SKILL.md` names in planted attacks and harmless skills, what the named scripts do by fixed signs, what Cigua says about them, and what reading PDFs and archives would add. A counting study, not a result on unseen data; no rule changed.
+- SkillHarm, which lies wholly in MaliciousSkillBench's test split, is divided by structural family into a read half (development data from now on) and an unread half ([protocol](hack/eval/skills/PROTOCOL.md), `skillharm-split.tsv`).
+
+
 ### Fixed (the compatibility matrix's cluster rows run, 2026-12-30)
 
 - **Every cluster row of the `compat` components job has passed**, by hand with its script and versions: Envoy Gateway v1.9.5, v1.10.0 and v1.10.1, Kyverno charts 3.9.2 and 3.10.0, Argo Workflows v4.0.16 and v4.1.7, and Istio 1.31.5 and 1.32.1 in ambient mode (hosts of 2 CPUs and 8 GB, Docker 29.1.3, Kubernetes 1.37.0; not yet on a GitHub runner).
@@ -203,6 +222,13 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - The README went from 798 to about 470 lines. A new section, "What sets Cigua apart", gives six strengths with their figures (one scan for skills, MCP, model files and secrets; instruction-only attacks; few false alarms; offline rules; a gate for repositories with findings; public scoring with losses) and, beside them, where Cigua is behind. The first picture is the scan, the released part, not the console preview.
 - **Nothing was deleted, it moved.** The per-area result tables, the two charts, the practice data, the flow-control figures and the comparison with two other skill scanners are in [scanner results in detail](docs/scanner-results.md#the-scoreboard-every-row). The short table of gaps opens [known gaps](docs/known-gaps.md#in-short). The README keeps the eight-row results table and five gaps. No figure changed.
 - Removed from the README, kept elsewhere: "What comes next" ([roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)), the Kubernetes quick-start timings ([test suites](docs/test-suites.md)) and the note on several guards ([operations](docs/operations.md#high-availability)).
+
+### Added (the model judge measured on wild skills, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-judge.md](bench/reports/2026-12-30-wild-skills-judge.md): the opt-in `--judge claude` run for the first time, once, on wild skill set 1 and as many harmless published skills. With it the gate fails 6 of the 28 test-half attacks (1 with the rules alone, 8 for Cisco with data flow) and 28 of all 69 unseen (19, and 22); it added no gate failure on 69 harmless skills. On planted attacks, development data, it fails 248 of 465 SkillHarm attacks of the read half (1 with the rules alone). 1.55 USD spent. A measure of the opt-in judge, not of the default scan.
+- `hack/eval/wildskills/`: the protocol of the run, written before the first request, with `judgeset.py`, `judge_proxy.py`, `msbsample.py`, the harmless list and tests.
+- The docs that called the judge never run now say what was measured.
+
 
 ### Added (wild skill test, the test half of set 1 scored, 2026-12-30)
 
