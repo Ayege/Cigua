@@ -416,6 +416,18 @@ class WithTheBinary(unittest.TestCase):
         # The judge's own settings, which FROZEN.md lists and the run compares, are allowed, with a value apart or after "=".
         self.assertEqual(run.frozen_extra_problems(["-judge-effort", "low", "--judge-max-tokens=4096", "-judge-workers", "2"]), [])
         self.assertEqual(run.frozen_extra_problems(["-judge-effort", "low", "-plugins", "x"]), ["-plugins", "x"])
+        # The judge's address may be this machine's own, where a relay or a proxy listens: it changes where a request
+        # goes and nothing of what is in it (Amendment 5). Any other host is refused.
+        for url in ("http://127.0.0.1:18443", "http://localhost:18443", "http://[::1]:18443"):
+            self.assertEqual(run.frozen_extra_problems(["-judge-url", url]), [], url)
+            self.assertEqual(run.frozen_extra_problems(["--judge-url=" + url]), [], url)
+        for url in ("https://example.com", "http://127.0.0.1.example.com", "http://localhost.example.com", "http://127.0.0.1@example.com",
+                    "http://127.0.0.1:1@example.com/", "http://example.com#@127.0.0.1", "http://example.com\\@127.0.0.1", "127.0.0.1:18443",
+                    "http://[::1", ""):
+            self.assertEqual(run.frozen_extra_problems(["-judge-url", url]), ["-judge-url", url], url)
+            self.assertEqual(run.frozen_extra_problems(["-judge-url=" + url]), ["-judge-url=" + url], url)
+        self.assertEqual(run.frozen_extra_problems(["-judge-url"]), ["-judge-url"])
+        self.assertEqual(run.frozen_extra_problems(["-judge-url", "http://127.0.0.1:1", "-judge-url", "https://example.com"]), ["-judge-url", "https://example.com"])
         # A .cigua/plugins.yaml in the working directory would be taken by cigua in place of the built-in scanners.
         cwd = os.getcwd()
         os.chdir(self.tmp)

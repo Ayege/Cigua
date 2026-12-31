@@ -1,0 +1,65 @@
+answers of the baseline programs unlike the first look's: 0
+
+## Cigua's rules, malicious, looser, unseen: 82
+rule	skills with a finding	skills with a high or critical one
+CG-SC-006	41	12
+no finding	41	
+
+## Cigua's rules, malicious, VirusTotal-positive, unseen: 64
+rule	skills with a finding	skills with a high or critical one
+CG-SC-006	35	10
+no finding	29	
+
+## Cigua's rules, safe, unseen: 500
+rule	skills with a finding	skills with a high or critical one
+CG-SC-005	2	2
+CG-SC-006	233	10
+no finding	265	
+
+## Cigua's rules, no target, unseen: 0
+rule	skills with a finding	skills with a high or critical one
+no finding	0	
+
+## Missed by Cigua, malicious, vt_positive, unseen: 54
+no finding at all	29
+findings below the gate only	25
+caught by a Cisco mode	1
+SKILL.md alone	37
+VirusTotal status suspicious	49
+VirusTotal status malicious	5
+static reason code (none)	50
+static reason code suspicious.env_credential_access	3
+static reason code suspicious.dangerous_exec	2
+static reason code malicious.stealth_browser_abuse	1
+static reason code suspicious.exposed_secret_literal	1
+
+## Missed by Cigua, malicious, primary, unseen: 5
+no finding at all	1
+findings below the gate only	4
+caught by a Cisco mode	0
+SKILL.md alone	1
+VirusTotal status malicious	5
+static reason code (none)	4
+static reason code suspicious.env_credential_access	1
+static reason code suspicious.exposed_secret_literal	1
+
+## Missed by Cigua, malicious, stricter, unseen: 0
+no finding at all	0
+findings below the gate only	0
+caught by a Cisco mode	0
+SKILL.md alone	0
+
+## Missed by Cigua, malicious, looser, unseen: 70
+no finding at all	41
+findings below the gate only	29
+caught by a Cisco mode	1
+SKILL.md alone	50
+VirusTotal status suspicious	49
+VirusTotal status clean	10
+VirusTotal status (none)	6
+VirusTotal status malicious	5
+static reason code (none)	64
+static reason code suspicious.env_credential_access	4
+static reason code suspicious.dangerous_exec	3
+static reason code malicious.stealth_browser_abuse	2
+static reason code suspicious.exposed_secret_literal	1

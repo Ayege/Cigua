@@ -5,6 +5,25 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (SkillTrustBench: the judge run once on the sealed cases, 2026-12-30)
+
+- The frozen opt-in judge (`--judge claude`) was run one time on the 556 sealed cases, after the rules were scored: 508 requests, none declined, 318 cases judged in full, 185 in part and 53 not sent, 0.782 USD. It raises the class of 95 cases (normal to suspicious 40, normal to malicious 28, suspicious to malicious 27). The judge was not tuned again on the new rules. **Its metrics are not yet computed**; the session that scored the rules computes them from the predictions ([report](bench/reports/2026-12-30-skilltrustbench-sealed.md#column-b-the-opt-in-judge)).
+
+### Added (wild skill set 2: the judge's column on the half to test, scored, 2026-12-30)
+
+- **With the opt-in judge (`--judge claude`) the frozen head fails 20 of the 64 VirusTotal-positive skills (31.2%), against 10 with rules alone and 6 for Cisco's skill-scanner (p = 0.0001), and the same 12 of 500 safe skills (2.4%).** One run, 0.327 USD; the pass rule is met by this column too. Cisco's scanner was run without its model analyzer, the texts have no line breaks, and 44 of the 64 still pass. "Malicious or suspicious", which is not the gate: 52 of 64 and 76 of 500 safe ([report](bench/reports/2026-12-30-wild-skills-set-2-test-half.md#the-model-judges-column)).
+- **One departure, written before the first request:** the judge was told the first 16 hexadecimal digits of each row id as the folder name, since the frozen judge redacts a 64-digit name as a secret ([`PROTOCOL-SET-2-JUDGE.md`](hack/eval/wildskills/PROTOCOL-SET-2-JUDGE.md)). `judgeset.py wild` and `reduce` take the number of digits, with tests.
+
+### Added (wild skill set 2: the round on the half to test, scored, 2026-12-30)
+
+- [bench/reports/2026-12-30-wild-skills-set-2-test-half.md](bench/reports/2026-12-30-wild-skills-set-2-test-half.md): the skill check of `e5b6ca16` scored one time on the half of set 2 kept for it, by the round written down before. **It catches 10 of the 64 VirusTotal-positive skills (15.6%), the count of the rules of `881b2107` (2 skills gained, 2 lost), against 6 for Cisco's skill-scanner; it flags 12 of 500 safe skills (2.4%) against 24 before and 13 to 14 for Cisco.** The pass rule is met, each condition, level on catches. The texts of this set have no line breaks, so it is no rate for skills as published and ranks no scanner. No rule changed.
+- The model judge's column of that round was run afterwards, above. [`PROTOCOL-SET-2.md`](hack/eval/wildskills/PROTOCOL-SET-2.md) has the counts of safe skills and the frozen head, each committed before the scan, and the record of the scoring. The half is seen data now.
+### Added (SkillTrustBench: the sealed cases scored once, 2026-12-30)
+
+- **The frozen rules (`e5b6ca16`) have a macro F1 of 0.797 (95% interval 0.754 to 0.839) on SkillTrustBench's 556 sealed cases**, accuracy 85.8%, and call 282 of 316 malicious skills malicious ([report](bench/reports/2026-12-30-skilltrustbench-sealed.md)). The scanner that was preregistered for these cases (`9cf11b19`) has 0.710 on the same run. Rules alone; the opt-in judge is not in these figures.
+- The cases share families with the development cases the rules were tuned on. They are seen data now. Nothing was submitted to the board.
+- The development cases give 0.799 at the same commit (tuned).
+
 ### Added (brand: an animated logo, 2026-12-30)
 
 - The README and the documentation home page show the logo animated: the leaflets of the frond

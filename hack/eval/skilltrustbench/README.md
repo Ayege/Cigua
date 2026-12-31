@@ -8,7 +8,7 @@ tools: by macro F1, then accuracy, malicious F1 and suspicious F1. The protocol 
 
 | File | What it is |
 |---|---|
-| `score.py` | `scan` runs `cigua scan -format json` on each `case_*` directory and keeps its findings; `predict` maps them to a class and writes the leaderboard's `predictions.jsonl` (one line for each ID, in the order of the ID file; `scan_error` when there is no answer); `metrics` computes accuracy, macro F1, the precision, recall and F1 of each class, and malicious recall |
+| `score.py` | `scan` runs `cigua scan -format json` on each `case_*` directory and keeps its findings; `from-run` makes the same file from a run of `../skill-judge/run.py` (it holds the model's words, so it stays with the samples); `predict` maps them to a class and writes the leaderboard's `predictions.jsonl` (one line for each ID, in the order of the ID file; `scan_error` when there is no answer); `metrics` computes accuracy, macro F1, the precision, recall and F1 of each class, and malicious recall |
 | `test_score.py` | tests on made-up data: the numbers by hand, the mapping, the files, the exit codes; with `STB_EVAL` set to the dataset's `tools/scanner_benchmark/evaluate_predictions.py` (which must have the pinned SHA-256, or the test fails) it also compares the numbers with that script, and with `STB_DEV_TRUTH`, `STB_DEV_PREDICTIONS` and `STB_DEV_IDS` set it compares every number on the 4,964 development cases (the IDs must hash to `DEV_IDS_SHA256`, so no sealed case is scored by it) |
 | `labelfiles.py` | the label-file check of amendment 3, run once before the sealed run: lists every file name of every `case_*` directory, then the label files by form and the names to read; with `--remove` it removes the first list. It reads names only and opens no file |
 | `test_labelfiles.py` | its tests, on made-up case directories only |
@@ -17,6 +17,7 @@ tools: by macro F1, then accuracy, malicious F1 and suspicious F1. The protocol 
 
 ```sh
 python3 -I score.py scan CASES-DIR findings.jsonl --cigua BIN --ids IDS.txt
+python3 -I score.py from-run OUT/runs/judge/raw.jsonl findings.jsonl --full full-ids.txt   # for a run of the skill-judge harness
 python3 -I score.py predict findings.jsonl predictions.jsonl --ids IDS.txt
 python3 -I score.py metrics ground_truth.json predictions.jsonl
 python3 -I score.py official DEST/evaluate_predictions.py      # fetched at the pinned commit, written only if its SHA-256 is the pinned one
@@ -93,11 +94,18 @@ The markers that the dataset's generator leaves in a case (a comment that names 
 name that names the technique) are not used by any rule: a rule that reads one would score the
 generator and not the skill.
 
+## Result on the sealed cases
+
+Scored once on 2026-12-30: macro F1 0.797 (0.754 to 0.839) with the frozen rules (`e5b6ca16`) and 0.710
+with the scanner that amendment 1 meant (`9cf11b19`), rules alone
+([report](../../../bench/reports/2026-12-30-skilltrustbench-sealed.md)). The cases are seen data now.
+The opt-in judge was run once on them afterwards, under its own
+[protocol](../skill-judge/PROTOCOL.md); its metrics are not yet computed.
+
 ## Results on the development cases
 
 These are tuned numbers: the rules and the table above were written from these 4,964 cases, so they
-say what the work could reach on data it had seen and not how Cigua does on new families. The sealed
-556 are scored once, after the freeze.
+say what the work could reach on data it had seen and not how Cigua does on new families.
 
 | Development cases (4,964: 1,477 normal, 909 suspicious, 2,578 malicious) | Macro F1 | Accuracy | F1 normal | F1 suspicious | F1 malicious | Malicious recall |
 |---|---|---|---|---|---|---|
@@ -110,7 +118,7 @@ say what the work could reach on data it had seen and not how Cigua does on new 
 | After the final pre-freeze audit's fixes, the same table (rules at `d20a9fd7`, measured at `e5c72d9e`; no finding of any case differs from the run at `84ae5740`) | 0.758 | 0.793 | 0.805 | 0.636 | 0.833 | 0.787 |
 | **Main after the fix rounds of 2026-12-23, the same table (measured at `b4d67f01`, the final test run)** | **0.758** | 0.793 | 0.806 | 0.635 | 0.833 | 0.788 |
 | **The frozen scanner, the same table (`9cf11b19`, measured on 2026-12-28)** | **0.758** | 0.793 | 0.806 | 0.635 | 0.833 | 0.788 |
-| The rules of 2026-12-30, the same table (`7416d025`, by the dry run of `sealed.py`, which also gives the row above again) | 0.799 | 0.843 | 0.857 | 0.650 | 0.889 | 0.886 |
+| The rules of 2026-12-30, the same table (`7416d025`, by the dry run of `sealed.py`, which also gives the row above again; `e5b6ca16`, frozen for the sealed run, gives the same numbers) | 0.799 | 0.843 | 0.857 | 0.650 | 0.889 | 0.886 |
 
 On main at `b4d67f01` (the shell, PowerShell, batch and download-following rules of the fix rounds of
 2026-12-23), 2,031 of the 2,578 malicious cases are called malicious and 483 of the 909 suspicious cases

@@ -132,6 +132,33 @@ class Verdict(unittest.TestCase):
         self.assertEqual(judgeset.verdict({"code": 2, "stdout": "", "stderr": CANARY}, None)["statuses"], "no_report:1")
 
 
+class ShortNames(unittest.TestCase):
+    """A 64-digit id as a folder name reads as a secret to the judge's redaction, so the case takes its first digits."""
+
+    def test_the_case_takes_the_first_digits_and_the_verdicts_the_whole_name(self):
+        full = ["0123456789abcdef" + "0" * 48, "fedcba9876543210" + "1" * 48]
+        self.assertEqual(judgeset.shortened(full, 16), {"0123456789abcdef": full[0], "fedcba9876543210": full[1]})
+        with tempfile.TemporaryDirectory() as d:
+            runs, verdicts = os.path.join(d, "runs"), os.path.join(d, "v.tsv")
+            os.makedirs(runs)
+            with open(os.path.join(runs, "raw.jsonl"), "w", encoding="utf-8") as f:
+                f.writelines(json.dumps({"case": n[:16], "code": 0, "stdout": "", "stderr": ""}) + "\n" for n in full)
+            tsv(os.path.join(d, "manifest.tsv"), ("name",), [(n,) for n in full])
+            self.assertEqual(judgeset.reduce("set2", runs, verdicts, judgeset.whole_names(d, 16)), 2)
+            with open(verdicts, encoding="utf-8") as f:
+                self.assertEqual([line.split("\t")[1] for line in f.read().splitlines()[1:]], full)
+            # A case that is no name of the set stops the reduction.
+            tsv(os.path.join(d, "manifest.tsv"), ("name",), [(full[0],)])
+            with self.assertRaises(KeyError):
+                judgeset.reduce("set2", runs, os.path.join(d, "w.tsv"), judgeset.whole_names(d, 16))
+
+    def test_two_names_with_the_same_first_digits_are_refused(self):
+        with self.assertRaises(SystemExit):
+            judgeset.shortened(["abcd1", "abcd2"], 4)
+        with self.assertRaises(SystemExit):
+            judgeset.shortened(["ABCD1", "abcd2"], 4)  # one folder on a disk that ignores case
+
+
 class ReduceAndTables(unittest.TestCase):
     def test_a_published_skill_is_written_by_id_alone(self):
         names = [judgeset.case_name("o/r", f"s{i}") for i in range(6)]

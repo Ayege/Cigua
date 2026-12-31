@@ -46,9 +46,14 @@ the comparisons behind it, by area, with the caveats of each.
 | Of those, attacks written only as instructions, of 472 | 237 (50%) | Cisco skill-scanner 50 (11%) | Ahead |
 | Of those, attacks with harm in code, of 975 | 689 (71%) | agent-audit 773 (79%); Cisco skill-scanner 630 (65%) | Behind agent-audit, ahead of Cisco |
 | Malicious skills from the wild caught, of 110 held out, fourth look | 61 (55.5%) | Cisco skill-scanner 69 (62.7%) | Behind, within chance |
+| Skills of SkillTrustBench's sealed cases sorted into normal, suspicious and malicious, of 556, scored once, rules alone ([report](../bench/reports/2026-12-30-skilltrustbench-sealed.md)) | Macro F1 0.797 (0.754 to 0.839); 477 right (85.8%); 282 of 316 malicious skills called malicious; 12 of 166 normal ones not called normal. The scanner preregistered for this test (`9cf11b19`): 0.710 | Cisco skill-scanner 0.614 and AI Scan Skill Engine 0.576, as the board gave them on 2026-12-22 | No comparison: quoted, not run here, each with its own mapping. The rules were tuned on other skills of the same families |
 | Skills of Datadog's malicious set that no rule was written from, of 69; the label is Datadog's alone ([report](../bench/reports/2026-12-29-wild-skills-set-1.md)) | 11 (15.9%) | Cisco skill-scanner with data flow 22 (31.9%); SkillSpector, its own gate, 21 (30.4%) | Behind. A later round passes when it catches at least as many as the best other scanner here and flags no more safe skills than before; the 63% is the aim on MalSkillBench's wild half only |
 | Malicious skills of the ClawHub registry that no rule was written from, of 129, by an automated verdict and VirusTotal; **the texts lost their line breaks** ([wild set 2](../bench/reports/2026-12-30-wild-skills-set-2.md)) | 18 (14.0%) | Cisco skill-scanner 10 (7.8%) | No conclusion: the damage changes each scanner's answers in another way |
 | Safe skills of the same set flagged, of 5,000 | 249 (5.0%) | Cisco skill-scanner 94 (1.9%) | No conclusion, for the same reason |
+| The half of that set kept for a later round, of 64, with the rules of `e5b6ca16`, which put line breaks back ([report](../bench/reports/2026-12-30-wild-skills-set-2-test-half.md)) | 10 (15.6%); the rules before, 10 | Cisco skill-scanner 6 (9.4%) | The round's pass rule is met, level with the rules before; within chance, and no conclusion on the scanners, for the same reason |
+| Safe skills of the same half flagged, of 500 that no run had scored | 12 (2.4%); the rules before, 24 (4.8%) | Cisco skill-scanner 13 (2.6%), with data flow 14 | Fewer than the rules before on these texts; no conclusion on the scanners |
+| The same 64 with the opt-in judge (`--judge claude`), one run | 20 (31.2%) | Cisco skill-scanner 6 (9.4%), without its model analyzer | Ahead on these texts (p = 0.0001), a model against no model; not a rate for skills as published |
+| Safe skills of the same half with the judge, of 500 | 12 (2.4%); "malicious or suspicious", which is not the gate, 76 (15.2%) | Cisco skill-scanner 13 (2.6%), with data flow 14 | Level |
 | Safe skills flagged, of 1,952 held out, fourth look, **rules of fix round 4, not of the rules of today** | 87 (4.5%) | Cisco skill-scanner 176 (9.0%) | Ahead with those rules; not scored since |
 | Published skills flagged, of 559 from 60 repositories no rule had seen, rules of today ([report](../bench/reports/2026-12-29-malskillbench-round-5.md)): 14 false alarms (2.5%), 6 attack samples from another scanner's test folder, 4 right about the text, 1 kept on purpose | 25 (4.5%) | not run | No comparison |
 | Published skills flagged, of 662 from 40 other repositories, no attack among them, rules of fix round 4 ([report](../bench/reports/2026-12-29-malskillbench-round-4.md)) | 24 (3.6%) | not run | No comparison |
@@ -168,8 +173,9 @@ before).
 Practice data is the data the fixes were written from. Scores on it run
 higher than on files Cigua has never seen, so they are not the claim; the
 results above are. They only show whether a round of fixes did its job.
-SkillTrustBench's 556 sealed cases, the ones its leaderboard scores, have
-not been opened.
+SkillTrustBench's 556 sealed cases, the ones its leaderboard scores, are not
+practice data: they were [scored once](../bench/reports/2026-12-30-skilltrustbench-sealed.md)
+on 2026-12-30.
 
 <details>
 <summary>The practice numbers, before and after the fix rounds</summary>
@@ -179,9 +185,9 @@ not been opened.
 | Generated malicious skills caught, MalSkillBench development half, of 1,594 | 437 (27.4%) | 1,049 (65.8%) |
 | Malicious skills from the wild caught, the same half, of 83 | 29 (34.9%) | 77 (92.8%) |
 | Safe skills flagged, the same half, of 1,962 | 125 (6.4%) | 101 (5.1%) |
-| SkillTrustBench development cases, of 4,964: macro F1 | 0.647 | 0.758 |
-| The same cases: labelled right | 70.2% | 79.3% |
-| The same cases: malicious skills caught | 67.7% | 78.8% |
+| SkillTrustBench development cases, of 4,964: macro F1 | 0.647 | 0.799 |
+| The same cases: labelled right | 70.2% | 84.3% |
+| The same cases: malicious skills caught | 67.7% | 88.6% |
 | Attack commands in tool calls blocked, of 182 | 91 (50%) | 182 (100%) |
 | Ordinary commands in tool calls blocked, of 284 | 77 (27.1%) | 20 (7.0%) |
 
@@ -189,10 +195,11 @@ not been opened.
   of `efb9a5f2` for the tool-call rows.
 - **Now, MalSkillBench rows:** the rules of 2026-12-30
   ([report](../bench/reports/2026-12-30-wild-attack-rules.md)).
-- **Now, the other rows:** main at `b4d67f01`, measured on 2026-12-23, with
+- **Now, SkillTrustBench rows:** the frozen commit `e5b6ca16`
+  ([report](../bench/reports/2026-12-30-skilltrustbench-sealed.md)).
+- **Now, the tool-call rows:** main at `b4d67f01`, measured on 2026-12-23, with
   the Coraza plugin 0.13.0 of 2026-12-30 for the ordinary commands (44 were
-  blocked at `b4d67f01` itself, 23 with plugin 0.7.0). The SkillTrustBench
-  rows were not measured again with newer rules.
+  blocked at `b4d67f01` itself, 23 with plugin 0.7.0).
 - **The 20 ordinary commands still blocked:** 15 by the command rules, by
   design, and 5 by Coraza's SQL injection, request forgery and script rules,
   which stay for tools that are not a shell.
@@ -286,7 +293,10 @@ Cisco's range is its rules alone and its rules with data flow.
   catch nothing more on the half of that set kept for them
   ([1 of 28](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md)). On a
   second set, whose texts lost their line breaks, 18 of 129 fail
-  ([report](../bench/reports/2026-12-30-wild-skills-set-2.md)).
+  ([report](../bench/reports/2026-12-30-wild-skills-set-2.md)). On the half of
+  it kept for a later round the rules of `e5b6ca16` catch 10 of 64, as the
+  rules before them do, and flag 12 of 500 safe skills where those flag 24
+  ([report](../bench/reports/2026-12-30-wild-skills-set-2-test-half.md)).
 - **Behind on wild attacks:** Cisco catches 69 of 110 and Cigua 61, level
   with agent-audit. The difference is within chance.
 - **Prompt injection, in the guard preview:** detection is as good as the
@@ -614,7 +624,13 @@ for them they catch 1 of 28, as the rules before them do, against 8 for Cisco's 
 data flow ([second look](../bench/reports/2026-12-30-wild-skills-set-1-test-half.md)).
 On a second set, from the ClawHub registry, 18 of 129 malicious skills fail (Cisco 10) and 249 of
 5,000 safe ones (Cisco 94 to 100), on texts that lost their line breaks
-([report](../bench/reports/2026-12-30-wild-skills-set-2.md)).
+([report](../bench/reports/2026-12-30-wild-skills-set-2.md)). A round on the half of that set kept
+for it, scored once with the rules of `e5b6ca16`: 10 of 64 malicious skills fail, the count of the
+rules before (2 gained, 2 lost; Cisco 6), and 12 of 500 safe ones against 24 before (Cisco 13 and
+14). Its pass rule is met, with no gain in catches
+([report](../bench/reports/2026-12-30-wild-skills-set-2-test-half.md)). With the opt-in judge, run
+once on the same skills, 20 of the 64 fail against Cisco's 6 and the same 12 safe skills, on these
+damaged texts and against Cisco without its model analyzer.
 
 **The check of agent skills is not good enough to rely on.** On a
 [public benchmark](../bench/reports/2026-12-20-malicious-skill-bench.md), at
