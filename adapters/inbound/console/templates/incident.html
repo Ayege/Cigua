@@ -1,4 +1,4 @@
-{{define "lead"}}{{$b := .Body}}<p class="lead">{{template "sev" $b.SeverityWord}} <span class="muted">severity</span> · {{template "agent" $b.Agent}} · session <code>{{$b.Session}}</code>{{if not $b.SessionVerified}} <span class="pill warnc">named by the client</span>{{end}} · <time datetime="{{iso $b.First}}">{{stamp $b.First}}</time> to <time datetime="{{iso $b.Last}}">{{stamp $b.Last}}</time></p>{{end}}
+{{define "lead"}}{{$b := .Body}}<p class="lead">{{template "sev" $b.SeverityWord}} <span class="muted">severity</span> · <span title="{{$b.Agent}}">{{agentName $b.Agent}}</span> · session <code>{{$b.Session}}</code>{{if not $b.SessionVerified}} <span class="pill warnc">named by the client</span>{{end}} · <time datetime="{{iso $b.First}}">{{stamp $b.First}}</time> to <time datetime="{{iso $b.Last}}">{{stamp $b.Last}}</time></p>{{end}}
 {{define "content"}}{{$b := .Body}}
 {{range $b.Warnings}}<div class="notice warn" role="status"><strong>Built without one source.</strong> {{.}}</div>{{end}}
 {{if $b.Pending}}<div class="notice warn" role="status"><strong>A held call waits for a decision.</strong> <a href="/approvals">Open Approvals</a></div>{{end}}

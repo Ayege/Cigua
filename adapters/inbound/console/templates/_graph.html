@@ -23,7 +23,7 @@
 {{if .Edges}}<div class="tw" {{template "tw" "Relations"}}><table><caption class="sr">Relations between the entities, each with what it rests on</caption>
 <thead><tr><th scope="col">From</th><th scope="col">Relation</th><th scope="col">To</th><th scope="col">How it is known</th><th scope="col">Evidence</th></tr></thead><tbody>
 {{range .Edges}}<tr><td><a href="{{.FromHref}}">{{.From}}</a></td><td>{{.Words}}</td><td><a href="{{.ToHref}}">{{.To}}</a></td>
-<td><span class="pill{{if .Weak}} warnc{{end}}">{{.How}}</span></td><td class="small">{{.Because}}</td></tr>{{end}}
+<td><span class="pill{{if .Weak}} warnc{{end}}">{{.How}}</span></td><td class="small g-why">{{.Because}}</td></tr>{{end}}
 </tbody></table></div>{{template "export" (list $.Query "relations" "relations")}}
 {{else}}<p class="empty">Nothing in the records of this time range relates to this entity.</p>{{end}}</div>{{end}}
 

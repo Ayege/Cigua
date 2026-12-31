@@ -65,13 +65,22 @@ func assetOf(a v1alpha1.AIAsset) domain.Asset {
 }
 
 // postureFindings are the failed posture results that name their asset's
-// id, as findings the graph can join on it.
-func postureFindings(rs []ReportResult) []domain.Finding {
+// id, as findings the graph can join on it. A result the store already
+// holds as a finding (same asset id, same detection) is left out, so one
+// posture failure is one entity.
+func postureFindings(rs []ReportResult, stored []domain.Finding) []domain.Finding {
+	have := map[string]bool{}
+	for _, f := range stored {
+		if id := f.Attributes[app.AttrAssetID]; id != "" {
+			have[id+"\x00"+string(f.DetectionID)] = true
+		}
+	}
 	var out []domain.Finding
 	for _, r := range rs {
-		if r.AssetID == "" || r.Result != "fail" {
+		if r.AssetID == "" || r.Result != "fail" || have[r.AssetID+"\x00"+r.Policy] {
 			continue
 		}
+		have[r.AssetID+"\x00"+r.Policy] = true
 		sev, _ := domain.ParseSeverity(r.Severity)
 		out = append(out, domain.Finding{ID: "posture/" + r.AssetID + "/" + r.Policy, DetectionID: domain.DetectionID(r.Policy), Title: r.Rule,
 			Severity: sev, Attributes: map[string]string{app.AttrAssetID: r.AssetID}})
@@ -102,7 +111,7 @@ func (s *Server) correlate(ctx context.Context, snap *Snapshot, since string) co
 	}
 	c.Warnings = append(c.Warnings, rec.Warnings...)
 	// The records may be shared with other requests: never append into them.
-	in := app.GraphInput{Findings: append(slices.Clone(rec.Findings), postureFindings(snap.Findings)...), Decisions: rec.Decisions, Approvals: rec.Approvals,
+	in := app.GraphInput{Findings: append(slices.Clone(rec.Findings), postureFindings(snap.Findings, rec.Findings)...), Decisions: rec.Decisions, Approvals: rec.Approvals,
 		Catalog: s.Catalog, Now: s.now()}
 	for _, a := range snap.Assets {
 		d := assetOf(a)
@@ -293,7 +302,10 @@ func (g GraphPage) Tables() []ExportTable {
 
 // Drawing geometry, in SVG user units.
 const (
-	boxW, boxH   = 250, 52
+	boxW, boxH = 250, 52
+	// bendRoom is the space right of the last column for a relation between
+	// two entities of one column, which is drawn as a curve on that side.
+	bendRoom     = 80
 	colGap, rowG = 130, 14
 	padX, padY   = 12, 34
 )
@@ -359,7 +371,7 @@ func (c correlation) buildGraphPage(v app.GraphView, since string, depth int) Gr
 			p.Columns = append(p.Columns, GraphColumn{X: padX + col*(boxW+colGap), Label: label})
 		}
 	}
-	p.Width = 2*padX + len(p.Columns)*boxW + (len(p.Columns)-1)*colGap
+	p.Width = 2*padX + len(p.Columns)*boxW + (len(p.Columns)-1)*colGap + bendRoom
 	p.Height = padY + tallest*(boxH+rowG)
 	for _, e := range v.Edges {
 		a, b := at[e.From], at[e.To]

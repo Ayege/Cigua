@@ -729,3 +729,4 @@ svg.graph{display:block;font-family:var(--font)}
 .g-key{margin:8px 0 0}
 .g-line{display:inline-block;width:28px;border-top:2px solid var(--line-strong);vertical-align:middle;margin:0 4px 0 8px}
 .g-line.weak{border-top-style:dashed}
+.g-why{overflow-wrap:anywhere;min-width:22ch}

@@ -235,3 +235,20 @@ func TestGraphLayoutAndBounds(t *testing.T) {
 		t.Error("cut, graphSince or sinceQuery")
 	}
 }
+
+// A posture failure the store already holds as a finding is one entity,
+// not two.
+func TestPostureFindingAlreadyStoredIsOneEntity(t *testing.T) {
+	rs := []ReportResult{
+		{Policy: "CG-POS-010", Rule: "Agent without AgentPolicy", Result: "fail", Severity: "medium", AssetID: "agent-1"},
+		{Policy: "CG-POS-010", Rule: "Agent without AgentPolicy", Result: "fail", Severity: "medium", AssetID: "agent-1"},
+		{Policy: "CG-POS-004", Rule: "Privileged workload", Result: "fail", Severity: "high", AssetID: "agent-1"},
+		{Policy: "CG-POS-004", Rule: "Privileged workload", Result: "pass", AssetID: "agent-2"},
+		{Policy: "CG-POS-004", Rule: "Privileged workload", Result: "fail"},
+	}
+	stored := []domain.Finding{{ID: "f-1", DetectionID: "CG-POS-004", Attributes: map[string]string{app.AttrAssetID: "agent-1"}}}
+	got := postureFindings(rs, stored)
+	if len(got) != 1 || got[0].DetectionID != "CG-POS-010" || got[0].ID != "posture/agent-1/CG-POS-010" {
+		t.Fatalf("posture findings = %+v, want the one the store does not hold, once", got)
+	}
+}
