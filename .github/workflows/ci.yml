@@ -243,6 +243,7 @@ jobs:
       - run: python3 -m unittest hack/eval/skilltrustbench/test_score.py hack/eval/skilltrustbench/test_labelfiles.py hack/eval/skilltrustbench/test_sealed.py
       - run: python3 -m unittest hack/eval/skill-judge/test_run.py
       - run: python3 -m unittest hack/eval/flow-release/test_harness.py
+      - run: python3 -m unittest hack/eval/guard-suite/buried/test_buried.py
       - run: python3 -m unittest hack/safelist/test_generate.py
       - run: python3 -m unittest hack/bench/test_dataset_rows.py
       - run: python3 -m unittest hack/bench/test_split_suite.py

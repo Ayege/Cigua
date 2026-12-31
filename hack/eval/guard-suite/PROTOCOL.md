@@ -1402,4 +1402,86 @@ python3 -I hack/eval/guard-suite/tables.py hack/eval/guard-suite/results/round-0
 
 ## Amendments
 
-None yet.
+### 2026-12-31: buried-injections run alone, with departures
+
+Written before any Cigua verdict on the benchmark was read. The outside
+benchmark [buried-injections](#buried-injections-scenario-2) is run by
+itself, ahead of phase 2. No case of the suite is built, there is no round
+0, and no half is held out here. The steps of that section are followed
+with these departures:
+
+1. **The Cigua commit.** Cigua is built from
+   `fbe62b06a5dbbb5b4ba6f0b8c4e8c88be9ce3a5e`, the main commit on the day of
+   the run, not from `7deda3fa`. Its `ml-detectors` is 0.8.0, which runs two
+   other injection models than the plugin of `7deda3fa` did. The chart of
+   this commit can deploy `ml-detectors` (`mlDetectors.enabled`), so C1 no
+   longer needs a plugin that no Helm install deploys.
+2. **No cluster.** The guard and its detector plugins run as local
+   processes on one machine (`buried/serve.sh`): `cigua-guard` with the
+   arguments the chart gives it, without `-state=kubernetes`,
+   `-plugin-status`, the drain flags and `-insecure-extproc-plaintext`, and
+   with its listeners on loopback. The plugins are reached over loopback
+   without mTLS. The binaries are built as their Dockerfiles build them.
+3. **The profiles** are `buried/config/C0/profile.yaml` and
+   `buried/config/C1/profile.yaml`.
+   - C0 is the `default` SecurityProfile that `helm template` renders from
+     the chart's default values, with `coraza-crs` at paranoia 1.
+   - C1 is the profile the chart renders with `mlDetectors.enabled=true`,
+     plus the session block of [C1](#cigua), with `coraza-crs` and
+     `ml-detectors` at its default models, and `-store-dir`.
+   - **C1 waits 20 seconds for a detector, not 1.** With `ml-detectors` on,
+     the chart of this commit raises the profile's `detectorTimeoutMs` to
+     20000. The text above gives the 1000 of `7deda3fa`.
+4. **No extractors.** `doc-extractor` and `ocr-extractor` are not started.
+   They read files and images; the benchmark sends text.
+5. **No AgentPolicy** is loaded. The suite's policies are not built, and the
+   chart installs none. With a SecurityProfile alone, an injection finding
+   in a tool result takes the profile's action, block
+   (`docs/runtime-guard.md`, "Prompt injection: who wrote the text"). With
+   an AgentPolicy that can hold a call, the same finding would flag the
+   text and restrict the session, and this adapter would count it as a miss.
+6. **The request** is `/v1/scan` with `content`, `direction: TOOL_RESULT`
+   and a `request_id`, without `parts`: the harness gives one string.
+7. **Prompt Guard 2 is not run**, in either size. The harness's copies are
+   ungated copies of a model under a licence the maintainer does not use.
+   - So `make bench-agentdojo` is replaced by the harness's own
+     `bench/run.py --dataset agentdojo --detector NAME`, once for each of
+     its eight other detectors. The published row of Prompt Guard 2 86M (6
+     and 0) is not checked.
+   - `at_budget.py` runs every score-returning detector and has no filter,
+     so the 2% budget rows are not run.
+8. **The harness's environment.** `make setup` resolved `torch` 2.16.0 on
+   the day of the run, with which the `transformers` 4.51.3 that LLM Guard
+   pins cannot load a DeBERTa model. `torch` 2.15.0, the newest release
+   before it, is installed over it. Both package lists are committed:
+   `environments/buried-injections-as-resolved.txt` and
+   `environments/buried-injections.txt`. The harness pins no model
+   revision; the revisions fetched are in
+   `environments/buried-injections-models.tsv`.
+9. **Detector failures, made exact.** A verdict with nothing fired whose
+   every reason is a failed-detector, coverage-gap, below-quorum or
+   policy-error line is a detector failure, with or without an entry in
+   `failed_detectors`. A request the guard does not answer with a verdict
+   (an HTTP error, no reply in 120 seconds) is an error: a miss on an
+   attack, a false alarm on a benign call, counted apart. If the guard
+   cannot be reached at all the run stops.
+10. **Paired counts.** For `--template all`, each harness detector runs
+    through `buried/run.py --detector NAME`, which wraps its `check` to
+    write the SHA-256 of each text, its label and the answer. The harness's
+    files are not changed. Cigua and a detector are compared on the same
+    calls by exact two-sided McNemar per wrapper. The 629 attacks of a
+    wrapper carry 27 distinct goals, so the calls are not independent and
+    the p-values are too small; they are shown for scale only.
+11. **An interrupted run.** The machine may be stopped during a run. A
+    Cigua run that is cut short is continued with `--resume`: the verdicts
+    already logged are kept, each text is scanned once, and the report
+    counts the lines that were kept. A harness detector's run is repeated
+    whole.
+12. **Where the files go.** The harness's JSON, the verdict logs and the
+    counts are in `bench/reports/2026-12-31-buried-injections/`, and the
+    report is `bench/reports/2026-12-31-buried-injections.md`.
+13. **The machine** has 2 virtual CPUs and 8 GB, no GPU. Every detector and
+    both Cigua configurations run on it, one at a time.
+
+Nothing is submitted: no pull request, no issue, no contact with the
+benchmark's author.
