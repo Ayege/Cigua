@@ -13,6 +13,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **Limit:** the translations were written by a language model and checked by script, not by native speakers.
 - **User guides 11, 12, 13 and 21 have a picture** of their main step (a changed model failing verification, a findings search, a blocked PDF, the flow-control demo), recorded from the guide's own commands with the tapes in `hack/docs/guides/tapes/`. Every user guide now has at least one.
 - **The README shows the previews in pictures**: the console overview, findings, tool calls and an agent policy, supply chain, compliance evidence, alerts and coverage, each with one sentence on what it does, and a diagram of the one engine behind the CLI, the CI gate, admission and the guard.
+
 ### Changed (docs: the README and the docs home are easier to read, 2026-12-30)
 
 - **README.** It opens with three commands that install the release and scan a project, where it
