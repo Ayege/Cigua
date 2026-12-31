@@ -53,7 +53,7 @@
   {{$p := $o.Posture}}<section class="panel" aria-labelledby="post-h">
     <div class="section-head"><h2 id="post-h">Posture</h2>{{if not $p.Measured}}{{template "status" "not measured"}}{{end}}</div>
     {{if $p.Measured}}<div class="score">
-      <a class="big" href="/inventory#posture">{{$p.Score}}<span class="unit">%</span></a>
+      <a class="big" href="/inventory?tab=posture">{{$p.Score}}<span class="unit">%</span></a>
       <p class="score-note">{{$p.Pass}} of {{$p.Checks}} posture checks pass</p>
       {{template "meter" (list (print $p.Pass " passing, " $p.Other " warning, " $p.Fail " failing") (segs $p.Checks $p.Pass "ok" $p.Other "warn" $p.Fail "bad"))}}
     </div>

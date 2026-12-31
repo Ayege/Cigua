@@ -1,40 +1,67 @@
 {{define "lead"}}{{$d := .Body}}<p class="lead"><span class="pill">{{words $d.Asset.Spec.Kind}}</span> <code>{{$d.Asset.Spec.Location}}</code>{{if $d.Asset.Namespace}} <span class="muted">in {{$d.Asset.Namespace}}</span>{{end}}</p>{{end}}
-{{define "content"}}{{$d := .Body}}{{$p := $d.Annotated}}
-{{if eq (index $p "malicious") "true"}}<div class="warn" role="alert"><strong>Malicious package:</strong> matches {{index $p "malicious_advisories"}}. Remove it and rotate any secret it could read.</div>{{end}}
+{{define "content"}}{{$d := .Body}}{{$p := $d.Annotated}}{{$r := $d.Row}}
+{{if $r.Malicious}}<div class="warn" role="alert"><strong>Malicious package:</strong> matches {{index $p "malicious_advisories"}}. Remove it and rotate any secret it could read.</div>{{end}}
+<section class="kpis small" aria-label="Summary of {{$d.Asset.Spec.Name}}">
+  <a class="kpi link" href="#attention"><div class="k">Failing checks</div><div class="v {{if $r.Fails}}bad{{else if $r.Checks}}good{{end}}">{{if $r.Checks}}{{$r.Fails}}<span>of {{$r.Checks}}</span>{{else}}–{{end}}</div><div class="s">{{if $r.Checks}}posture checks{{else}}no check names it{{end}}</div></a>
+  {{if or $r.Malicious $r.Advisories}}<a class="kpi link" href="#advisories"><div class="k">Advisories</div><div class="v bad">{{if $r.Malicious}}Malicious{{else}}{{len $r.Advisories}}{{end}}</div><div class="s">from threat intel</div></a>
+  {{else if $d.IntelOK}}<div class="kpi"><div class="k">Advisories</div><div class="v">0</div><div class="s">from threat intel</div></div>
+  {{else}}<a class="kpi link" href="/sources#src-intel"><div class="k">Advisories</div><div class="v nmv"><span class="nm" aria-hidden="true"></span>Not measured</div><div class="s">needs threat intel</div></a>{{end}}
+  <a class="kpi link" href="#register"><div class="k">Register</div><div class="v small-v">{{cap $r.RegisterState}}</div><div class="s">{{with $d.Register}}{{with .Reg.Owner}}owner {{.}}{{else}}<span class="warnc">no owner</span>{{end}}{{else}}no owner on record{{end}}</div></a>
+  <a class="kpi link" href="#about"><div class="k">Content</div><div class="v small-v">{{if $d.Asset.Spec.Digest}}Pinned{{else}}Not pinned{{end}}</div><div class="s">{{if $d.Asset.Spec.Digest}}by digest{{else}}no digest recorded{{end}}</div></a>
+</section>
+
+<div class="card" id="attention"><h2>What needs attention</h2>
+{{if $d.Failing}}<ul class="risks">{{range $d.Failing}}<li>{{template "sev" .Severity}}<span>{{.Message}}</span>
+{{if .Remediation}}<div class="fixline">Fix: {{.Remediation}}</div>{{end}}
+<div class="fixline">{{.Rule}}{{if .Policy}} · <a href="/detectors/{{.Policy}}"><code>{{.Policy}}</code></a>{{end}}</div></li>{{end}}</ul>
+{{else if $d.Other}}<p class="all-clear">{{template "status" "pass"}} <span>No posture check fails for this asset.</span></p>
+{{else}}<p class="empty">No posture check names this asset, so nothing is known about its configuration.</p>{{end}}
+<p class="foot small"><a href="/findings?q=resource%3A{{$d.Asset.Spec.Name}}+since%3A30d">Scan and runtime findings for this asset →</a>{{if eq $d.Asset.Spec.Kind "mcp_server"}} · <a href="/activity?q=server%3A{{$d.Asset.Spec.Name}}+since%3A7d">Tool calls to this server →</a>{{end}}</p></div>
+
 <div class="grid2">
-<div class="card"><h2>Identity</h2><table class="kv"><tbody>
+<div class="card" id="about"><h2>About this asset</h2><table class="kv"><tbody>
 <tr><th scope="row">Name</th><td>{{$d.Asset.Spec.Name}}</td></tr>
-<tr><th scope="row">Kind</th><td>{{$d.Asset.Spec.Kind}}</td></tr>
+<tr><th scope="row">Kind</th><td>{{words $d.Asset.Spec.Kind}}</td></tr>
 <tr><th scope="row">Location</th><td><code>{{$d.Asset.Spec.Location}}</code></td></tr>
+{{range $d.Facts}}<tr><th scope="row">{{.Label}}</th><td>{{if .Code}}<code>{{.Value}}</code>{{else}}{{.Value}}{{end}}{{if .Note}} <span class="{{if eq .Tone "bad"}}bad{{else}}warnc{{end}} small">{{.Note}}</span>{{end}}</td></tr>{{end}}
 <tr><th scope="row">Digest</th><td>{{if $d.Asset.Spec.Digest}}<code class="small">{{$d.Asset.Spec.Digest}}</code>{{else}}<span class="warnc">none: content is not pinned</span>{{end}}</td></tr>
 <tr><th scope="row">Found by</th><td>{{with $d.Asset.Spec.Source}}{{.}}{{else}}<span class="muted">–</span>{{end}}</td></tr>
 </tbody></table></div>
-<div class="card"><h2>AI register <span class="muted small">EU AI Act, ISO 42001</span></h2>
+<div class="card" id="register"><h2>AI register <span class="muted small">EU AI Act, ISO 42001</span></h2>
 {{with $d.Register}}<table class="kv"><tbody>
 <tr><th scope="row">Owner</th><td>{{with .Reg.Owner}}{{.}}{{else}}<span class="warnc">missing</span>{{end}}</td></tr>
 <tr><th scope="row">Purpose</th><td>{{with .Reg.Purpose}}{{.}}{{else}}<span class="warnc">missing</span>{{end}}</td></tr>
 <tr><th scope="row">Risk tier</th><td>{{with .Reg.RiskTier}}{{.}}{{else}}<span class="warnc">missing</span>{{end}}</td></tr>
-<tr><th scope="row">Review</th><td>{{if .Expired}}<span class="bad">overdue</span>{{else if .Expires}}due {{.Expires}}{{else}}<span class="muted">–</span>{{end}}</td></tr>
-</tbody></table>{{if .Missing}}<p class="small">{{template "flags" .Missing}}</p>{{end}}
+<tr><th scope="row">Data</th><td>{{with .Reg.DataCategories}}{{join . ", "}}{{else}}<span class="warnc">missing</span>{{end}}</td></tr>
+<tr><th scope="row">Approved by</th><td>{{if .Reg.Approval}}{{with .Reg.Approval.ApprovedBy}}{{.}}{{else}}<span class="warnc">missing</span>{{end}}{{else}}<span class="warnc">missing</span>{{end}}</td></tr>
+<tr><th scope="row">Review</th><td>{{if .Expired}}<span class="bad">overdue since {{.Expires}}</span>{{else if .Expires}}due {{.Expires}}{{else}}<span class="muted">–</span>{{end}}</td></tr>
+{{with .Reg.Controls}}<tr><th scope="row">Controls</th><td>{{join . ", "}}</td></tr>{{end}}
+</tbody></table>
 {{else}}<p class="empty">Not registered. Add a <code>register</code> block (owner, purpose, risk tier) to the AIAsset.</p>{{end}}</div>
 </div>
 
-{{if or (index $p "advisories") (eq (index $p "malicious") "true")}}<div class="card"><h2>Advisories</h2><table class="kv"><tbody>
+{{if or (index $p "advisories") $r.Malicious}}<div class="card" id="advisories"><h2>Advisories</h2><table class="kv"><tbody>
+{{with index $p "malicious_advisories"}}<tr><th scope="row">Malicious package</th><td>{{range split . ","}}<a href="/intel?q={{.}}"><code>{{.}}</code></a> {{end}}</td></tr>{{end}}
 {{with index $p "advisories"}}<tr><th scope="row">Affected by</th><td>{{range split . ","}}<a href="/intel?q={{.}}"><code>{{.}}</code></a> {{end}}</td></tr>{{end}}
-{{with index $p "advisory_severity"}}<tr><th scope="row">Severity</th><td><span class="sev {{.}}">{{.}}</span></td></tr>{{end}}
+{{with index $p "advisory_severity"}}<tr><th scope="row">Severity</th><td>{{template "sev" .}}</td></tr>{{end}}
 {{with index $p "fixed_in"}}<tr><th scope="row">Fixed in</th><td><code>{{.}}</code></td></tr>{{end}}
 </tbody></table></div>{{end}}
 
-{{if $d.Policies}}<div class="card"><h2>Governed by</h2><ul>{{range $d.Policies}}<li><a href="/agents/{{.Name}}">{{.Name}}</a></li>{{end}}</ul></div>
-{{else if eq $d.Asset.Spec.Kind "agent"}}<div class="card"><h2>Governed by</h2><p class="empty"><span class="warnc">No AgentPolicy governs this agent:</span> its tool calls are not restricted. See <a href="/agents">Agents</a>.</p></div>{{end}}
+{{if or $d.Governable $d.Siblings}}<div class="card" id="connections"><h2>Connections</h2>
+{{if $d.Governable}}<h3 class="h-sub">Agent policies</h3>
+{{if $d.Policies}}<ul class="links">{{range $d.Policies}}<li><a class="row-link" href="/agents/{{.Name}}">{{.Name}}</a> <span class="muted small">{{.How}}</span></li>{{end}}</ul>
+{{else if eq $d.Asset.Spec.Kind "agent"}}<p class="empty"><span class="warnc">No agent policy governs this agent:</span> its tool calls are not restricted. See <a href="/agents">Agents</a>.</p>
+{{else}}<p class="empty">No agent policy has a rule that names this server. See <a href="/agents">Agents</a>.</p>{{end}}{{end}}
+{{if $d.Siblings}}<h3 class="h-sub">Defined in the same file <code class="small">{{$d.Config}}</code></h3>
+<ul class="links">{{range $d.Siblings}}<li><a class="row-link" href="{{.Href}}">{{.Asset.Spec.Name}}</a> <span class="muted small">{{words .Asset.Spec.Kind}}</span>{{if .Severity}} {{template "sev" .Severity}} <span class="small">{{.Reason}}</span>{{end}}</li>{{end}}</ul>
+{{if $d.MoreSibs}}<p class="foot small"><a href="/inventory?q={{$d.Config}}">{{$d.MoreSibs}} more in this file →</a></p>{{end}}{{end}}
+</div>{{end}}
 
-<div class="card"><h2>Posture checks</h2>
-{{if $d.Posture}}<div class="tw" {{template "tw" "Posture checks"}}><table><caption class="sr">Posture results for this asset</caption>
-<thead><tr><th scope="col">Result</th><th scope="col">Rule</th><th scope="col">Severity</th><th scope="col">Message</th></tr></thead><tbody>
-{{range $d.Posture}}<tr><td><span class="st {{.Result}}">{{.Result}}</span></td><td><a href="/detectors/{{.Policy}}"><code>{{.Policy}}</code></a><div class="small">{{.Rule}}</div></td><td><span class="sev {{.Severity}}">{{.Severity}}</span></td><td class="small">{{.Message}}{{if .Remediation}}<div class="muted">Fix: {{.Remediation}}</div>{{end}}</td></tr>{{end}}
-</tbody></table></div>
-{{else}}<p class="empty">No posture result names this asset.</p>{{end}}
-<p class="foot small"><a href="/findings?q=resource%3A{{$d.Asset.Spec.Name}}+since%3A30d">Scan and runtime findings for this asset →</a></p></div>
+{{if $d.Other}}<details class="card"><summary><h2>Other posture results <span class="muted small">{{len $d.Other}}</span></h2></summary>
+<div class="tw" {{template "tw" "Other posture results"}}><table><caption class="sr">Posture results for this asset that do not fail</caption>
+<thead><tr><th scope="col">Result</th><th scope="col">Check</th><th scope="col">Message</th></tr></thead><tbody>
+{{range $d.Other}}<tr><td>{{template "status" .Result}}</td><td>{{.Rule}}{{if .Policy}}<div class="small"><a href="/detectors/{{.Policy}}"><code>{{.Policy}}</code></a></div>{{end}}</td><td class="small">{{.Message}}</td></tr>{{end}}
+</tbody></table></div></details>{{end}}
 
 {{if $p}}<details class="card"><summary><h2>All properties <span class="muted small">{{len $p}}</span></h2></summary>
 <table class="kv"><tbody>{{range $k, $val := $p}}<tr><th scope="row"><code>{{$k}}</code></th><td class="small">{{$val}}</td></tr>{{end}}</tbody></table></details>{{end}}

@@ -108,8 +108,8 @@ func writeExport(w http.ResponseWriter, q url.Values, page string, body any, now
 // kept too, and the alerts page's tab, so the download is never wider than
 // the page, nor its inverse.
 var exportKeys = []string{"q", "action", fieldActor, "agent", keyApprover, keyBy, fieldCategory, fieldClass, keyDefault, "detector", "dir",
-	keyExpires, "gate", "kind", "name", "ns", "protocol", "result", keyRisk, "server", "session", keySeverity, fieldSince, "sort", "source",
-	keyState, "status", "suite", keyTab, "tool", keyTrust, "view"}
+	keyExpires, "gate", "kind", "name", "ns", "protocol", keyResult, keyRisk, "server", "session", keySeverity, fieldSince, "sort", "source",
+	keyRegister, keyState, "status", "suite", keyTab, "tool", keyTier, keyTrust, "view"}
 
 // exportHref is the download link of a table in format, with the page's
 // filters.

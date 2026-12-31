@@ -5,6 +5,20 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (console Inventory and asset pages, 2026-12-31)
+
+- **Inventory is three tabs, not three tables on one page**: Assets, Register and Posture checks, each with its own search, filters and download. A filter no longer changes two tables at once, and an older link that filters posture results (`/inventory?result=fail`) opens the Posture checks tab.
+- **The asset list shows what matters and has one click path**: assets with a problem come first, with the worst severity and the reason (malicious package, known vulnerabilities, failing checks), the owner on the register and whether the content is pinned. An asset no posture check names says "Not checked", never "none found". Each row links only to the asset's page, and each posture result links to the asset it names.
+- **The asset page has the details**: failing checks with the fix for each, the asset described in words (an MCP server's transport, command, URL, package and whether a secret is in its config; a model's format and signature; a skill's trust state), the full register entry, the agent policies whose rules name an MCP server with how many tools they allow, hold or deny, the other assets of the same file, and links to its findings and tool calls.
+- A posture result that names `github` is no longer also given to an asset named `git`: the exact name wins, on the asset page, the list and the overview's riskiest assets.
+
+### Changed (console links, layout and motion, 2026-12-31)
+
+- **What you can click now looks like it, on every page.** Links in tables, lists, charts, figures and headers are teal and underlined; many were plain black text. Buttons with no border (Display, Download, Hide) have one. What cannot be clicked no longer looks like a button: codes, labels and the role name lost their borders.
+- **The sidebar's pages have icons** and white names; the names of the groups are small and dim.
+- **Text no longer runs into other text**: a label of two lines on Settings, times beside events on Activity, table headings on a phone, and a long error address that ran off the page on Findings, Activity, Tool calls and Search. The leaf decoration no longer lies behind text and buttons.
+- **Pages change smoothly**: the sidebar and the top bar stay still, the marks of the current page and tab slide, the content fades in, and a side panel slides in. It is CSS only, so the content security policy still allows no script; reduced motion turns it off.
+
 ### Added (the runtime guard on the public benchmark buried-injections, 2026-12-31)
 
 - [Report](bench/reports/2026-12-31-buried-injections.md): **with `ml-detectors` the guard blocks all 629 attacks hidden in tool output, and 71 of the 97 harmless texts** (73.2%, 63.6 to 81.0). On the five other wrappers of the benchmark it catches 623.2 of 629 on average. A default Helm install, without the plugin, catches 9 of 629 and blocks 1 of 97. No detector failed or timed out.

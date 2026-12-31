@@ -216,7 +216,10 @@ var pages = map[string][]string{
 	"/quarantines":                       {"spiffe://x/a", "billing/refund", "cigua agent release"},
 	"/agents":                            {"support", "rogue-agent", "1 inventoried agent has no agent policy"},
 	"/agents/support":                    {`aria-label="Breadcrumb"`, "<h1>support</h1>", "Require approval", "quarantined", "billing/refund", "Timeline of"},
-	"/inventory":                         {"AI system register", "expired", "drop privileges", "data categories"},
+	"/inventory":                         {"With a problem", `aria-current="page">Assets <span class="tab-n">4</span>`, "Not registered", "review overdue", "rogue-agent"},
+	"/inventory?tab=register":            {`<caption class="sr">AI system register</caption>`, "expired", "data categories"},
+	"/inventory?tab=posture":             {"drop privileges", "privileged pod"},
+	"/inventory?result=fail":             {`aria-current="page">Posture checks`, "drop privileges"},
 	"/redteam":                           {"nightly", "+24", "40%"},
 	"/redteam/nightly":                   {"Baseline", "4<span>/10", "Conditions"},
 	"/redteam/adapter":                   {"<code>plugin pyrit-target</code>", "2 probes errored", "lib-9"},
@@ -509,12 +512,18 @@ func TestCoverageListFiltersSortsAndPages(t *testing.T) {
 
 func TestInventoryRegisterAndAgents(t *testing.T) {
 	snap := newFake().snap
-	v := BuildInventory(snap, url.Values{}, time.Now())
+	v := BuildInventory(snap, nil, url.Values{}, time.Now())
 	if len(v.Register) != 1 || !v.Register[0].Expired || len(v.Register[0].Missing) == 0 {
 		t.Fatalf("register: %+v", v.Register)
 	}
-	if f := BuildInventory(snap, url.Values{"kind": {"agent"}}, time.Now()); len(f.Assets) != 1 || f.Assets[0].Spec.Name != "rogue-agent" {
+	if v.Tab != tabAssets || v.Total != 4 || v.Registered != 1 || v.Incomplete != 1 || v.FailTotal != 1 {
+		t.Fatalf("counts: %+v", v)
+	}
+	if f := BuildInventory(snap, nil, url.Values{"kind": {"agent"}}, time.Now()); len(f.Assets) != 1 || f.Assets[0].Spec.Name != "rogue-agent" {
 		t.Fatalf("kind filter: %+v", f.Assets)
+	}
+	if f := BuildInventory(snap, nil, url.Values{keyRegister: {regNone}}, time.Now()); len(f.Rows) != 3 {
+		t.Fatalf("register filter: %d rows", len(f.Rows))
 	}
 	a := BuildAgents(snap)
 	if len(a.Unpolicied) != 1 || a.Unpolicied[0].Spec.Name != "rogue-agent" {
@@ -553,6 +562,76 @@ func TestReferrerPolicyLeavesFormsTheirOrigin(t *testing.T) {
 	for _, p := range []string{"/approvals", "/", "/?token=tok", "/static/console.css"} {
 		if got := do(h, "GET", p, nil, cookie).Header().Get("Referrer-Policy"); got != "same-origin" {
 			t.Errorf("%s: Referrer-Policy %q, want same-origin", p, got)
+		}
+	}
+}
+
+// An asset with a failing check comes first, a posture result links to the
+// asset it names, and the exact name wins over a name that is only part of
+// the resource.
+func TestInventoryRanksAndLinksAssets(t *testing.T) {
+	snap := Snapshot{
+		Assets: []v1alpha1.AIAsset{
+			{Spec: v1alpha1.AIAssetSpec{Kind: "mcp_server", Name: "git", Location: ".mcp.json#git", Properties: map[string]string{"config": ".mcp.json"}}},
+			{Spec: v1alpha1.AIAssetSpec{Kind: "mcp_server", Name: "github", Location: ".mcp.json#github",
+				Properties: map[string]string{"config": ".mcp.json", "secrets_in_config": "true", "transport": "stdio"}}},
+			{Spec: v1alpha1.AIAssetSpec{Kind: "model", Name: "m.pkl", Location: "models/m.pkl", Digest: "sha256:1"}},
+		},
+		Findings: []ReportResult{{Policy: "CG-POS-003", Rule: "secrets", Result: resultFail, Severity: "high", Resource: "mcp_server/github", Remediation: "use a secret store"}},
+		AgentPolicies: []*v1alpha1.AgentPolicy{{ObjectMeta: metav1.ObjectMeta{Name: "dev"}, Spec: v1alpha1.AgentPolicySpec{
+			Allow: []v1alpha1.ToolRule{{Server: "github", Tool: "list_issues"}}, Deny: []v1alpha1.ToolRule{{Server: "github", Tool: "delete_repo"}}}}},
+	}
+	v := BuildInventory(snap, nil, url.Values{}, time.Now())
+	if len(v.Rows) != 3 || v.Rows[0].Asset.Spec.Name != "github" || v.Rows[0].Reason() != "1 failing check" || v.Rows[0].Severity != "high" || v.Problems != 1 {
+		t.Fatalf("rows: %+v", v.Rows)
+	}
+	if v.Rows[1].Severity != "" || v.Rows[1].Checks != 0 {
+		t.Fatalf("git took github's check: %+v", v.Rows[1])
+	}
+	p := BuildInventory(snap, nil, url.Values{keyTab: {tabPosture}}, time.Now())
+	if l := p.AssetOf(p.Findings[0]); l == nil || l.Label != "github" {
+		t.Fatalf("posture result links to %+v", l)
+	}
+	d, ok := BuildAssetDetail(snap, Intel{}, "", "github", time.Now())
+	if !ok || len(d.Failing) != 1 || len(d.Siblings) != 1 || d.Siblings[0].Asset.Spec.Name != "git" || d.Config != ".mcp.json" {
+		t.Fatalf("detail: %+v", d)
+	}
+	if len(d.Policies) != 1 || !strings.Contains(d.Policies[0].How, "1 tool allowed") || !strings.Contains(d.Policies[0].How, "1 denied") {
+		t.Fatalf("policies: %+v", d.Policies)
+	}
+	var secret bool
+	for _, f := range d.Facts {
+		secret = secret || (f.Label == "Secrets in its config" && f.Value == "Yes" && f.Tone == "bad")
+	}
+	if !secret {
+		t.Fatalf("facts: %+v", d.Facts)
+	}
+}
+
+// Links look like links: no link class in the style sheet takes the text's
+// color, and every item of the navigation has an icon that exists.
+func TestLinksLookClickable(t *testing.T) {
+	b, err := staticFS.ReadFile("static/console.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(b)
+	for _, bad := range []string{".row-link{color:var(--text)", ".row-link{text-decoration:none", ".assets .name{color:var(--text)"} {
+		if strings.Contains(css, bad) {
+			t.Errorf("a link looks like plain text: %s", bad)
+		}
+	}
+	for _, g := range navLayout {
+		for _, p := range g.pages {
+			_, rule, ok := strings.Cut(css, ".ni-"+p+"{--ico:url(")
+			if !ok {
+				t.Errorf("navigation item %s has no icon", p)
+				continue
+			}
+			file, _, _ := strings.Cut(rule, ")")
+			if _, err := staticFS.ReadFile("static/" + file); err != nil {
+				t.Errorf("icon of %s: %v", p, err)
+			}
 		}
 	}
 }

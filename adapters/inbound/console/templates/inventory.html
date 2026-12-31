@@ -1,35 +1,46 @@
-{{define "lead"}}<p class="lead">Which AI assets does Cigua know about, is each one on the register with an owner, and which posture checks fail? This page lists the assets Cigua found, the AI system register people keep for them, and the posture checks run against both.</p>{{end}}
+{{define "lead"}}<p class="lead">Which AI assets does Cigua know about, what is wrong with each, and who owns it? Assets with a problem come first. Open an asset to see its failing checks with their fixes, what it is and what it connects to.</p>{{end}}
 {{define "content"}}{{$v := .Body}}
-<form class="filters" method="get" role="search" aria-label="Filter inventory and posture">
-  <div class="grow"><label for="f-q">Search</label><input id="f-q" type="search" name="q" autocomplete="off" value="{{$v.Query.Get "q"}}" placeholder="name, location, rule, resource"></div>
-  <div>{{template "select" (list "kind" "Asset kind" $v.Kinds)}}</div>
-  <div>{{template "select" (list "result" "Posture result" $v.Results)}}</div>
-  <div>{{template "select" (list "severity" "Severity" $v.Severities)}}</div>
-  <div class="actions"><button type="submit" class="primary">Apply</button></div>
-</form>
-{{template "chips" (list (chips $v.Query "q" "kind" "result" "severity") "/inventory")}}
-<nav class="toc small" aria-label="On this page"><a href="#assets">AI assets</a> · <a href="#register">AI system register</a> · <a href="#posture">Posture results</a></nav>
-<div class="card" id="assets"><h2>AI assets <span class="muted small">{{$v.AssetPager.Total}} of {{len .Snap.Assets}}</span></h2>
-{{if $v.Assets}}<div class="tw" {{template "tw" "AI assets"}}><table><caption class="sr">AI assets</caption><thead><tr>
-{{template "th" (list $v.Query "kind" "Kind")}}{{template "th" (list $v.Query "name" "Name")}}<th scope="col">Location</th><th scope="col">Exposure</th><th scope="col">Engine</th><th scope="col">Source</th></tr></thead><tbody>
-{{range $v.Assets}}<tr><td><span class="pill">{{words .Spec.Kind}}</span></td><td>{{with .Namespace}}<span class="muted" title="Namespace {{.}}">{{.}}/</span>{{end}}<a href="/inventory/asset?ns={{.Namespace}}&amp;name={{.Spec.Name}}" title="Details of {{.Spec.Name}}">{{.Spec.Name}}</a> <a class="small muted" href="{{qset $v.Query "q" .Spec.Name "page" "" "fpage" ""}}#posture" title="Posture results for {{.Spec.Name}}">checks</a></td>
-<td class="small"><code>{{.Spec.Location}}</code></td><td>{{index .Spec.Properties "exposure"}}</td><td>{{index .Spec.Properties "engine"}}</td><td class="muted">{{.Spec.Source}}</td></tr>{{end}}
-</tbody></table></div>{{template "pager" $v.AssetPager}}{{template "export" (list $.Query "assets" "assets")}}
-{{else}}<p class="empty">No AI assets{{if .Snap.Assets}} match the filter{{else if eq .Snap.Mode "local"}} (start the console with <code>cigua ui --inventory PATH</code>, or cluster mode){{end}}.</p>{{end}}</div>
+{{if not $v.Total}}{{template "setup" (list "No AI assets yet" "Inventory lists the models, MCP servers, skills, prompts, agents and endpoints Cigua finds in a source tree or a cluster, and runs the posture checks on them." "cigua ui --inventory PATH   # or cluster mode")}}
+{{else}}
+<section class="kpis small" aria-label="Inventory summary">
+  <a class="kpi link" href="/inventory"><div class="k">AI assets</div><div class="v">{{$v.Total}}</div><div class="s">found by inventory</div></a>
+  <a class="kpi link" href="/inventory?risk=with+risks"><div class="k">With a problem</div><div class="v {{if $v.Problems}}bad{{else}}good{{end}}">{{$v.Problems}}</div><div class="s">failing check or advisory</div></a>
+  <a class="kpi link" href="/inventory?tab=posture&amp;result=fail"><div class="k">Failing checks</div><div class="v {{if $v.FailTotal}}bad{{else}}good{{end}}">{{$v.FailTotal}}</div><div class="s">posture results</div></a>
+  <a class="kpi link" href="/inventory?tab=register"><div class="k">On the register</div><div class="v">{{$v.Registered}}<span>of {{$v.Total}}</span></div><div class="s">{{if $v.Incomplete}}<span class="warnc">{{$v.Incomplete}} incomplete</span>{{else}}with an owner and a risk tier{{end}}</div></a>
+</section>
+{{template "filterbar" $v.Filters}}
 
-<div class="card" id="register"><h2>AI system register <span class="muted small">{{plural (len $v.Register) "system" "systems"}}</span></h2>
-{{if $v.Register}}<div class="tw" {{template "tw" "AI system register"}}><table><caption class="sr">AI system register</caption><thead><tr><th scope="col">System</th><th scope="col">Owner</th><th scope="col">Risk tier</th><th scope="col">Data</th><th scope="col">Approval</th><th scope="col">Missing</th></tr></thead><tbody>
-{{range $v.Register}}<tr><td><a href="/inventory/asset?ns={{.Asset.Namespace}}&amp;name={{.Asset.Spec.Name}}">{{.Asset.Spec.Name}}</a><div class="small muted">{{.Reg.Purpose}}</div></td><td>{{.Reg.Owner}}</td>
+{{if eq $v.Tab "register"}}
+<div class="card">{{if $v.Register}}<div class="tw" {{template "tw" "AI system register"}}><table><caption class="sr">AI system register</caption><thead><tr><th scope="col">System</th><th scope="col">Owner</th><th scope="col">Risk tier</th><th scope="col">Data</th><th scope="col">Approval</th><th scope="col">Missing</th></tr></thead><tbody>
+{{range $v.Register}}<tr><td><a class="row-link" href="/inventory/asset?ns={{.Asset.Namespace}}&amp;name={{.Asset.Spec.Name}}">{{.Asset.Spec.Name}}</a><div class="small muted">{{.Reg.Purpose}}</div></td><td>{{.Reg.Owner}}</td>
 <td>{{if .Reg.RiskTier}}<span class="pill tier-{{.Reg.RiskTier}}">{{.Reg.RiskTier}}</span>{{end}}</td><td class="small">{{join .Reg.DataCategories ", "}}</td>
 <td class="small">{{if .Reg.Approval}}{{.Reg.Approval.ApprovedBy}}{{if .Expires}}<div class="{{if .Expired}}bad{{else}}muted{{end}}">{{if .Expired}}expired {{else}}until {{end}}{{.Expires}}</div>{{end}}{{end}}</td>
 <td>{{range .Missing}}<span class="pill warnc">{{.}}</span> {{else}}<span class="good small">complete</span>{{end}}</td></tr>{{end}}
-</tbody></table></div>{{template "export" (list $.Query "register" "the register")}}<p class="muted small foot">People fill in the register in each asset's <code>spec.register</code>, and a posture check reports what is missing. Evidence reports read it (see <a href="/compliance">Compliance</a>).</p>
-{{else}}<p class="empty">No AI asset is on the register yet (its <code>spec.register</code> is empty). The register drives the EU AI Act risk-tier checks and compliance evidence.</p>{{end}}</div>
+</tbody></table></div>{{template "export" (list $.Query "register" "the register")}}
+{{else if $v.Registered}}<p class="empty">No system matches these filters. <a href="/inventory?tab=register">Clear all</a></p>
+{{else}}<p class="empty">No AI asset is on the register yet (its <code>spec.register</code> is empty). The register drives the EU AI Act risk-tier checks and compliance evidence.</p>{{end}}
+<p class="muted small foot">People fill in the register in each asset's <code>spec.register</code>, and a posture check reports what is missing. Evidence reports read it (see <a href="/compliance">Compliance</a>).</p></div>
 
-<div class="card" id="posture"><h2>Posture results <span class="muted small">{{$v.FailTotal}} failing · {{$v.FindingPager.Total}} of {{len .Snap.Findings}} shown</span></h2>
-{{if $v.Findings}}<div class="tw" {{template "tw" "Posture results"}}><table><caption class="sr">Posture results</caption><thead><tr><th scope="col">Result</th><th scope="col">Rule</th><th scope="col">Resource</th><th scope="col">Severity</th><th scope="col">Message and remediation</th></tr></thead><tbody>
-{{range $v.Findings}}<tr><td>{{template "status" .Result}}</td><td>{{if .Policy}}<code>{{.Policy}}</code>{{end}}<div class="small">{{.Rule}}</div></td><td class="small">{{.Resource}}{{if .Namespace}}<div class="muted">{{.Namespace}}</div>{{end}}</td><td>{{template "sev" .Severity}}</td>
+{{else if eq $v.Tab "posture"}}
+<div class="card">{{if $v.Findings}}<div class="tw" {{template "tw" "Posture results"}}><table><caption class="sr">Posture results, failing and most severe first</caption><thead><tr><th scope="col">Result</th><th scope="col">Severity</th><th scope="col">Check</th><th scope="col">Asset</th><th scope="col">What is wrong and the fix</th></tr></thead><tbody>
+{{range $v.Findings}}<tr><td>{{template "status" .Result}}</td><td>{{template "sev" .Severity}}</td><td>{{.Rule}}{{if .Policy}}<div class="small"><code>{{.Policy}}</code></div>{{end}}</td>
+<td class="small">{{with $v.AssetOf .}}<a class="row-link" href="{{.Href}}">{{.Label}}</a>{{else}}{{.Resource}}{{end}}{{if .Namespace}}<div class="muted">{{.Namespace}}</div>{{end}}</td>
 <td class="small">{{.Message}}{{if .Remediation}}<div class="muted">Fix: {{.Remediation}}</div>{{end}}</td></tr>{{end}}
 </tbody></table></div>{{template "pager" $v.FindingPager}}{{template "export" (list $.Query "posture" "posture results")}}
-{{else}}<p class="empty">No posture results{{if .Snap.Findings}} match the filter{{end}}.</p>{{end}}</div>
+{{else if $v.Filters.Total}}<p class="empty">No posture result matches these filters. <a href="/inventory?tab=posture">Clear all</a></p>
+{{else}}<p class="empty">No posture results.</p>{{end}}</div>
+
+{{else}}
+<div class="card">{{if $v.Rows}}<div class="tw" {{template "tw" "AI assets"}}><table><caption class="sr">AI assets, those with a problem first</caption><thead><tr>
+{{template "th" (list $v.Query "name" "Asset")}}{{template "th" (list $v.Query "kind" "Kind")}}<th scope="col">Problems</th><th scope="col">Owner</th><th scope="col">Content</th><th scope="col">Found by</th></tr></thead><tbody>
+{{range $v.Rows}}{{$a := .Asset}}<tr><td class="asset-cell">{{with $a.Namespace}}<span class="muted" title="Namespace {{.}}">{{.}}/</span>{{end}}<a class="row-link" href="{{.Href}}">{{$a.Spec.Name}}</a><code class="loc">{{$a.Spec.Location}}</code></td>
+<td><span class="pill">{{words $a.Spec.Kind}}</span></td>
+<td>{{if .Severity}}{{template "sev" .Severity}} <span class="small">{{.Reason}}</span>{{else if .Checks}}<span class="good small">None found</span>{{else}}<span class="muted small" title="No posture check names this asset">Not checked</span>{{end}}</td>
+<td class="small">{{with .Register}}{{with .Reg.Owner}}{{.}}{{else}}<span class="warnc">No owner</span>{{end}}{{if .Expired}} <span class="bad">review overdue</span>{{end}}{{else}}<span class="muted">Not registered</span>{{end}}</td>
+<td class="small">{{if $a.Spec.Digest}}Pinned by digest{{else}}<span class="muted">Not pinned</span>{{end}}</td>
+<td class="small muted">{{$a.Spec.Source}}</td></tr>{{end}}
+</tbody></table></div>{{template "pager" $v.AssetPager}}{{template "export" (list $.Query "assets" "assets")}}
+{{else}}<p class="empty">No asset matches these filters. <a href="/inventory">Clear all</a></p>{{end}}</div>
+{{end}}
+{{end}}
 {{end}}
