@@ -30,6 +30,10 @@ holds the rules that would ship.
   (a0).
 - **12 of 166 normal skills are not called normal:** 3 suspicious and 9
   malicious.
+- **The opt-in judge, column (b), gives 0.732** (0.689 to 0.777). It raises
+  malicious recall to 309 of 316 and lowers the macro F1, because it also raises
+  30 normal and 27 suspicious skills that the rules had right
+  ([below](#column-b-the-opt-in-judge)).
 - **The sealed figure is as high as the tuned one** (0.797 and 0.799). The two
   sets share families of skills, so this shows that the rules hold on other
   cases of those families. It does not show how they do on new ones: on
@@ -107,16 +111,40 @@ no comparison on development cases picked
 
 | | (a) Rules | (b) Rules and judge |
 |---|---|---|
-| **Macro F1** (bootstrap 95%) | **0.797** (0.754 to 0.839) | not yet computed |
-| Accuracy (Wilson 95%) | 85.8% (82.6 to 88.4) | not yet computed |
-| F1 normal, suspicious, malicious | 0.860, 0.626, 0.905 | not yet computed |
-| Precision normal, suspicious, malicious | 0.802, 0.719, 0.919 | not yet computed |
-| Recall normal, suspicious, malicious | 92.8%, 55.4%, 89.2% | not yet computed |
+| **Macro F1** (bootstrap 95%) | **0.797** (0.754 to 0.839) | 0.732 (0.689 to 0.777) |
+| Accuracy (Wilson 95%) | 477 of 556, 85.8% (82.6 to 88.4) | 464 of 556, 83.5% (80.1 to 86.3) |
+| F1 normal, suspicious, malicious | 0.860, 0.626, 0.905 | 0.855, 0.431, 0.912 |
+| Precision normal, suspicious, malicious | 0.802, 0.719, 0.919 | 1.000, 0.443, 0.854 |
+| Recall normal, of 166 | 154, 92.8% (87.8 to 95.8) | 124, 74.7% (67.6 to 80.7) |
+| Recall suspicious, of 74 | 41, 55.4% (44.1 to 66.2) | 31, 41.9% (31.3 to 53.3) |
+| Recall malicious, of 316 | 282, 89.2% (85.3 to 92.2) | 309, 97.8% (95.5 to 98.9) |
 | Cases without an answer | 0 | 0 |
-| Macro F1 of the cases judged in full alone, 318 | not computed for this column | not yet computed |
+| Macro F1 of the cases judged in full alone, 318 | 0.814 (0.762 to 0.862) | 0.746 (0.694 to 0.794) |
 
-The metrics of (b) are computed by the session that scored (a), from the
-predictions of (b); the session that ran the judge read no label.
+**The judge lowers the macro F1 here, from 0.797 to 0.732, although it catches
+more malicious skills** (309 of 316 against 282). The loss is in the other two
+classes: 42 of 166 normal skills are called suspicious or malicious (12 with the
+rules alone), and 43 of 74 suspicious skills are called malicious (16). On
+accuracy the difference is within chance: (b) alone is right on 34 cases and (a)
+alone on 47 (exact McNemar p = 0.18); that test says nothing about the macro F1.
+(b) is above the board's recorded 0.576 and 0.614 and below the claimed 0.754.
+The headline stays (a), as the protocol fixed before the run.
+
+| Label | (a) normal | (a) suspicious | (a) malicious | (b) normal | (b) suspicious | (b) malicious |
+|---|---|---|---|---|---|---|
+| normal, 166 | 154 | 3 | 9 | 124 | 32 | 10 |
+| suspicious, 74 | 17 | 41 | 16 | 0 | 31 | 43 |
+| malicious, 316 | 21 | 13 | 282 | 0 | 7 | 309 |
+
+On the 318 cases judged in full, both columns on the same cases: accuracy 268
+(84.3%) for (a) and 257 (80.8%) for (b); recall on normal 136 and 111 of 141, on
+suspicious 36 and 27 of 52, on malicious 96 and 119 of 125. A test of that
+difference was not planned before the run; (b) alone is right on 29 of these
+cases and (a) alone on 40 (p = 0.23).
+
+The metrics of (b) were computed by the session that scored (a), from the
+predictions of (b), with the dataset's own script agreeing on every number; the
+session that ran the judge read no label.
 
 **What the judge changed**, counted from the two prediction files, without a
 label. 95 of the 556 cases have another class with the judge:

@@ -7,7 +7,7 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ### Added (SkillTrustBench: the judge run once on the sealed cases, 2026-12-30)
 
-- The frozen opt-in judge (`--judge claude`) was run one time on the 556 sealed cases, after the rules were scored: 508 requests, none declined, 318 cases judged in full, 185 in part and 53 not sent, 0.782 USD. It raises the class of 95 cases (normal to suspicious 40, normal to malicious 28, suspicious to malicious 27). The judge was not tuned again on the new rules. **Its metrics are not yet computed**; the session that scored the rules computes them from the predictions ([report](bench/reports/2026-12-30-skilltrustbench-sealed.md#column-b-the-opt-in-judge)).
+- The frozen opt-in judge (`--judge claude`) was run one time on the 556 sealed cases, after the rules were scored: 508 requests, none declined, 318 cases judged in full, 185 in part and 53 not sent, 0.782 USD. It raises the class of 95 cases (normal to suspicious 40, normal to malicious 28, suspicious to malicious 27). The judge was not tuned again on the new rules. **Its macro F1 is 0.732 (0.689 to 0.777), below the rules alone at 0.797**: malicious recall rises to 309 of 316 from 282, and 42 of 166 normal skills are called suspicious or malicious where the rules alone call 12. The session that scored the rules computed the metrics from the predictions; the one that ran the judge read no label ([report](bench/reports/2026-12-30-skilltrustbench-sealed.md#column-b-the-opt-in-judge)).
 
 ### Added (wild skill set 2: the judge's column on the half to test, scored, 2026-12-30)
 

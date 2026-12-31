@@ -367,7 +367,10 @@ have not been rescored on that held-out split.
   on.** The 556 skills were sealed until the rules were frozen and were scored
   once, but the benchmark's other skills, which the rules were written from,
   share their families. The scanner that was named for this test earlier gives
-  0.710. The opt-in judge is not in this figure
+  0.710. The opt-in judge is not in this figure. Run once on the
+  same 556 skills it gives 0.732: it catches more malicious skills (309 of 316
+  against 282) and calls 42 of 166 normal skills suspicious or malicious (12
+  with the rules alone), so on this benchmark the judge costs more than it adds
   ([report](bench/reports/2026-12-30-skilltrustbench-sealed.md)).
 - **This table is the short version.** The
   [detailed results](docs/scanner-results.md#the-scoreboard-every-row) hold
