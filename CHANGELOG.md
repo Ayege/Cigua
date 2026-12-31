@@ -25,6 +25,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `0.0.0-dev`. The `v0.1.0` tag itself is not changed and still prints `0.0.0-dev` when built
   this way (`docs/install.md` says so).
 
+### Fixed (release: one failed image job no longer cancels the others, 2026-12-30)
+
+- On `v0.1.0` the registry refused one image twice (`blob unknown to registry`), and each time
+  the workflow cancelled the image jobs that were still running. The image jobs of `release.yml`
+  now run to their own end (`fail-fast: false`), so a rerun repeats only the job that failed.
+
 ### Added (install: the Homebrew tap, 2026-12-30)
 
 - `brew install Ayege/tap/cigua` installs v0.1.0. The tap `Ayege/homebrew-tap` exists, with a
@@ -35,8 +41,8 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 ### Changed (docs: the release guide after the first two releases, 2026-12-30)
 
 - [Cut a release](docs/guides/18-cut-a-release.md) no longer says that no release has run. It
-  lists what `v0.1.0-rc.1` and `v0.1.0` settled and what stays open: a signing step that failed
-  on the registry and passed on a rerun, images that are private until a maintainer makes them
+  lists what `v0.1.0-rc.1` and `v0.1.0` settled and what stays open: a push and a signing step
+  that failed on the registry, images that are private until a maintainer makes them
   public, unsigned tags, a Homebrew tap that no release updates by itself. Backlog row B284 now holds only what is left of it,
   the digest-pinned `image:` lines of the plugin index.
 

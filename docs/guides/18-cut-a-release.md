@@ -277,10 +277,12 @@ the binaries, the signatures, the attestations and the PyPI upload ran on
 GitHub for `v0.1.0-rc.1` and `v0.1.0`, and the installer was verified on a
 clean Linux machine for both. These are still open:
 
-- **A signing step can fail on the registry.** On `v0.1.0` the signing of
-  one image failed with `MANIFEST_BLOB_UNKNOWN` from ghcr.io, and the other
-  image jobs were cancelled with it. Run the failed jobs again
-  (`gh run rerun <run> --failed`); the tag does not move.
+- **A push or a signing step can fail on the registry.** On `v0.1.0`,
+  ghcr.io answered `blob unknown to registry` twice, once while an image was
+  signed and once while another was pushed, and each time the other image
+  jobs were cancelled with it. The image jobs no longer cancel each other.
+  Run the failed jobs again (`gh run rerun <run> --failed`); the tag does
+  not move.
 - **The images are private until someone makes them public.** A new package
   on ghcr.io is private. Set each `cigua*` package to public in its package
   settings, once, or an anonymous `docker pull` answers 404.

@@ -85,6 +85,9 @@ jobs:
       id-token: write
       attestations: write
     strategy:
+      # One registry error must not cancel the other images: each job is
+      # independent, and a rerun then repeats only what failed.
+      fail-fast: false
       matrix:
         include:
           - {name: cigua, target: cigua, file: Dockerfile}
