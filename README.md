@@ -28,7 +28,8 @@ and model files before they are installed or deployed.
 ---
 
 > [!NOTE]
-> **Status:** Cigua is **pre-1.0**, and v0.1 is not tagged yet, so today you
+> **Status:** Cigua is **pre-1.0**. The first release candidate,
+> `v0.1.0-rc.1`, is out; the final v0.1.0 is not tagged yet, so today you
 > build it from source. v0.1 is the scanner and the CI gate. Everything else
 > in this repository is a [preview](#beyond-the-scanner-previews).
 >

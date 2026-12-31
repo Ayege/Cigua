@@ -5,6 +5,35 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+## [0.1.0-rc.1] - 2026-12-30
+
+The first release candidate. **v0.1 is the scanner and the CI gate**: `cigua scan` and
+`cigua ci` read agent skills, agent and MCP configuration, model files and secrets offline,
+with no model and no network, and fail a build on what they find. The runtime guard, flow
+control, the console and everything else in the repository are previews and are not part of
+what this release promises.
+
+A release candidate publishes signed archives and container images and nothing to PyPI. The
+versions in `actions/` and the chart's `appVersion` name `0.1.0-rc.1`, as the release check
+requires.
+
+What was measured for it, each scored once on data the rules were not written from, with the
+limits beside the figures ([README](README.md#results), [every row](docs/scanner-results.md)):
+
+- **SkillTrustBench, the 556 sealed cases, rules alone:** macro F1 0.797 (0.754 to 0.839).
+  The cases share skill families with the development cases; the opt-in judge gives 0.732
+  there ([report](bench/reports/2026-12-30-skilltrustbench-sealed.md)).
+- **Model files, a fresh draw of 3,263:** 9 flagged (0.28%), both attacks in the draw caught
+  ([report](bench/reports/2026-12-30-fresh-model-files-round-9.md)).
+- **Wild malicious skills, second set, the half kept for a round:** 10 of 64 with the rules
+  alone and 20 of 64 with the opt-in judge, against 6 for Cisco's skill-scanner; 12 of 500
+  safe skills flagged ([report](bench/reports/2026-12-30-wild-skills-set-2-test-half.md)).
+- **Known limits:** with the rules alone most wild and planted skill attacks are missed
+  ([known gaps](docs/known-gaps.md)); the guard's command-injection round missed both of its
+  fresh targets ([report](bench/reports/2026-12-30-cmdi-round-5.md)).
+
+The entries below are the changes since the repository's start, newest first.
+
 ### Added (SkillTrustBench: the judge run once on the sealed cases, 2026-12-30)
 
 - The frozen opt-in judge (`--judge claude`) was run one time on the 556 sealed cases, after the rules were scored: 508 requests, none declined, 318 cases judged in full, 185 in part and 53 not sent, 0.782 USD. It raises the class of 95 cases (normal to suspicious 40, normal to malicious 28, suspicious to malicious 27). The judge was not tuned again on the new rules. **Its macro F1 is 0.732 (0.689 to 0.777), below the rules alone at 0.797**: malicious recall rises to 309 of 316 from 282, and 42 of 166 normal skills are called suspicious or malicious where the rules alone call 12. The session that scored the rules computed the metrics from the predictions; the one that ran the judge read no label ([report](bench/reports/2026-12-30-skilltrustbench-sealed.md#column-b-the-opt-in-judge)).

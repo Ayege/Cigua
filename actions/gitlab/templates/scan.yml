@@ -1,7 +1,7 @@
 # GitLab CI/CD component: Cigua shift-left scan (maturity plan 11.4).
 #   include:
 #     - component: $CI_SERVER_FQDN/<group>/cigua/scan@<tag>   # when mirrored to GitLab
-#       inputs: {version: "0.1.0", profile: .cigua/profile.yaml}
+#       inputs: {version: "0.1.0-rc.1", profile: .cigua/profile.yaml}
 # or, without a GitLab mirror (a commit SHA in place of the tag cannot move):
 #     - remote: https://raw.githubusercontent.com/Ayege/Cigua/<tag>/actions/gitlab/templates/scan.yml
 # Take the template from the tag of the release you run: installer_sha256 pins
@@ -12,7 +12,7 @@ spec:
     version: {description: "Cigua release (pinned), without the v"}
     installer_sha256:
       description: "SHA-256 of actions/install-cigua.sh at that release"
-      default: "80377ed94c5350d71b00e87e2a0dbcf539938cf66eb3a711330884e50629511f"
+      default: "8dd14e9503bf16b6346c93828173e185bcf88584831f67655dd53ec6f5d0ee58"
     path: {default: "."}
     profile: {default: ""}
     plugins: {default: ""}

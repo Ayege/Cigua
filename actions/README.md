@@ -121,7 +121,7 @@ keeps the list equal to the installer's, both ways.
 ### `install-cigua.sh`
 
 ```sh
-CIGUA_VERSION=0.1.0 sh install-cigua.sh   # -> ./.cigua/bin/cigua
+CIGUA_VERSION=0.1.0-rc.1 sh install-cigua.sh   # -> ./.cigua/bin/cigua
 ```
 
 It installs `cigua`, `cigua-agent-config-scanner` and `cigua-pickle-scanner`
