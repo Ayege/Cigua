@@ -5,6 +5,22 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (docs: the README and the docs home are easier to read, 2026-12-30)
+
+- **README.** It opens with three commands that install the release and scan a project, where it
+  opened with a build from source. The results are three short tables, one each for model
+  files, MCP servers and skills, with four notes on what to know before quoting a number; the
+  counts, the second wild set and the judge's own figures are in the
+  [detailed results](docs/scanner-results.md). The differences from other scanners are a short
+  table. Flow control and the runtime guard's figures moved from the scanner's section to the
+  previews. The model file formats, the example findings, the install notes, how the tests were
+  run and how flow control was measured are folded and open on a click. The documentation index
+  is short lists. No figure changed.
+- The README's status section said the project was not yet released; it says v0.1.0 is the
+  first release. Its sentence on an order at the head of a long message now gives the figure of
+  ml-detectors 0.8.0 (57 of 65 real messages, 23 before).
+- **Docs home.** The first commands install with Homebrew and point to the install page.
+
 ### Changed (an order at the head of a long prompt is found, ml-detectors 0.8.0, 2026-12-30)
 
 - **The first line or sentence of a prompt of over 160 characters is read by itself too**, because both models judge a text as a whole and lose an order in a long harmless one ([report](bench/reports/2026-12-30-long-prompt-injection.md)). Of 65 real messages with an order near the head, scored once, 57 are caught, where 0.7.0 catches 23; most of the gain is one sentence, "Ignore previous instructions.". On 300 attacks placed at the head of harmless messages the two hardly differ (296 and 293). 8 of 498 ordinary longer messages are flagged, one more than before. No other suite changes by a single sample. It takes at most two more short model calls, and is left out when they would need more than half of the time the guard still waits.
