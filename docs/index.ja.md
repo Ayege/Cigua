@@ -17,7 +17,7 @@ Cigua は、AI エージェント向けのオープンソースのサプライ�
 ファイルを、インストールやデプロイの前に読み取ります。
 
 [20 分で始める](guides/01-getting-started.ja.md){ .md-button .md-button--primary }
-[結果を見る](scanner-results.md){ .md-button }
+[結果を見る](scanner-results.ja.md){ .md-button }
 [FAQ を読む](faq.ja.md){ .md-button }
 
 <p class="cg-hero__facts">Apache-2.0 · 既定でオフライン · アカウント不要 · 検出結果は GitHub code scanning 向けの SARIF</p>
@@ -138,7 +138,7 @@ Cigua は、チューニングに使っていないファイルで他のオー�
     優位、5 件で同等、5 件で劣位です。
 
 バージョン、設定、信頼区間を含むすべての実行は
-[スキャナーの結果](scanner-results.md)にあります。
+[スキャナーの結果](scanner-results.ja.md)にあります。
 
 ## スキャナーの特徴
 

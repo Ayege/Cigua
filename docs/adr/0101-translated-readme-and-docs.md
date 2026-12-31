@@ -24,10 +24,12 @@ German, Japanese and Chinese beside English.
 1. **Languages.** Spanish (`es`), French (`fr`), German (`de`), Japanese
    (`ja`) and Simplified Chinese (`zh`), beside English.
 2. **What is translated.** The pages a new user reads: the README, the site
-   home page, install, the FAQ, the guide index and the user guides (01 to
-   09, 11 to 13 and 21). The contributor guides, the reference pages, the
-   results pages, the ADRs and the changelog stay in English only, as do
-   issues, pull requests and reviews.
+   home page, install, the FAQ, the scanner results, the guide index and the
+   user guides (01 to 09, 11 to 13 and 21). The contributor guides, the
+   reference pages, the other results pages, the ADRs and the changelog stay
+   in English only, as do issues, pull requests and reviews. Inside a
+   translated site such a page carries a note, in that language, that it is
+   not translated yet.
 3. **English is the source.** A change to a page is made in English. The
    rule that docs travel with code covers the English pages only; nobody has
    to touch a translation to merge a change.
@@ -61,7 +63,7 @@ German, Japanese and Chinese beside English.
 
 - A reader gets the first steps in their language, and English for the
   rest. The switch between the two is visible, not hidden.
-- 90 more Markdown files, about 1.6 MB. `docs/` and `docs/guides/` hold six
+- 95 more Markdown files, about 1.9 MB. `docs/` and `docs/guides/` hold six
   files per translated page.
 - Translations go behind between releases. The note of point 5 is the
   price of not blocking changes on five languages.

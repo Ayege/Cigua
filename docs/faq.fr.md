@@ -127,7 +127,7 @@ chiffres, défaites comprises.
   générées d'un benchmark et sur les fausses alertes, derrière sur les nuisances
   dans le code et sur les skills trouvés en circulation (16% détectés, contre
   32%) ; ne vous y fiez donc pas seule pour l'instant
-  ([résultats du scanner](scanner-results.md)).
+  ([résultats du scanner](scanner-results.fr.md)).
 - **Détecteurs d'exécution.** [Cigua Bench](bench.md) évalue chaque détecteur
   sur des jeux de données publics, et `cigua coverage` montre pour chaque menace
   si elle atteint sa cible, reste en dessous ou n'est pas couverte. Certains

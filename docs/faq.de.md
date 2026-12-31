@@ -122,7 +122,7 @@ veröffentlicht die Zahlen, Niederlagen eingeschlossen.
   fällt gemischt aus: vorn bei den generierten Angriffen eines Benchmarks und
   bei Fehlalarmen, zurück bei Schaden durch Code und bei Skills aus freier
   Wildbahn (16% erkannt gegenüber 32%), verlassen Sie sich also noch nicht
-  allein darauf ([Scanner-Ergebnisse](scanner-results.md)).
+  allein darauf ([Scanner-Ergebnisse](scanner-results.de.md)).
 - **Laufzeit-Detektoren.** [Cigua Bench](bench.md) bewertet jeden Detektor auf
   öffentlichen Datensätzen, und `cigua coverage` zeigt für jede Bedrohung, ob er
   sein Ziel erreicht, darunter liegt oder sie nicht abdeckt. Einige liegen heute

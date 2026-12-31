@@ -339,7 +339,7 @@ Cigua は、チューニングに使っていないファイルで他のオー�
   それらは同じ系統に属します。Cisco の数値は 2026-12-22 時点のボードの値で、
   当方では実行していません。
 
-[詳細な結果](docs/scanner-results.md#the-scoreboard-every-row)には、すべての
+[詳細な結果](docs/scanner-results.ja.md#the-scoreboard-every-row)には、すべての
 比較が件数と信頼区間とともに載っており、古いラウンド、2 つ目の実環境セット、
 ジャッジ自体の数値も含まれます。最新ラウンドより前に数えた 14 件の比較では、
 Cigua が優位なのは 4 件、同等が 5 件、劣位が 5 件です。
@@ -372,7 +372,7 @@ Cigua が優位なのは 4 件、同等が 5 件、劣位が 5 件です。
 </details>
 
 すべての比較、最新ラウンドのグラフ、練習用データ、各修正後の変化は
-[スキャナーの詳細な結果](docs/scanner-results.md)にあります。
+[スキャナーの詳細な結果](docs/scanner-results.ja.md)にあります。
 
 ## 既知の課題
 
@@ -690,7 +690,7 @@ Cigua は **1.0 未満**です。v0.1.0 が最初のリリースで、本番向�
 
 **性能を確かめる**
 
-- [スキャナーの詳細な結果](docs/scanner-results.md)と
+- [スキャナーの詳細な結果](docs/scanner-results.ja.md)と
   [既知の課題](docs/known-gaps.md)
 - [Cigua Bench](docs/bench.md) とその[レポート](bench/reports/)
 

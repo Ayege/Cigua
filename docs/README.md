@@ -84,8 +84,8 @@ to `nav` in [`mkdocs.yml`](../mkdocs.yml).
 
 ## Translations
 
-The README, [index.md](index.md), [install.md](install.md), [faq.md](faq.md)
-and the user guides exist in Spanish (`es`), French (`fr`), German (`de`),
+The README, [index.md](index.md), [install.md](install.md), [faq.md](faq.md),
+[scanner-results.md](scanner-results.md) and the user guides exist in Spanish (`es`), French (`fr`), German (`de`),
 Japanese (`ja`) and Simplified Chinese (`zh`)
 ([ADR-0101](adr/0101-translated-readme-and-docs.md)). A translation sits next
 to its source: `install.es.md` beside `install.md`.

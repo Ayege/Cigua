@@ -332,7 +332,7 @@ Cigua 与其他开源扫描器一起，在未用于调优的文件上打分。
   技能属于同一批家族。Cisco 的数字是其榜单在 2026-12-22 给出
   的数值；并非我们运行所得。
 
-[详细结果](docs/scanner-results.md#the-scoreboard-every-row)包含
+[详细结果](docs/scanner-results.zh.md#the-scoreboard-every-row)包含
 每一项比较及其计数和置信区间，其中有较早的轮次、第二个野外
 数据集以及评判器自身的数字。在最新几轮之前统计的十四项比较中，
 Cigua 领先 4 项、持平 5 项、落后 5 项。
@@ -364,7 +364,7 @@ Cigua 领先 4 项、持平 5 项、落后 5 项。
 </details>
 
 每一项比较、最新轮次的图表、练习数据以及每次修复后的变化：
-见[扫描器详细结果](docs/scanner-results.md)。
+见[扫描器详细结果](docs/scanner-results.zh.md)。
 
 ## 已知不足
 
@@ -669,7 +669,7 @@ Cigua 处于 **pre-1.0** 阶段。v0.1.0 是它的第一个发布版本；它未
 
 **看它有多好**
 
-- [扫描器详细结果](docs/scanner-results.md)和
+- [扫描器详细结果](docs/scanner-results.zh.md)和
   [已知不足](docs/known-gaps.md)
 - [Cigua Bench](docs/bench.md) 及其[报告](bench/reports/)
 

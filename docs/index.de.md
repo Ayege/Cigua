@@ -17,7 +17,7 @@ und ein CI-Gate lesen Agent-Skills, MCP-Konfigurationen und Modelldateien, bevor
 sie installiert oder bereitgestellt werden.
 
 [In 20 Minuten loslegen](guides/01-getting-started.de.md){ .md-button .md-button--primary }
-[Ergebnisse ansehen](scanner-results.md){ .md-button }
+[Ergebnisse ansehen](scanner-results.de.md){ .md-button }
 [FAQ lesen](faq.de.md){ .md-button }
 
 <p class="cg-hero__facts">Apache-2.0 · standardmäßig offline · kein Konto · Befunde als SARIF für GitHub Code Scanning</p>
@@ -141,7 +141,7 @@ jener zurückgehaltenen Aufteilung nicht bewertet.
     gleichauf und bei 5 zurück.
 
 Jeder Lauf, mit Versionen, Einstellungen und Intervallen, steht in den
-[Scanner-Ergebnissen](scanner-results.md).
+[Scanner-Ergebnissen](scanner-results.de.md).
 
 ## Was den Scanner unterscheidet
 

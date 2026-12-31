@@ -345,7 +345,7 @@ Detectar más es mejor. Marcar menos archivos seguros es mejor.
   nosotros.
 
 Los
-[resultados detallados](docs/scanner-results.md#the-scoreboard-every-row)
+[resultados detallados](docs/scanner-results.es.md#the-scoreboard-every-row)
 contienen cada comparación con sus recuentos e intervalos, entre ellas rondas
 anteriores, un segundo conjunto real y las cifras propias del juez. En las
 catorce comparaciones contadas antes de las rondas más recientes, Cigua va por
@@ -381,7 +381,7 @@ delante en 4, a la par en 5 y por detrás en 5.
 
 Todas las comparaciones, los gráficos de las rondas más recientes, los datos de
 práctica y qué cambió tras cada corrección:
-[resultados del escáner en detalle](docs/scanner-results.md).
+[resultados del escáner en detalle](docs/scanner-results.es.md).
 
 ## Carencias conocidas
 
@@ -711,7 +711,7 @@ endurecida para producción, y son posibles cambios incompatibles antes de la
 
 **Vea qué tan bueno es**
 
-- [Resultados del escáner en detalle](docs/scanner-results.md) y
+- [Resultados del escáner en detalle](docs/scanner-results.es.md) y
   [carencias conocidas](docs/known-gaps.md)
 - [Cigua Bench](docs/bench.md) y sus [informes](bench/reports/)
 

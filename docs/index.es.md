@@ -18,7 +18,7 @@ configuración MCP y los archivos de modelo antes de que se instalen o se
 desplieguen.
 
 [Empiece en 20 minutos](guides/01-getting-started.es.md){ .md-button .md-button--primary }
-[Vea los resultados](scanner-results.md){ .md-button }
+[Vea los resultados](scanner-results.es.md){ .md-button }
 [Lea las FAQ](faq.es.md){ .md-button }
 
 <p class="cg-hero__facts">Apache-2.0 · sin conexión de forma predeterminada · sin cuenta · hallazgos en SARIF para GitHub code scanning</p>
@@ -141,7 +141,7 @@ han puntuado sobre esa partición reservada.
     detrás en 5.
 
 Cada ejecución, con versiones, ajustes e intervalos, está en los
-[resultados del escáner](scanner-results.md).
+[resultados del escáner](scanner-results.es.md).
 
 ## Qué distingue al escáner
 

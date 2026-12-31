@@ -354,7 +354,7 @@ Détecter davantage, c'est mieux. Signaler moins de fichiers sûrs, c'est mieux.
   est celui que son classement indiquait le 2026-12-22 ; nous ne l'avons pas
   exécuté.
 
-Les [résultats détaillés](docs/scanner-results.md#the-scoreboard-every-row)
+Les [résultats détaillés](docs/scanner-results.fr.md#the-scoreboard-every-row)
 contiennent chaque comparaison avec ses effectifs et ses intervalles, dont des
 cycles plus anciens, un second jeu en circulation et les chiffres propres au
 juge. Sur les quatorze comparaisons comptées avant les cycles les plus récents,
@@ -390,7 +390,7 @@ Cigua est devant sur 4, à égalité sur 5 et derrière sur 5.
 
 Toutes les comparaisons, les graphiques des cycles les plus récents, les données
 d'entraînement et ce qui a changé après chaque correction :
-[résultats détaillés du scanner](docs/scanner-results.md).
+[résultats détaillés du scanner](docs/scanner-results.fr.md).
 
 ## Lacunes connues
 
@@ -730,7 +730,7 @@ ses preuves, et le [journal des modifications](CHANGELOG.md) chaque changement.
 
 **Voir ce qu'il vaut**
 
-- [Résultats détaillés du scanner](docs/scanner-results.md) et
+- [Résultats détaillés du scanner](docs/scanner-results.fr.md) et
   [lacunes connues](docs/known-gaps.md)
 - [Cigua Bench](docs/bench.md) et ses [rapports](bench/reports/)
 

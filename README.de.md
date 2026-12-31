@@ -350,7 +350,7 @@ Mehr zu erkennen ist besser. Sichere Dateien seltener zu melden ist besser.
   Der Wert für Cisco ist der, den dessen Board am 2026-12-22 angab; wir haben
   den Scanner nicht ausgeführt.
 
-Die [ausführlichen Ergebnisse](docs/scanner-results.md#the-scoreboard-every-row)
+Die [ausführlichen Ergebnisse](docs/scanner-results.de.md#the-scoreboard-every-row)
 enthalten jeden Vergleich mit seinen Anzahlen und Intervallen, darunter ältere
 Runden, einen zweiten Satz aus freier Wildbahn und die eigenen Werte des Judge.
 Über die vierzehn Vergleiche, die vor den neuesten Runden gezählt wurden, liegt
@@ -386,7 +386,7 @@ Cigua bei 4 vorn, bei 5 gleichauf und bei 5 zurück.
 
 Jeder Vergleich, die Diagramme der neuesten Runden, die Übungsdaten und was sich
 nach jeder Korrektur geändert hat:
-[Scanner-Ergebnisse im Detail](docs/scanner-results.md).
+[Scanner-Ergebnisse im Detail](docs/scanner-results.de.md).
 
 ## Bekannte Lücken
 
@@ -715,7 +715,7 @@ Produktion gehärtet, und inkompatible Änderungen sind vor 1.0 möglich. Die
 
 **Sehen, wie gut es ist**
 
-- [Scanner-Ergebnisse im Detail](docs/scanner-results.md) und
+- [Scanner-Ergebnisse im Detail](docs/scanner-results.de.md) und
   [bekannte Lücken](docs/known-gaps.md)
 - [Cigua Bench](docs/bench.md) und seine [Berichte](bench/reports/)
 

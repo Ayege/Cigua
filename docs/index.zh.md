@@ -17,7 +17,7 @@ CI 门禁，在智能体技能、MCP 配置和模型文件被安装或部署之�
 读取它们。
 
 [20 分钟上手](guides/01-getting-started.zh.md){ .md-button .md-button--primary }
-[查看结果](scanner-results.md){ .md-button }
+[查看结果](scanner-results.zh.md){ .md-button }
 [阅读常见问题](faq.zh.md){ .md-button }
 
 <p class="cg-hero__facts">Apache-2.0 · 默认离线 · 无需账号 · 以 SARIF 输出发现项，供 GitHub code scanning 使用</p>
@@ -138,7 +138,7 @@ Cigua 与其他开源扫描器一起，在未用于调优的文件上打分，
     持平 5 项、落后 5 项。
 
 每一次运行及其版本、设置和置信区间见
-[扫描器结果](scanner-results.md)。
+[扫描器结果](scanner-results.zh.md)。
 
 ## 扫描器的独到之处
 

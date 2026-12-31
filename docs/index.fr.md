@@ -17,7 +17,7 @@ IA. Une commande et un contrôle CI lisent les skills d'agent, la configuration
 MCP et les fichiers de modèle avant leur installation ou leur déploiement.
 
 [Démarrer en 20 minutes](guides/01-getting-started.fr.md){ .md-button .md-button--primary }
-[Voir les résultats](scanner-results.md){ .md-button }
+[Voir les résultats](scanner-results.fr.md){ .md-button }
 [Lire la FAQ](faq.fr.md){ .md-button }
 
 <p class="cg-hero__facts">Apache-2.0 · hors ligne par défaut · sans compte · constats en SARIF pour le code scanning de GitHub</p>
@@ -141,7 +141,7 @@ pas été évaluées sur ce découpage réservé.
     derrière sur 5.
 
 Chaque exécution, avec les versions, les réglages et les intervalles, figure
-dans les [résultats du scanner](scanner-results.md).
+dans les [résultats du scanner](scanner-results.fr.md).
 
 ## Ce qui distingue le scanner
 

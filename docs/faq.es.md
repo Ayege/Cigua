@@ -120,7 +120,7 @@ derrotas incluidas.
   Skills da resultados mixtos: por delante en los ataques generados de un
   benchmark y en falsas alarmas, por detrás en daño en el código y en skills
   encontradas en circulación real (16 % detectadas, frente a 32 %), así que
-  todavía no confíe solo en ella ([resultados del escáner](scanner-results.md)).
+  todavía no confíe solo en ella ([resultados del escáner](scanner-results.es.md)).
 - **Detectores en tiempo de ejecución.** [Cigua Bench](bench.md) puntúa cada
   detector sobre conjuntos de datos públicos, y `cigua coverage` muestra para
   cada amenaza si cumple su objetivo, queda por debajo o no está cubierta.

@@ -128,11 +128,40 @@ def english_anchors(text, config):
     return ids
 
 
+ENGLISH_ONLY = {
+    "es": ("Página sin traducir", "Esta página todavía no está traducida y "
+           "se muestra en inglés."),
+    "fr": ("Page non traduite", "Cette page n'est pas encore traduite et "
+           "s'affiche en anglais."),
+    "de": ("Seite nicht übersetzt", "Diese Seite ist noch nicht übersetzt "
+           "und wird auf Englisch angezeigt."),
+    "ja": ("未翻訳のページ", "このページはまだ翻訳されていないため、英語で表示しています。"),
+    "zh": ("页面尚未翻译", "本页面尚未翻译，以英文显示。"),
+}
+
+
+def note_after_title(markdown, kind, title, body):
+    """Put an admonition under the page's first heading."""
+    lines, fenced = markdown.split("\n"), False
+    for n, line in enumerate(lines):
+        if FENCE.match(line.lstrip()):
+            fenced = not fenced
+        elif not fenced and ATX.match(line):
+            lines[n + 1:n + 1] = ["", '!!! %s "%s"' % (kind, title), "", "    " + body, ""]
+            break
+    return "\n".join(lines)
+
+
 def localize_page(markdown, page, config):
     """Give a translated page the English anchors, and a note if it is behind."""
     rel = os.path.relpath(page.file.abs_src_path, i18n.ROOT)
     m = i18n.NAME.match(rel)
     if not m:
+        # An English page inside a translated site says that it is English.
+        plugin = config["plugins"].get("i18n")
+        lang = getattr(plugin, "current_language", None)
+        if lang in ENGLISH_ONLY and rel.startswith("docs" + os.sep):
+            return note_after_title(markdown, "info", *ENGLISH_ONLY[lang])
         return markdown
     lang = m.group(2)
     with open(os.path.join(i18n.ROOT, m.group(1) + ".md"), encoding="utf-8") as f:
