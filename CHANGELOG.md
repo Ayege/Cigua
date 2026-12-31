@@ -22,6 +22,16 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - **The asset page has the details**: failing checks with the fix for each, the asset described in words (an MCP server's transport, command, URL, package and whether a secret is in its config; a model's format and signature; a skill's trust state), the full register entry, the agent policies whose rules name an MCP server with how many tools they allow, hold or deny, the other assets of the same file, and links to its findings and tool calls.
 - A posture result that names `github` is no longer also given to an asset named `git`: the exact name wins, on the asset page, the list and the overview's riskiest assets.
 
+### Fixed (console motion, 2026-12-31)
+
+- **A page or tab change no longer blinks.** The old page had faded out before the new one was in, so for a moment everything on the page lost about half its contrast, also what did not change. The two now blend on one clock and add up to a full picture all the time.
+- **Opening or closing a record on Findings and Activity keeps the list at its row.** The list used to jump to the top, and a folded run of events closed over the record just opened.
+- **Menus and sections also close smoothly.** Only some opened smoothly; the filter menus closed at once, and the menu on a phone and the folded events on Activity did both at once. Opening one filter menu closes the other.
+- **The browser keeps the console's style sheet, icons and font.** All of them (24 to 28 files) were loaded again on every click; on a link with 80 ms of delay the last came after about 0.6 seconds. Now a page seen before loads none. Pages and downloads are still never stored.
+- A link to a part of the page scrolls there, and stops below the top bar instead of under it.
+- A long search term in a filter no longer makes the page scroll sideways on a phone.
+- `hack/console-check.sh` checks all of this in a real browser.
+
 ### Changed (console links, layout and motion, 2026-12-31)
 
 - **What you can click now looks like it, on every page.** Links in tables, lists, charts, figures and headers are teal and underlined; many were plain black text. Buttons with no border (Display, Download, Hide) have one. What cannot be clicked no longer looks like a button: codes, labels and the role name lost their borders.

@@ -57,6 +57,16 @@ func paginate[T any](rows []T, q url.Values, size int) ([]T, Pager) {
 	return rows[start:end], p
 }
 
+// rowAnchor is the fragment of a record's row in a list: a link that opens or
+// closes the side panel ends in it, so the list stays at the row instead of
+// starting again at the top.
+func rowAnchor(uid string) string {
+	if uid == "" {
+		return ""
+	}
+	return "#at-" + url.PathEscape(uid)
+}
+
 // qset returns "?query" with the given key/value pairs replaced; an empty
 // value removes the key. It never changes q.
 func qset(q url.Values, kv ...string) string {

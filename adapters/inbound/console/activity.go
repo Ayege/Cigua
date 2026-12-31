@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -82,6 +83,12 @@ type EventGroup struct {
 	Worst    string   // the most severe verdict in the group
 	Events   []Event
 	First    time.Time // the oldest event
+}
+
+// Open says that the side panel shows an event of the group, so the group is
+// unfolded.
+func (g EventGroup) Open() bool {
+	return slices.ContainsFunc(g.Events, func(e Event) bool { return e.Current })
 }
 
 // EventDay is one day of the timeline.
@@ -258,7 +265,7 @@ func (s *Server) activity(r *http.Request, _ *Snapshot, _ user) any {
 	}
 	v.BlockedHref = "/activity" + qset(base, "q", strings.TrimSpace(sv.Query+" action:block"))
 	v.Chart, v.Volume, v.Step = s.volume(r.Context(), sv, now)
-	v.Closed = strings.TrimSuffix("/activity"+qset(q, "open", ""), "?")
+	v.Closed = strings.TrimSuffix("/activity"+qset(q, "open", ""), "?") + rowAnchor(q.Get("open"))
 	if uid := q.Get("open"); uid != "" {
 		rec, missing := s.readRecord(r.Context(), collDecisions, uid)
 		if missing != "" {
@@ -337,7 +344,7 @@ func (s *Server) decisionEvents(sv SearchView, links url.Values, open string) []
 			}
 		}
 		if e.UID != "" {
-			e.Open = "/activity" + qset(links, "open", e.UID)
+			e.Open = "/activity" + qset(links, "open", e.UID) + rowAnchor(e.UID)
 			e.Current = e.UID == open
 		}
 		out = append(out, e)

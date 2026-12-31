@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>{{.Title}} · Cigua</title>
-<link rel="stylesheet" href="/static/console.css">
-<link rel="icon" href="/static/mark.svg">
+<link rel="stylesheet" href="{{static "console.css"}}">
+<link rel="icon" href="{{static "mark.svg"}}">
 {{block "head" .}}{{end}}
 </head>
 <body>
@@ -14,7 +14,7 @@
 <a class="skip" href="#main">Skip to content</a>
 <div class="shell">
 <aside class="side">
-  <a class="brand" href="/"><img src="/static/logo-dark.svg" alt="Cigua home" width="112" height="28"></a>
+  <a class="brand" href="/"><img src="{{static "logo-dark.svg"}}" alt="Cigua home" width="112" height="28"></a>
   <details class="navd"><summary class="navl">Menu</summary>
   <nav aria-label="Console" class="nav">
     {{range .Nav}}{{$g := .}}

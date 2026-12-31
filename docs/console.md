@@ -186,9 +186,13 @@ How the pages behave:
   pointer only when it holds a link.
 - **Motion** needs no script (CSS cross-document view transitions). Between
   pages the sidebar and the top bar stay still, the marks of the current page
-  and tab slide to their new place, the new content fades in, and a side
-  panel slides in from the right. Sections and menus open smoothly. A browser
-  without these features changes pages as before, and reduced motion turns
+  and tab slide to their new place, the content blends from the old page into
+  the new one without going dark in between, and a side panel slides in from
+  the right and out again. Opening or closing a record keeps the list at its
+  row. Every section and menu opens and closes smoothly, one menu at a time.
+  What a browser supports differs: page changes and menus move in Chrome,
+  Edge, Brave and Safari 18.2 or later, sections only in the first three, and
+  a browser without a feature shows the result at once. Reduced motion turns
   all of it off.
 - **A shared name is not guessed.** When an agent policy, a route or a
   campaign have the same name, the search opens findings that mention it
@@ -427,7 +431,7 @@ sign-in.
 | Spoofed messages | The message after a decision is a signed, per-user, one-time cookie; nothing is read from the URL. Download links keep only known filter parameters |
 | Copied commands | Values put into a command (agent id, detection id, record or suppression id) are limited to printable ASCII, never start with `-`, and are single-quoted unless they are in a small safe set; otherwise the placeholder stays (T174) |
 | Downloads | Same sign-in as the pages (API tokens cannot download). Approval arguments, probe prompts and credentials are never exported; CSV cells are neutralized against formula injection; at most 10,000 rows |
-| Framing, caching | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Cache-Control: no-store`, `Referrer-Policy: same-origin` (no referrer goes to another site; with `no-referrer` a browser names the origin of the console's own forms `null`, and the Origin check refuses them) |
+| Framing, caching | `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `Cache-Control: no-store` on every page and download (the console's own style sheet, icons and font, the same for everyone, are kept by the browser: their address holds a digest of the files, so a new version is a new address), `Referrer-Policy: same-origin` (no referrer goes to another site; with `no-referrer` a browser names the origin of the console's own forms `null`, and the Origin check refuses them) |
 | Keys | The approver and query keys stay on the server. The query key is read-only. The console follows no redirect with either, so a key goes to the configured URL only |
 | Deployment status | Every signed-in user sees on Settings what the guard's `GET /v1/status` says, weak settings included (T277): restrict who the gateway admits |
 | Audit | Every decision is logged with the console user. The Scan API records the console's approver key as the approver and the user beside it, as `decided_by` on the approval, its audit record and its decision event. A guard whose `GET /v1/status` does not say `approval_decided_by` (an older one, or one the console cannot read) would ignore that field, so it gets the user in the reason instead (`[console:<user>]`). The console asks the status every 15 seconds at most: during a rolling upgrade a decision that an older replica answers after a newer one gave the status is recorded under the key only at the guard; the console's log still names the user |

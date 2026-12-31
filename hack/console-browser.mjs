@@ -58,7 +58,7 @@ export async function launch(profile, scheme = "dark") {
       // The browser fetches the tab's icon for itself and may not report its
       // end either; it is not in the picture.
       const url = m.params.request.url.replace(/token=\w+/, "token=...");
-      if (!url.endsWith("/static/mark.svg")) inflight.set(m.params.requestId, url);
+      if (!url.endsWith("/mark.svg")) inflight.set(m.params.requestId, url);
     }
     if (m.method === "Network.loadingFinished" || m.method === "Network.loadingFailed") inflight.delete(m.params.requestId);
     if (m.method?.startsWith("Network.")) quietSince = Date.now();

@@ -38,11 +38,11 @@ const here = () => js(() => location.pathname + location.search);
 
 // click clicks the element with the mouse, where a person would: it must be
 // shown and nothing may cover it. text picks among several matches.
-async function click(selector, text = "") {
+async function click(selector, text = "", wait = true) {
   const at = await js((selector, text) => {
     const el = [...document.querySelectorAll(selector)].find((e) => e.textContent.trim().startsWith(text));
     if (!el) return { error: "is not on the page" };
-    el.scrollIntoView({ block: "center", inline: "nearest" });
+    el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return { error: "is not shown" };
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -54,7 +54,11 @@ async function click(selector, text = "") {
   for (const type of ["mousePressed", "mouseReleased"]) {
     await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
   }
+  if (wait) await settled();
 }
+// settled waits until what a click set in motion has come to rest: the longest
+// motion is 200 ms. Chrome does not list a section's among its animations.
+const settled = () => sleep(300);
 const keys = { Enter: [13, "Enter", "\r"], Space: [32, " ", " "], Tab: [9, "Tab", ""] };
 async function press(code) {
   const [vk, key, text] = keys[code];
@@ -167,8 +171,10 @@ for (let i = 0; i < 6 && focused !== "navl"; i++) {
 eq(focused, "navl", "Tab reaches the menu toggle");
 eq(await js(() => getComputedStyle(document.querySelector("summary.navl")).outlineStyle), "solid", "the focused toggle has an outline");
 await press("Space");
+await settled();
 eq((await menu()).nav, [true], "Space opens the menu");
 await press("Space");
+await settled();
 eq((await menu()).nav, [false], "Space closes the menu");
 
 step("menu at a phone's width, and a link followed from it");
@@ -333,6 +339,82 @@ await explained("article.approval", "the confirm page");
 await fits("article.approval, article.approval .held, article.approval .held code, article.approval .held dd, .decide button", "the confirm page's explanation at 390 px");
 await shot("confirm-flow-390");
 eq(await status(tainted), "pending", "reading why approves nothing");
+
+step("menus and sections open and close in steps, not at once");
+// course clicks a summary and returns the values its part went through.
+async function course(summary, value) {
+  await js((summary, value) => {
+    const details = document.querySelector(summary).parentElement;
+    const read = value === "height" ? () => Math.round(details.getBoundingClientRect().height)
+      : () => { const pop = details.querySelector(".pop"); return pop.checkVisibility() ? Number(getComputedStyle(pop).opacity) : 0; };
+    window.course = [read()];
+    const end = performance.now() + 700;
+    (function frame() {
+      const v = read();
+      if (v !== window.course.at(-1)) window.course.push(v);
+      if (performance.now() < end) requestAnimationFrame(frame);
+    })();
+  }, summary, value);
+  await click(summary, "", false);
+  await sleep(800);
+  return js(() => window.course);
+}
+for (const [width, page, summary, value] of [
+  [1280, "/activity", ".fmenu > summary", "opacity"], [1280, "/", ".nav-more > summary", "height"],
+  [1280, "/activity", ".ev-fold > details > summary", "height"], [390, "/", "summary.navl", "height"],
+]) {
+  await size(width);
+  for (let i = 0; i < 100; i++) { // an event is in the list a moment after the decision
+    await go(page);
+    if (await js((s) => !!document.querySelector(s), summary)) break;
+    await sleep(100);
+  }
+  const open = await course(summary, value), close = await course(summary, value);
+  ok(open.length > 4 && open.at(-1) > open[0], `${page} ${summary} opens at once: ${open}`);
+  ok(close.length > 4 && close.at(-1) < close[0], `${page} ${summary} closes at once: ${close}`);
+}
+
+step("a page change blends without a dip, and loads no file twice");
+await size(1280);
+await go("/activity");
+await go("/agents");
+// Both fades run on one clock: at every moment they add up to a full picture.
+await send("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("pagereveal", async (e) => {
+  window.blend = null;
+  if (!e.viewTransition) return;
+  await e.viewTransition.ready;
+  const of = (name) => document.getAnimations().find((a) => a.effect.pseudoElement === name)?.effect;
+  const from = of("::view-transition-old(root)"), to = of("::view-transition-new(root)");
+  const at = (p) => Number(getComputedStyle(document.documentElement, p).opacity);
+  const all = document.getAnimations();
+  all.forEach((a) => a.pause());
+  window.blend = [];
+  for (let t = 0; t <= 200; t += 20) {
+    all.forEach((a) => { a.currentTime = t; });
+    window.blend.push(at(from.pseudoElement) + at(to.pseudoElement));
+  }
+  all.forEach((a) => a.finish());
+});` });
+await loads(() => click('nav.nav a[href="/activity"]'));
+await sleep(500);
+const blend = await js(() => window.blend);
+ok(blend?.length === 11 && blend.every((v) => Math.abs(v - 1) < 0.01), `the old and the new page add up to: ${blend}`);
+eq(await js(() => performance.getEntriesByType("resource").filter((r) => r.transferSize > 0).map((r) => r.name)), [], "files loaded again on a page seen before");
+
+step("opening and closing a record keeps the list where it is");
+await size(1280, 500);
+await go("/activity");
+await js(() => document.querySelectorAll("main .ev-fold > details").forEach((d) => { d.open = true; }));
+await settled();
+const record = await js(() => [...document.querySelectorAll("main .ev a.row-link")].at(-1).getAttribute("href"));
+const inView = (selector) => js((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return !!r && r.top >= 0 && r.bottom <= innerHeight; }, selector);
+await loads(() => click(`main .ev a.row-link[href="${record}"]`));
+await sleep(100);
+ok(await js(() => scrollY > 0), "the list is too short to show that it stays");
+ok(await inView("li.is-open > *"), "the opened record's row is out of the window");
+await loads(() => click(".drawer .close"));
+await sleep(100);
+ok(await inView("li:target > *"), "the closed record's row is out of the window");
 
 step("every page fits a phone's width");
 await size(390, 800);
