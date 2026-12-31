@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -274,6 +275,29 @@ func buildCommit() string {
 
 // buildInfo is debug.ReadBuildInfo; a test gives a binary a stamp.
 var buildInfo = debug.ReadBuildInfo
+
+// taggedVersion is a module version that names a release tag. A pseudo-version (a commit
+// between tags) and a version with build metadata (a changed tree) are not one.
+var taggedVersion = regexp.MustCompile(`^v(\d+\.\d+\.\d+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?)$`)
+
+var pseudoVersion = regexp.MustCompile(`\d{14}-[0-9a-f]{12}$`)
+
+// releaseVersion is the version the binary reports. A release build has it from the build
+// flag. `go install module@vX.Y.Z` cannot pass the flag, so there the version is the tag of
+// the module that Go stamped into the binary; any other build stays the development version.
+func releaseVersion() string {
+	if version != devVersion {
+		return version
+	}
+	info, ok := buildInfo()
+	if !ok || pseudoVersion.MatchString(info.Main.Version) {
+		return version
+	}
+	if m := taggedVersion.FindStringSubmatch(info.Main.Version); m != nil {
+		return m[1]
+	}
+	return version
+}
 
 // vcsStamp is the commit Go stamped into the binary and whether the tree had
 // uncommitted changes; "" when the binary has no stamp.

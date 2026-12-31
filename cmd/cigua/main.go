@@ -12,7 +12,10 @@ import (
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "0.0.0-dev"
+var version = devVersion
+
+// devVersion is what a build without that flag has.
+const devVersion = "0.0.0-dev"
 
 func main() {
 	installBuiltins()
@@ -23,7 +26,7 @@ func main() {
 }
 
 func newEnv() *cli.Env {
-	return &cli.Env{Out: os.Stdout, Err: os.Stderr, Version: version, Catalog: catalog.Default(), Getenv: os.Getenv}
+	return &cli.Env{Out: os.Stdout, Err: os.Stderr, Version: releaseVersion(), Catalog: catalog.Default(), Getenv: os.Getenv}
 }
 
 // newApp registers every command. Each area wires its own commands in a

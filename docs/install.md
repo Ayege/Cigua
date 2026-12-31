@@ -48,7 +48,8 @@ go install github.com/ayege/cigua/cmd/cigua@main
 ```
 
 Go puts the binary in `$(go env GOPATH)/bin`. Use `@v0.1.0` for the
-release and `@main` for the newest commit. The binary runs both reference scanners
+release and `@main` for the newest commit. A `cigua` built this way from
+`v0.1.0` prints `0.0.0-dev` for `cigua version`; a later tag prints its own. The binary runs both reference scanners
 itself ([ADR-0078](adr/0078-install-without-an-archive.md)); model files
 still need `python3`.
 

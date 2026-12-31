@@ -5,6 +5,23 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (`go install` of a tag reports the tag as its version, 2026-12-30)
+
+- `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` built a `cigua` that printed
+  `cigua 0.0.0-dev`: the version came only from a build flag that `go install` cannot pass. A
+  build without the flag now reports the tag Go stamped into the binary, when that is a release
+  tag; a build from a commit between tags, from a changed tree or from a checkout stays
+  `0.0.0-dev`. The `v0.1.0` tag itself is not changed and still prints `0.0.0-dev` when built
+  this way (`docs/install.md` says so).
+
+### Changed (docs: the release guide after the first two releases, 2026-12-30)
+
+- [Cut a release](docs/guides/18-cut-a-release.md) no longer says that no release has run. It
+  lists what `v0.1.0-rc.1` and `v0.1.0` settled and what stays open: a signing step that failed
+  on the registry and passed on a rerun, images that are private until a maintainer makes them
+  public, unsigned tags, no Homebrew tap. Backlog row B284 now holds only what is left of it,
+  the digest-pinned `image:` lines of the plugin index.
+
 ### Fixed (tests: the linear-time checks judge only runs long enough to measure, 2026-12-30)
 
 - The linear-time test of the path rules failed on GitHub's FIPS job for the release commit, on a

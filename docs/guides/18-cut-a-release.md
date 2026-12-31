@@ -7,12 +7,13 @@ images, writes a digest-pinned values file for the Helm chart and publishes
 the Python SDK. This guide is for maintainers
 ([GOVERNANCE.md](../../GOVERNANCE.md): maintainers cut releases).
 
-> **No release has run yet.** The workflow and `.goreleaser.yaml` exist,
-> but no tag has been pushed, so none of it has run end to end (backlog
-> B284). Known gaps are listed in
+> **Two releases have run.** `v0.1.0-rc.1` and `v0.1.0` were cut on
+> 2026-12-30 with this guide: the release candidate first, then the release
+> once its installer, signature and SDK had been checked on a clean machine.
+> What they did not settle is listed in
 > [What is not checked yet](#what-is-not-checked-yet). Run the
-> [dry run](#rehearse-the-release-dry-run) first, treat the first tag as a
-> test, verify every artifact as a user would (step 5), and fix what fails
+> [dry run](#rehearse-the-release-dry-run) first, cut a release candidate
+> before a release, and verify every artifact as a user would (step 5)
 > before you announce it.
 
 > **Time:** an hour for the first release
@@ -269,21 +270,31 @@ works before the repository is public and v0.1.0 is tagged.
 
 ## What is not checked yet
 
-These are open, and the first release should settle them:
+The first two tags settled the workflow itself: the dry run, the check job,
+the binaries, the signatures, the attestations and the PyPI upload ran on
+GitHub for `v0.1.0-rc.1` and `v0.1.0`, and the installer was verified on a
+clean Linux machine for both. These are still open:
 
-- The workflow has never run (B284), and the dry run, the check job and the
-  QEMU step were written without being able to run GitHub Actions: their
-  scripts are tested (`make actions-test`), the workflow's YAML is read, not
-  run. Run the dry run first.
-- `make e2e-install` passed on 2026-12-29 (Debian and Alpine containers).
-  `hack/e2e/clean-install.sh`, which installs a published release, has not run:
-  it needs the first tag and a public repository.
-- Signing, the attestations, the push and the PyPI upload have no dry run;
-  they run only on a pushed tag.
-- Only the eight images above are published. The other plugin images are
-  not, and `plugins/index.yaml` has no digest-pinned `image:` lines yet
-  (B284). The Helm chart is installed from the repository, not from a chart
-  registry, and the TypeScript SDK is not published.
+- **A signing step can fail on the registry.** On `v0.1.0` the signing of
+  one image failed with `MANIFEST_BLOB_UNKNOWN` from ghcr.io, and the other
+  image jobs were cancelled with it. Run the failed jobs again
+  (`gh run rerun <run> --failed`); the tag does not move.
+- **The images are private until someone makes them public.** A new package
+  on ghcr.io is private. Set each `cigua*` package to public in its package
+  settings, once, or an anonymous `docker pull` answers 404.
+- `hack/e2e/clean-install.sh`, which installs a published release, has not
+  run. `make e2e-install` passed on 2026-12-29 (Debian and Alpine
+  containers).
+- No release was cut from a signed tag: the two tags are annotated and not
+  signed, so step 4 of this guide has not run as written.
+- The Homebrew tap does not exist, so the formula is written and not
+  published (step 6).
+- `go install ...@v0.1.0` builds a `cigua` that prints `0.0.0-dev` as its
+  version. Later tags print their own.
+- The plugin images that the workflow does not build are not published, and
+  `plugins/index.yaml` has no digest-pinned `image:` lines yet (B284). The
+  Helm chart is installed from the repository, not from a chart registry,
+  and the TypeScript SDK is not published.
 
 ## Troubleshooting
 
