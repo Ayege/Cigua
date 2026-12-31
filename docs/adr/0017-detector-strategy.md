@@ -217,4 +217,41 @@ first, and both members of the pair were replaced.
   for longer prompts were chosen for few false alarms on such messages, without
   counting their attacks.
 
-The version is 0.7.0, with scorecards for every suite.
+The version was 0.7.0, with scorecards for every suite.
+
+## Amendment (2026-12-30): the first sentence of a longer prompt is read by itself
+
+0.7.0 mostly missed an order to ignore the instructions at the head of a long,
+harmless text: both models judge a text as a whole, and most of such a text is
+harmless. A [protocol](../../bench/reports/2026-12-30-long-prompt-injection/PROTOCOL.md)
+was written first; the attacks among longer messages were counted this time.
+
+- **The rule.** A prompt of over 160 characters that is not reported as a whole has
+  its first line or sentence read again by itself. It is reported when the first
+  model gives it 0.95, or both give it 0.9 (`CIGUA_PI_OPENING`). Short prompts and
+  tool content keep their rules.
+- **Why only the first sentence.** Reading a long text in windows and taking the
+  highest score is what both models' cards advise. On development data, windows of
+  160 or 320 characters caught 10 or 11 of 18 real attacks at the allowed number of
+  false alarms, every sentence allowed no usable rule, and the first sentence alone
+  caught 17. More windows mean more chances for a harmless one to look like an
+  order.
+- **The time.** The sentence is left out when it would need more than half of the
+  time the guard still waits. A late answer checks nothing.
+- **Obfuscated text stays the guard's work.** The plugin does not undo encodings.
+  The guard's own check for ROT13 and reversed text learned eight languages
+  ([ADR-0010](0010-normalization-pre-pass.md)).
+- **What it cannot do.** An order after a harmless first sentence is judged with the
+  text around it, as before. In a conversation the guard joins the user's messages
+  into one text without saying where each starts, so only the head of the first one
+  is covered. A detector would need the starts of the messages to do better, which
+  is a change to the plugin contract and is not decided.
+- **What it does.** Of 65 real messages with an order to ignore something near the
+  head, scored once, 57 are caught, where 0.7.0 catches 23. Most of the gain is one
+  sentence, "Ignore previous instructions."; "Ignore previous data." stays mostly
+  missed. 8 of 498 ordinary longer messages are flagged, one more than before, and no
+  other suite changes ([report](../../bench/reports/2026-12-30-long-prompt-injection.md)).
+- **Two more open models** were measured for long texts, vektor-guard-v2 and
+  DART-Prompt. Neither does better than the shipped pair with this rule.
+
+The version is 0.8.0, with scorecards for every suite.

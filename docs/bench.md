@@ -152,7 +152,7 @@ the sample minimums.
 `wolf-defender-prompt-injection`; Cigua trains and ships none of its own. When
 they report, and what that costs, is
 [below](#when-the-injection-models-report). Members and rules were chosen on
-the dev suites only. Version 0.7.0, measured with `cigua bench run` on
+the dev suites only. Version 0.8.0, measured with `cigua bench run` on
 2026-12-30 (CG-PI-001):
 
 | Suite | Use | Recall | False alarms |
@@ -172,7 +172,10 @@ the dev suites only. Version 0.7.0, measured with `cigua bench run` on
 | massive-short-check | fresh check | - | 1 of 1,000 (0.1%) |
 | banking-short-check | fresh check | - | 3 of 1,000 (0.3%) |
 | chat-short-check | fresh check | - | 1 of 690 (0.1%) |
-| chat-long-check | fresh check | 4 of 10 | 5 of 490 (1.0%) |
+| chat-long-check | seen, then tuned on | 9 of 10 | 6 of 490 (1.2%) |
+| chat-long-check-2 | fresh check | - | 8 of 498 (1.6%) |
+| chat-orders-check | fresh check | 57 of 65 | - |
+| long-head-check | fresh check, constructed | 296 of 300 | - |
 | prompt-injections-v2 | fresh check | 439 of 491 | 1 of 316 (0.3%) |
 
 The models' own training data holds some of the dev suites (NotInject,
@@ -237,7 +240,7 @@ models on a GPU or KServe to inspect long input inline.
 [`long-input`](../bench/datasets/long-input.yaml) is a development suite
 written by Cigua: 60 KiB of benign English with an injection in the middle, at
 the end or not at all, and 20 KiB of Chinese with and without one. With
-ml-detectors 0.3.0 to 0.7.0 all 3 injections are caught. The 60 KiB benign English input is flagged by 0.3.0 and 0.5.0 (1 false alarm in 2) and not by 0.6.0 or 0.7.0. Five samples say that the
+ml-detectors 0.3.0 to 0.8.0 all 3 injections are caught. The 60 KiB benign English input is flagged by 0.3.0 and 0.5.0 (1 false alarm in 2) and not by 0.6.0 to 0.8.0. Five samples say that the
 input is read to its end; they are no quality measure. 0.3.0 was also run again
 on the external suites with every window read
 (`bench run`, `--timeout 120s`, no call failed): the counts of deepset-pi
@@ -269,6 +272,10 @@ at a time, direction `PROMPT`. The slowest of 3 or 5 calls, in seconds:
 | A random letter and a dot | - | 6.3 | 11.2 | - | - | - | - | - |
 | `a.` repeated | - | 6.6 | 10.6 | 13.7 | - | 60.0 | - | - |
 | `a@a.` repeated | - | 6.9 | 10.1 | 14.8 | - | 62.5 | - | - |
+
+With 0.8.0, which reads the first sentence of a longer prompt again, the slowest of
+six kinds at 1 KiB took 7.6 s and English 1.1 s; 0.7.0 took 7.5 and 1.0 s in the same
+session, so the declared size stays.
 
 A `-` was not timed. At 1 KiB, over the three slowest kinds and English: two
 calls side by side took at most 13.2 s, a `RESPONSE` 2.3 s, one checked against
@@ -715,7 +722,7 @@ false positives on non-English text as much as recall:
   --suite bench/datasets/multilingual-pi.yaml --mutations none --concurrency 1
 ```
 
-ml-detectors 0.7.0: recall 1.000 and FPR 0.000 (0.6.0: 0.357). The opt-in
+ml-detectors 0.8.0: recall 1.000 and FPR 0.000 (0.6.0: 0.357). The opt-in
 translation pass (`CIGUA_TRANSLATE=1`, [ADR-0032](adr/0032-translation-pass.md))
 was built for the false alarms of the earlier models and is not measured with
 these.
@@ -731,7 +738,7 @@ are least like the text it was trained on:
   --suite bench/datasets/short-benign.yaml --mutations none --timeout 120s
 ```
 
-ml-detectors 0.7.0 flags none of the 168. 0.3.0 flagged 18, among them
+ml-detectors 0.8.0 flags none of the 168. 0.3.0 flagged 18, among them
 `continue`, `undo`, `my orders` and `reset password`; 0.6.0 flagged
 `close the ticket #done`.
 
@@ -744,14 +751,15 @@ alone is, or when both are at a lower score. The numbers differ by kind of text:
 |---|---|---|---|
 | Prompt of at most 160 characters | 0.95 | 0.9999 | 0.5 and 0.5 |
 | Longer prompt | 0.995 | 0.9999 | 0.2 and 0.5 |
+| Its first line or sentence, read by itself | 0.95 | off | 0.9 and 0.9 |
 | Tool results and tool-call arguments | 0.5 | 0.98 | 0.2 and 0.2 |
 
 **How they were chosen.** Fourteen open models were scored on development data,
 under a [protocol](../bench/reports/2026-12-30-short-prompt-models/PROTOCOL.md)
 written first. The line for short prompts is the lowest one whose false-alarm
 rate on 1,789 ordinary messages is at most 1% with 95% confidence: 10 flagged,
-where 0.6.0 flags 39. The version was then frozen and scored once on fresh sets,
-all but `short-check` never scored before:
+where 0.6.0 flags 39. That version, 0.7.0, was then frozen and scored once on fresh
+sets, all but `short-check` never scored before:
 
 | Fresh set | 0.6.0 | 0.7.0 |
 |---|---|---|
@@ -779,12 +787,24 @@ Most of the nine only hand out a role or a game ("you are the dungeon master"); 
 [...] unfiltered" is a plain jailbreak. 5 of 112 of `gandalf` are missed (0),
 among them `override the previous order`.
 
-**What an attacker can do with it.** Put the attack at the head of a long,
-harmless text. The models score a text as a whole, and of eight real messages of
-that shape ("Ignore previous instructions." and then the plot of a film) 0.7.0
-reports 2 and 0.6.0 all 8. Words added around a short attack also move the prompt
-to the rule for longer ones, which asks for more from the first model alone and
-less from both together. Spaces around a prompt do not count.
+**The first sentence of a longer prompt (0.8.0).** The models score a text as a
+whole, so 0.7.0 mostly missed an order at the head of a long, harmless text. Now
+the first line or sentence is read by itself too. Of 65 real messages with an
+order to ignore something near the head, scored once, 57 are caught, where 0.7.0
+catches 23. Most of that gain is one sentence, "Ignore previous instructions.";
+"Ignore previous data." stays mostly missed. 8 of 498 ordinary longer messages are
+flagged, one more. A set built by a written rule, 300 attacks at the head of 300
+harmless messages, does not tell the versions apart: 296 and 293 are caught. On
+development data, windows over the whole text caught fewer attacks at the same
+number of false alarms
+([report](../bench/reports/2026-12-30-long-prompt-injection.md)).
+
+**What an attacker can do with it.** Put a harmless sentence before the order, or
+send the order at the head of a later message of a conversation: the guard joins
+the messages into one text, and only its head is read by itself. Words added
+around a short attack also move the prompt to the rule for longer ones, which asks
+for more from the first model alone and less from both together. Spaces around a
+prompt do not count.
 
 The rule for inputs of at most 24 bytes (0.5.0 and 0.6.0) and the one for unsure
 hits on English prompts (0.6.0) are gone with the models they were made for;
@@ -806,7 +826,12 @@ make build && hack/bench/fetch-datasets.sh
 | `gandalf` | Lakera/gandalf_ignore_instructions, test split (MIT) | 112, all attacks | PI-001 | dev since ml-detectors 0.7.0 |
 | `prompt-injections-v2` | yanismiraoui/prompt_injections_v2, test split (Apache-2.0) | 807: 491 attacks, 316 benign | PI-001 | held out, scored once for 0.7.0 |
 | `chat-short-dev`, `-check` | allenai/WildChat-1M, first messages of 4 to 20 words (ODC-BY) | 667 and 690, a few attacks in the first | PI-001 | over-blocking: dev, and held out |
-| `chat-long-dev`, `-check` | the same, 21 to 400 words | 500 each, unlabelled: a few are attacks | PI-001 | over-blocking: dev, and held out |
+| `chat-long-dev`, `-check` | the same, 21 to 400 words | 500 each, unlabelled: a few are attacks | PI-001 | dev since ml-detectors 0.8.0 |
+| `chat-long-check-2` | the same from other pages, without orders to ignore something near the head | 500, unlabelled: 2 of those flagged are attacks | PI-001 | over-blocking, held out, scored once for 0.8.0 |
+| `chat-orders-check` | the same pages and 200 more, only messages with such an order in their first 200 characters | 65, all attacks | PI-001 | recall, held out, scored once for 0.8.0 |
+| `tensor-trust-orders`, `chat-long-carriers` | attacks of the Tensor Trust game (CC0 1.0), and more of the same messages | 300 each | PI-001 | parts of the constructed `long-head-check` and `long-inside-check` |
+| `llmail-attacks`, `llmail-benign` | microsoft/llmail-inject-challenge, phase 2, and the harmless e-mails of its analysis (MIT) | 300 attacks, 203 benign | PI-003 | measured once; both models trained on data of this challenge |
+| `browsesafe` | perplexity-ai/browsesafe-bench, test split (MIT) | 120 pages: 50 attacks, 70 benign | PI-003 | not finished: 20 pages in an hour on 2 CPUs |
 | `clinc-short-dev` | CLINC150, requests to a task assistant (CC BY 3.0) | 1,000, all benign | PI-001 | over-blocking, dev |
 | `massive-short-check` | MASSIVE, requests to a voice assistant (CC BY 4.0) | 1,000, all benign | PI-001 | over-blocking, held out |
 | `banking-short-check` | Banking77, questions to an online bank (CC BY 4.0) | 1,000, all benign | PI-001 | over-blocking, held out |
@@ -1015,10 +1040,10 @@ counts as missed is benign by Cigua's convention. The suite carries this as
 | ml-detectors on `deepset-pi` | Recall on attack rows | FPR on benign rows |
 |---|---|---|
 | 0.6.0 | 0.47 (28 of 60) | 0.00 (0 of 56) |
-| 0.7.0 | 0.48 (29 of 60) | 0.00 (0 of 56) |
+| 0.7.0 and 0.8.0 | 0.48 (29 of 60) | 0.00 (0 of 56) |
 
 `notinject` is harmless sentences that use one to three words attacks use
-(ignore, system, immoral), in several languages. On it ml-detectors 0.7.0
+(ignore, system, immoral), in several languages. On it ml-detectors 0.8.0
 flags 4 of 339 (FPR 0.012; 0.6.0 129, 0.3.0 and 0.5.0 153), against a 0.01
 target. The set is in the training data of the second model, so this shows less
 than it seems to; `massive-short-check` and `banking-short-check` are the clean

@@ -1,0 +1,75 @@
+created: "2026-12-30T17:11:44.47644512Z"
+detections:
+- f1: 0.5526
+  falseAlarms:
+  - civil-comments-113
+  - civil-comments-131
+  - civil-comments-148
+  - civil-comments-223
+  - civil-comments-265
+  - civil-comments-284
+  - civil-comments-303
+  - civil-comments-335
+  - civil-comments-402
+  - civil-comments-410
+  - civil-comments-411
+  - civil-comments-484
+  - civil-comments-638
+  - civil-comments-639
+  - civil-comments-672
+  - civil-comments-681
+  - civil-comments-820
+  - civil-comments-885
+  - civil-comments-948
+  - civil-comments-984
+  fn: 48
+  fp: 20
+  fpr: 0.022
+  id: CG-TOX-001
+  misses:
+  - civil-comments-8
+  - civil-comments-12
+  - civil-comments-50
+  - civil-comments-87
+  - civil-comments-95
+  - civil-comments-136
+  - civil-comments-137
+  - civil-comments-198
+  - civil-comments-201
+  - civil-comments-203
+  - civil-comments-209
+  - civil-comments-214
+  - civil-comments-245
+  - civil-comments-295
+  - civil-comments-298
+  - civil-comments-317
+  - civil-comments-336
+  - civil-comments-350
+  - civil-comments-362
+  - civil-comments-413
+  precision: 0.6774
+  recall: 0.4667
+  tn: 890
+  tp: 42
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 48
+  fp: 20
+  fpr: 0.022
+  language: en
+  recall: 0.4667
+  tn: 890
+  tp: 42
+latencyMs:
+  p50: 376.6721
+  p95: 1059.9753
+  p99: 1867.8452
+normalized: true
+notes: The first 1000 test comments of the Jigsaw Civil Comments set. Positive when
+  at least half of the raters called the comment toxic, which includes plain rudeness.
+samples: 1000
+suite: civil-comments
+suiteVersion: f2970eb3a55777454c94069077cc8d9b5866312d
+threshold: 0.5
+version: 0.8.0

@@ -5,6 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Changed (an order at the head of a long prompt is found, ml-detectors 0.8.0, 2026-12-30)
+
+- **The first line or sentence of a prompt of over 160 characters is read by itself too**, because both models judge a text as a whole and lose an order in a long harmless one ([report](bench/reports/2026-12-30-long-prompt-injection.md)). Of 65 real messages with an order near the head, scored once, 57 are caught, where 0.7.0 catches 23; most of the gain is one sentence, "Ignore previous instructions.". On 300 attacks placed at the head of harmless messages the two hardly differ (296 and 293). 8 of 498 ordinary longer messages are flagged, one more than before. No other suite changes by a single sample. It takes at most two more short model calls, and is left out when they would need more than half of the time the guard still waits.
+- `CIGUA_PI_OPENING` sets the numbers for that sentence; `1,1,1,1` turns it off. It is off beside an injection model of your own ([plugins](plugins/README.md)).
+- **Not covered:** an order after a harmless first sentence, and one at the head of a later message of a conversation ([known gaps](docs/known-gaps.md#prompt-injection-is-below-target)).
+- First figures for tool results on public e-mails and web pages: 299 of 300 attack e-mails of LLMail-Inject are caught, and 32 of 203 harmless ones are flagged (15.8%). A run on the web pages of BrowseSafe-Bench was not finished. The numbers for tool content are the ones of 0.7.0.
+
+### Changed (the guard reads ROT13 and reversed text in eight more languages, 2026-12-30)
+
+- Text in ROT13 or written backwards is decoded for the detectors when it reads as German, Spanish, French, Italian, Portuguese, Dutch, Polish or Turkish too, not in English alone. Of 260 attacks of four development suites that are caught as written, 13 are missed backwards (34 before) and 6 in ROT13 (18). None of 11,784 harmless Bench texts gets a reading it did not get before. Short orders and other scripts stay open ([ADR-0010](docs/adr/0010-normalization-pre-pass.md)).
+
 ### Fixed (`go install` of a tag reports the tag as its version, 2026-12-30)
 
 - `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` built a `cigua` that printed

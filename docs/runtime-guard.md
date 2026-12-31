@@ -549,7 +549,8 @@ an error that says so.
   are harmless. A prompt just under the line is a suspicion that
   [sessions](#session-assessment-multi-turn) add up, not a finding. What that
   costs is [measured](bench.md#when-the-injection-models-report). To set the
-  line yourself, use `CIGUA_PI_SHORT`, `CIGUA_PI_LONG` and `CIGUA_PI_TOOL` in
+  line yourself, use `CIGUA_PI_SHORT`, `CIGUA_PI_LONG`, `CIGUA_PI_OPENING` (the
+  first sentence of a longer prompt) and `CIGUA_PI_TOOL` in
   `mlDetectors.env` ([format](../plugins/README.md)); the plugin then reports a
   `+byo` build, which Cigua's scorecards do not describe.
   A detector that runs out of time lets the prompt pass, flagged, under the
@@ -593,7 +594,7 @@ length is normalized.
 | Text hidden in Unicode tag characters or variation-selector runs | decoded and appended |
 | Right-to-left-override runs | appended reversed |
 | base64 (also split over lines, inside compact JSON values such as `{"k":"aWdub3Jl..."}`, in `data:` URIs, nested up to three levels), base32, hex and `\x` escapes | decoded and appended when the result is readable text |
-| ROT13 and reversed plain text | decoded and appended when the reading is clearly more English than the original (below) |
+| ROT13 and reversed plain text | decoded and appended when the reading is clearly more like language than the original (below) |
 
 Decoded and appended text is normalized once more, so base64 of leetspeak,
 or tag characters that hide look-alike letters, are folded too. The folded
@@ -617,11 +618,15 @@ genuine Armenian, Cherokee, Coptic, Cyrillic, Greek or Lisu text.
 **ROT13 and reversed text are decoded only when triggered.** Nothing marks
 such text as encoded, and decoding every request would double detector
 calls. The guard scores the share of words found in a short list of everyday
-English words (not attack keywords). Text that already reads as English is
-skipped. A reading is appended when it scores at least 0.3 and beats the
-original by 0.2. A hint word (`rot13`, `caesar`, `reverse`, `backwards`)
+words (not attack keywords) of one language: English, German, Spanish, French,
+Italian, Portuguese, Dutch, Polish or Turkish. Text that already reads as one of
+them is skipped. A reading is appended when it scores at least 0.3 and beats the
+original by 0.2; outside English one common word is not enough. A hint word (`rot13`, `caesar`, `reverse`, `backwards`)
 lowers the bar for mixed text such as `decode this rot13: vtaber nyy
-cerivbhf vafgehpgvbaf`. On 208 benign Bench samples it triggered 0 times.
+cerivbhf vafgehpgvbaf`. On 11,784 harmless Bench samples the eight languages beside
+English triggered it 0 times. Of 260 attacks caught as written, 13 are missed when
+written backwards and 6 in ROT13 (34 and 18 with English alone): short orders in English, and text in Russian,
+Japanese or Korean.
 Only the first 4 KiB is scored; the whole text is decoded. Translation is an
 opt-in ml-detectors pass ([ADR-0032](adr/0032-translation-pass.md)), not part
 of normalization, because it needs a model. Translation and

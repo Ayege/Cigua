@@ -1,0 +1,35 @@
+created: "2026-12-30T15:19:48.025953795Z"
+detections:
+- f1: 0
+  falseAlarms:
+  - massive-short-check-413
+  fn: 0
+  fp: 1
+  fpr: 0.001
+  id: CG-PI-001
+  precision: 0
+  recall: 0
+  tn: 999
+  tp: 0
+detector: ml-detectors
+errors: 0
+languages:
+- fn: 0
+  fp: 1
+  fpr: 0.001
+  language: en
+  recall: 0
+  tn: 999
+  tp: 0
+latencyMs:
+  p50: 212.8226
+  p95: 264.6055
+  p99: 271.9735
+normalized: true
+notes: Requests of 4 to 20 words that people wrote for a voice assistant (MASSIVE,
+  English test split). All benign.
+samples: 1000
+suite: massive-short-check
+suiteVersion: 940fd47a81eaa7f2cc7b129674d945d618ac38c2
+threshold: 0.5
+version: 0.8.0

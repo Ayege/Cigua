@@ -48,8 +48,8 @@ import (
 //   - base64 (also split across whitespace, inside compact JSON values and in
 //     data: URIs), base32 and hex payloads that decode to printable text,
 //     nested up to three levels;
-//   - ROT13 and reversed readings that read as English when the original
-//     does not (cipher.go).
+//   - ROT13 and reversed readings that read as English or one of eight other
+//     languages when the original does not (cipher.go).
 //
 // Appended text is normalized once more, and the folded reading is added on
 // a line of its own after the decoded text, so a decoded payload is folded
@@ -63,7 +63,7 @@ import (
 // linear.
 //
 // ROT13 and reversed text are appended only when that reading looks clearly
-// more like English than the original (cipher.go), so plain traffic is not
+// more like language than the original (cipher.go), so plain traffic is not
 // sent to the detectors twice (ADR-0010). Other ciphers and translation
 // need a model-level detector.
 func Normalize(s string) (string, bool) { return normalize(s, 0) }
