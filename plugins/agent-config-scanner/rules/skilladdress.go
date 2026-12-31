@@ -21,6 +21,8 @@ type goes struct {
 	itself      bool // the last address that was read is made of the name that is being read
 	params      []paramList
 	scanned     bool
+	words       map[string][]int // where each word of masked starts, in order
+	heads       map[int]bool     // where the names of the functions stand in their definitions
 }
 
 // paramList is the brackets of the parameters of a function: its name, or "" for one that has none, and the
@@ -124,9 +126,16 @@ func (g *goes) name(name string) bool {
 	return g.known[name]
 }
 
+// argPlace is one argument of the calls of a function.
+type argPlace struct {
+	fn string
+	n  int
+}
+
 // bound reads every place that gives a name its value.
 func (g *goes) bound(name string) bool {
 	found := false
+	asked := map[argPlace]bool{}
 	for _, p := range g.lists() {
 		if !hasName(p.text, name) {
 			continue
@@ -140,6 +149,10 @@ func (g *goes) bound(name string) bool {
 		if at < 0 || !p.wholeList || p.name == "" {
 			return false
 		}
+		if asked[argPlace{p.name, at}] {
+			continue // a function of the same name with it at the same place: the same calls, and the same answer
+		}
+		asked[argPlace{p.name, at}] = true
 		only, some := g.calls(p.name, at)
 		if !only {
 			return false
@@ -187,22 +200,11 @@ var (
 // calls reports whether a function is only called, and each time with an address that settles as the argument at n,
 // and whether one of them does so without the name that is being read.
 func (g *goes) calls(fn string, n int) (only, found bool) {
-	heads := map[int]bool{}
-	for _, p := range g.lists() {
-		if p.name == fn {
-			heads[p.at] = true
-		}
-	}
-	for from := 0; ; {
-		i := nameAt(g.masked, fn, from)
-		if i < 0 {
-			return true, found
-		}
-		from = i + len(fn)
-		if heads[i] {
+	for _, i := range g.places(fn) {
+		if g.heads[i] {
 			continue
 		}
-		args, _, cut := callArgsEnd(g.raw, g.masked, from)
+		args, _, cut := callArgsEnd(g.raw, g.masked, i+len(fn))
 		if cut || len(args) <= n || !g.address(args[n]) {
 			return false, false
 		}
@@ -213,6 +215,32 @@ func (g *goes) calls(fn string, n int) (only, found bool) {
 		}
 		found = found || !g.itself
 	}
+	return true, found
+}
+
+// places is where a name stands as a whole word. The words are found in one pass for all names: a text can define
+// as many functions as it has lines, and reading it again for each of them takes the square of its length.
+func (g *goes) places(name string) []int {
+	if g.words == nil {
+		g.words, g.heads = map[string][]int{}, map[int]bool{}
+		for i := 0; i < len(g.masked); {
+			start := i
+			for i < len(g.masked) && (wordByte(g.masked[i]) || g.masked[i] == '$') {
+				i++
+			}
+			if i == start {
+				i++
+				continue
+			}
+			g.words[g.masked[start:i]] = append(g.words[g.masked[start:i]], start)
+		}
+		for _, p := range g.lists() {
+			if p.name != "" {
+				g.heads[p.at] = true
+			}
+		}
+	}
+	return g.words[name]
 }
 
 var spreadOrNamed = regexp.MustCompile(`^\s*(?:\*|\.\.\.|\w+\s*=[^=>])`)

@@ -14,6 +14,9 @@ control, the runtime guard and the new incidents are previews.
   guard now also decodes ROT13 and reversed text in eight more languages, so a skill that hides
   an instruction that way can be flagged where v0.1.0 passed it. The figures published for
   v0.1.0 were not measured again. `go install` of a tag now prints that tag's version.
+- **Scanner speed:** a JavaScript file with very many functions no longer makes one check take
+  the square of the file's length. That check took 6.4 seconds on such a file of 256 KiB, and
+  its time now grows with the file. What is found does not change.
 - **Previews:** incidents and the finding graph (`cigua correlate` and the console), redesigned
   Inventory and asset pages, smoother console pages, and an order at the head of a long prompt
   is found by `ml-detectors` 0.8.0.

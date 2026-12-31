@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -121,4 +122,22 @@ func TestAddressesAreFollowedInLinearTime(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Every function here has another name and the same parameter, so each one's calls are looked up: the lookups together
+// must not read the text once for each function.
+func TestCallsOfManyFunctionsAreFollowedInLinearTime(t *testing.T) {
+	linearIn(t, linearSizes{first: 128 << 10, floor: 512 << 10, largest: 1 << 20, enough: 20 * time.Millisecond}, func(n int) time.Duration {
+		var b strings.Builder
+		b.WriteString("const load = (u) => { const x = new XMLHttpRequest(); x.open('GET', u, false); };\n")
+		for i := 0; b.Len() < n; i++ {
+			fmt.Fprintf(&b, "function f%d(u) { load(u); } f%d('a/b.js'); ", i, i)
+		}
+		text := []byte(b.String())
+		start := time.Now()
+		if own := loadsOwnFiles(text, jsxNone); !own["XMLHttpRequest"] {
+			t.Fatal("every address is a file beside the page, and the answer is no")
+		}
+		return time.Since(start)
+	})
 }
