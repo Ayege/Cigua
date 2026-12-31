@@ -5,6 +5,21 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-31
+
+What the release promises has not changed: **the scanner and the CI gate**. The console, flow
+control, the runtime guard and the new incidents are previews.
+
+- **Scanner and CI gate:** the rules are those of v0.1.0. The text reader they share with the
+  guard now also decodes ROT13 and reversed text in eight more languages, so a skill that hides
+  an instruction that way can be flagged where v0.1.0 passed it. The figures published for
+  v0.1.0 were not measured again. `go install` of a tag now prints that tag's version.
+- **Previews:** incidents and the finding graph (`cigua correlate` and the console), redesigned
+  Inventory and asset pages, smoother console pages, and an order at the head of a long prompt
+  is found by `ml-detectors` 0.8.0.
+- **PolicyReports** carry one more property, `asset_id`. Nothing was removed, and there is
+  nothing to do when upgrading from v0.1.0.
+
 ### Added (incidents and the finding graph, first slice, 2026-12-31)
 
 - **An entity graph over stored records** ([ADR-0081](docs/adr/0081-correlation.md) amendment 1): assets, findings, agents, sessions, inspected content, tool calls and approvals, joined by relations that say which key they rest on and whether Cigua recorded it or only suggests it. A name, a path, a session id the client chose or a derived identity never groups records.
