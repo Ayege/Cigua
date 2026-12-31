@@ -5,9 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
-### Proposed (the finding graph, 2026-12-31)
+### Added (incidents and the finding graph, first slice, 2026-12-31)
 
-- [ADR-0081](docs/adr/0081-correlation.md) has a proposed amendment: the entity graph over stored records comes first, a held call's recorded sources become an edge with evidence, and incidents are computed per evaluation until the stored collection exists. Nothing is built.
+- **An entity graph over stored records** ([ADR-0081](docs/adr/0081-correlation.md) amendment 1): assets, findings, agents, sessions, inspected content, tool calls and approvals, joined by relations that say which key they rest on and whether Cigua recorded it or only suggests it. A name, a path, a session id the client chose or a derived identity never groups records.
+- **Incidents:** one rule groups a tool call that flow control held or blocked after untrusted content with the content, findings and approval tied to it. The priority is a sum of stated reasons, is never below the worst member's severity, and lists the factors that were not evaluated.
+- **`cigua correlate`** reads exported findings, decisions, approvals and inventory and prints incidents as a table, JSON or OCSF 1.8 Incident Findings (class 2005), or the graph around one entity as a list (`--graph`).
+- **Console:** an Incidents page, a page per incident, and a graph view from an asset to its findings and incidents and back. The drawing has no script, each box is a link, and the same content is two tables; OCSF, CSV and JSON downloads.
+- PolicyReport results carry `properties.asset_id` when the finding names an asset, and the console joins posture results on it.
+- [Guide 22](docs/guides/22-follow-an-incident.md) and made-up records in `examples/incident-graph`. Threat rows T306 to T309 and T311 are live for this slice; T333 is new.
+- Limits: incidents are computed per view and not stored, there is one rule, and nothing was measured on real traffic.
 
 ### Added (the runtime guard on the public benchmark buried-injections, 2026-12-31)
 

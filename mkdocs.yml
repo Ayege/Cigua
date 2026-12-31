@@ -222,6 +222,7 @@ nav:
       - guides/12-search-findings-and-decisions.md
       - guides/13-inspect-images-documents-and-audio.md
       - guides/21-try-flow-control.md
+      - guides/22-follow-an-incident.md
   - Results:
       - Scanner results: scanner-results.md
       - Known gaps: known-gaps.md

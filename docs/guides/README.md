@@ -33,6 +33,7 @@ not part of v0.1.
 | 12 | [Search findings and decisions](12-search-findings-and-decisions.md) | Store a guard's findings and decisions, then search, explain, count and export them with `cigua findings` and `cigua decisions` | 15 min | Preview |
 | 13 | [Inspect images, documents and audio](13-inspect-images-documents-and-audio.md) | Attach PDFs and images to prompts and MCP replies, see hidden instructions and personal data in files blocked, and handle parts no extractor can read | 15 min | Preview |
 | 21 | [Try flow control](21-try-flow-control.md) | Watch the local guard pass a clean call, hold one that a web page chose, and release one after an approval | 5 min | Preview |
+| 22 | [Follow an incident from an asset](22-follow-an-incident.md) | Group a held call with the content it took an argument from, read why the incident has its priority, and walk from an asset to its findings and incidents and back | 10 min | Preview |
 
 ### How-tos for contributors and maintainers
 

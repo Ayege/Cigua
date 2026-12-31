@@ -1,6 +1,6 @@
 # ADR-0081: Correlation: one entity graph, incidents as OCSF Incident Findings, and an explained priority
 
-- Status: Accepted (2026-12-22; nothing is built yet). Amendment 1 (2026-12-31) is proposed
+- Status: Accepted (2026-12-22). Amendment 1 (accepted 2026-12-31): phase 1a, the finding graph over stored records, is built; the rest is not
 - Date: 2026-12-22
 - Deciders: Cigua maintainer (every default of §9, 2026-12-22)
 - Related: expansion plan Phase 18 (WP 18.2, 18.5 and 18.6), roadmap row
@@ -11,7 +11,7 @@
   ADR-0043 (policy inputs from the gateway), ADR-0044 (session identity),
   ADR-0045 (signed policy bundles), SEC-08,
   T113, T114, T150, T153, the asset-labels design (below), threats T306 to
-  T311 (planned)
+  T311 (T310 planned, the others live for phase 1a) and T333
 
 ## Context
 
@@ -838,7 +838,7 @@ invented). Nothing is built yet: §8 gives the order.
 - **Correlating in the guard.** That would put latency and state on the
   inline path. ADR-0036 already covers what must be decided inline.
 
-## Amendment 1 (2026-12-31, proposed): the finding graph first, and what a held call's sources change
+## Amendment 1 (2026-12-31, accepted, phase 1a built): the finding graph first, and what a held call's sources change
 
 Status of this amendment: **proposed**. Nothing in it is built. It changes the
 order of §8 and corrects §1; every invariant of §5 and every bound of §3.4
@@ -1001,3 +1001,43 @@ No measured claim is made for phase 1a: its tests use made-up data and say so.
   an incident points at an asset through a weak edge chosen by the workload's
   owner, to blame another team's asset. Mitigation: `html/template` escaping
   and the 80-character cut; weak edges read "suggested" and never "touched".
+
+### A5. As built (2026-12-31)
+
+The maintainer accepted the amendment on 2026-12-31 and phase 1a is built.
+Where the code differs from A3:
+
+- **One more node kind, `inspection`.** An inspection decision (a prompt, a
+  response or a tool result the guard inspected) is a node when it did not
+  pass, carries a detection or was untrusted. A held argument's source names
+  the request that carried the content, and that request's inspection is the
+  record the edge points at. Its id is `inspection:<decision event id>`. A
+  source is still evidence on the edge.
+- **`Related`.** With a session id the client chose, the session's other
+  records are listed on the incident as related, outside its members. They
+  add nothing to its severity or priority.
+- **An approved call counts as allowed.** An approval with status approved
+  makes its held call count for the "risky call went through" factor, as A2
+  said; the tool class comes from the held call's decision record.
+- **The posture join needs the asset id on the result.** PolicyReport results
+  now carry `properties.asset_id` when the finding names one, and the console
+  joins on it. A result without it falls back to the name match on the asset
+  page only, and is not in the graph.
+- **The drawing's columns are distances,** not kinds: the entity, what relates
+  to it, one step further. The view holds at most 200 entities, most severe
+  first, and counts the rest; a relation inside one column is a curve beside
+  it. The lists hold the same entities and relations.
+- **Time ranges.** The console computes over the stored records of the last
+  24 hours (default), 1 hour or 7 days, at most 10,000 records of a kind, and
+  says when a source failed or a bound was reached.
+- **Type names.** `domain.EdgeEvidence` (the name `Evidence` was taken by
+  compliance), `app.Correlation`, `app.GraphInput`, `app.IncidentFacts`.
+- **CLI inputs.** `cigua correlate` reads findings as OCSF lines, decisions as
+  JSON lines, the reply of `GET /v1/approvals` and `cigua inventory --format
+  json`. It needs no running service.
+- **Threat rows.** T306 to T309 and T311 are live for what is built, each with
+  the part that stays planned; T310 stays planned; the new row is T333.
+
+Tests use made-up data ([`examples/incident-graph`](../../examples/incident-graph/README.md)),
+and no measured claim is made. The guide is
+[Follow an incident from an asset](../guides/22-follow-an-incident.md).

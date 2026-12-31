@@ -38,6 +38,7 @@ Generated from the `cigua` binary (`cigua help` and `cigua <command> -h`, built 
 | [`cigua compliance frameworks`](#cigua-compliance-frameworks) | list control frameworks and their controls (catalog/controls.yaml) |
 | [`cigua compliance report`](#cigua-compliance-report) | map a framework's controls to evidence and gaps; OSCAL assessment-results, signed |
 | [`cigua compliance verify`](#cigua-compliance-verify) | verify a signed evidence report (signature, digest, OSCAL schema) |
+| [`cigua correlate`](#cigua-correlate) | group exported findings, decisions and approvals into incidents and tie them to the inventory (ADR-0081): cigua correlate --findings f.ocsf --decisions d.json --approvals a.json --inventory inv.json |
 | [`cigua coverage`](#cigua-coverage) | show, per detection id, whether a deterministic control or a measured detector covers it (ADR-0018) |
 | [`cigua decisions`](#cigua-decisions) | search recorded decisions: cigua decisions 'kind:tool\_call control:flow agent:spiffe://acme/\*' |
 | [`cigua doctor`](#cigua-doctor) | check that scans can run here: the scanners, python3, the profile, the output paths; no network |
@@ -542,6 +543,23 @@ Usage: `cigua compliance verify REPORT_DIR --key signer.pub`
 | Flag | Default | Description |
 |---|---|---|
 | `-key FILE` |  | trusted public key FILE (repeatable, required) |
+
+## cigua correlate
+
+group exported findings, decisions and approvals into incidents and tie them to the inventory (ADR-0081): cigua correlate --findings f.ocsf --decisions d.json --approvals a.json --inventory inv.json
+
+Usage: <code>cigua correlate &#91;--findings FILE&#93; &#91;--decisions FILE&#93; &#91;--approvals FILE&#93; &#91;--inventory FILE&#93; &#91;--format table&#124;json&#124;ocsf&#93; &#91;--graph ENTITY&#93;</code>
+
+| Flag | Default | Description |
+|---|---|---|
+| `-approvals FILE` |  | approvals FILE (the output of cigua approvals list, or of GET /v1/approvals); repeatable. Only ids, status, times and the hold detail are read, never the arguments |
+| `-decisions FILE` |  | decisions as JSON lines FILE (cigua decisions --format json); repeatable |
+| `-depth int` | `2` | with --graph: how many relations away from the entity (1 to 6) |
+| `-findings FILE` |  | findings as OCSF JSON lines FILE (cigua findings, scan or posture --format ocsf); repeatable |
+| `-format FORMAT` | `"table"` | output FORMAT: table\|json\|ocsf (ocsf: one Incident Finding, class 2005, per line) |
+| `-graph ENTITY` |  | print the graph around one ENTITY as a list, not the incidents: asset:ID, finding:ID, agent:SPIFFE-ID, session:AGENT/SESSION, call:ID, inspection:ID, approval:ID or incident:ID |
+| `-inventory FILE` |  | inventory FILE (cigua inventory --format json); repeatable |
+| `-o FILE` |  | write to FILE instead of stdout |
 
 ## cigua coverage
 

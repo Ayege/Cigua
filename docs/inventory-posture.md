@@ -333,7 +333,9 @@ cigua intel list --malicious       # what the cache knows
 
 - `AIAsset` resources and `wgpolicyk8s.io/v1alpha2` PolicyReports
   (`cigua-ai-posture` per namespace, ClusterPolicyReport for cloud/files),
-  maintained by the operator's inventory loop (`--inventory-interval`).
+  maintained by the operator's inventory loop (`--inventory-interval`). A
+  result carries `properties.asset_id` when its finding names an asset; the
+  console's [finding graph](console.md#pages) joins on it.
   The loop keeps the AIAssets through `app.DiscoverAssets` and its
   `ports.AssetStore` (`inventory.AIAssets`): each run creates and updates
   them, keeps the `register` people wrote and hands it to posture, and

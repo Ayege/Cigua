@@ -100,6 +100,9 @@ Interface adapters (ADR-0003). They depend on `core/ports`, never the reverse.
   Kubescape (reads its JSON reports, `ports.FindingImporter` for
   `cigua import kubescape` and `cigua posture --kubescape`, B273,
   ADR-0073),
-  PolicyReport, OSCAL (render and read), CLI table/JSON.
+  PolicyReport, OSCAL (render and read), CLI table/JSON; `ocsf/incident.go`
+  renders incidents as OCSF Incident Findings (class 2005), and `incident/`
+  holds the words, table and JSON of incidents and the entity graph that the
+  CLI and the console share (ADR-0081).
 
 Starts in Phase 1 (presenters, plugin runtime).
