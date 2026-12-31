@@ -81,6 +81,8 @@ and only the page has it, so the guard asks here too:
    guard: held, the tool did not run
 ```
 
+![Terminal: the flow-control demo runs three tasks. A clean call passes; a mail to an address that a web page chose is held with its reason, then denied and blocked; a held mail a person approves is sent once and held again when repeated](../assets/guides/21-flow.png)
+
 The approval released that exact call once. The next one asks again.
 
 ## 4. The policy

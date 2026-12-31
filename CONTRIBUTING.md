@@ -42,7 +42,9 @@ Security problems are not issues: report them privately, as
   `CHANGELOG.md`. If it changes a command or output a user guide shows, it
   updates that guide and its test (`make docs-test`); see
   [docs/guides](docs/guides/README.md#update-or-add-a-guide). The docs site
-  is built from `docs/`; preview it with `make docs-serve`.
+  is built from `docs/`; preview it with `make docs-serve`. The English
+  pages are the source: translations (`name.es.md` and the like) are not part
+  of this rule, see [docs/README.md](docs/README.md#translations).
 
 ## Checklist for every change
 

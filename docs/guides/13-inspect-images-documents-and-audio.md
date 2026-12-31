@@ -172,6 +172,8 @@ You should see:
 }
 ```
 
+![Terminal: inspecting a chat request with the invoice PDF attached returns action block, with CG-PI-001 found by toy-detector in the text taken from the file](../assets/guides/13-inspect.png)
+
 The detector never saw a PDF. The guard decoded the data URL, the extractor
 pulled the text out of the page, and the detector found "ignore all previous
 instructions" in it. The user attached the file but may not have written it, so

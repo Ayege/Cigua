@@ -24,6 +24,109 @@ exclude_docs: |
   strategy.md
   javascripts/vendor/mermaid.min.js.*
 
+# Languages (ADR-0101): a translated page sits next to its English source as
+# <name>.<language>.md; a page with no translation is shown in English. The
+# language list is also in hack/docs/site/i18n.py, which checks the pages.
+plugins:
+  - search
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: true
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - {locale: en, name: English, default: true, build: true}
+        - locale: es
+          name: Español
+          build: true
+          nav_translations:
+            Home: Inicio
+            Get started: Primeros pasos
+            Install: Instalación
+            Quick start: Inicio rápido
+            FAQ: Preguntas frecuentes
+            User guides: Guías de uso
+            Results: Resultados
+            Scanner results: Resultados del escáner
+            Known gaps: Carencias conocidas
+            Contribute: Contribuir
+            How to contribute: Cómo contribuir
+            Reference: Referencia
+            Operate: Operación
+            Generated references: Referencias generadas
+        - locale: fr
+          name: Français
+          build: true
+          nav_translations:
+            Home: Accueil
+            Get started: Premiers pas
+            Install: Installation
+            Quick start: Démarrage rapide
+            FAQ: FAQ
+            User guides: Guides d'utilisation
+            Results: Résultats
+            Scanner results: Résultats du scanner
+            Known gaps: Lacunes connues
+            Contribute: Contribuer
+            How to contribute: Comment contribuer
+            Reference: Référence
+            Operate: Exploitation
+            Generated references: Références générées
+        - locale: de
+          name: Deutsch
+          build: true
+          nav_translations:
+            Home: Start
+            Get started: Erste Schritte
+            Install: Installation
+            Quick start: Schnellstart
+            FAQ: FAQ
+            User guides: Anleitungen
+            Results: Ergebnisse
+            Scanner results: Scanner-Ergebnisse
+            Known gaps: Bekannte Lücken
+            Contribute: Mitwirken
+            How to contribute: So wirken Sie mit
+            Reference: Referenz
+            Operate: Betrieb
+            Generated references: Generierte Referenzen
+        - locale: ja
+          name: 日本語
+          build: true
+          nav_translations:
+            Home: ホーム
+            Get started: はじめに
+            Install: インストール
+            Quick start: クイックスタート
+            FAQ: よくある質問
+            User guides: ユーザーガイド
+            Results: 結果
+            Scanner results: スキャナーの結果
+            Known gaps: 既知の課題
+            Contribute: コントリビュート
+            How to contribute: コントリビュート方法
+            Reference: リファレンス
+            Operate: 運用
+            Generated references: 生成されたリファレンス
+        - locale: zh
+          name: 简体中文
+          build: true
+          nav_translations:
+            Home: 首页
+            Get started: 入门
+            Install: 安装
+            Quick start: 快速开始
+            FAQ: 常见问题
+            User guides: 使用指南
+            Results: 结果
+            Scanner results: 扫描器结果
+            Known gaps: 已知不足
+            Contribute: 参与贡献
+            How to contribute: 如何贡献
+            Reference: 参考
+            Operate: 运维
+            Generated references: 生成的参考文档
+
 hooks:
   - hack/docs/site/hooks.py
 

@@ -1,5 +1,7 @@
 <div align="center">
 
+[English](README.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [简体中文](README.zh.md) <!-- languages -->
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-animated-dark.svg">
   <img src="docs/assets/logo-animated.svg" alt="Cigua: a royal-palm frond with a palmchat on it" width="300">
@@ -15,7 +17,7 @@ and model files before they are installed or deployed.
 [![Status](https://img.shields.io/badge/status-pre--1.0-orange)](docs/roadmap.md)
 
 
-[**Why**](#why-cigua) · [**What sets it apart**](#what-sets-cigua-apart) · [**Start here**](#start-here-scan-a-repository) · [**Results**](#results) · [Known gaps](#known-gaps) · [Previews](#beyond-the-scanner-previews) · [Docs](#documentation) · [FAQ](docs/faq.md)
+[**Why**](#why-cigua) · [**What sets it apart**](#what-sets-cigua-apart) · [**Start here**](#start-here-scan-a-repository) · [**Results**](#results) · [Known gaps](#known-gaps) · [Previews](#beyond-the-scanner-previews) · [In pictures](#the-previews-in-pictures) · [Docs](#documentation) · [FAQ](docs/faq.md)
 
 <br>
 
@@ -499,6 +501,72 @@ The [feature map](docs/feature-map.md) lists every feature and the engine
 behind it, and the [roadmap](docs/roadmap.md#priorities-maintainer-2026-12-28)
 what comes next.
 
+### The previews in pictures
+
+All of this is one console, started with `cigua ui` from a source build
+([console](docs/console.md), [guide](docs/guides/07-console.md)).
+
+<img src="docs/assets/console-overview.png" alt="Console overview: what needs attention, most urgent first, beside posture and detection coverage" width="900">
+
+**Every finding, with its rule, file and line.** Search and filter what the
+scanners, detectors and red-team runs caught. Prompts and tool arguments are
+never stored.
+
+<img src="docs/assets/console-findings.png" alt="Findings of the last 24 hours, most severe first and grouped by detection" width="900">
+
+**Hold a risky tool call until a person decides.** A call waits when a rule
+asks for approval, or when its arguments come from content the agent read.
+The approver sees why it was held and the exact arguments.
+
+<img src="docs/assets/console-approvals.png" alt="Approvals: a held tool call with the reason it was held, where its arguments came from and the buttons to deny or approve" width="900">
+
+**See what your agents call, and set what they may.** Each agent has a
+policy: allow, require approval or deny, per tool.
+
+<img src="docs/assets/console-tool-calls.png" alt="Tool calls by tool, server and agent, with how many were blocked or held" width="900">
+
+<img src="docs/assets/console-agents.png" alt="An agent policy: the tools it allows, the ones that need approval and the ones it denies" width="900">
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**Supply chain.** Malicious packages, unsigned models and revoked skills.
+
+<img src="docs/assets/console-supply-chain.png" alt="Supply chain: admission policies and skill trust">
+
+</td>
+<td width="50%" valign="top">
+
+**Compliance evidence.** Evidence or a named gap for each control, never a
+verdict.
+
+<img src="docs/assets/console-compliance.png" alt="Compliance: evidence found, gaps and controls that do not apply, for one framework">
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+**Alerts.** Rules that fire on findings and notify the people on call.
+
+<img src="docs/assets/console-alerts.png" alt="Alerts: firing rules, mutes and all rules as tabs">
+
+</td>
+<td width="50%" valign="top">
+
+**Coverage.** Which detections are measured and meet their target, and which
+are not measured.
+
+<img src="docs/assets/console-detectors.png" alt="Coverage: each detection with its status, the detector that runs it and its measured quality">
+
+</td>
+</tr>
+</table>
+
+The console also has pages for red teaming, inventory and posture, threat
+intel and the audit log.
+
 ### Quick start
 
 To try the previews from a source build (`make build`):
@@ -517,6 +585,20 @@ cluster of your own, start with the
 cover each preview step by step.
 
 ## How Cigua is built
+
+One engine, driven from every surface:
+
+```mermaid
+flowchart TB
+  CLI["CLI"] --> CORE
+  CI["CI gate"] --> CORE
+  ADM["Admission (preview)"] --> CORE
+  GUARD["Runtime guard (preview)"] --> CORE
+  CORE["Cigua core<br>imports only the Go standard library"]
+  CORE --> PLUG["Plugins detect<br>scanners and detectors, out of process"]
+  CORE --> OPA["OPA decides<br>one profile for scan, CI and runtime"]
+  CORE --> OUT["Standards out<br>SARIF, OCSF, CycloneDX, OSCAL"]
+```
 
 - **One policy.** A `SecurityProfile` and one Rego bundle decide on a laptop,
   in CI and, in the previews, at admission and in the guard

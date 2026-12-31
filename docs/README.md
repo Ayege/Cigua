@@ -81,3 +81,22 @@ The site home page is [index.md](index.md). These pages are also built into the 
 source: edit a page, and the site follows when the change merges. Preview
 with `make docs-serve`. A new page appears in the site menu once it is added
 to `nav` in [`mkdocs.yml`](../mkdocs.yml).
+
+## Translations
+
+The README, [index.md](index.md), [install.md](install.md), [faq.md](faq.md)
+and the user guides exist in Spanish (`es`), French (`fr`), German (`de`),
+Japanese (`ja`) and Simplified Chinese (`zh`)
+([ADR-0101](adr/0101-translated-readme-and-docs.md)). A translation sits next
+to its source: `install.es.md` beside `install.md`.
+
+- **English is the source.** Change the English page; you do not have to
+  touch a translation. The site marks a translation whose English page has
+  changed since, and `make docs-i18n` lists them.
+- **To translate or refresh a page,** write `name.<language>.md` with the
+  same headings, the code blocks unchanged and the same links, then run
+  `python3 hack/docs/site/i18n.py finish <file>`: it points the links at the
+  translated pages that exist and records which English text the page was
+  made from. `make docs-site` checks the result.
+- The first translations were written by a language model. Corrections from
+  native speakers are welcome.

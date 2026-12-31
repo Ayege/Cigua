@@ -3,7 +3,7 @@ GO      ?= go
 VERSION ?= 0.0.0-dev
 LDFLAGS := -X main.version=$(VERSION)
 
-.PHONY: e2e-install generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate backlog-check comment-lint test-changed fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-deps plugin-deps plugin-images actions-test unicode-check test-fips-only
+.PHONY: e2e-install generate sdk sdk-check reference reference-check proto-python proto-breaking crds all build build-fips test-fips test vet lint arch-lint maturity-gate backlog-check comment-lint test-changed fmt ci clean proto policy-test tools coverage fuzz fuzz-gate bench-gate perf-gate agentdojo-gate vuln docs-test docs-site docs-serve docs-i18n docs-deps plugin-deps plugin-images actions-test unicode-check test-fips-only
 
 # Build tools are pinned: the generated-code check (make generate && git diff
 # --exit-code), the contract gate and the linters must not change their verdict
@@ -306,12 +306,18 @@ plugin-images:
 # hack/docs/site/requirements.txt and run in a throwaway env by uv.
 DOCS_RUN = NO_MKDOCS_2_WARNING=1 uv run --no-project --with-requirements hack/docs/site/requirements.txt
 docs-site:
+	python3 hack/docs/site/i18n.py check
 	hack/docs/site/fetch-mermaid.sh
 	$(DOCS_RUN) mkdocs build --strict
 
 docs-serve:
 	hack/docs/site/fetch-mermaid.sh
 	$(DOCS_RUN) mkdocs serve --strict -a 127.0.0.1:8000
+
+# Translated pages (ADR-0101): which are current, behind their English source
+# or missing. After translating a page: python3 hack/docs/site/i18n.py finish <file>
+docs-i18n:
+	python3 hack/docs/site/i18n.py status
 
 # Re-pin the site tools after editing hack/docs/site/requirements.in.
 docs-deps:

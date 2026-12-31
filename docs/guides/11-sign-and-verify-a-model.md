@@ -176,6 +176,8 @@ FAIL /tmp/cigua-model/model: model contents do not match the signature: modified
 exit 1
 ```
 
+![Terminal: cigua verify prints OK for the signed model; after one value in config.json is changed it prints FAIL, names the modified file with CG-SC-003 and exits 1](../assets/guides/11-verify.png)
+
 The message names each file that differs from the signed resources, quoted,
 up to eight of each kind. Put the original back, and the model verifies again:
 

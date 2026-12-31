@@ -211,6 +211,8 @@ TIME                  SEVERITY  DETECTION  ACTION  AGENT                        
 2026-12-10T03:01:58Z  high      CG-PI-001  block   spiffe://acme.dev/ns/support/agent-1                         toy-detector
 ```
 
+![Terminal: cigua findings since:1h lists four findings with time, severity, detection, action, agent, tool and source; severity>=high keeps the three high ones](../assets/guides/12-findings.png)
+
 A `*` makes a value a glob:
 
 ```sh

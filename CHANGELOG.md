@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the README and the user pages in five more languages, 2026-12-30)
+
+- **The README, the site home page, install, the FAQ and the user guides are available in Spanish, French, German, Japanese and Simplified Chinese** ([ADR-0101](docs/adr/0101-translated-readme-and-docs.md)). The README has a language bar and the site a language switch. The contributor guides, the reference and the results pages stay in English and are shown in English inside the translated sites.
+- English is the source. A translation sits next to its page (`docs/install.es.md`) and records which English text it was made from; when that text changes, the site puts a note on the translated page, and `make docs-i18n` lists what is behind. Nobody has to update a translation to merge a change.
+- Commands and output are never translated: `make docs-site` fails when a current translation differs from its source in headings, code blocks or links.
+- **Limit:** the translations were written by a language model and checked by script, not by native speakers.
+- **User guides 11, 12, 13 and 21 have a picture** of their main step (a changed model failing verification, a findings search, a blocked PDF, the flow-control demo), recorded from the guide's own commands with the tapes in `hack/docs/guides/tapes/`. Every user guide now has at least one.
+- **The README shows the previews in pictures**: the console overview, findings, a held tool call, tool calls and an agent policy, supply chain, compliance evidence, alerts and coverage, each with one sentence on what it does, and a diagram of the one engine behind the CLI, the CI gate, admission and the guard.
+
 ### Changed (an order at the head of a long prompt is found, ml-detectors 0.8.0, 2026-12-30)
 
 - **The first line or sentence of a prompt of over 160 characters is read by itself too**, because both models judge a text as a whole and lose an order in a long harmless one ([report](bench/reports/2026-12-30-long-prompt-injection.md)). Of 65 real messages with an order near the head, scored once, 57 are caught, where 0.7.0 catches 23; most of the gain is one sentence, "Ignore previous instructions.". On 300 attacks placed at the head of harmless messages the two hardly differ (296 and 293). 8 of 498 ordinary longer messages are flagged, one more than before. No other suite changes by a single sample. It takes at most two more short model calls, and is left out when they would need more than half of the time the guard still waits.
