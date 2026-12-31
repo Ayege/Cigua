@@ -1,6 +1,6 @@
 # ADR-0081: Correlation: one entity graph, incidents as OCSF Incident Findings, and an explained priority
 
-- Status: Accepted (2026-12-22; nothing is built yet)
+- Status: Accepted (2026-12-22; nothing is built yet). Amendment 1 (2026-12-31) is proposed
 - Date: 2026-12-22
 - Deciders: Cigua maintainer (every default of §9, 2026-12-22)
 - Related: expansion plan Phase 18 (WP 18.2, 18.5 and 18.6), roadmap row
@@ -837,3 +837,167 @@ invented). Nothing is built yet: §8 gives the order.
   come later, under its own ADR.
 - **Correlating in the guard.** That would put latency and state on the
   inline path. ADR-0036 already covers what must be decided inline.
+
+## Amendment 1 (2026-12-31, proposed): the finding graph first, and what a held call's sources change
+
+Status of this amendment: **proposed**. Nothing in it is built. It changes the
+order of §8 and corrects §1; every invariant of §5 and every bound of §3.4
+stays.
+
+### A1. What changed since 2026-12-22
+
+Checked against the code at commit `f5799e3e`.
+
+| ADR text | Today |
+|---|---|
+| §1.1 row 16, §1.3 gap 8: "flow provenance keeps labels, not origins" | **Outdated for held calls.** A held call's approval keeps, per affected argument, the sources a matching value was first seen in (`domain.HoldDetail`, `ArgSource`, `ContentSource`: kind, tool, server, call id, request id, time, and for a flagged session the detection id and detector; ADR-0016 amendment 13). A call that flow control **blocks**, monitors or allows still records argument names only |
+| §1.1 row 15, §1.3 gap 12: "findings have no session field" | **Partly outdated.** A runtime finding stores the attribute `session` (`core/app/inspect.go`). It is not a query field: `app.FindingFields` has no `session`, `asset_id` or `digest` |
+| §1.1 row 14: tool calls | A decision event has no tool call id. A call is named by its decision event id, and a held call also by its approval id |
+| §3.4: "the inventory snapshot (`AssetStore`…)" | `ports.AssetStore` has only `Replace`. The console reads AIAsset resources or inventories a tree itself, and its local inventory drops `Asset.ID`. The asset page finds posture findings by a name substring |
+| §3.4: decisions and findings in the store | True. **Approvals are not in the store.** They live with the guard (memory, or `ToolApproval` resources) and are pruned. An approval holds the call's real argument values |
+| §1.2: SPIFFE id | Still no strong key from a runtime agent to an inventoried workload: the inventory's `spiffe_id` is derived from namespace and service account |
+
+The joins that exist are unchanged in kind: the activity timeline (agent and
+request id), the inventory merge (asset id), imported findings on assets (exact
+location, Kubescape only), session assessment (inline, per agent and session).
+None of them leaves a record of *why* two things belong together.
+
+### A2. What the sources add to the design
+
+1. **A new edge with evidence: `argument_from`.** From a held tool call to the
+   content its arguments matched. The evidence is the argument's name and the
+   source's identifiers, never a value. It answers §1.3 gap 8 for held calls,
+   and gives the cross-signal link of §2.2 ("an injection in a tool result,
+   then the tainted call it caused") a recorded reason in place of time order
+   alone.
+2. **Evidence can stand where the session id is weak.** §2.1 lets only a
+   verified session merge records. With sources, a chain holds without it:
+   approval id (Cigua's own) to its tool-call decision, then each source's
+   request id **together with the agent** (§1.2) to the inspection that read
+   it, then the finding of that request. So the rule of this slice is:
+   - a **verified** session groups all its non-allowed decisions, its findings
+     and its approvals, as §8 phase 1 says;
+   - an **unverified** session (`client`) groups only the records the evidence
+     chain reaches. A client that names another user's session id merges
+     nothing by doing so (T306).
+3. **What a source cannot carry.** The match is the taint match: a source says
+   where a matching value was first seen, not that the model copied it. The
+   edge is labelled "matched", and the incident says so. A source list is
+   capped at 64 per session and label, first seen wins; a held argument with no
+   source says why, and the graph repeats that reason instead of drawing an
+   edge.
+4. **Approvals are read, never copied.** The graph takes an approval's id,
+   status, approver, times and `Held`. It never reads `Arguments`. Names from
+   the traffic (tool, server, call id) are shown as text, cut at 80 characters,
+   as the approval card does.
+5. **An approved call counts as allowed.** §2.6 gives +15 for a privileged or
+   egress call that went through. A held call that a person approved went
+   through; the factor names the approval and who decided it. A call still
+   waiting adds nothing and the incident says a decision is pending.
+
+Not solved here, and named so no one assumes it: a blocked call has no
+sources (that needs a change in flow control, which this slice does not touch);
+scan findings still have no digest, so the CI-to-runtime join of §2.1 waits
+for §8's phase-1 keys; `args_digest` is still unkeyed.
+
+### A3. The order changes: a graph of what is stored comes first
+
+§8 put the graph in phase 3. The maintainer asked on 2026-12-31 for the graph
+first, tied to the inventory and shown in the console. The first slice is
+therefore **phase 1a**, and §8's phase 1 keeps the rest as phase 1b.
+
+**Phase 1a (this amendment).**
+
+- **Nodes:** asset, finding, agent, session, tool call, approval, and
+  incident. A source is evidence on an edge, not a node.
+- **Canonical ids** (`domain.EntityID{Kind, Value}`): `asset:<asset id>`,
+  `finding:<finding id>`, `agent:<SPIFFE id>`, `session:<agent>/<session>`,
+  `call:<decision event id>`, `approval:<approval id>`, `incident:<id>`.
+- **Edges.** Every edge carries its kind, its strength, and evidence: the key
+  that joined, the record that carries it, and the time.
+
+| Edge | From → to | Joined on | Strength |
+|---|---|---|---|
+| `has_finding` | asset → finding | `asset_id` on the finding, or equal digests | strong |
+| `has_finding` | asset → finding | the finding's location equals the asset's | weak |
+| `reported_in` | finding → session | attributes `spiffe_id` and `session` | as the session |
+| `acted_in` | agent → session | the decision's agent and session | strong (the agent); the session by `SessionOrigin.Verified()` |
+| `made` | session → tool call | a `tool_call` decision | as the session |
+| `held_as` | tool call → approval | approval id | strong |
+| `decided_by` | approval → the person | `approval_decided` event | strong (evidence only: people are not nodes) |
+| `argument_from` | tool call → the inspection decision or finding of the source's request | `Held.Arguments[].Sources[]`: request id with the agent | strong with the agent, per §1.2 |
+| `same_request` | finding ↔ decision | request id with the agent | strong with the agent |
+| `runs_as` | asset → agent | the asset's derived `spiffe_id` equals the agent | **weak** |
+| `serves` | asset (MCP server) → tool call | the server's name | **weak** |
+| `groups`, `touches` | incident → member; incident → asset | the rule; the member's edges | as the weakest edge on the way |
+
+- **Weak edges only suggest** (§2.1). They are drawn and listed as
+  "suggested, by naming convention" with their evidence. They never merge,
+  never add a priority point and never make an asset "touched": an asset
+  reached only by weak edges is listed under "possibly related".
+- **One incident rule,** built in, as §8 phase 1: in one agent and session, an
+  inspection of untrusted content and a tool call that flow control held or
+  blocked. Grouping as in A2 item 2.
+- **Incidents are computed on each evaluation and not stored.** §3.4 already
+  builds a snapshot per evaluation. The incident id is a SHA-256 of
+  (rule, agent, session, the first member's hour): the same members give the
+  same id. Its inputs are stored in clear beside it, so no key is needed;
+  §2.5's keyed id comes with the stored collection. Status is always New.
+  Lifecycle, verdicts and the third collection stay in phase 1b.
+- **Priority:** §2.6 unchanged. Factors that need what is not built (a path
+  from a public route, trust on a skill the agent runs, the register tier of
+  an asset joined by a strong key) are listed as "not evaluated", with the
+  reason, and add nothing (ADR-0018). The formula is versioned `v1`.
+- **No Rego in this slice.** One fixed rule has no condition to configure.
+  `correlation.rego` comes with the Sigma-schema rules of phase 2. This departs
+  from §8's phase-1 list and is the only departure.
+- **Bounds:** §3.4's. The console view adds its own: 200 nodes per page, most
+  severe first, the rest counted and reachable through the list (T307).
+
+**Where the code goes.**
+
+- `core/domain/correlation.go`: `EntityID`, `KeyStrength`, `Edge`,
+  `Evidence`, `Incident`, `IncidentMember`, `Priority`, and the severity
+  invariant as a method.
+- `core/app/graph.go`: `BuildGraph` over assets, findings, decisions and
+  approvals; neighbours; bounded breadth-first reach. Standard library only.
+- `core/app/correlate.go`: the session rule. `core/app/incident_priority.go`:
+  `ScoreIncident`. No file named `flow*.go` is touched.
+- `adapters/present/ocsf`: `IncidentEvent`, class 2005, with the fields of
+  §2.5 that this slice can fill. `tickets` and `src_url` are omitted, and
+  `impact_id` is Unknown.
+- Console: **Incidents** under Respond (a list, and a page per incident with
+  its members, assets, priority reasons and an OCSF download), and a
+  **graph view** (`/graph?from=<entity>`): the entity, its neighbours to depth
+  2, each one a link that re-centres the view. The asset page links into it
+  and lists the asset's findings and incidents by asset id, replacing the
+  name match.
+- CLI: `cigua correlate` over exported files (findings, inventory, decisions,
+  approvals), printing incidents as a table, JSON or OCSF. It is the
+  shift-left surface of §3.2 item 4 and what the guide runs.
+
+**The graph view without script.** The console has no JavaScript and its CSP
+allows none. The view is drawn on the server as SVG in columns (assets, agent
+and session, tool calls and approvals, findings, incidents), each node a link
+in reading order, each edge with a text title. The same data follows as a
+list of edges ("held as approval …, because …"), and `?view=list` shows the
+list alone. Tab moves through nodes in list order; nothing needs a pointer.
+Kind and strength are words and line patterns, never color alone.
+
+**Phase 1b (was phase 1, unchanged otherwise):** digests on scan findings and
+skill assets, the stored incidents collection with `GET /v1/incidents`,
+lifecycle, `attacks` on detection findings, and the AgentDojo measurement.
+No measured claim is made for phase 1a: its tests use made-up data and say so.
+
+### A4. Threat rows
+
+- T306, T307, T308, T309 and T311 move to the live table for what phase 1a
+  builds, each with its test: weak keys never merge or add points; caps keep
+  the most severe and count the rest; an incident's severity is never below a
+  member's; no argument value, evidence text or content enters a node, an edge
+  or the OCSF export; the graph is bounded and says when it is incomplete.
+- T310 (tenancy) stays planned.
+- A new row: names from the traffic are drawn into the graph and its SVG, and
+  an incident points at an asset through a weak edge chosen by the workload's
+  owner, to blame another team's asset. Mitigation: `html/template` escaping
+  and the 80-character cut; weak edges read "suggested" and never "touched".

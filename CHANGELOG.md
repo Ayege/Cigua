@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Proposed (the finding graph, 2026-12-31)
+
+- [ADR-0081](docs/adr/0081-correlation.md) has a proposed amendment: the entity graph over stored records comes first, a held call's recorded sources become an edge with evidence, and incidents are computed per evaluation until the stored collection exists. Nothing is built.
+
 ### Added (the runtime guard on the public benchmark buried-injections, 2026-12-31)
 
 - [Report](bench/reports/2026-12-31-buried-injections.md): **with `ml-detectors` the guard blocks all 629 attacks hidden in tool output, and 71 of the 97 harmless texts** (73.2%, 63.6 to 81.0). On the five other wrappers of the benchmark it catches 623.2 of 629 on average. A default Helm install, without the plugin, catches 9 of 629 and blocks 1 of 97. No detector failed or timed out.
