@@ -239,7 +239,7 @@ Each gives the same `cigua` with both reference scanners.
 | Installer (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` then `CIGUA_VERSION=0.1.0 sh install-cigua.sh` |
 | Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` |
 | `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` |
-| Homebrew | `brew install Ayege/tap/cigua` (the tap does not exist yet) |
+| Homebrew | `brew install Ayege/tap/cigua` |
 
 - **Installer.** Needs `curl` and `cosign`. It installs nothing unless the
   download matches the signed checksums. It puts `cigua` in `./.cigua/bin`,
@@ -250,8 +250,8 @@ Each gives the same `cigua` with both reference scanners.
   `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 ci .`
 - **`go install`.** Needs Go 1.21 or later, and Python 3.10 or later for
   model files.
-- **Homebrew.** A release publishes the formula only after a maintainer
-  creates `Ayege/homebrew-tap` and turns its upload on
+- **Homebrew.** On macOS or Linux; it installs `python@3.13` with it. The
+  formula for v0.1.0 was written by hand from the release files
   ([guide 18](docs/guides/18-cut-a-release.md)).
 
 </details>

@@ -56,7 +56,7 @@ one of these ways, use `cigua` where this guide says `./bin/cigua`.
 | Installer (Linux, macOS) | `CIGUA_VERSION=0.1.0 sh install-cigua.sh`, after downloading it from the release tag | `curl`, `cosign` |
 | Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker |
 | `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go 1.21 or later (it fetches the Go 1.27 toolchain `go.mod` pins), Python 3.10 or later |
-| Homebrew | `brew install Ayege/tap/cigua`, once the tap exists (not yet: see [guide 18](18-cut-a-release.md)) | Homebrew |
+| Homebrew | `brew install Ayege/tap/cigua` | Homebrew |
 
 The [README](../../README.md#start-here-scan-a-repository) has the exact
 installer commands. The installer installs nothing unless the download matches

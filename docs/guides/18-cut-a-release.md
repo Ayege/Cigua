@@ -216,7 +216,7 @@ release:
   in a machine with Go, then `cigua doctor` (both scanners run from the binary;
   Python 3.10 or later is needed for model files). The scanning image:
   `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:X.Y.Z scan examples/vulnerable-agent-repo`
-  exits 1. Homebrew, once the tap exists (below): `brew install Ayege/tap/cigua`.
+  exits 1. Homebrew: `brew install Ayege/tap/cigua`.
 
 - **Images.** Verify each image by digest, with the digest from its
   `NAME.digest` file on the release:
@@ -249,7 +249,9 @@ works before the repository is public and v0.1.0 is tagged.
    `Ayege/homebrew-tap` with `skip_upload: true`, so a release writes the
    formula to `dist/homebrew/Formula/cigua.rb` and uploads nothing. To
    publish it:
-   1. Create the public repository `Ayege/homebrew-tap` (a README is enough).
+   1. Create the public repository `Ayege/homebrew-tap` (done on 2026-12-30;
+      it holds the formula for v0.1.0, written by hand from the release
+      files).
    2. Create a fine-grained token with Contents: read and write on that
       repository only, and save it as the secret `HOMEBREW_TAP_TOKEN` of the
       Cigua repository (the release step already passes it).
@@ -287,8 +289,10 @@ clean Linux machine for both. These are still open:
   containers).
 - No release was cut from a signed tag: the two tags are annotated and not
   signed, so step 4 of this guide has not run as written.
-- The Homebrew tap does not exist, so the formula is written and not
-  published (step 6).
+- The Homebrew tap exists and `brew install Ayege/tap/cigua` was checked on
+  a Mac for v0.1.0, with a formula written by hand. No release has updated
+  the tap itself: the token and `skip_upload: auto` of step 6 are not set, so
+  until they are, someone updates the formula after each release.
 - `go install ...@v0.1.0` builds a `cigua` that prints `0.0.0-dev` as its
   version. Later tags print their own.
 - The plugin images that the workflow does not build are not published, and

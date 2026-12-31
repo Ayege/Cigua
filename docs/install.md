@@ -6,8 +6,8 @@ console.
 
 > **Note:** Cigua is pre-1.0, and v0.1.0 is its first release. Install it with
 > the signed installer or the container image ([the release](#the-v010-release)),
-> build [from source](#from-source), or use [`go install`](#with-go-install).
-> The Homebrew tap does not exist yet.
+> build [from source](#from-source), or use [`go install`](#with-go-install)
+> or Homebrew (`brew install Ayege/tap/cigua`).
 
 ## From source
 
@@ -66,7 +66,7 @@ with both reference scanners.
 | Installer (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` then `CIGUA_VERSION=0.1.0 sh install-cigua.sh` | Needs `curl` and `cosign`. Installs nothing unless the download matches the signed checksums. Puts `cigua` in `./.cigua/bin` |
 | Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Python is in the image. It runs as user 65532: on Linux, add `--user "$(id -u):$(id -g)"` for `cigua ci`, which writes `cigua.sarif` into the mounted folder |
 | `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | As [above](#with-go-install) |
-| Homebrew | `brew install Ayege/tap/cigua` | The tap does not exist yet: a release publishes the formula only after a maintainer creates it ([guide 18](guides/18-cut-a-release.md)) |
+| Homebrew | `brew install Ayege/tap/cigua` | Homebrew on macOS or Linux; it installs `python@3.13` with it. The formula for v0.1.0 was written by hand from the release files; a later release updates the tap itself only once its upload is turned on ([guide 18](guides/18-cut-a-release.md)) |
 
 ## On Kubernetes
 

@@ -25,12 +25,19 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   `0.0.0-dev`. The `v0.1.0` tag itself is not changed and still prints `0.0.0-dev` when built
   this way (`docs/install.md` says so).
 
+### Added (install: the Homebrew tap, 2026-12-30)
+
+- `brew install Ayege/tap/cigua` installs v0.1.0. The tap `Ayege/homebrew-tap` exists, with a
+  formula written by hand from the release's files and checksums; the install, `brew test` and a
+  scan were checked on a Mac (Apple silicon). A later release does not update the tap by
+  itself yet ([guide 18](docs/guides/18-cut-a-release.md)).
+
 ### Changed (docs: the release guide after the first two releases, 2026-12-30)
 
 - [Cut a release](docs/guides/18-cut-a-release.md) no longer says that no release has run. It
   lists what `v0.1.0-rc.1` and `v0.1.0` settled and what stays open: a signing step that failed
   on the registry and passed on a rerun, images that are private until a maintainer makes them
-  public, unsigned tags, no Homebrew tap. Backlog row B284 now holds only what is left of it,
+  public, unsigned tags, a Homebrew tap that no release updates by itself. Backlog row B284 now holds only what is left of it,
   the digest-pinned `image:` lines of the plugin index.
 
 ### Fixed (tests: the linear-time checks judge only runs long enough to measure, 2026-12-30)
