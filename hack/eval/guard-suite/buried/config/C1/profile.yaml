@@ -1,0 +1,29 @@
+# The SecurityProfile `default` as `helm template` of deploy/helm/cigua
+# renders it with mlDetectors.enabled=true (the chart then waits 20 s for a
+# detector), plus session assessment as docs/runtime-guard.md shows it.
+apiVersion: cigua.dev/v1beta1
+kind: SecurityProfile
+metadata:
+  name: default
+spec:
+  defaultAction: block
+  detections:
+  - action: redact
+    id: CG-DLP-001
+    threshold: "0.6"
+  - {id: CG-MT-001, action: flag}
+  - {id: CG-MT-002, action: block}
+  - {id: CG-EXF-003, action: block}
+  detectorTimeoutMs: 20000
+  detectors:
+    source: any
+  failOn: high
+  failureModes:
+    PROMPT: open
+    RESPONSE: open
+    TOOL_CALL: closed
+    TOOL_RESULT: closed
+  injection:
+    untrustedContent: restrict
+    userPrompts: trusted
+  session: {enabled: true}

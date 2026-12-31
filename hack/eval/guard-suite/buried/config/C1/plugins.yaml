@@ -1,0 +1,4 @@
+# The chart's detectors with mlDetectors.enabled=true, over loopback without mTLS.
+plugins:
+  - {name: coraza-crs, kind: Detector, endpoint: "127.0.0.1:18061"}
+  - {name: ml-detectors, kind: Detector, endpoint: "127.0.0.1:18062"}

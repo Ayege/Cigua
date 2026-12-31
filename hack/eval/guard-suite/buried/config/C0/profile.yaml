@@ -1,0 +1,24 @@
+# The SecurityProfile `default` as `helm template` of deploy/helm/cigua
+# renders it with the chart's default values.
+apiVersion: cigua.dev/v1beta1
+kind: SecurityProfile
+metadata:
+  name: default
+spec:
+  defaultAction: block
+  detections:
+  - action: redact
+    id: CG-DLP-001
+    threshold: "0.6"
+  detectorTimeoutMs: 1000
+  detectors:
+    source: any
+  failOn: high
+  failureModes:
+    PROMPT: open
+    RESPONSE: open
+    TOOL_CALL: closed
+    TOOL_RESULT: closed
+  injection:
+    untrustedContent: restrict
+    userPrompts: trusted
