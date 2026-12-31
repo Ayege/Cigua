@@ -11,7 +11,7 @@ import (
 	"github.com/ayege/cigua/core/app"
 )
 
-// formatJSON is the one machine-readable format of the estimate.
+// formatJSON is the value of --format for a JSON document.
 const formatJSON = "json"
 
 func init() { registry = append(registry, estimateCommands) }

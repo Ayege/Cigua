@@ -136,7 +136,7 @@ func (c correlation) recordHref(id domain.EntityID) string {
 	case domain.EntityCall, domain.EntityInspection:
 		return "/decisions/" + url.PathEscape(id.Value)
 	case domain.EntityApproval:
-		return "/approvals"
+		return pathApprovals
 	case domain.EntityIncident:
 		return "/incidents/" + url.PathEscape(id.Value)
 	case domain.EntityAgent:
@@ -150,7 +150,7 @@ func (c correlation) recordHref(id domain.EntityID) string {
 }
 
 func graphHref(id domain.EntityID, since string) string {
-	v := url.Values{"from": {id.String()}}
+	v := url.Values{keyFrom: {id.String()}}
 	if since != graphRanges[0] {
 		v.Set("since", since)
 	}
@@ -186,7 +186,7 @@ func rangeLinks(path string, q url.Values, since string) []RangeLink {
 	var out []RangeLink
 	for _, r := range graphRanges {
 		v := url.Values{}
-		for _, k := range []string{"from", "view"} {
+		for _, k := range []string{keyFrom, keyView} {
 			if q.Get(k) != "" {
 				v.Set(k, q.Get(k))
 			}
@@ -408,7 +408,7 @@ func abs(n int) int {
 
 func (s *Server) graphPage(r *http.Request, snap *Snapshot, _ user) any {
 	q := r.URL.Query()
-	id, err := domain.ParseEntityID(q.Get("from"))
+	id, err := domain.ParseEntityID(q.Get(keyFrom))
 	if err != nil {
 		return notFound{"The graph opens from one entity: an asset, a finding, an agent, a session, a tool call, an approval or an incident. Start from Incidents or from an asset's page."}
 	}
@@ -419,14 +419,14 @@ func (s *Server) graphPage(r *http.Request, snap *Snapshot, _ user) any {
 		return notFound{"No record of the last " + since + " names " + app.GraphName(id.String()) + ". Try a longer time range."}
 	}
 	p := c.buildGraphPage(v, since, graphDepth)
-	p.ListOnly = q.Get("view") == "list"
+	p.ListOnly = q.Get(keyView) == "list"
 	p.Ranges = rangeLinks("/graph", q, since)
-	base := url.Values{"from": {id.String()}}
+	base := url.Values{keyFrom: {id.String()}}
 	if since != graphRanges[0] {
 		base.Set("since", since)
 	}
 	p.DrawHref = "/graph?" + base.Encode()
-	base.Set("view", "list")
+	base.Set(keyView, "list")
 	p.ListHref = "/graph?" + base.Encode()
 	return p
 }
@@ -488,7 +488,7 @@ func (s *Server) incidentPage(r *http.Request, snap *Snapshot, _ user) any {
 	p := IncidentPage{Incident: inc, SeverityWord: inc.Severity.String(), PriorityWord: inc.Priority.Band.String(), Warnings: c.Warnings,
 		Members: c.memberRows(inc.Members, since), Related: c.memberRows(inc.Related, since), GraphHref: graphHref(inc.Entity(), since),
 		Export:   "/incidents/export?" + url.Values{"since": {since}, "id": {inc.ID}}.Encode(),
-		Activity: "/activity?" + url.Values{"agent": {inc.Agent}, "session": {inc.Session}}.Encode()}
+		Activity: "/activity?" + url.Values{"agent": {inc.Agent}, fieldSession: {inc.Session}}.Encode()}
 	for _, a := range inc.Assets {
 		row := IncidentAssetRow{Name: a.Name, Href: c.recordHref(a.Asset), Graph: graphHref(a.Asset, since), Touched: a.Touched}
 		if n, ok := c.Graph.Node(a.Asset); ok {

@@ -119,8 +119,11 @@ var navParent = map[string]string{"agent": pageAgents, "campaign": pageRedteam, 
 	"library": pageRedteam, pageAsset: pageInventory, "finding": collFindings, "decision": pageActivity, pageConfirm: pageApprovals,
 	pageIncident: pageIncidents, pageGraph: pageIncidents}
 
+// pathApprovals is the page where a held call is decided.
+const pathApprovals = "/approvals"
+
 // routes are the GET pages that may be token-exchange redirect targets.
-var routes = []string{"/", "/approvals", "/alerts", "/findings", "/incidents", "/activity", "/tool-calls", "/quarantines", "/agents", "/routes",
+var routes = []string{"/", pathApprovals, "/alerts", "/findings", "/incidents", "/activity", "/tool-calls", "/quarantines", "/agents", "/routes",
 	"/inventory", "/supply-chain", "/intel", "/redteam", "/detectors", "/plugins", "/benchmarks", "/compliance", "/audit", "/sources"}
 
 func (s *Server) now() time.Time {

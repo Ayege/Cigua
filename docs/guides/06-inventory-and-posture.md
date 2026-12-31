@@ -294,7 +294,7 @@ Kubernetes tools such as Kyverno's Policy Reporter read the
 ```sh
 ./bin/cigua posture --path examples/vulnerable-agent-repo \
   --policyreport /tmp/cigua-guide/policyreport.yaml
-head -16 /tmp/cigua-guide/policyreport.yaml
+head -17 /tmp/cigua-guide/policyreport.yaml
 ```
 
 You should see the findings table, then `PolicyReports written to
@@ -312,6 +312,7 @@ results:
   message: mcp_server github has plaintext secrets in its configuration
   policy: CG-POS-003
   properties:
+    asset_id: mcp_server-e09e65c89cf7
     asset_kind: mcp_server
     location: .mcp.json#github
     remediation: Move secrets to a secret store and reference them.

@@ -41,7 +41,7 @@ func attacks(cat *domain.Catalog, ids []domain.DetectionID) []any {
 				continue
 			}
 			seen[t] = true
-			a := map[string]any{"version": "ATLAS " + e.ATLASVersion}
+			a := map[string]any{keyVersion: "ATLAS " + e.ATLASVersion}
 			// AML.T0051.001 is a sub-technique of AML.T0051.
 			if strings.Count(t, ".") >= 2 {
 				a["sub_technique"] = map[string]any{"uid": t}
@@ -67,7 +67,7 @@ func attacks(cat *domain.Catalog, ids []domain.DetectionID) []any {
 func IncidentEvent(inc domain.Incident, g *app.Graph, findings map[string]domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 	sev := SeverityID(inc.Severity)
 	pid, pname := priorityID(inc.Priority.Band)
-	product := map[string]any{"name": p.Name, "vendor_name": p.Vendor, "version": p.Version}
+	product := productObject(p)
 
 	in := map[domain.EntityID]bool{}
 	nodes, related := []any{}, []any{}
@@ -83,7 +83,7 @@ func IncidentEvent(inc domain.Incident, g *app.Graph, findings map[string]domain
 		"uid": inc.ID, "title": inc.Title,
 		"desc":            "Grouped by rule " + inc.Rule + ".",
 		"analytic":        map[string]any{"uid": inc.Rule, "name": inc.Rule, "type_id": 1, "type": "Rule"},
-		"product":         product,
+		keyProduct:        product,
 		"first_seen_time": inc.First.UnixMilli(), "last_seen_time": inc.Last.UnixMilli(),
 	}
 	list := []any{own}
@@ -92,7 +92,7 @@ func IncidentEvent(inc domain.Incident, g *app.Graph, findings map[string]domain
 		if m.Entity.Kind != domain.EntityFinding {
 			sid := SeverityID(m.Severity)
 			related = append(related, map[string]any{"uid": m.Entity.String(), "type": string(m.Entity.Kind), "title": m.Role,
-				"severity_id": sid, "severity": severityCaption[sid], "first_seen_time": m.Time.UnixMilli()})
+				"severity_id": sid, keySeverity: severityCaption[sid], "first_seen_time": m.Time.UnixMilli()})
 			continue
 		}
 		f := findings[m.Entity.Value]
@@ -142,7 +142,7 @@ func IncidentEvent(inc domain.Incident, g *app.Graph, findings map[string]domain
 	cigua := map[string]any{
 		"rule": inc.Rule, "agent": inc.Agent, "session": inc.Session, "session_verified": inc.SessionVerified,
 		"pending": inc.Pending, "members_omitted": inc.MembersOmitted, "related": rel, "assets": assets,
-		"priority": map[string]any{"version": inc.Priority.Version, "points": inc.Priority.Points,
+		"priority": map[string]any{keyVersion: inc.Priority.Version, "points": inc.Priority.Points,
 			"factors": factors(inc.Priority.Factors), "not_evaluated": factors(inc.Priority.NotEvaluated)},
 	}
 	if inc.SeverityReason != "" {
@@ -155,14 +155,14 @@ func IncidentEvent(inc domain.Incident, g *app.Graph, findings map[string]domain
 		"class_uid": ClassIncidentFinding, "class_name": classNames[ClassIncidentFinding],
 		"category_uid": 2, "category_name": "Findings",
 		"activity_id": 1, "activity_name": "Create", "type_uid": ClassIncidentFinding*100 + 1,
-		"severity_id": sev, "severity": severityCaption[sev],
+		"severity_id": sev, keySeverity: severityCaption[sev],
 		"status_id": 1, "status": "New",
 		"priority_id": pid, "priority": pname,
 		"impact_id": 0, "impact": "Unknown",
 		"verdict_id": 0, "verdict": "Unknown",
 		"time": inc.Last.UnixMilli(), "start_time": inc.First.UnixMilli(), "end_time": inc.Last.UnixMilli(),
 		"message": inc.Title, "desc": inc.Title,
-		"metadata":          map[string]any{"version": Version, "uid": inc.ID, "product": product},
+		"metadata":          map[string]any{keyVersion: Version, "uid": inc.ID, keyProduct: product},
 		"finding_info_list": list,
 		"attacks":           attacks(cat, inc.Detections),
 		"unmapped":          map[string]any{"cigua": cigua},

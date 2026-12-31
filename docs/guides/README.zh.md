@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/README.md at 9799165dba25fda947bfff629794db15f33de90f -->
+<!-- translated from docs/guides/README.md at 803c050c552771267a650410064e4bd67a0b632b -->
 # Cigua 指南
 
 面向使用 Cigua 保护 AI 应用和智能体的人员的分步指南，以及
@@ -35,6 +35,7 @@
 | 12 | [搜索发现项和决定](12-search-findings-and-decisions.zh.md) | 存储防护的发现项和决定，然后用 `cigua findings` 和 `cigua decisions` 搜索、解释、计数和导出 | 15 分钟 | 预览 |
 | 13 | [检查图像、文档和音频](13-inspect-images-documents-and-audio.zh.md) | 在提示词和 MCP 回复中附加 PDF 和图像，看文件中的隐藏指令和个人数据被阻止，并处理没有提取器能读取的部分 | 15 分钟 | 预览 |
 | 21 | [试用流控制](21-try-flow-control.zh.md) | 观看本地防护放行一个正常调用、扣留一个由网页选定的调用，并在审批后放行一次 | 5 分钟 | 预览 |
+| 22 | [从资产追踪事件](22-follow-an-incident.md) | 将被扣留的调用与其参数来源的内容归为一组，查看该事件优先级的理由，并从资产走到其发现和事件，再返回 | 10 分钟 | 预览 |
 
 ### 面向贡献者和维护者的操作指南
 

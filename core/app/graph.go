@@ -517,7 +517,7 @@ func (g *Graph) findingAssets(f domain.Finding, id domain.EntityID, ax assetInde
 	}
 	if loc := f.Resource.Location; !strong && loc != "" && f.Resource.Kind != "content" {
 		for _, a := range ax.byLocation[loc] {
-			g.addEdge(domain.EdgeHasFinding, a, id, domain.KeyWeak, domain.EdgeEvidence{Key: "location", Value: GraphName(loc), Record: f.ID, Time: f.Time,
+			g.addEdge(domain.EdgeHasFinding, a, id, domain.KeyWeak, domain.EdgeEvidence{Key: "resource location", Value: GraphName(loc), Record: f.ID, Time: f.Time,
 				Note: "The finding and the asset name the same location; the author of the file or workload chose it."})
 		}
 	}
@@ -628,7 +628,7 @@ func (g *Graph) holdSources(a domain.Approval, origin domain.EntityID, fx findin
 		}
 		ev := domain.EdgeEvidence{Key: "argument", Value: strings.TrimPrefix(what, "Argument "), Record: a.ID, Time: s.Time, Note: note}
 		if kind == domain.EdgeMarkedBy {
-			ev.Key, ev.Value = "detection", string(s.Finding)
+			ev.Key, ev.Value = "detection id", string(s.Finding)
 		}
 		k := requestKey{a.Agent, s.RequestID}
 		found := false

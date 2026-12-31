@@ -138,7 +138,7 @@ func (v RecordView) Heading() string {
 var recordColumns = map[string][]string{
 	collFindings: {keySeverity, "detection", fieldCategory, "action", "source", "owasp", "owasp_2026", "agentic", "atlas", "agent", "route",
 		"tool", "server", "resource_kind", "resource", "location", "model", "score", "coverage", fieldRequest, "uid"},
-	collDecisions: {"kind", "action", "control", "agent", "session", "route", "tool", "server", fieldClass, "detection",
+	collDecisions: {"kind", "action", "control", "agent", fieldSession, "route", "tool", "server", fieldClass, "detection",
 		"coverage", "untrusted", "off_plan", "tainted_arg", "off_allowlist", "grant", "approval", "args_digest", "actor", fieldDecidedBy, fieldRequest, "uid"},
 }
 

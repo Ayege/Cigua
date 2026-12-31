@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/README.md at 9799165dba25fda947bfff629794db15f33de90f -->
+<!-- translated from docs/guides/README.md at 803c050c552771267a650410064e4bd67a0b632b -->
 # Guías de Cigua
 
 Guías paso a paso para quienes usan Cigua para proteger aplicaciones y agentes de
@@ -36,6 +36,7 @@ desde el código fuente y que no forma parte de la v0.1.
 | 12 | [Buscar hallazgos y decisiones](12-search-findings-and-decisions.es.md) | Almacenar los hallazgos y decisiones de un guard y después buscarlos, explicarlos, contarlos y exportarlos con `cigua findings` y `cigua decisions` | 15 min | Preliminar |
 | 13 | [Inspeccionar imágenes, documentos y audio](13-inspect-images-documents-and-audio.es.md) | Adjuntar PDF e imágenes a prompts y respuestas MCP, ver bloqueadas las instrucciones ocultas y los datos personales en archivos, y manejar partes que ningún extractor puede leer | 15 min | Preliminar |
 | 21 | [Probar el control de flujo](21-try-flow-control.es.md) | Ver cómo el guard local deja pasar una llamada limpia, retiene una que eligió una página web y libera una tras una aprobación | 5 min | Preliminar |
+| 22 | [Seguir un incidente desde un activo](22-follow-an-incident.md) | Agrupar una llamada retenida con el contenido del que tomó un argumento, leer por qué el incidente tiene su prioridad e ir de un activo a sus hallazgos e incidentes y volver | 10 min | Preliminar |
 
 ### Instrucciones prácticas para colaboradores y mantenedores
 

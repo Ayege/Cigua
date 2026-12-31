@@ -27,7 +27,7 @@ func correlateCommands() []cli.Command {
 		Run:     runCorrelate}}
 }
 
-var correlateFormats = []string{"table", "json", "ocsf"}
+var correlateFormats = []string{"table", formatJSON, "ocsf"}
 
 // maxCorrelateInput bounds one input file: it is read whole.
 const maxCorrelateInput = 256 << 20
@@ -102,7 +102,7 @@ func writeIncidents(w io.Writer, format string, c app.Correlation, findings []do
 	var b []byte
 	var err error
 	switch format {
-	case "json":
+	case formatJSON:
 		if b, err = incident.JSON(c); err == nil {
 			b = append(b, '\n')
 		}

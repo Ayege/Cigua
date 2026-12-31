@@ -62,6 +62,7 @@ const (
 	fieldATLAS     = "atlas"
 	fieldRequest   = "request"
 	fieldSince     = "since"
+	fieldSession   = "session"
 	fieldUntil     = "until"
 )
 

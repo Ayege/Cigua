@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/06-inventory-and-posture.md at db8e3c8ef992078dbce98b12f4c205737ac77442 -->
+<!-- translated from docs/guides/06-inventory-and-posture.md at 950a7a418d3ce1116505834e81a5043e5aea4293 -->
 # Encontrar sus activos de IA y corregir problemas de postura
 
 Enumerará cada modelo, servidor MCP, Agent Skill, prompt y archivo AGENTS.md de
@@ -299,7 +299,7 @@ PolicyReport de `wgpolicyk8s.io`. Escriba los hallazgos en ese formato:
 ```sh
 ./bin/cigua posture --path examples/vulnerable-agent-repo \
   --policyreport /tmp/cigua-guide/policyreport.yaml
-head -16 /tmp/cigua-guide/policyreport.yaml
+head -17 /tmp/cigua-guide/policyreport.yaml
 ```
 
 Debería ver la tabla de hallazgos, después `PolicyReports written to
@@ -317,6 +317,7 @@ results:
   message: mcp_server github has plaintext secrets in its configuration
   policy: CG-POS-003
   properties:
+    asset_id: mcp_server-e09e65c89cf7
     asset_kind: mcp_server
     location: .mcp.json#github
     remediation: Move secrets to a secret store and reference them.

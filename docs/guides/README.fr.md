@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/README.md at 9799165dba25fda947bfff629794db15f33de90f -->
+<!-- translated from docs/guides/README.md at 803c050c552771267a650410064e4bd67a0b632b -->
 # Guides Cigua
 
 Des guides pas à pas pour les personnes qui utilisent Cigua afin de sécuriser
@@ -39,6 +39,7 @@ le contrôle CI : guides 1 et 2. Tous les autres guides traitent d'une
 | 12 | [Rechercher des constats et des décisions](12-search-findings-and-decisions.fr.md) | Enregistrer les constats et les décisions d'un guard, puis les rechercher, les expliquer, les compter et les exporter avec `cigua findings` et `cigua decisions` | 15 min | Préversion |
 | 13 | [Inspecter des images, des documents et de l'audio](13-inspect-images-documents-and-audio.fr.md) | Joindre des PDF et des images à des prompts et à des réponses MCP, voir bloquées les instructions cachées et les données personnelles contenues dans les fichiers, et traiter les parties qu'aucun extracteur ne peut lire | 15 min | Préversion |
 | 21 | [Essayer le contrôle de flux](21-try-flow-control.fr.md) | Voir le guard local laisser passer un appel propre, retenir un appel choisi par une page web et en libérer un après approbation | 5 min | Préversion |
+| 22 | [Suivre un incident depuis un actif](22-follow-an-incident.md) | Regrouper un appel retenu avec le contenu dont il a tiré un argument, lire pourquoi l'incident a sa priorité, et aller d'un actif à ses constats et incidents, puis revenir | 10 min | Préversion |
 
 ### Guides pratiques pour les contributeurs et les mainteneurs
 

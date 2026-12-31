@@ -213,7 +213,7 @@ func (s *Server) buildFindings(r *http.Request, sv SearchView) FindingsPage {
 	q := r.URL.Query()
 	p := FindingsPage{SearchView: sv, Group: findingGroup(q), Compact: q.Get("density") == "compact", Show: map[string]bool{}}
 	// The page's own links drop the panel, the paging and the custom dates.
-	p.Bar = s.queryBar("/findings", sv, q, findingTabs, []string{"view", "cols", "density", "group"}, keySeverity)
+	p.Bar = s.queryBar("/findings", sv, q, findingTabs, []string{keyView, "cols", "density", "group"}, keySeverity)
 	p.Bar.Noun, p.Bar.NounOne, p.Bar.Placeholder = "findings", evFinding, "Search findings, or type severity:high"
 	base := url.Values{}
 	for _, k := range p.Bar.Keep {

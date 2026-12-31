@@ -102,6 +102,8 @@ const (
 	keySeverity    = "severity"
 	keyDefault     = "default"
 	keyTrust       = "trust"
+	keyFrom        = "from"
+	keyView        = "view"
 	tblQuarantines = "quarantines"
 	keyRisk        = "risk"
 	keyState       = "state"

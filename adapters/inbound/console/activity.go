@@ -102,7 +102,7 @@ var activityTabs = []queryTab{
 }
 
 // activityCols are the decision columns the timeline reads.
-var activityCols = []string{fieldKind, fieldAction, fieldControl, fieldAgent, fieldActor, fieldDecidedBy, "tool", "server", "route", fieldDetection, "detector", "session", "uid"}
+var activityCols = []string{fieldKind, fieldAction, fieldControl, fieldAgent, fieldActor, fieldDecidedBy, "tool", "server", "route", fieldDetection, "detector", fieldSession, "uid"}
 
 // Decision kinds the page names (core/domain.DecisionKind).
 const (
@@ -233,7 +233,7 @@ func (s *Server) activity(r *http.Request, _ *Snapshot, _ user) any {
 	}
 	sv := s.search(r, collDecisions, activityCols...)
 	v := ActivityView{SearchView: sv}
-	v.Bar = s.queryBar("/activity", sv, q, activityTabs, []string{"view"}, fieldAction)
+	v.Bar = s.queryBar("/activity", sv, q, activityTabs, []string{keyView}, fieldAction)
 	v.Bar.Noun, v.Bar.NounOne, v.Bar.Placeholder = "events", "event", "Search events, or type tool:refund"
 	if !sv.Configured || sv.Error != "" {
 		return v

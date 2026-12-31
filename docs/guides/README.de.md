@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/README.md at 9799165dba25fda947bfff629794db15f33de90f -->
+<!-- translated from docs/guides/README.md at 803c050c552771267a650410064e4bd67a0b632b -->
 # Cigua-Anleitungen
 
 Schritt-für-Schritt-Anleitungen für alle, die Cigua zum Absichern von
@@ -38,6 +38,7 @@ die aus dem Quellcode gebaut wird und nicht Teil von v0.1 ist.
 | 12 | [Befunde und Entscheidungen durchsuchen](12-search-findings-and-decisions.de.md) | Befunde und Entscheidungen eines Guards speichern, dann mit `cigua findings` und `cigua decisions` durchsuchen, erklären, zählen und exportieren | 15 min | Preview |
 | 13 | [Bilder, Dokumente und Audio prüfen](13-inspect-images-documents-and-audio.de.md) | PDFs und Bilder an Prompts und MCP-Antworten anhängen, sehen, wie versteckte Anweisungen und personenbezogene Daten in Dateien blockiert werden, und mit Teilen umgehen, die kein Extraktor lesen kann | 15 min | Preview |
 | 21 | [Die Flusskontrolle ausprobieren](21-try-flow-control.de.md) | Beobachten, wie der lokale Guard einen sauberen Aufruf durchlässt, einen von einer Webseite gewählten anhält und einen nach einer Genehmigung freigibt | 5 min | Preview |
+| 22 | [Einem Vorfall von einem Asset aus folgen](22-follow-an-incident.md) | Einen angehaltenen Aufruf mit dem Inhalt gruppieren, aus dem er ein Argument nahm, lesen, warum der Vorfall seine Priorität hat, und von einem Asset zu seinen Befunden und Vorfällen und zurück gehen | 10 min | Preview |
 
 ### How-tos für Mitwirkende und Maintainer
 

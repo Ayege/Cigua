@@ -12,6 +12,13 @@ import (
 // Version is the pinned OCSF schema version (contracts/VERSIONS).
 const Version = "1.8.0"
 
+// Attribute names that several objects of an event share.
+const (
+	keyVersion  = "version"
+	keyProduct  = "product"
+	keySeverity = "severity"
+)
+
 // Product identifies Cigua in OCSF metadata.
 type Product struct {
 	Name, Vendor, Version string
@@ -72,6 +79,11 @@ func actionIDs(a domain.Action) (actionID int, action string, dispositionID int,
 	}
 }
 
+// productObject is the OCSF product object, the same in every event.
+func productObject(p Product) map[string]any {
+	return map[string]any{"name": p.Name, "vendor_name": p.Vendor, keyVersion: p.Version}
+}
+
 // Event renders one finding as an OCSF event object.
 func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 	class := ClassDetectionFinding
@@ -93,12 +105,12 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 		"analytic": map[string]any{
 			"uid": string(f.DetectionID), "name": f.Title, "type_id": 1, "type": "Rule",
 		},
-		"product": map[string]any{"name": p.Name, "vendor_name": p.Vendor, "version": p.Version},
+		keyProduct: productObject(p),
 	}
 	metadata := map[string]any{
-		"version": Version,
-		"uid":     f.ID,
-		"product": map[string]any{"name": p.Name, "vendor_name": p.Vendor, "version": p.Version},
+		keyVersion: Version,
+		"uid":      f.ID,
+		keyProduct: productObject(p),
 	}
 	ev := map[string]any{
 		"class_uid":     class,
@@ -109,7 +121,7 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 		"activity_name": "Create",
 		"type_uid":      class*100 + 1,
 		"severity_id":   sev,
-		"severity":      severityCaption[sev],
+		keySeverity:     severityCaption[sev],
 		"status_id":     1,
 		"status":        "New",
 		"time":          ts.UnixMilli(),
@@ -129,7 +141,7 @@ func Event(f domain.Finding, cat *domain.Catalog, p Product) map[string]any {
 	}
 	if class == ClassVulnerabilityFinding {
 		ev["vulnerabilities"] = []any{map[string]any{
-			"title": f.Title, "desc": f.Message, "severity": severityCaption[sev],
+			"title": f.Title, "desc": f.Message, keySeverity: severityCaption[sev],
 			"remediation":       map[string]any{"desc": f.Remediation},
 			"affected_packages": []any{},
 		}}
