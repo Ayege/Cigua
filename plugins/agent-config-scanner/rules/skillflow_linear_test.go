@@ -318,16 +318,21 @@ func linearIn(t *testing.T, sizes linearSizes, timeOf func(size int) time.Durati
 	for size := 2 * sizes.first; size <= sizes.largest; size *= 2 {
 		cur := timeOf(size)
 		t.Logf("%d bytes: %v", size, cur)
-		// A busy machine only ever adds time to a run, so both are timed again, a few times,
-		// and the shortest time of each is kept before the rule is blamed. A rule that is more
-		// than linear is slow by the same factor in its shortest runs too, and still fails.
-		for again := 0; again < 8 && cur > 10*time.Millisecond && float64(cur) > 3.3*float64(prev); again++ {
+		// A pair is judged only when the shorter run is itself long enough to measure: under
+		// about ten milliseconds a run is start-up cost and the machine's other work, and twice
+		// the text can then take well over twice as long in a rule that is linear. A busy
+		// machine only ever adds time to a run, so a pair that looks more than linear is timed
+		// again, a few times, and the shortest time of each is kept before the rule is blamed.
+		// A rule that is more than linear is slow by the same factor in its shortest runs and
+		// at every larger size too, and still fails.
+		judged := prev > 10*time.Millisecond
+		for again := 0; again < 8 && judged && float64(cur) > 3.3*float64(prev); again++ {
 			prev, cur = min(prev, timeOf(size/2)), min(cur, timeOf(size))
 		}
-		if cur > 10*time.Millisecond && float64(cur) > 3.3*float64(prev) {
+		if judged && float64(cur) > 3.3*float64(prev) {
 			t.Fatalf("%d bytes take %v and the half of them %v: more than linear", size, cur, prev)
 		}
-		if size >= sizes.floor && cur > sizes.enough {
+		if judged && size >= sizes.floor && cur > sizes.enough {
 			return
 		}
 		prev = cur

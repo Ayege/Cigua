@@ -5,6 +5,15 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Fixed (tests: the linear-time checks judge only runs long enough to measure, 2026-12-30)
+
+- The linear-time test of the path rules failed on GitHub's FIPS job for the release commit, on a
+  pair of 8.6 ms and 29 ms. Measured alone the rule is linear at every size from 8 KB to 512 KB
+  (twice the text takes 1.2 to 2.3 times as long). The tests kept the shortest of repeated
+  timings already; they now also judge a pair only when the shorter run takes over 10 ms, and
+  stop early only after a judged pair, so a rule that is more than linear still fails at the
+  larger sizes.
+
 ## [0.1.0] - 2026-12-30
 
 The first release. **v0.1 is the scanner and the CI gate**: `cigua scan` and `cigua ci` read
