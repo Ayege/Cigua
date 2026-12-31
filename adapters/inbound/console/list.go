@@ -108,10 +108,10 @@ type Chip struct {
 
 // filterLabels name the URL keys of filters in words.
 var filterLabels = map[string]string{
-	"q": "Search", "kind": "Kind", "result": "Result", keySeverity: "Severity", "status": "Status", fieldCategory: "Category",
+	"q": "Search", "kind": "Kind", keyResult: "Result", keySeverity: "Severity", "status": "Status", fieldCategory: "Category",
 	"protocol": "Protocol", keyRisk: "Risks", keyState: "State", keyDefault: "Default action", "gate": "Gate", keyTrust: "Trust",
 	"source": "Source", "suite": "Suite", "detector": "Detector", "actor": "Actor", fieldDecidedBy: labelDecidedBy, "action": "Action", fieldClass: "Tool class",
-	"expires": "Expires", "agent": "Agent", "tool": "Tool", "server": "Server", "approver": labelDecidedBy, "by": "Muted by",
+	"expires": "Expires", keyRegister: "Register", keyTier: "Risk tier", "agent": "Agent", "tool": "Tool", "server": "Server", "approver": labelDecidedBy, "by": "Muted by",
 }
 
 // chips lists the filters among keys that are set, each with a link that

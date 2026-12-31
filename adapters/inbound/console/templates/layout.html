@@ -55,4 +55,4 @@
 </div>
 </body>
 </html>
-{{define "navlink"}}{{$i := index . 0}}{{$a := index . 1}}<a href="{{$i.Href}}"{{if on $a $i.Name}} class="on" aria-current="page"{{end}}><span>{{$i.Label}}</span>{{if $i.Count}}<span class="nav-count">{{$i.Count}}<span class="sr"> need action</span></span>{{end}}</a>{{end}}
+{{define "navlink"}}{{$i := index . 0}}{{$a := index . 1}}<a href="{{$i.Href}}"{{if on $a $i.Name}} class="on" aria-current="page"{{end}}><span class="nav-l"><span class="ni ni-{{$i.Name}}" aria-hidden="true"></span>{{$i.Label}}</span>{{if $i.Count}}<span class="nav-count">{{$i.Count}}<span class="sr"> need action</span></span>{{end}}</a>{{end}}

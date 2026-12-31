@@ -774,7 +774,8 @@ func (s *Server) agent(r *http.Request, snap *Snapshot, _ user) any {
 }
 
 func (s *Server) inventory(r *http.Request, snap *Snapshot, _ user) any {
-	return BuildInventory(*snap, r.URL.Query(), s.now())
+	in, _ := s.Data.Intel(r.Context())
+	return BuildInventory(*snap, in.Advisories, r.URL.Query(), s.now())
 }
 
 func (s *Server) campaigns(r *http.Request, snap *Snapshot, _ user) any {

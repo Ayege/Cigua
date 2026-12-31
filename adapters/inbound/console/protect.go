@@ -774,62 +774,14 @@ func (s *Server) libraryPage(r *http.Request, _ *Snapshot, _ user) any {
 	return BuildLibrary(s.Probes, r.URL.Query())
 }
 
-// AssetDetail is one AIAsset with everything that refers to it.
-type AssetDetail struct {
-	Asset     v1alpha1.AIAsset
-	Register  *RegisterRow
-	Posture   []ReportResult
-	Policies  []*v1alpha1.AgentPolicy // for agents: the policies that govern it
-	Annotated map[string]string       // properties including advisory matches
-	// Graph is what the entity graph knows of the asset (ADR-0081).
-	Graph AssetGraph
-}
-
-// Heading is the page title: the asset's name.
-func (d AssetDetail) Heading() string { return d.Asset.Spec.Name }
-
-// BuildAssetDetail finds the asset by namespace and name.
-func BuildAssetDetail(snap Snapshot, in Intel, ns, name string, now time.Time) (AssetDetail, bool) {
-	ann := annotate(snap.Assets, in.Advisories)
-	for i, a := range snap.Assets {
-		if a.Spec.Name != name || a.Namespace != ns {
-			continue
-		}
-		d := AssetDetail{Asset: a, Annotated: a.Spec.Properties}
-		if ann != nil {
-			d.Annotated = ann[i].Spec.Properties
-		}
-		if a.Spec.Register != nil {
-			r := registerRow(a, *a.Spec.Register, now)
-			d.Register = &r
-		}
-		// A result that names its asset's id belongs to that asset only;
-		// one that does not is matched by name, as before it could.
-		id := assetOf(a).ID
-		for _, f := range snap.Findings {
-			if f.AssetID == id || f.AssetID == "" && strings.Contains(f.Resource, name) {
-				d.Posture = append(d.Posture, f)
-			}
-		}
-		if a.Spec.Kind == "agent" {
-			for _, p := range snap.AgentPolicies {
-				if governs(p, a.Spec.Location) || governs(p, a.Spec.Name) {
-					d.Policies = append(d.Policies, p)
-				}
-			}
-		}
-		return d, true
-	}
-	return AssetDetail{}, false
-}
-
 func (s *Server) assetPage(r *http.Request, snap *Snapshot, _ user) any {
-	in, _ := s.Data.Intel(r.Context())
+	in, err := s.Data.Intel(r.Context())
 	q := r.URL.Query()
 	d, ok := BuildAssetDetail(*snap, in, q.Get("ns"), q.Get("name"), s.now())
 	if !ok {
 		return notFound{"No AIAsset is named " + q.Get("name") + "."}
 	}
+	d.IntelOK = err == nil && !in.Updated.IsZero()
 	d.Graph = s.correlate(r.Context(), snap, graphRanges[0]).assetGraph(d.Asset)
 	return d
 }

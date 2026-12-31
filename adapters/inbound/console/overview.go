@@ -208,9 +208,6 @@ func riskiest(snap Snapshot, advisories []domain.Advisory, n int) []RiskyAsset {
 		byHref[r.Href] = &r
 		order = append(order, r.Href)
 	}
-	assetHref := func(ns, name string) string {
-		return "/inventory/asset?" + url.Values{"ns": {ns}, "name": {name}}.Encode()
-	}
 	for _, a := range annotate(snap.Assets, advisories) {
 		p := a.Spec.Properties
 		href := assetHref(a.Namespace, a.Spec.Name)
@@ -256,11 +253,9 @@ func riskiest(snap Snapshot, advisories []domain.Advisory, n int) []RiskyAsset {
 		}
 		href := "/inventory?" + url.Values{"result": {resultFail}, "q": {res}}.Encode()
 		// The asset page lists the posture results that name it.
-		for _, a := range snap.Assets {
-			if a.Spec.Name != "" && strings.Contains(res, a.Spec.Name) {
-				href, name, kind = assetHref(a.Namespace, a.Spec.Name), a.Spec.Name, kindLabel(a.Spec.Kind)
-				break
-			}
+		if i := assetNamed(snap.Assets, res, ""); i >= 0 {
+			a := snap.Assets[i]
+			href, name, kind = assetHref(a.Namespace, a.Spec.Name), a.Spec.Name, kindLabel(a.Spec.Kind)
 		}
 		put(RiskyAsset{Name: name, Kind: kind, Reason: plural(g.n, "failing check", "failing checks"), Href: href, Severity: sevKey(g.worst), fails: g.n})
 	}

@@ -14,7 +14,7 @@ import (
 // arguments of approvals, prompts and canaries of probes, credentials of
 // any kind (none reach the console's views).
 
-func assetRows(as []v1alpha1.AIAsset) ExportTable {
+func assetTable(as []v1alpha1.AIAsset) ExportTable {
 	t := ExportTable{Header: cols("kind name namespace location source digest properties")}
 	for _, a := range as {
 		t.Rows = append(t.Rows, []string{a.Spec.Kind, a.Spec.Name, a.Namespace, a.Spec.Location, a.Spec.Source, a.Spec.Digest, kv(a.Spec.Properties)})
@@ -64,7 +64,7 @@ func (v InventoryView) Tables() []ExportTable {
 	for _, r := range v.Register {
 		reg.Rows = append(reg.Rows, []string{r.Asset.Spec.Name, r.Asset.Namespace, r.Reg.Owner, r.Reg.Purpose, r.Reg.RiskTier, cellList(r.Reg.DataCategories), cellList(r.Reg.Controls), cellList(r.Missing), r.Expires})
 	}
-	return []ExportTable{named("assets", assetRows(v.Assets)), named("posture", resultRows(v.Findings)), reg}
+	return []ExportTable{named("assets", assetTable(v.Assets)), named("posture", resultRows(v.Findings)), reg}
 }
 
 // Tables implements tabular.
@@ -157,7 +157,7 @@ func (v SupplyView) Tables() []ExportTable {
 	for _, p := range v.Policies {
 		pol.Rows = append(pol.Rows, []string{p.Name, p.Namespace, cellList(p.Spec.ImageReferences), cellBool(p.Spec.RequireSignature), cellList(p.Spec.RequiredAttestations), p.Spec.Mode, p.State, p.Reason, p.Message})
 	}
-	return []ExportTable{named("artifacts", assetRows(v.Artifacts)), trust, named("malicious", assetRows(v.Malicious)), pol, named("checks", resultRows(v.AdmissionRows))}
+	return []ExportTable{named("artifacts", assetTable(v.Artifacts)), trust, named("malicious", assetTable(v.Malicious)), pol, named("checks", resultRows(v.AdmissionRows))}
 }
 
 // Tables implements tabular.
@@ -179,7 +179,7 @@ func (v AgentsView) Tables() []ExportTable {
 	for _, p := range v.Profiles {
 		prof.Rows = append(prof.Rows, []string{p.Name, p.Namespace, defaultAction(p.Spec.DefaultAction), strconv.Itoa(len(p.Spec.Detections)), p.Spec.FailOn, cellList(p.Spec.AllowedRenderDomains)})
 	}
-	return []ExportTable{pol, named("unpolicied", assetRows(v.Unpolicied)), prof}
+	return []ExportTable{pol, named("unpolicied", assetTable(v.Unpolicied)), prof}
 }
 
 // Tables implements tabular.

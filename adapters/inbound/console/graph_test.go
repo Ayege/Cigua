@@ -252,3 +252,20 @@ func TestPostureFindingAlreadyStoredIsOneEntity(t *testing.T) {
 		t.Fatalf("posture findings = %+v, want the one the store does not hold, once", got)
 	}
 }
+
+// A posture result that carries an asset id belongs to that asset, or to
+// none when no asset has the id: the name never overrides it.
+func TestPostureResultFollowsItsAssetID(t *testing.T) {
+	assets := []v1alpha1.AIAsset{
+		{Spec: v1alpha1.AIAssetSpec{Kind: "agent", Name: "bot", Location: "a/deployment/bot"}},
+		{Spec: v1alpha1.AIAssetSpec{Kind: "agent", Name: "bot-two", Location: "b/deployment/bot-two"}},
+	}
+	by := postureByAsset(assets, []ReportResult{
+		{Policy: "by-id", Resource: "agent/bot", AssetID: assetOf(assets[1]).ID},
+		{Policy: "gone", Resource: "agent/bot", AssetID: "agent-gone"},
+		{Policy: "by-name", Resource: "agent/bot"},
+	})
+	if len(by[0]) != 1 || by[0][0].Policy != "by-name" || len(by[1]) != 1 || by[1][0].Policy != "by-id" {
+		t.Fatalf("results by asset = %+v", by)
+	}
+}
