@@ -1,9 +1,9 @@
-<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
 ---
 hide:
   - navigation
   - toc
 ---
+<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
 
 <div class="cg-hero" markdown>
 

@@ -8,6 +8,9 @@ was made from:
 
     <!-- translated from docs/install.md at <git blob id> -->
 
+(after the front matter, when the page starts with one: front matter must
+stay first for MkDocs to read it).
+
 Commands (run from anywhere in the repository):
 
     i18n.py check    every translation has its first line; one that is current
@@ -130,11 +133,17 @@ def localize(target, rel, lang):
     return path[:-3] + "." + lang + ".md" + sep + anchor
 
 
+def stamp_at(lines):
+    """The line number where the stamp belongs: 0, or after the front matter."""
+    if lines and lines[0] == "---" and "---" in lines[1:]:
+        return lines.index("---", 1) + 1
+    return 0
+
+
 def finish(rel):
     src, lang = source_of(rel)
-    lines = read(rel).split("\n")
-    if lines and (STAMP.match(lines[0]) or lines[0].startswith("<!-- translated from ")):
-        lines = lines[1:]
+    lines = [l for l in read(rel).split("\n") if not l.startswith("<!-- translated from ")]
+    at = stamp_at(lines)
     out, fenced = [], False
     for line in lines:
         if FENCE.match(line):
@@ -144,14 +153,16 @@ def finish(rel):
                 line = pat.sub(lambda m: m.group(1) + localize(m.group(2), rel, lang), line)
         out.append(line)
     stamp = "<!-- translated from %s at %s -->" % (src, blob_id(read(src).encode()))
+    out.insert(at, stamp)
     with open(os.path.join(ROOT, rel), "w", encoding="utf-8") as f:
-        f.write(stamp + "\n" + "\n".join(out))
+        f.write("\n".join(out))
 
 
 def state(rel):
     """('current'|'behind'|'unstamped', source path)."""
     src, _ = source_of(rel)
-    m = STAMP.match(read(rel).split("\n", 1)[0])
+    lines = read(rel).split("\n")
+    m = STAMP.match(lines[stamp_at(lines)]) if stamp_at(lines) < len(lines) else None
     if not m or m.group(1) != src:
         return "unstamped", src
     return ("current" if m.group(2) == blob_id(read(src).encode()) else "behind"), src

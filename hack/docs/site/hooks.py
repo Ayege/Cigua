@@ -17,6 +17,9 @@ nobody edits pages for the site:
   the same heading in the English page, so a link with an anchor works in
   every language. A translation made from an older English text gets a note
   that says so.
+- Images written as HTML (<img src>, <source srcset>): the path is relative
+  to the Markdown file, as GitHub reads it. MkDocs moves the page to its own
+  folder and rewrites only Markdown images, so the hook rewrites these.
 """
 import logging
 import os
@@ -193,3 +196,24 @@ def on_page_markdown(markdown, page, config, files):
         out.append(line if in_fence else
                    LINK.sub(rewrite, unescape_table_code(line)))
     return "\n".join(out)
+
+
+HTML_SRC = re.compile(r'(<(?:img|source)\b[^>]*?\b(?:src|srcset)=")([^"]+)(")')
+
+
+def on_page_content(html, page, config, files):
+    """Point HTML image paths at the file's place on the site."""
+    src_dir = os.path.dirname(page.file.src_uri)
+    out_dir = os.path.dirname(page.file.dest_uri)
+
+    def fix(m):
+        target = m.group(2)
+        if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("/"):
+            return m.group(0)
+        f = files.get_file_from_path(
+            os.path.normpath(os.path.join(src_dir, target)).replace(os.sep, "/"))
+        if f is None:
+            return m.group(0)
+        rel = os.path.relpath(f.dest_uri, out_dir or ".").replace(os.sep, "/")
+        return m.group(1) + rel + m.group(3)
+    return HTML_SRC.sub(fix, html)

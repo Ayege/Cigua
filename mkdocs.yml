@@ -54,6 +54,8 @@ plugins:
             Reference: Referencia
             Operate: Operación
             Generated references: Referencias generadas
+            Design: Diseño
+            Project: Proyecto
         - locale: fr
           name: Français
           build: true
@@ -72,6 +74,8 @@ plugins:
             Reference: Référence
             Operate: Exploitation
             Generated references: Références générées
+            Design: Conception
+            Project: Projet
         - locale: de
           name: Deutsch
           build: true
@@ -90,6 +94,8 @@ plugins:
             Reference: Referenz
             Operate: Betrieb
             Generated references: Generierte Referenzen
+            Design: Design
+            Project: Projekt
         - locale: ja
           name: 日本語
           build: true
@@ -108,6 +114,8 @@ plugins:
             Reference: リファレンス
             Operate: 運用
             Generated references: 生成されたリファレンス
+            Design: 設計
+            Project: プロジェクト
         - locale: zh
           name: 简体中文
           build: true
@@ -126,6 +134,8 @@ plugins:
             Reference: 参考
             Operate: 运维
             Generated references: 生成的参考文档
+            Design: 设计
+            Project: 项目
 
 hooks:
   - hack/docs/site/hooks.py
