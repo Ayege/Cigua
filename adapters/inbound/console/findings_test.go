@@ -63,7 +63,7 @@ func TestFindingsTableIsOneLinePerFinding(t *testing.T) {
 		`title="tool refund"><span class="leaf">refund</span></span>`, `title="route chat"><span class="leaf">chat</span></span>`,
 		`<span class="act block">Blocked</span>`, `<span class="sev critical">Critical</span>`,
 		`aria-current="page">Last 24 hours</a>`,
-		`href="/findings?group=none&amp;open=f-1&amp;q=since%3A24h"`,
+		`href="/findings?group=none&amp;open=f-1&amp;q=since%3A24h#at-f-1"`,
 	} {
 		if !strings.Contains(b, want) {
 			t.Errorf("missing %s", want)
@@ -81,7 +81,7 @@ func TestFindingsSidePanel(t *testing.T) {
 		`<dt>Category</dt><dd>Prompt injection`, `title="spiffe://x/ns/a/bot-1">bot-1</a>`,
 		`href="/findings/f-1">Open full record</a>`,
 		`cigua suppressions add --reason "why this is expected" --ttl 7d &#39;detection:CG-PI-001 agent:spiffe://x/ns/a/bot-1&#39;`,
-		`<a class="close" href="/findings?q=since%3A24h">`,
+		`<a class="close" href="/findings?q=since%3A24h#at-f-1">`,
 	} {
 		if !strings.Contains(b, want) {
 			t.Errorf("missing %s", want)
@@ -156,7 +156,7 @@ func TestFindingsAreGroupedByDetectionMostSevereFirst(t *testing.T) {
 		"Most severe first, grouped by detection",
 		`<span class="grp-t">Direct prompt injection</span><code class="id">CG-PI-001</code>`,
 		`<th scope="col">Where</th>`,
-		`href="/findings?open=f-1&amp;q=since%3A24h"`,
+		`href="/findings?open=f-1&amp;q=since%3A24h#at-f-1"`,
 	} {
 		if !strings.Contains(b, want) {
 			t.Errorf("missing %s", want)

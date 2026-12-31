@@ -36,7 +36,7 @@
 {{define "ranges"}}<div class="seg" role="group" aria-label="Time range">{{range .}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>{{end}}
 
 {{/* The "+ Filter" menu of a FilterBar. Each field takes several values and "is not". */}}
-{{define "fmenu"}}{{$f := .}}{{$q := .Query}}<details class="fmenu"><summary class="btn btn-sm"><span class="ico ico-plus" aria-hidden="true"></span>Filter</summary>
+{{define "fmenu"}}{{$f := .}}{{$q := .Query}}<details class="fmenu" name="menu"><summary class="btn btn-sm"><span class="ico ico-plus" aria-hidden="true"></span>Filter</summary>
 <div class="pop">{{range $f.Selects}}{{$s := .}}{{$vals := filterVals $q .Key}}
 <details class="ffield"{{if $vals}} open{{end}}><summary>{{.Label}}{{if $vals}}<span class="on">{{len $vals}} selected</span>{{end}}</summary>
 <form method="get" aria-label="Filter by {{.Label}}">
@@ -79,7 +79,7 @@
       <input id="f-q" type="search" name="q" value="{{$b.Query}}" placeholder="{{$b.Placeholder}}" autocomplete="off" spellcheck="false" aria-describedby="q-help">
       <button type="submit" class="btn">Search</button>
     </form>
-    {{with $b.Menu}}<details class="fmenu"><summary class="btn btn-sm"><span class="ico ico-plus" aria-hidden="true"></span>Filter</summary>
+    {{with $b.Menu}}<details class="fmenu" name="menu"><summary class="btn btn-sm"><span class="ico ico-plus" aria-hidden="true"></span>Filter</summary>
       <div class="pop">{{range .}}<details class="ffield"><summary>{{.Label}}<span class="on">{{len .Values}}</span></summary>
         <ul class="choices">{{range .Values}}<li{{if .Active}} class="on"{{end}}>
           <a class="inc" href="{{.Include}}"{{with .Title}} title="{{.}}"{{end}}><span class="trunc">{{.Label}}</span><span class="n">{{.Count}}</span></a>
@@ -87,7 +87,7 @@
         </li>{{end}}</ul>
       </details>{{end}}</div>
     </details>{{end}}
-    <details class="fmenu"><summary class="btn btn-sm">Saved views</summary>
+    <details class="fmenu" name="menu"><summary class="btn btn-sm">Saved views</summary>
       <div class="pop">
         {{with $b.Saved}}<ul class="choices">{{range .}}<li{{if .Current}} class="on"{{end}}><a class="inc" href="{{.Href}}"><span class="trunc">{{.Label}}</span></a></li>{{end}}</ul>{{end}}
         {{with $b.SaveYAML}}<details class="ffield"><summary>Save this view</summary>
@@ -96,7 +96,7 @@
       </div>
     </details>
     <div class="seg" role="group" aria-label="Time range">{{range $b.Ranges}}<a href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
-    <details class="fmenu"><summary class="btn btn-sm{{if $b.Custom}} is-on{{end}}">{{if $b.Custom}}{{$b.From}} to {{or $b.To "now"}}{{else}}Custom range{{end}}</summary>
+    <details class="fmenu" name="menu"><summary class="btn btn-sm{{if $b.Custom}} is-on{{end}}">{{if $b.Custom}}{{$b.From}} to {{or $b.To "now"}}{{else}}Custom range{{end}}</summary>
       <form class="pop right custom-range" method="get" aria-label="Custom time range">
         <input type="hidden" name="q" value="{{$b.Query}}">{{range $b.Keep}}<input type="hidden" name="{{index . 0}}" value="{{index . 1}}">{{end}}
         <label>From <input type="date" name="from" value="{{$b.From}}" required></label>

@@ -299,6 +299,28 @@ func TestLocalTokenFlowAndPages(t *testing.T) {
 	if w := do(h, "GET", "/static/console.css", nil, nil); w.Code != 200 {
 		t.Fatalf("static: %d", w.Code)
 	}
+	// A page asks for the files at their versioned address, which the browser
+	// keeps; every other answer is not stored.
+	page := do(h, "GET", "/approvals", nil, cookie)
+	if want := `href="/static/` + staticVersion + `/console.css"`; !strings.Contains(page.Body.String(), want) {
+		t.Errorf("the page lacks %s", want)
+	}
+	for path, want := range map[string]struct {
+		code  int
+		cache string
+	}{
+		"/static/" + staticVersion + "/console.css":      {200, "public, max-age=31536000, immutable"},
+		"/static/" + staticVersion + "/icons/search.svg": {200, "public, max-age=31536000, immutable"},
+		"/static/" + staticVersion + "/none.css":         {404, ""},
+		"/static/" + staticVersion + "/icons/":           {200, "no-store"},
+		"/static/console.css":                            {200, "no-store"},
+		"/approvals":                                     {200, "no-store"},
+	} {
+		w := do(h, "GET", path, nil, cookie)
+		if got := w.Header().Get("Cache-Control"); w.Code != want.code || got != want.cache {
+			t.Errorf("%s: %d %q, want %d %q", path, w.Code, got, want.code, want.cache)
+		}
+	}
 	// The one embedded font (ADR-0092): the policy allows fonts from the
 	// console only, and the file is served with its type because responses
 	// carry nosniff.

@@ -25,7 +25,7 @@
   <div class="table-tools">
     <span class="muted small">{{if $a.Days}}Newest first, times in UTC{{end}}</span>
     <div class="tools">
-      {{with $a.Exports}}<details class="fmenu"><summary class="btn btn-sm btn-quiet">Download</summary>
+      {{with $a.Exports}}<details class="fmenu" name="menu"><summary class="btn btn-sm btn-quiet">Download</summary>
         <div class="pop right"><ul class="choices">{{range .}}<li><a class="inc" href="{{.Href}}" download><span>{{.Label}}</span></a></li>{{end}}</ul>
         <p class="small muted pop-note">Every matching event, up to 10,000.</p></div></details>{{end}}
     </div>
@@ -66,7 +66,7 @@
 
 {{/* One timeline line: an event, or a folded run of like events. */}}
 {{define "ev-group"}}{{if eq .N 1}}{{template "ev" .Lead}}{{else}}<li class="ev ev-fold{{if eq .Worst "block"}} is-bad{{end}}">
-  <details><summary class="ev-row">
+  <details{{if .Open}} open{{end}}><summary class="ev-row">
     <span class="ev-ico {{.Lead.Icon}}" aria-hidden="true"></span>
     <span class="ev-time"><time datetime="{{iso .Lead.Time}}" title="{{stamp .First}} to {{stamp .Lead.Time}}">{{.First.UTC.Format "15:04"}}–{{.Lead.Time.UTC.Format "15:04"}}</time></span>
     <span class="ev-what trunc">{{template "says" .Says}}</span>
@@ -75,7 +75,7 @@
   <ol class="events nested">{{range .Events}}{{template "ev" .}}{{end}}</ol></details>
 </li>{{end}}{{end}}
 
-{{define "ev"}}<li class="ev{{if eq .Action "block"}} is-bad{{end}}{{if .Current}} is-open{{end}}"{{if .Current}} aria-current="true"{{end}}>
+{{define "ev"}}<li{{with .UID}} id="at-{{.}}"{{end}} class="ev{{if eq .Action "block"}} is-bad{{end}}{{if .Current}} is-open{{end}}"{{if .Current}} aria-current="true"{{end}}>
   {{if .Item}}<details><summary class="ev-row">{{template "ev-row" .}}</summary>{{template "ev-item" .Item}}</details>
   {{else}}<div class="ev-row">{{template "ev-row" .}}</div>{{end}}
 </li>{{end}}

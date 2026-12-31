@@ -81,6 +81,24 @@ var templateFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
+// staticVersion is a digest of the embedded files, part of their address.
+var staticVersion = func() string {
+	h := sha256.New()
+	err := fs.WalkDir(staticFS, "static", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := staticFS.ReadFile(name)
+		fmt.Fprintf(h, "%s %d\n", name, len(b))
+		h.Write(b)
+		return err
+	})
+	if err != nil {
+		panic(err) // the files are compiled in
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}()
+
 const (
 	cookieName = "cigua_console"
 	flashName  = "cigua_flash"
@@ -238,6 +256,7 @@ func New(s *Server) (*Server, error) {
 		"words":        kindLabel,
 		"eventLabel":   eventLabel,
 		"controlLabel": controlLabel,
+		"static":       func(file string) string { return "/static/" + staticVersion + "/" + file },
 		"classLabel":   classLabel,
 		"optionLabel":  optionLabel,
 		"on":           func(active, name string) bool { return active == name || navParent[active] == name },
@@ -328,7 +347,18 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(staticFS, "static")
 	files := http.StripPrefix("/static/", http.FileServerFS(static))
+	versioned := http.StripPrefix("/static/"+staticVersion+"/", http.FileServerFS(static))
 	mux.HandleFunc("GET /static/", func(w http.ResponseWriter, r *http.Request) {
+		files := files
+		if name, ok := strings.CutPrefix(r.URL.Path, "/static/"+staticVersion+"/"); ok {
+			files = versioned
+			// The address changes with the files, so the browser may keep them:
+			// asked for again on every page, an icon can arrive after the page
+			// has moved in. An error is not kept.
+			if st, err := fs.Stat(static, name); err == nil && !st.IsDir() {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			}
+		}
 		// Go's built-in table has no type for the console's one font
 		// (ADR-0092), and responses carry nosniff.
 		if strings.HasSuffix(r.URL.Path, ".woff2") {

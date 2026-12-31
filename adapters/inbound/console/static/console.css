@@ -255,6 +255,7 @@ details.tech pre{margin:8px 0 0}
 .chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 0}
 .chip{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 6px 0 12px;border-radius:999px;border:1px solid var(--line-strong);background:var(--surface-2);font-size:14px;color:var(--text);text-decoration:none}
 .chip:hover{border-color:var(--text-2);text-decoration:none}
+.chip{max-width:100%}.chip>span:first-child{min-width:0;overflow-wrap:anywhere}.chip .x{flex:none}
 .chip b{font-weight:600}
 .chip .x{width:16px;height:16px;border-radius:50%;background:currentColor;opacity:.7;-webkit-mask:url(icons/close.svg) center/12px no-repeat;mask:url(icons/close.svg) center/12px no-repeat}
 .chips .clear{font-size:14px}
@@ -648,8 +649,10 @@ details.card>summary h2>.muted.small{display:inline;margin-left:6px}
 /* ---------- motion ---------- */
 /* No script. Between pages the frame (sidebar, top bar) stays still, the mark of
    the current page and the line under the current tab slide to their new place,
-   and only the content changes: the old page fades out, the new one rises in. A
-   browser without cross-document view transitions loads the page as before. */
+   and the content blends from the old page into the new one. The two fades have
+   the same length and curve, so they add up to a full picture at every moment:
+   what both pages show does not dim, blink or move. A browser without
+   cross-document view transitions loads the page as before. */
 @view-transition{navigation:auto}
 @media (min-width:901px){
   .side{view-transition-name:side}
@@ -658,25 +661,34 @@ details.card>summary h2>.muted.small{display:inline;margin-left:6px}
 .drawer{view-transition-name:drawer}
 /* a click during the change reaches the new page */
 ::view-transition{background:var(--bg);pointer-events:none}
-::view-transition-old(root){animation:vt-out .1s ease-in both}
-::view-transition-new(root){animation:vt-in .24s cubic-bezier(.2,0,0,1) .04s both}
-::view-transition-group(nav-on),::view-transition-group(tab-line){animation-duration:.26s;animation-timing-function:cubic-bezier(.2,0,0,1)}
-::view-transition-new(drawer):only-child{animation:vt-drawer .26s cubic-bezier(.2,0,0,1) both}
-::view-transition-old(drawer):only-child{animation:vt-out .12s ease-in both}
-@keyframes vt-out{to{opacity:0}}
-@keyframes vt-in{from{opacity:0;transform:translateY(8px)}}
+::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.2s;animation-timing-function:cubic-bezier(.2,0,0,1)}
+::view-transition-new(drawer):only-child{animation:vt-drawer .2s cubic-bezier(.2,0,0,1) both}
+::view-transition-old(drawer):only-child{animation:vt-drawer .2s cubic-bezier(.2,0,0,1) reverse both}
 @keyframes vt-drawer{from{opacity:0;transform:translateX(32px)}}
-/* within a page: links and controls answer the pointer, sections and menus open smoothly */
+/* within a page: links and controls answer the pointer, a link to a part of the
+   page scrolls to it, and every section and menu opens and closes smoothly */
+:root{scroll-padding-top:72px}
+:root:focus-within{scroll-behavior:smooth} /* the clicked link has the focus; a page that loads at a fragment has none and starts there */
+/* a row whose record is opened or closed: low in the window, so that a list that shows it already does not move */
+[id^="at-"]{scroll-margin-top:calc(70vh - 72px)}
 a,summary,.btn,button,.chip,.ni,tbody td,.ev-row{transition:color .12s,background-color .12s,border-color .12s,text-decoration-color .12s,opacity .12s,transform .12s}
 @supports (interpolate-size:allow-keywords){
   :root{interpolate-size:allow-keywords}
-  :is(.nav-more,details.card,.tech,.act-on,.qhelp,.numbers,.more,.ffield)::details-content{height:0;overflow:clip;transition:height .2s cubic-bezier(.2,0,0,1),content-visibility .2s allow-discrete}
-  :is(.nav-more,details.card,.tech,.act-on,.qhelp,.numbers,.more,.ffield)[open]::details-content{height:auto}
+  details:not(.fmenu,.navd)::details-content{height:0;overflow:visible clip;transition:height .2s cubic-bezier(.2,0,0,1),content-visibility .2s allow-discrete}
+  details:not(.fmenu,.navd)[open]::details-content{height:auto}
+  /* a section the browser opens to show the target of a link has its full height at once, or the page cannot scroll to it */
+  details:has(:target)::details-content{transition:none}
+  @media (max-width:900px){
+    .navd::details-content{height:0;overflow:visible clip;transition:height .2s cubic-bezier(.2,0,0,1),content-visibility .2s allow-discrete}
+    .navd[open]::details-content{height:auto}
+  }
 }
-.pop{animation:pop-in .14s ease-out}
-@keyframes pop-in{from{opacity:0;transform:translateY(-4px)}}
+.fmenu::details-content{transition:content-visibility .16s allow-discrete}
+.fmenu>.pop{opacity:0;transform:translateY(-4px);transition:opacity .16s ease-out,transform .16s ease-out}
+.fmenu[open]>.pop{opacity:1;transform:none}
+@starting-style{.fmenu[open]>.pop{opacity:0;transform:translateY(-4px)}}
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after,*::details-content{transition:none!important;animation:none!important}
+  *,*::before,*::after,*::details-content{transition:none!important;animation:none!important;scroll-behavior:auto!important}
   @view-transition{navigation:none}
 }
 @media print{

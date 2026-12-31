@@ -12,7 +12,7 @@
   <div class="table-tools">
     <span class="muted small">{{if $p.Rows}}Most severe first{{if $p.ByDetection}}, grouped by detection{{end}}{{end}}</span>
     <div class="tools">
-      <details class="fmenu"><summary class="btn btn-sm btn-quiet">Display</summary>
+      <details class="fmenu" name="menu"><summary class="btn btn-sm btn-quiet">Display</summary>
         <form class="pop right display" method="get" aria-label="Display options">
           <input type="hidden" name="q" value="{{$p.Query}}">{{with $p.View}}<input type="hidden" name="view" value="{{.}}">{{end}}<input type="hidden" name="display" value="1">
           <label for="d-group">Group by</label>
@@ -28,10 +28,10 @@
           <button type="submit" class="btn btn-sm">Apply</button>
         </form>
       </details>
-      {{with $p.Suppress}}<details class="fmenu"><summary class="btn btn-sm btn-quiet">Suppress</summary>
+      {{with $p.Suppress}}<details class="fmenu" name="menu"><summary class="btn btn-sm btn-quiet">Suppress</summary>
         <div class="pop right pop-body"><p class="small">Hide alerts for findings like these for a week. Blocked requests still count, and the change is audited. Run this with an approver key:</p>
         <pre class="cmd small">{{.}}</pre></div></details>{{end}}
-      {{with $p.Exports}}<details class="fmenu"><summary class="btn btn-sm btn-quiet">Download</summary>
+      {{with $p.Exports}}<details class="fmenu" name="menu"><summary class="btn btn-sm btn-quiet">Download</summary>
         <div class="pop right"><ul class="choices">{{range .}}<li><a class="inc" href="{{.Href}}" download><span>{{.Label}}</span></a></li>{{end}}</ul>
         <p class="small muted pop-note">Every matching finding, up to 10,000.</p></div></details>{{end}}
     </div>
@@ -43,7 +43,7 @@
     {{range $p.Groups}}<tbody>
     {{if and .Label $p.ByDetection}}<tr class="group-row"><th scope="rowgroup" colspan="{{$p.ColCount}}"><span class="grp-h">{{template "sev" .Severity}}<span class="grp-t">{{.Label}}</span>{{with .ID}}<code class="id">{{.}}</code>{{end}}<span class="muted">{{len .Rows}}</span></span></th></tr>
     {{else if .Label}}<tr class="group-row"><th scope="rowgroup" colspan="{{$p.ColCount}}">{{.Label}} <span class="muted">{{len .Rows}}</span></th></tr>{{end}}
-    {{range .Rows}}<tr{{if .Current}} class="is-open" aria-current="true"{{end}}>
+    {{range .Rows}}<tr{{with .UID}} id="at-{{.}}"{{end}}{{if .Current}} class="is-open" aria-current="true"{{end}}>
       <td>{{template "sev" .Severity}}</td>
       {{if $p.ByDetection}}<td>{{if .Open}}<a class="row-link path" href="{{.Open}}" title="{{.AssetFull}}">{{template "path" .Asset}}<span class="sr">: {{.Title}}</span></a>{{else}}<span class="path" title="{{.AssetFull}}">{{template "path" .Asset}}</span>{{end}}</td>
       {{else}}<td><div class="cell-title">{{if .Open}}<a class="row-link trunc" href="{{.Open}}" title="{{.Title}}">{{.Title}}</a>{{else}}<span class="trunc" title="{{.Title}}">{{.Title}}</span>{{end}}{{with .Detection}}<code class="id">{{.}}</code>{{end}}</div></td>

@@ -241,7 +241,7 @@ func (s *Server) buildFindings(r *http.Request, sv SearchView) FindingsPage {
 		return sevRank[sevKey(p.Rows[i].Severity)] > sevRank[sevKey(p.Rows[j].Severity)]
 	})
 	p.Groups = groupFindings(p.Rows, p.Group)
-	p.Closed = "/findings" + qset(q, "open", "")
+	p.Closed = "/findings" + qset(q, "open", "") + rowAnchor(q.Get("open"))
 	if m := stripTime(sv.Query); m != "" {
 		p.Suppress = "cigua suppressions add --reason \"why these are expected\" --ttl 7d " + shellArg(m, "QUERY")
 	}
@@ -332,7 +332,7 @@ func (s *Server) findingRows(sv SearchView, q, base url.Values, now time.Time) [
 			}
 		}
 		if f.UID != "" {
-			f.Open = "/findings" + qset(withQuery(base, q), "open", f.UID)
+			f.Open = "/findings" + qset(withQuery(base, q), "open", f.UID) + rowAnchor(f.UID)
 			f.Current = f.UID == open
 		}
 		rows = append(rows, f)
