@@ -99,6 +99,8 @@ generator and not the skill.
 Scored once on 2026-12-30: macro F1 0.797 (0.754 to 0.839) with the frozen rules (`e5b6ca16`) and 0.710
 with the scanner that amendment 1 meant (`9cf11b19`), rules alone
 ([report](../../../bench/reports/2026-12-30-skilltrustbench-sealed.md)). The cases are seen data now.
+The opt-in judge was run once on them afterwards, under its own
+[protocol](../skill-judge/PROTOCOL.md); its metrics are not yet computed.
 
 ## Results on the development cases
 

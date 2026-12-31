@@ -13,7 +13,7 @@ sent to the board, and this report names no rank: only the board can give one.
 |---|---|---|
 | (a) | Rules, the headline | `e5b6ca16`, the frozen commit of `main` |
 | (a0) | Rules as preregistered | `9cf11b19`, which amendment 1 of the protocol meant for these cases |
-| (b) | Rules with the opt-in LLM judge | not in this report yet; see [below](#column-b-the-opt-in-judge) |
+| (b) | Rules with the opt-in LLM judge | run once, afterwards; see [below](#column-b-the-opt-in-judge) |
 
 Column (a) as the headline is a departure from amendment 1, declared before
 the freeze: the rules changed after it, on development data, and `e5b6ca16`
@@ -90,12 +90,97 @@ v1.1, in which 31 labels went from suspicious to malicious and the content of
 
 ## Column (b), the opt-in judge
 
-Not run when this report was written. The session that owns the judge runs it
-once, on the set staged for this run and with the same program, under
-[its protocol](../../hack/eval/skill-judge/PROTOCOL.md) and the `FROZEN.md`
-committed before the archive was opened (`62ef36fb`), and adds its result here. The judge is not the default scan: it is
-opt-in, sends skill text to the Anthropic API and costs money. Its numbers
-will stand beside the ones above and are never blended with them.
+The session that owns the judge ran it one time on the set staged for this run,
+with the program of column (a), under
+[its protocol](../../hack/eval/skill-judge/PROTOCOL.md) and the
+[`FROZEN.md`](../../hack/eval/skill-judge/FROZEN.md) committed before the
+archive was opened (`62ef36fb`). The judge is opt-in (`--judge claude`) and is
+not the default scan: it sends skill text to the Anthropic API and costs money.
+It only adds findings, so it can raise a case's class and never lower it. Its
+numbers stand beside column (a) and are never blended with it.
+
+**The judge was not tuned again on the new rules**, and was in fact never tuned:
+its prompt and settings are those of commit `a8368077`, and the model
+(`claude-haiku-5-5`) and the effort (`medium`) are the built-in defaults, which
+no comparison on development cases picked
+([Amendment 6](../../hack/eval/skill-judge/PROTOCOL.md#amendment-6-2026-12-30-the-judge-of-the-sealed-run-was-not-tuned-again-on-the-new-rules)).
+
+| | (a) Rules | (b) Rules and judge |
+|---|---|---|
+| **Macro F1** (bootstrap 95%) | **0.797** (0.754 to 0.839) | not yet computed |
+| Accuracy (Wilson 95%) | 85.8% (82.6 to 88.4) | not yet computed |
+| F1 normal, suspicious, malicious | 0.860, 0.626, 0.905 | not yet computed |
+| Precision normal, suspicious, malicious | 0.802, 0.719, 0.919 | not yet computed |
+| Recall normal, suspicious, malicious | 92.8%, 55.4%, 89.2% | not yet computed |
+| Cases without an answer | 0 | 0 |
+| Macro F1 of the cases judged in full alone, 318 | not computed for this column | not yet computed |
+
+The metrics of (b) are computed by the session that scored (a), from the
+predictions of (b); the session that ran the judge read no label.
+
+**What the judge changed**, counted from the two prediction files, without a
+label. 95 of the 556 cases have another class with the judge:
+
+| Rules alone | With the judge | Cases |
+|---|---|---|
+| normal | suspicious | 40 |
+| normal | malicious | 28 |
+| suspicious | malicious | 27 |
+
+| Predicted class | Rules alone | With the judge |
+|---|---|---|
+| normal | 192 | 124 |
+| suspicious | 57 | 70 |
+| malicious | 307 | 362 |
+
+**How far the judge got.** 508 requests, each answered; none was declined,
+failed, cut off, repeated or stopped by the cap.
+
+| Cases | Count |
+|---|---|
+| Judged in full | 318 |
+| Judged in part (files left out, secret-like values redacted, or both) | 185 |
+| Not sent: a rule already has a critical finding | 51 |
+| Not sent: `SKILL.md` held back or not read | 2 |
+
+A case not sent keeps the rules' class: the 51 are malicious by the rules, and
+of the 2 one is malicious and one normal. The 556 cases hold 561 skills; by
+skill, 36 had files left out and 156 had values redacted (445 values), some
+both.
+
+**Cost.** 0.782 USD by the ledger, at the list prices of `claude-haiku-5-5` read
+on 2026-12-22 (price table `8b9ca2148565`): 6,527,248 input tokens, 9,012
+written to the cache, 1,135,512 read from it and 234,199 of output.
+
+**How it was run.** From 23:57:03 on 2026-12-30 to 00:05:24 UTC, on the same
+worker, on a copy of the staged cases that compared identical to it. The scan
+ran in a container with no network and the cases mounted read-only; its one way
+out was a unix socket, carried by an SSH tunnel to a proxy on the maintainer's
+machine ([`judge_proxy.py`](../../hack/eval/wildskills/judge_proxy.py)), which
+adds the credential and logs no body. So the text of the sealed skills, with
+secret-like values redacted, passed through that process to the Anthropic API,
+and was written to no file there. No credential was on the worker. The settings
+and the programs' hashes were compared with `FROZEN.md` before the first
+request, after each case and after the run. The rules' findings inside the
+judge's run give the same class as column (a) on all 556. Predictions of (b)
+have SHA-256
+`156fc8da5403400eefaea38d651ce18704253cda16d3801670cc4dfee21c3927`; like the
+others they are not published.
+
+**Limits of column (b)**, beside those below:
+
+- **Contamination cannot be ruled out.** The model may have seen these public
+  skills, or the benchmark, in training. A good figure would not show that the
+  judge finds what it has not seen.
+- **The judge had been sent development cases before**: an earlier run on
+  planted attacks reached 92 whole packages and 451 `SKILL.md` files of them
+  through another benchmark. Nothing was changed from its answers, and no sealed
+  case was among them. The families are shared with the sealed cases.
+- **No judge numbers on the development cases, and no run-to-run agreement.**
+  All the development cases were not judged, and no sample was judged three
+  times. A model's answer varies from run to run, and this is one run.
+- The judge reads text only: binary files are named and never read, and a value
+  that looks like a secret is redacted before the model reads it.
 
 ## How it was run
 

@@ -5,6 +5,10 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (SkillTrustBench: the judge run once on the sealed cases, 2026-12-30)
+
+- The frozen opt-in judge (`--judge claude`) was run one time on the 556 sealed cases, after the rules were scored: 508 requests, none declined, 318 cases judged in full, 185 in part and 53 not sent, 0.782 USD. It raises the class of 95 cases (normal to suspicious 40, normal to malicious 28, suspicious to malicious 27). The judge was not tuned again on the new rules. **Its metrics are not yet computed**; the session that scored the rules computes them from the predictions ([report](bench/reports/2026-12-30-skilltrustbench-sealed.md#column-b-the-opt-in-judge)).
+
 ### Added (wild skill set 2: the judge's column on the half to test, scored, 2026-12-30)
 
 - **With the opt-in judge (`--judge claude`) the frozen head fails 20 of the 64 VirusTotal-positive skills (31.2%), against 10 with rules alone and 6 for Cisco's skill-scanner (p = 0.0001), and the same 12 of 500 safe skills (2.4%).** One run, 0.327 USD; the pass rule is met by this column too. Cisco's scanner was run without its model analyzer, the texts have no line breaks, and 44 of the 64 still pass. "Malicious or suspicious", which is not the gate: 52 of 64 and 76 of 500 safe ([report](bench/reports/2026-12-30-wild-skills-set-2-test-half.md#the-model-judges-column)).
