@@ -309,30 +309,38 @@ type linearSizes struct {
 	enough                time.Duration
 }
 
-// linearIn fails the test when twice the text takes more than about three times as long. Twice the text takes twice
-// as long in a rule that reads it once, and four times as long in one that looks again at the whole line, statement
-// or pipeline for each part of it.
+// linearIn fails the test when twice the text takes more than about three times as long, twice in a row. Twice the
+// text takes twice as long in a rule that reads it once, and four times as long in one that looks again at the whole
+// line, statement or pipeline for each part of it.
 func linearIn(t *testing.T, sizes linearSizes, timeOf func(size int) time.Duration) {
 	t.Helper()
 	prev := timeOf(sizes.first)
-	for size := 2 * sizes.first; size <= sizes.largest; size *= 2 {
+	over := 0
+	// One doubling past the largest size is there only to confirm a pair that looked more than linear at the end.
+	for size := 2 * sizes.first; size <= sizes.largest || (over == 1 && size <= 2*sizes.largest); size *= 2 {
 		cur := timeOf(size)
 		t.Logf("%d bytes: %v", size, cur)
 		// A pair is judged only when the shorter run is itself long enough to measure: under
 		// about ten milliseconds a run is start-up cost and the machine's other work, and twice
 		// the text can then take well over twice as long in a rule that is linear. A busy
 		// machine only ever adds time to a run, so a pair that looks more than linear is timed
-		// again, a few times, and the shortest time of each is kept before the rule is blamed.
-		// A rule that is more than linear is slow by the same factor in its shortest runs and
-		// at every larger size too, and still fails.
+		// again, a few times, and the shortest time of each is kept.
 		judged := prev > 10*time.Millisecond
 		for again := 0; again < 8 && judged && float64(cur) > 3.3*float64(prev); again++ {
 			prev, cur = min(prev, timeOf(size/2)), min(cur, timeOf(size))
 		}
+		// A machine that is busy for a second or two slows every one of those repeats, and one
+		// pair of a linear rule then still looks more than linear. So the rule is blamed only
+		// when the next doubling says the same: a rule that is more than linear is slow by the
+		// same factor at every larger size, and other work on the machine is not.
 		if judged && float64(cur) > 3.3*float64(prev) {
-			t.Fatalf("%d bytes take %v and the half of them %v: more than linear", size, cur, prev)
+			if over++; over == 2 {
+				t.Fatalf("%d bytes take %v and the half of them %v, after a doubling that said the same: more than linear", size, cur, prev)
+			}
+		} else {
+			over = 0
 		}
-		if judged && size >= sizes.floor && cur > sizes.enough {
+		if over == 0 && judged && size >= sizes.floor && cur > sizes.enough {
 			return
 		}
 		prev = cur

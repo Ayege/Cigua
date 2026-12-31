@@ -12,7 +12,22 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 - Commands and output are never translated: `make docs-site` fails when a current translation differs from its source in headings, code blocks or links.
 - **Limit:** the translations were written by a language model and checked by script, not by native speakers.
 - **User guides 11, 12, 13 and 21 have a picture** of their main step (a changed model failing verification, a findings search, a blocked PDF, the flow-control demo), recorded from the guide's own commands with the tapes in `hack/docs/guides/tapes/`. Every user guide now has at least one.
-- **The README shows the previews in pictures**: the console overview, findings, a held tool call, tool calls and an agent policy, supply chain, compliance evidence, alerts and coverage, each with one sentence on what it does, and a diagram of the one engine behind the CLI, the CI gate, admission and the guard.
+- **The README shows the previews in pictures**: the console overview, findings, tool calls and an agent policy, supply chain, compliance evidence, alerts and coverage, each with one sentence on what it does, and a diagram of the one engine behind the CLI, the CI gate, admission and the guard.
+### Changed (docs: the README and the docs home are easier to read, 2026-12-30)
+
+- **README.** It opens with three commands that install the release and scan a project, where it
+  opened with a build from source. The results are three short tables, one each for model
+  files, MCP servers and skills, with four notes on what to know before quoting a number; the
+  counts, the second wild set and the judge's own figures are in the
+  [detailed results](docs/scanner-results.md). The differences from other scanners are a short
+  table. Flow control and the runtime guard's figures moved from the scanner's section to the
+  previews. The model file formats, the example findings, the install notes, how the tests were
+  run and how flow control was measured are folded and open on a click. The documentation index
+  is short lists. No figure changed.
+- The README's status section said the project was not yet released; it says v0.1.0 is the
+  first release. Its sentence on an order at the head of a long message now gives the figure of
+  ml-detectors 0.8.0 (57 of 65 real messages, 23 before).
+- **Docs home.** The first commands install with Homebrew and point to the install page.
 
 ### Changed (an order at the head of a long prompt is found, ml-detectors 0.8.0, 2026-12-30)
 
@@ -63,6 +78,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   timings already; they now also judge a pair only when the shorter run takes over 10 ms, and
   stop early only after a judged pair, so a rule that is more than linear still fails at the
   larger sizes.
+- A second linear-time test failed the same way on the same job after that, on a pair of 11 ms
+  and 38 ms that stayed apart through nine repeats, in a rule that measures as exactly linear
+  alone (twice the text takes 1.6 to 2.0 times as long from 4 KB to 1 MB). A machine that is
+  busy for a second slows every repeat. A rule is now blamed only when two doublings in a row
+  take more than about three times as long; a rule that is more than linear does so at every
+  larger size.
 
 ## [0.1.0] - 2026-12-30
 

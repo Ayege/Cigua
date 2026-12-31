@@ -82,14 +82,14 @@ skills to the Anthropic API
 
 ## Scan your own project
 
-You need Go 1.21 or later, `git` and `make`. Scanning model files also needs
-Python 3.10 or later as `python3`.
-
 ```sh
-git clone https://github.com/Ayege/Cigua && cd Cigua
-make build
-./bin/cigua scan /path/to/your/project
+brew install Ayege/tap/cigua     # macOS or Linux
+cd /path/to/your/project
+cigua scan .
 ```
+
+No Homebrew? The [install page](install.md) has the signed installer, Docker,
+`go install` and a build from source.
 
 A finding names its rule, the file and the line:
 
@@ -99,9 +99,11 @@ critical  CG-SC-001  model.pkl     pickle imports os.system: arbitrary code exec
 ```
 
 The exit code is `0` when the gate passes, `1` when it fails and `2` when
-Cigua could not run. No findings? Run
-`./bin/cigua scan examples/vulnerable-agent-repo` to see what a bad day looks
-like.
+Cigua could not run.
+
+No findings? Clone the repository and scan
+[`examples/vulnerable-agent-repo`](https://github.com/Ayege/Cigua/tree/main/examples/vulnerable-agent-repo)
+to see what a bad day looks like.
 
 Next: [the 20-minute tutorial](guides/01-getting-started.md), then
 [gate pull requests in CI](guides/02-scan-in-ci.md).
