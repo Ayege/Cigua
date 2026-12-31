@@ -5,17 +5,17 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
-## [0.1.0-rc.1] - 2026-12-30
+## [0.1.0] - 2026-12-30
 
-The first release candidate. **v0.1 is the scanner and the CI gate**: `cigua scan` and
-`cigua ci` read agent skills, agent and MCP configuration, model files and secrets offline,
-with no model and no network, and fail a build on what they find. The runtime guard, flow
-control, the console and everything else in the repository are previews and are not part of
-what this release promises.
+The first release. **v0.1 is the scanner and the CI gate**: `cigua scan` and `cigua ci` read
+agent skills, agent and MCP configuration, model files and secrets offline, with no model and
+no network, and fail a build on what they find. The runtime guard, flow control, the console
+and everything else in the repository are previews and are not part of what this release
+promises.
 
-A release candidate publishes signed archives and container images and nothing to PyPI. The
-versions in `actions/` and the chart's `appVersion` name `0.1.0-rc.1`, as the release check
-requires.
+It was published first as the release candidate `v0.1.0-rc.1`, on the same day and with the
+same scanner, to check the signing and publishing path; the two differ only in the version
+written in `actions/`, the chart and the documents.
 
 What was measured for it, each scored once on data the rules were not written from, with the
 limits beside the figures ([README](README.md#results), [every row](docs/scanner-results.md)):

@@ -8,7 +8,7 @@ same check in a pre-commit hook and in GitHub Actions.
 The same profile file works on your laptop, in CI and in the cluster, so a
 change that passes locally passes in CI for the same reasons.
 
-> **Status:** part of v0.1, the scanner and the CI gate. v0.1 is not tagged yet.
+> **Status:** part of v0.1, the scanner and the CI gate, released as v0.1.0.
 >
 > **Time:** 20 minutes
 >

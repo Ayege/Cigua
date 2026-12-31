@@ -9,7 +9,7 @@ clean.
 Everything runs on your machine. You don't need Docker, Kubernetes or an
 LLM API key. The scans in this guide make no network call.
 
-> **Status:** part of v0.1, the scanner and the CI gate. v0.1 is not tagged yet.
+> **Status:** part of v0.1, the scanner and the CI gate, released as v0.1.0.
 >
 > **Time:** 20 minutes
 >
@@ -24,9 +24,8 @@ LLM API key. The scans in this guide make no network call.
 
 ## 1. Install Cigua
 
-v0.1.0 is not tagged yet, so today the one way to install Cigua is to build it
-from a clone. This guide scans the example repositories of the clone, so you
-need it in any case. From the repository root:
+This guide scans the example repositories of a clone, so it builds Cigua from
+that clone. The v0.1.0 release installs without one (the list below). From the repository root:
 
 ```sh
 make build
@@ -47,9 +46,9 @@ cigua 0.0.0-dev (commit 0123456789abcdef0123456789abcdef01234567)
 toolchain fetches the pinned Go version if yours is older.
 
 <details markdown="1">
-<summary>Other ways to install, once v0.1.0 is published (none works today)</summary>
+<summary>Install the v0.1.0 release</summary>
 
-Each will give the same `cigua` with both reference scanners. If you install
+Each gives the same `cigua` with both reference scanners. If you install
 one of these ways, use `cigua` where this guide says `./bin/cigua`.
 
 | Install | Command | Needs |

@@ -4,10 +4,10 @@ Cigua is a set of Go binaries. Most people need only `cigua`, the command-line
 tool. It scans repositories, gates CI, runs a local guard and opens the
 console.
 
-> **Note:** Cigua is pre-1.0 and has no tagged release yet. Until v0.1.0,
-> build [from source](#from-source) or use [`go install`](#with-go-install)
-> on the main branch. The signed installer, the container image and the
-> Homebrew formula come [with the release](#once-v010-is-published).
+> **Note:** Cigua is pre-1.0, and v0.1.0 is its first release. Install it with
+> the signed installer or the container image ([the release](#the-v010-release)),
+> build [from source](#from-source), or use [`go install`](#with-go-install).
+> The Homebrew tap does not exist yet.
 
 ## From source
 
@@ -47,17 +47,17 @@ If you only need the CLI and don't want a clone:
 go install github.com/ayege/cigua/cmd/cigua@main
 ```
 
-Go puts the binary in `$(go env GOPATH)/bin`. Use `@latest` instead of
-`@main` once a release is tagged. The binary runs both reference scanners
+Go puts the binary in `$(go env GOPATH)/bin`. Use `@v0.1.0` for the
+release and `@main` for the newest commit. The binary runs both reference scanners
 itself ([ADR-0078](adr/0078-install-without-an-archive.md)); model files
 still need `python3`.
 
 > **Note:** the scan examples and the guides use files from the repository
 > (`examples/`). With `go install`, point Cigua at your own project instead.
 
-## Once v0.1.0 is published
+## The v0.1.0 release
 
-None of these works before the release is tagged. Each gives the same `cigua`
+Each gives the same `cigua`
 with both reference scanners.
 
 | Install | Command | Notes |

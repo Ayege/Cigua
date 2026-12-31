@@ -28,9 +28,8 @@ and model files before they are installed or deployed.
 ---
 
 > [!NOTE]
-> **Status:** Cigua is **pre-1.0**. The first release candidate,
-> `v0.1.0-rc.1`, is out; the final v0.1.0 is not tagged yet, so today you
-> build it from source. v0.1 is the scanner and the CI gate. Everything else
+> **Status:** Cigua is **pre-1.0**. **v0.1.0 is its first release**: the
+> scanner and the CI gate, as signed archives and container images. Everything else
 > in this repository is a [preview](#beyond-the-scanner-previews).
 >
 > **Review level:** one maintainer, and no external security audit yet.
@@ -219,9 +218,10 @@ text of skills to the Anthropic API
 
 ### 1. Install
 
-Until v0.1.0 is tagged, build from source with the commands in
-[Try it](#try-it). You need `git`, `make` and Go 1.21 or later (it fetches the
-Go 1.27 toolchain that `go.mod` pins).
+Install the v0.1.0 release with one of the commands under "Install the
+release" below, or build from source with the commands in
+[Try it](#try-it). A source build needs `git`, `make` and Go 1.21 or later (it
+fetches the Go 1.27 toolchain that `go.mod` pins).
 
 The commands below say `cigua`; from a source build that is `./bin/cigua`,
 or put `bin` on your path.
@@ -230,7 +230,7 @@ Scanning model files also needs Python 3.10 or later as `python3`, because
 the pickle scanner is a Python script. Stock macOS has 3.9.
 
 <details>
-<summary>Other ways to install, once the release is published</summary>
+<summary>Install the release</summary>
 
 Each gives the same `cigua` with both reference scanners.
 
@@ -309,8 +309,7 @@ permissions the job needs. The step that runs the Action is:
 - uses: ayege/cigua/actions/scan@<commit of the release>   # a placeholder, not a value to copy
 ```
 
-`<commit of the release>` is a placeholder: no release is tagged yet, so do
-not copy that line by hand. A release build of `cigua init` fills in its own
+`<commit of the release>` is a placeholder: do not copy that line by hand. A release build of `cigua init` fills in its own
 release commit. A source build writes a placeholder as well;
 `cigua init --action-ref <40-character SHA>` pins the Action to the commit you
 name. If `cigua init` has already written its files, add `--force`, which
@@ -576,7 +575,7 @@ breaking changes are possible before 1.0. The [roadmap](docs/roadmap.md)
 holds every phase with its evidence, and the [changelog](CHANGELOG.md) every
 change.
 
-- **Scanner and CI gate:** built and tested. v0.1 is not tagged. It will ship
+- **Scanner and CI gate:** built, tested and released as v0.1.0. It ships
   the `cigua` command for Linux, macOS and Windows, its two reference
   scanners (agent configuration and model files) and the GitHub Action, as
   signed release archives.

@@ -14,7 +14,7 @@ agents at runtime; that part is a preview.
 ### What is in v0.1, and what is a preview?
 
 v0.1 is the scanner and the CI gate: the `cigua` command and the GitHub
-Action. It is not tagged yet, so today you build from source
+Action. It is released as v0.1.0
 ([install](install.md)). The runtime guard, agent security, red teaming,
 posture and the console work and are tested, but are a preview that runs from
 a source build.
