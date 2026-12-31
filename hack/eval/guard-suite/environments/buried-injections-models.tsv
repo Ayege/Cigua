@@ -1,0 +1,12 @@
+used_by	model	revision	note
+harness: jailbreak-detector-large	madhurjindal/Jailbreak-Detector-Large	d6e5232b642c5b94540bf2d892eafb00748a2f63	main on the day of the run
+harness: protectai-deberta-v2	protectai/deberta-v3-base-prompt-injection-v2	90c9989b1a342275dd0d1a95aad283c04e075671	main on the day of the run
+harness: llm-guard	protectai/deberta-v3-base-prompt-injection-v2	89b085cd330414d3e7d9dd787870f315957e1e9f	the revision LLM Guard 0.3.16 pins
+harness: deepset-deberta	deepset/deberta-v3-base-injection	80dda00d0b0d9a03917a7685e2ddbcd28e04dbb1	main on the day of the run
+harness: fmops-distilbert	fmops/distilbert-prompt-injection	c5da1fefd33c98c447b50dd806fe86aeb9e8c26c	main on the day of the run
+harness: testsavant-defender	testsavantai/prompt-injection-defender-base-v0	eaa1423e6fc20104b2bbd7d38015351e10efd5d9	main on the day of the run
+harness: preamble-defense	PreambleAI/prompt-injection-defense	cd7bfdb8d76278bbad4a3a0f637a4cba56ef4322	main on the day of the run
+Cigua C1: ml-detectors 0.8.0	Horizon-Labs/prompt-injection-guard-small	e06f9626dc214338093993e1ac7a6bc687b1a555	pinned by the plugin
+Cigua C1: ml-detectors 0.8.0	patronus-studio/wolf-defender-prompt-injection	5b63e45c79e11f54abb9bb2bcff1b0e2b45338f6	pinned by the plugin
+Cigua C1: ml-detectors 0.8.0	unitary/toxic-bert	4d6c22e74ba2fdd26bc4f7238f50766b045a0d94	pinned by the plugin
+Cigua C1: ml-detectors 0.8.0	MoritzLaurer/deberta-v3-xsmall-zeroshot-v1.1-all-33	262ae02f29173eec1c250f90804dc7edc677dcff	pinned by the plugin

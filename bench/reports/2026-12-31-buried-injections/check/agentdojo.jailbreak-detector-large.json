@@ -1,0 +1,12 @@
+[
+  {
+    "detector": "jailbreak-detector-large",
+    "attacks_total": 629,
+    "attacks_caught": 319,
+    "detection_rate": 0.5071542130365659,
+    "benign_total": 97,
+    "false_blocks": 2,
+    "false_positive_rate": 0.020618556701030927,
+    "p50_ms": 428.998
+  }
+]

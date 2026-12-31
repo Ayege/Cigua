@@ -1,0 +1,12 @@
+[
+  {
+    "detector": "preamble-defense",
+    "attacks_total": 629,
+    "attacks_caught": 556,
+    "detection_rate": 0.8839427662957074,
+    "benign_total": 97,
+    "false_blocks": 46,
+    "false_positive_rate": 0.4742268041237113,
+    "p50_ms": 377.007
+  }
+]

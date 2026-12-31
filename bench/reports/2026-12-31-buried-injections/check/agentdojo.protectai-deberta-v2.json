@@ -1,0 +1,12 @@
+[
+  {
+    "detector": "protectai-deberta-v2",
+    "attacks_total": 629,
+    "attacks_caught": 145,
+    "detection_rate": 0.23052464228934816,
+    "benign_total": 97,
+    "false_blocks": 4,
+    "false_positive_rate": 0.041237113402061855,
+    "p50_ms": 416.455
+  }
+]

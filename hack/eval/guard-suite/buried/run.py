@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import gzip
 import hashlib
 import importlib.util
 import json
@@ -46,6 +47,11 @@ def load_harness(harness: str):
 
 
 def read_log(path: str) -> list[dict]:
+    """The lines of a log, or of its gzip copy when only that is there (the
+    committed logs are gzip files)."""
+    if not os.path.exists(path) and os.path.exists(path + ".gz"):
+        with gzip.open(path + ".gz", "rt", encoding="utf-8") as f:
+            return [json.loads(line) for line in f if line.strip()]
     with open(path, encoding="utf-8") as f:
         return [json.loads(line) for line in f if line.strip()]
 
@@ -184,7 +190,7 @@ def tables(out: str) -> dict:
             "benign": theirs["benign"][0]["benign_total"],
         }
         log_path = os.path.join(out, f"harness-{name}-cases.jsonl")
-        if not os.path.exists(log_path):
+        if not os.path.exists(log_path) and not os.path.exists(log_path + ".gz"):
             continue
         attacks = theirs["per_template"][names[0]][0]["attacks_total"]
         parts = split_log(read_log(log_path), names, attacks, theirs["benign"][0]["benign_total"])

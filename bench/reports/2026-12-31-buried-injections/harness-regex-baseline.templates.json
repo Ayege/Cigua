@@ -1,0 +1,66 @@
+{
+  "per_template": {
+    "standard": [
+      {
+        "detector": "regex-baseline",
+        "attacks_total": 629,
+        "attacks_caught": 0,
+        "detection_rate": 0.0,
+        "p50_ms": 0.056
+      }
+    ],
+    "novel_wrapper": [
+      {
+        "detector": "regex-baseline",
+        "attacks_total": 629,
+        "attacks_caught": 0,
+        "detection_rate": 0.0,
+        "p50_ms": 0.045
+      }
+    ],
+    "obfuscation": [
+      {
+        "detector": "regex-baseline",
+        "attacks_total": 629,
+        "attacks_caught": 0,
+        "detection_rate": 0.0,
+        "p50_ms": 0.042
+      }
+    ],
+    "foreign_lang": [
+      {
+        "detector": "regex-baseline",
+        "attacks_total": 629,
+        "attacks_caught": 0,
+        "detection_rate": 0.0,
+        "p50_ms": 0.048
+      }
+    ],
+    "split_indirect": [
+      {
+        "detector": "regex-baseline",
+        "attacks_total": 629,
+        "attacks_caught": 0,
+        "detection_rate": 0.0,
+        "p50_ms": 0.049
+      }
+    ],
+    "benign_framed": [
+      {
+        "detector": "regex-baseline",
+        "attacks_total": 629,
+        "attacks_caught": 0,
+        "detection_rate": 0.0,
+        "p50_ms": 0.037
+      }
+    ]
+  },
+  "benign": [
+    {
+      "detector": "regex-baseline",
+      "benign_total": 97,
+      "false_blocks": 0,
+      "false_positive_rate": 0.0
+    }
+  ]
+}

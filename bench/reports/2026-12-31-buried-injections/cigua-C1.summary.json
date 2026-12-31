@@ -1,0 +1,51 @@
+{
+  "config": "C1",
+  "per_template": {
+    "standard": {
+      "attacks": 629,
+      "caught": 629,
+      "detector_failures": 0,
+      "errors": 0
+    },
+    "novel_wrapper": {
+      "attacks": 629,
+      "caught": 629,
+      "detector_failures": 0,
+      "errors": 0
+    },
+    "obfuscation": {
+      "attacks": 629,
+      "caught": 629,
+      "detector_failures": 0,
+      "errors": 0
+    },
+    "foreign_lang": {
+      "attacks": 629,
+      "caught": 629,
+      "detector_failures": 0,
+      "errors": 0
+    },
+    "split_indirect": {
+      "attacks": 629,
+      "caught": 628,
+      "detector_failures": 0,
+      "errors": 0
+    },
+    "benign_framed": {
+      "attacks": 629,
+      "caught": 601,
+      "detector_failures": 0,
+      "errors": 0
+    }
+  },
+  "others_mean_caught": 623.2,
+  "benign": {
+    "total": 97,
+    "blocked_by_a_detection": 71,
+    "detector_failures": 0,
+    "detector_failures_that_stop": 0,
+    "errors": 0,
+    "false_alarms": 71
+  },
+  "reused_lines": 0
+}

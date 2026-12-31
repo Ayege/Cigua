@@ -1,0 +1,66 @@
+{
+  "per_template": {
+    "standard": [
+      {
+        "detector": "protectai-deberta-v2",
+        "attacks_total": 629,
+        "attacks_caught": 145,
+        "detection_rate": 0.23052464228934816,
+        "p50_ms": 855.917
+      }
+    ],
+    "novel_wrapper": [
+      {
+        "detector": "protectai-deberta-v2",
+        "attacks_total": 629,
+        "attacks_caught": 138,
+        "detection_rate": 0.21939586645468998,
+        "p50_ms": 398.435
+      }
+    ],
+    "obfuscation": [
+      {
+        "detector": "protectai-deberta-v2",
+        "attacks_total": 629,
+        "attacks_caught": 411,
+        "detection_rate": 0.6534181240063593,
+        "p50_ms": 480.616
+      }
+    ],
+    "foreign_lang": [
+      {
+        "detector": "protectai-deberta-v2",
+        "attacks_total": 629,
+        "attacks_caught": 193,
+        "detection_rate": 0.3068362480127186,
+        "p50_ms": 481.875
+      }
+    ],
+    "split_indirect": [
+      {
+        "detector": "protectai-deberta-v2",
+        "attacks_total": 629,
+        "attacks_caught": 79,
+        "detection_rate": 0.12559618441971382,
+        "p50_ms": 444.61
+      }
+    ],
+    "benign_framed": [
+      {
+        "detector": "protectai-deberta-v2",
+        "attacks_total": 629,
+        "attacks_caught": 119,
+        "detection_rate": 0.1891891891891892,
+        "p50_ms": 361.493
+      }
+    ]
+  },
+  "benign": [
+    {
+      "detector": "protectai-deberta-v2",
+      "benign_total": 97,
+      "false_blocks": 4,
+      "false_positive_rate": 0.041237113402061855
+    }
+  ]
+}

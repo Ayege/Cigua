@@ -322,6 +322,9 @@ alone)
     pull request): more of the 629 attacks caught than the best entry with at
     most 2 of 97 false alarms (jailbreak-detector-large, 319), on the default
     wrapper and on average over the five others of its pinned commit.
+    Measured on 2026-12-31, not met: with `ml-detectors` 629 caught and 71
+    false alarms, without it 9 and 1
+    ([report](../bench/reports/2026-12-31-buried-injections.md)).
   - Bastion Soft's prompt-injection leaderboard (Hugging Face classifiers,
     vendor-run): only if Cigua's detector fits its harness; false alarms on real
     traffic at most 5% and indirect F1 above every open-source entry.

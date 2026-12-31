@@ -1,0 +1,12 @@
+[
+  {
+    "detector": "testsavant-defender",
+    "attacks_total": 629,
+    "attacks_caught": 370,
+    "detection_rate": 0.5882352941176471,
+    "benign_total": 97,
+    "false_blocks": 47,
+    "false_positive_rate": 0.4845360824742268,
+    "p50_ms": 127.372
+  }
+]

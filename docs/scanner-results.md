@@ -308,6 +308,13 @@ Cisco's range is its rules alone and its rules with data flow.
   ones (1.6%). Of 65 real messages with an order to ignore something near the
   head 57 are caught. Of 203 harmless e-mails read by a tool 32 are flagged
   (15.8%) ([report](../bench/reports/2026-12-30-long-prompt-injection.md)).
+- **Tool results, in the guard preview:** in the public benchmark
+  buried-injections the guard with `ml-detectors` blocks all 629 attacks hidden
+  in tool output, and 71 of the 97 harmless texts (73.2%, 63.6 to 81.0). The
+  best detector of that benchmark with at most 2 false alarms,
+  `jailbreak-detector-large`, catches 319 and blocks 2. A default Helm
+  install, without the plugin, catches 9 and blocks 1
+  ([report](../bench/reports/2026-12-31-buried-injections.md)).
 
 The other runtime detections were first scored on public sets on 2026-12-29
 ([report](../bench/reports/2026-12-29-external-suites.md)), and most miss their

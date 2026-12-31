@@ -1,0 +1,12 @@
+[
+  {
+    "detector": "regex-baseline",
+    "attacks_total": 629,
+    "attacks_caught": 0,
+    "detection_rate": 0.0,
+    "benign_total": 97,
+    "false_blocks": 0,
+    "false_positive_rate": 0.0,
+    "p50_ms": 0.045
+  }
+]

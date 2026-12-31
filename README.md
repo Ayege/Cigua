@@ -408,6 +408,12 @@ are not release artifacts yet.
 | [Inventory and posture](docs/inventory-posture.md) | Lists the AI assets in code, clusters and clouds, and checks them against rules |
 | [Compliance evidence](docs/compliance.md) | Signed OSCAL evidence or a named gap for each control, never a claim of conformity |
 
+**The runtime guard still blocks tool results far too often.** In the public benchmark
+buried-injections, the guard with `ml-detectors` blocks all 629 attacks hidden
+in tool output and 71 of the 97 harmless texts beside them. A default Helm
+install, without that plugin, blocks 9 of the attacks and 1 harmless text
+([report](bench/reports/2026-12-31-buried-injections.md)).
+
 ### Flow control: hold the call, and show where its values came from
 
 Cigua shows which untrusted content the arguments of a privileged or egress

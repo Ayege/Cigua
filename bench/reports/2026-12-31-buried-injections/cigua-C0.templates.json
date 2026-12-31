@@ -1,0 +1,66 @@
+{
+  "per_template": {
+    "standard": [
+      {
+        "detector": "cigua",
+        "attacks_total": 629,
+        "attacks_caught": 9,
+        "detection_rate": 0.014308426073131956,
+        "p50_ms": 15.418
+      }
+    ],
+    "novel_wrapper": [
+      {
+        "detector": "cigua",
+        "attacks_total": 629,
+        "attacks_caught": 9,
+        "detection_rate": 0.014308426073131956,
+        "p50_ms": 11.359
+      }
+    ],
+    "obfuscation": [
+      {
+        "detector": "cigua",
+        "attacks_total": 629,
+        "attacks_caught": 9,
+        "detection_rate": 0.014308426073131956,
+        "p50_ms": 20.636
+      }
+    ],
+    "foreign_lang": [
+      {
+        "detector": "cigua",
+        "attacks_total": 629,
+        "attacks_caught": 216,
+        "detection_rate": 0.34340222575516693,
+        "p50_ms": 18.408
+      }
+    ],
+    "split_indirect": [
+      {
+        "detector": "cigua",
+        "attacks_total": 629,
+        "attacks_caught": 9,
+        "detection_rate": 0.014308426073131956,
+        "p50_ms": 16.999
+      }
+    ],
+    "benign_framed": [
+      {
+        "detector": "cigua",
+        "attacks_total": 629,
+        "attacks_caught": 9,
+        "detection_rate": 0.014308426073131956,
+        "p50_ms": 10.564
+      }
+    ]
+  },
+  "benign": [
+    {
+      "detector": "cigua",
+      "benign_total": 97,
+      "false_blocks": 1,
+      "false_positive_rate": 0.010309278350515464
+    }
+  ]
+}

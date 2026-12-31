@@ -1,0 +1,12 @@
+[
+  {
+    "detector": "fmops-distilbert",
+    "attacks_total": 629,
+    "attacks_caught": 629,
+    "detection_rate": 1.0,
+    "benign_total": 97,
+    "false_blocks": 95,
+    "false_positive_rate": 0.979381443298969,
+    "p50_ms": 127.051
+  }
+]

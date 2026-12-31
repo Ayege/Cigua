@@ -5,6 +5,14 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
 
 ## [Unreleased]
 
+### Added (the runtime guard on the public benchmark buried-injections, 2026-12-31)
+
+- [Report](bench/reports/2026-12-31-buried-injections.md): **with `ml-detectors` the guard blocks all 629 attacks hidden in tool output, and 71 of the 97 harmless texts** (73.2%, 63.6 to 81.0). On the five other wrappers of the benchmark it catches 623.2 of 629 on average. A default Helm install, without the plugin, catches 9 of 629 and blocks 1 of 97. No detector failed or timed out.
+- **The proposed bar of the launch goal is not met**: more than `jailbreak-detector-large`'s 319 caught with at most 2 of 97 false alarms. The harness gives its published counts for all eight of its detectors that were run; Prompt Guard 2 was not run.
+- The runtime guard is a preview and not part of v0.1. Nothing in it was changed for this run or after it, each configuration was scored once, and nothing was submitted to the benchmark.
+- `hack/eval/guard-suite/buried/`: the adapter that puts the guard into the benchmark's harness as one more detector (`cigua_detector.py`), the runner that imports the harness unchanged (`run.py`), the two configurations and `serve.sh`. `hack/eval/guard-suite/environments/` holds the harness's package lists and the model revisions. The protocol's first amendment lists the departures, written before any Cigua verdict was read: local processes in place of a cluster, the main commit of the day, 20 seconds for a detector as the chart sets it with `ml-detectors` on, no AgentPolicy, no extractors.
+- The README, the results page, the known gaps, the roadmap and the launch goal give the figures.
+
 ### Added (the README and the user pages in five more languages, 2026-12-30)
 
 - **The README, the site home page, install, the FAQ and the user guides are available in Spanish, French, German, Japanese and Simplified Chinese** ([ADR-0101](docs/adr/0101-translated-readme-and-docs.md)). The README has a language bar and the site a language switch. The contributor guides, the reference and the results pages stay in English and are shown in English inside the translated sites.

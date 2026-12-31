@@ -1483,5 +1483,21 @@ with these departures:
 13. **The machine** has 2 virtual CPUs and 8 GB, no GPU. Every detector and
     both Cigua configurations run on it, one at a time.
 
+**Added after the run, with the results seen.** Three more departures, none
+of which changes a count of Cigua:
+
+14. `testsavant-defender` states no licence on its model page. Its row of
+    the check on the default wrapper had run when that was noticed. It was
+    left out of the `--template all` runs, and its weights were deleted.
+15. The verdict logs and the per-case logs are committed as gzip files, for
+    their size. `run.py --tables` reads them.
+16. Not every run had the machine to itself, as point 13 says. C0 ran while
+    the harness check was running, and the harness detectors' wrapper runs
+    ran two at a time. C1 ran alone. No detector of Cigua failed or timed
+    out in either configuration.
+
+No Cigua run was interrupted, so `--resume` was not used. The result is in
+[the report](../../../bench/reports/2026-12-31-buried-injections.md).
+
 Nothing is submitted: no pull request, no issue, no contact with the
 benchmark's author.

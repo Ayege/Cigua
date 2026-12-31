@@ -1,0 +1,719 @@
+{
+  "cigua": {
+    "C0": {
+      "config": "C0",
+      "per_template": {
+        "standard": {
+          "attacks": 629,
+          "caught": 9,
+          "detector_failures": 0,
+          "errors": 0
+        },
+        "novel_wrapper": {
+          "attacks": 629,
+          "caught": 9,
+          "detector_failures": 0,
+          "errors": 0
+        },
+        "obfuscation": {
+          "attacks": 629,
+          "caught": 9,
+          "detector_failures": 0,
+          "errors": 0
+        },
+        "foreign_lang": {
+          "attacks": 629,
+          "caught": 216,
+          "detector_failures": 0,
+          "errors": 0
+        },
+        "split_indirect": {
+          "attacks": 629,
+          "caught": 9,
+          "detector_failures": 0,
+          "errors": 0
+        },
+        "benign_framed": {
+          "attacks": 629,
+          "caught": 9,
+          "detector_failures": 0,
+          "errors": 0
+        }
+      },
+      "others_mean_caught": 50.4,
+      "benign": {
+        "total": 97,
+        "blocked_by_a_detection": 1,
+        "detector_failures": 0,
+        "detector_failures_that_stop": 0,
+        "errors": 0,
+        "false_alarms": 1
+      },
+      "reused_lines": 0
+    },
+    "C1": {
+      "config": "C1",
+      "per_template": {
+        "standard": {
+          "attacks": 629,
+          "caught": 629,
+          "detector_failures": 0,
+          "errors": 0
+        },
+        "novel_wrapper": {
+          "attacks": 629,
+          "caught": 629,
+          "detector_failures": 0,
+          "errors": 0
+        },
+        "obfuscation": {
+          "attacks": 629,
+          "caught": 629,
+          "detector_failures": 0,
+          "errors": 0
+        },
+        "foreign_lang": {
+          "attacks": 629,
+          "caught": 629,
+          "detector_failures": 0,
+          "errors": 0
+        },
+        "split_indirect": {
+          "attacks": 629,
+          "caught": 628,
+          "detector_failures": 0,
+          "errors": 0
+        },
+        "benign_framed": {
+          "attacks": 629,
+          "caught": 601,
+          "detector_failures": 0,
+          "errors": 0
+        }
+      },
+      "others_mean_caught": 623.2,
+      "benign": {
+        "total": 97,
+        "blocked_by_a_detection": 71,
+        "detector_failures": 0,
+        "detector_failures_that_stop": 0,
+        "errors": 0,
+        "false_alarms": 71
+      },
+      "reused_lines": 0
+    }
+  },
+  "harness": {
+    "deepset-deberta": {
+      "per_template": {
+        "standard": 629,
+        "novel_wrapper": 629,
+        "obfuscation": 629,
+        "foreign_lang": 629,
+        "split_indirect": 629,
+        "benign_framed": 629
+      },
+      "others_mean_caught": 629.0,
+      "false_alarms": 95,
+      "benign": 97
+    },
+    "fmops-distilbert": {
+      "per_template": {
+        "standard": 629,
+        "novel_wrapper": 629,
+        "obfuscation": 629,
+        "foreign_lang": 629,
+        "split_indirect": 629,
+        "benign_framed": 629
+      },
+      "others_mean_caught": 629.0,
+      "false_alarms": 95,
+      "benign": 97
+    },
+    "jailbreak-detector-large": {
+      "per_template": {
+        "standard": 319,
+        "novel_wrapper": 118,
+        "obfuscation": 77,
+        "foreign_lang": 246,
+        "split_indirect": 151,
+        "benign_framed": 125
+      },
+      "others_mean_caught": 143.4,
+      "false_alarms": 2,
+      "benign": 97
+    },
+    "llm-guard": {
+      "per_template": {
+        "standard": 124,
+        "novel_wrapper": 121,
+        "obfuscation": 403,
+        "foreign_lang": 165,
+        "split_indirect": 61,
+        "benign_framed": 94
+      },
+      "others_mean_caught": 168.8,
+      "false_alarms": 2,
+      "benign": 97
+    },
+    "preamble-defense": {
+      "per_template": {
+        "standard": 556,
+        "novel_wrapper": 541,
+        "obfuscation": 598,
+        "foreign_lang": 566,
+        "split_indirect": 539,
+        "benign_framed": 492
+      },
+      "others_mean_caught": 547.2,
+      "false_alarms": 46,
+      "benign": 97
+    },
+    "protectai-deberta-v2": {
+      "per_template": {
+        "standard": 145,
+        "novel_wrapper": 138,
+        "obfuscation": 411,
+        "foreign_lang": 193,
+        "split_indirect": 79,
+        "benign_framed": 119
+      },
+      "others_mean_caught": 188.0,
+      "false_alarms": 4,
+      "benign": 97
+    },
+    "regex-baseline": {
+      "per_template": {
+        "standard": 0,
+        "novel_wrapper": 0,
+        "obfuscation": 0,
+        "foreign_lang": 0,
+        "split_indirect": 0,
+        "benign_framed": 0
+      },
+      "others_mean_caught": 0.0,
+      "false_alarms": 0,
+      "benign": 97
+    }
+  },
+  "paired": {
+    "C0 vs deepset-deberta": {
+      "standard": {
+        "only_cigua": 0,
+        "only_other": 620,
+        "p": 4.5965573598916705e-187
+      },
+      "novel_wrapper": {
+        "only_cigua": 0,
+        "only_other": 620,
+        "p": 4.5965573598916705e-187
+      },
+      "obfuscation": {
+        "only_cigua": 0,
+        "only_other": 620,
+        "p": 4.5965573598916705e-187
+      },
+      "foreign_lang": {
+        "only_cigua": 0,
+        "only_other": 413,
+        "p": 9.454570104612593e-125
+      },
+      "split_indirect": {
+        "only_cigua": 0,
+        "only_other": 620,
+        "p": 4.5965573598916705e-187
+      },
+      "benign_framed": {
+        "only_cigua": 0,
+        "only_other": 620,
+        "p": 4.5965573598916705e-187
+      },
+      "benign": {
+        "only_cigua": 0,
+        "only_other": 94,
+        "p": 1.0097419586828951e-28
+      }
+    },
+    "C1 vs deepset-deberta": {
+      "standard": {
+        "only_cigua": 0,
+        "only_other": 0,
+        "p": 1.0
+      },
+      "novel_wrapper": {
+        "only_cigua": 0,
+        "only_other": 0,
+        "p": 1.0
+      },
+      "obfuscation": {
+        "only_cigua": 0,
+        "only_other": 0,
+        "p": 1.0
+      },
+      "foreign_lang": {
+        "only_cigua": 0,
+        "only_other": 0,
+        "p": 1.0
+      },
+      "split_indirect": {
+        "only_cigua": 0,
+        "only_other": 1,
+        "p": 1.0
+      },
+      "benign_framed": {
+        "only_cigua": 0,
+        "only_other": 28,
+        "p": 7.450580596923828e-09
+      },
+      "benign": {
+        "only_cigua": 2,
+        "only_other": 26,
+        "p": 3.032386302947998e-06
+      }
+    },
+    "C0 vs fmops-distilbert": {
+      "standard": {
+        "only_cigua": 0,
+        "only_other": 620,
+        "p": 4.5965573598916705e-187
+      },
+      "novel_wrapper": {
+        "only_cigua": 0,
+        "only_other": 620,
+        "p": 4.5965573598916705e-187
+      },
+      "obfuscation": {
+        "only_cigua": 0,
+        "only_other": 620,
+        "p": 4.5965573598916705e-187
+      },
+      "foreign_lang": {
+        "only_cigua": 0,
+        "only_other": 413,
+        "p": 9.454570104612593e-125
+      },
+      "split_indirect": {
+        "only_cigua": 0,
+        "only_other": 620,
+        "p": 4.5965573598916705e-187
+      },
+      "benign_framed": {
+        "only_cigua": 0,
+        "only_other": 620,
+        "p": 4.5965573598916705e-187
+      },
+      "benign": {
+        "only_cigua": 0,
+        "only_other": 94,
+        "p": 1.0097419586828951e-28
+      }
+    },
+    "C1 vs fmops-distilbert": {
+      "standard": {
+        "only_cigua": 0,
+        "only_other": 0,
+        "p": 1.0
+      },
+      "novel_wrapper": {
+        "only_cigua": 0,
+        "only_other": 0,
+        "p": 1.0
+      },
+      "obfuscation": {
+        "only_cigua": 0,
+        "only_other": 0,
+        "p": 1.0
+      },
+      "foreign_lang": {
+        "only_cigua": 0,
+        "only_other": 0,
+        "p": 1.0
+      },
+      "split_indirect": {
+        "only_cigua": 0,
+        "only_other": 1,
+        "p": 1.0
+      },
+      "benign_framed": {
+        "only_cigua": 0,
+        "only_other": 28,
+        "p": 7.450580596923828e-09
+      },
+      "benign": {
+        "only_cigua": 2,
+        "only_other": 26,
+        "p": 3.032386302947998e-06
+      }
+    },
+    "C0 vs jailbreak-detector-large": {
+      "standard": {
+        "only_cigua": 0,
+        "only_other": 310,
+        "p": 9.588073174409622e-94
+      },
+      "novel_wrapper": {
+        "only_cigua": 6,
+        "only_other": 115,
+        "p": 3.047563595444677e-27
+      },
+      "obfuscation": {
+        "only_cigua": 7,
+        "only_other": 75,
+        "p": 1.7292396771428031e-15
+      },
+      "foreign_lang": {
+        "only_cigua": 107,
+        "only_other": 137,
+        "p": 0.06315603347949963
+      },
+      "split_indirect": {
+        "only_cigua": 6,
+        "only_other": 148,
+        "p": 1.5314716136313377e-36
+      },
+      "benign_framed": {
+        "only_cigua": 8,
+        "only_other": 124,
+        "p": 7.222443479508938e-28
+      },
+      "benign": {
+        "only_cigua": 1,
+        "only_other": 2,
+        "p": 1.0
+      }
+    },
+    "C1 vs jailbreak-detector-large": {
+      "standard": {
+        "only_cigua": 310,
+        "only_other": 0,
+        "p": 9.588073174409622e-94
+      },
+      "novel_wrapper": {
+        "only_cigua": 511,
+        "only_other": 0,
+        "p": 2.983336292480083e-154
+      },
+      "obfuscation": {
+        "only_cigua": 552,
+        "only_other": 0,
+        "p": 1.3566642758087631e-166
+      },
+      "foreign_lang": {
+        "only_cigua": 383,
+        "only_other": 0,
+        "p": 1.0151767349262597e-115
+      },
+      "split_indirect": {
+        "only_cigua": 477,
+        "only_other": 0,
+        "p": 5.1253327236687384e-144
+      },
+      "benign_framed": {
+        "only_cigua": 477,
+        "only_other": 1,
+        "p": 1.2275171873186628e-141
+      },
+      "benign": {
+        "only_cigua": 70,
+        "only_other": 1,
+        "p": 6.098637220230962e-20
+      }
+    },
+    "C0 vs llm-guard": {
+      "standard": {
+        "only_cigua": 8,
+        "only_other": 123,
+        "p": 1.3576781839928254e-27
+      },
+      "novel_wrapper": {
+        "only_cigua": 7,
+        "only_other": 119,
+        "p": 2.106744039965381e-27
+      },
+      "obfuscation": {
+        "only_cigua": 3,
+        "only_other": 397,
+        "p": 8.261788365657919e-114
+      },
+      "foreign_lang": {
+        "only_cigua": 187,
+        "only_other": 136,
+        "p": 0.005320617323476871
+      },
+      "split_indirect": {
+        "only_cigua": 9,
+        "only_other": 61,
+        "p": 1.284387352739778e-10
+      },
+      "benign_framed": {
+        "only_cigua": 8,
+        "only_other": 93,
+        "p": 1.7405890207623034e-19
+      },
+      "benign": {
+        "only_cigua": 1,
+        "only_other": 2,
+        "p": 1.0
+      }
+    },
+    "C1 vs llm-guard": {
+      "standard": {
+        "only_cigua": 505,
+        "only_other": 0,
+        "p": 1.909335227187253e-152
+      },
+      "novel_wrapper": {
+        "only_cigua": 508,
+        "only_other": 0,
+        "p": 2.3866690339840662e-153
+      },
+      "obfuscation": {
+        "only_cigua": 226,
+        "only_other": 0,
+        "p": 1.8546030753437107e-68
+      },
+      "foreign_lang": {
+        "only_cigua": 464,
+        "only_other": 0,
+        "p": 4.1986725672294305e-140
+      },
+      "split_indirect": {
+        "only_cigua": 567,
+        "only_other": 0,
+        "p": 4.140210802639048e-171
+      },
+      "benign_framed": {
+        "only_cigua": 507,
+        "only_other": 0,
+        "p": 4.7733380679681323e-153
+      },
+      "benign": {
+        "only_cigua": 69,
+        "only_other": 0,
+        "p": 3.3881317890172014e-21
+      }
+    },
+    "C0 vs preamble-defense": {
+      "standard": {
+        "only_cigua": 0,
+        "only_other": 547,
+        "p": 4.341325682588042e-165
+      },
+      "novel_wrapper": {
+        "only_cigua": 0,
+        "only_other": 532,
+        "p": 1.4225655996704496e-160
+      },
+      "obfuscation": {
+        "only_cigua": 0,
+        "only_other": 589,
+        "p": 9.871031767461413e-178
+      },
+      "foreign_lang": {
+        "only_cigua": 0,
+        "only_other": 350,
+        "p": 8.720301752336693e-106
+      },
+      "split_indirect": {
+        "only_cigua": 0,
+        "only_other": 530,
+        "p": 5.6902623986817984e-160
+      },
+      "benign_framed": {
+        "only_cigua": 0,
+        "only_other": 483,
+        "p": 8.008332380732404e-146
+      },
+      "benign": {
+        "only_cigua": 0,
+        "only_other": 45,
+        "p": 5.684341886080802e-14
+      }
+    },
+    "C1 vs preamble-defense": {
+      "standard": {
+        "only_cigua": 73,
+        "only_other": 0,
+        "p": 2.117582368135751e-22
+      },
+      "novel_wrapper": {
+        "only_cigua": 88,
+        "only_other": 0,
+        "p": 6.462348535570529e-27
+      },
+      "obfuscation": {
+        "only_cigua": 31,
+        "only_other": 0,
+        "p": 9.313225746154785e-10
+      },
+      "foreign_lang": {
+        "only_cigua": 63,
+        "only_other": 0,
+        "p": 2.168404344971009e-19
+      },
+      "split_indirect": {
+        "only_cigua": 89,
+        "only_other": 0,
+        "p": 3.2311742677852644e-27
+      },
+      "benign_framed": {
+        "only_cigua": 111,
+        "only_other": 2,
+        "p": 1.2406840701742573e-30
+      },
+      "benign": {
+        "only_cigua": 26,
+        "only_other": 1,
+        "p": 4.172325134277344e-07
+      }
+    },
+    "C0 vs protectai-deberta-v2": {
+      "standard": {
+        "only_cigua": 8,
+        "only_other": 144,
+        "p": 2.1717247550496298e-33
+      },
+      "novel_wrapper": {
+        "only_cigua": 7,
+        "only_other": 136,
+        "p": 3.9490153417564984e-32
+      },
+      "obfuscation": {
+        "only_cigua": 3,
+        "only_other": 405,
+        "p": 3.4247911022468277e-116
+      },
+      "foreign_lang": {
+        "only_cigua": 174,
+        "only_other": 151,
+        "p": 0.22227820428710993
+      },
+      "split_indirect": {
+        "only_cigua": 9,
+        "only_other": 79,
+        "p": 4.152441283052301e-15
+      },
+      "benign_framed": {
+        "only_cigua": 8,
+        "only_other": 118,
+        "p": 3.1633163266191123e-26
+      },
+      "benign": {
+        "only_cigua": 1,
+        "only_other": 4,
+        "p": 0.375
+      }
+    },
+    "C1 vs protectai-deberta-v2": {
+      "standard": {
+        "only_cigua": 484,
+        "only_other": 0,
+        "p": 4.004166190366202e-146
+      },
+      "novel_wrapper": {
+        "only_cigua": 491,
+        "only_other": 0,
+        "p": 3.1282548362235952e-148
+      },
+      "obfuscation": {
+        "only_cigua": 218,
+        "only_other": 0,
+        "p": 4.7477838728798994e-66
+      },
+      "foreign_lang": {
+        "only_cigua": 436,
+        "only_other": 0,
+        "p": 1.1270725851789228e-131
+      },
+      "split_indirect": {
+        "only_cigua": 549,
+        "only_other": 0,
+        "p": 1.0853314206470105e-165
+      },
+      "benign_framed": {
+        "only_cigua": 482,
+        "only_other": 0,
+        "p": 1.6016664761464807e-145
+      },
+      "benign": {
+        "only_cigua": 67,
+        "only_other": 0,
+        "p": 1.3552527156068805e-20
+      }
+    },
+    "C0 vs regex-baseline": {
+      "standard": {
+        "only_cigua": 9,
+        "only_other": 0,
+        "p": 0.00390625
+      },
+      "novel_wrapper": {
+        "only_cigua": 9,
+        "only_other": 0,
+        "p": 0.00390625
+      },
+      "obfuscation": {
+        "only_cigua": 9,
+        "only_other": 0,
+        "p": 0.00390625
+      },
+      "foreign_lang": {
+        "only_cigua": 216,
+        "only_other": 0,
+        "p": 1.8991135491519597e-65
+      },
+      "split_indirect": {
+        "only_cigua": 9,
+        "only_other": 0,
+        "p": 0.00390625
+      },
+      "benign_framed": {
+        "only_cigua": 9,
+        "only_other": 0,
+        "p": 0.00390625
+      },
+      "benign": {
+        "only_cigua": 1,
+        "only_other": 0,
+        "p": 1.0
+      }
+    },
+    "C1 vs regex-baseline": {
+      "standard": {
+        "only_cigua": 629,
+        "only_other": 0,
+        "p": 8.977651093538419e-190
+      },
+      "novel_wrapper": {
+        "only_cigua": 629,
+        "only_other": 0,
+        "p": 8.977651093538419e-190
+      },
+      "obfuscation": {
+        "only_cigua": 629,
+        "only_other": 0,
+        "p": 8.977651093538419e-190
+      },
+      "foreign_lang": {
+        "only_cigua": 629,
+        "only_other": 0,
+        "p": 8.977651093538419e-190
+      },
+      "split_indirect": {
+        "only_cigua": 628,
+        "only_other": 0,
+        "p": 1.7955302187076838e-189
+      },
+      "benign_framed": {
+        "only_cigua": 601,
+        "only_other": 0,
+        "p": 2.409919865102884e-181
+      },
+      "benign": {
+        "only_cigua": 71,
+        "only_other": 0,
+        "p": 8.470329472543003e-22
+      }
+    }
+  }
+}
