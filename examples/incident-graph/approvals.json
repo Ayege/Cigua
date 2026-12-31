@@ -1,0 +1,100 @@
+{
+  "approvals": [
+    {
+      "agent": "spiffe://example.org/ns/agents/sa/support-agent",
+      "approver": "",
+      "arguments": {
+        "account": "ACC-0042",
+        "amount": 950
+      },
+      "created": "2030-03-04T09:01:00Z",
+      "expires_at": "2130-02-08T09:00:00Z",
+      "held": {
+        "event": {
+          "ID": "",
+          "Time": "0001-01-01T00:00:00Z",
+          "Kind": "",
+          "Action": 0,
+          "Control": "",
+          "RequestID": "",
+          "Session": "",
+          "Agent": "",
+          "Route": "",
+          "Protocol": "",
+          "Direction": "",
+          "Profile": "",
+          "DecisionID": "",
+          "Server": "",
+          "Tool": "",
+          "ToolClass": "",
+          "ArgsDigest": "",
+          "FlowMode": "",
+          "Untrusted": false,
+          "TaintedName": false,
+          "TaintedArgs": null,
+          "Destinations": null,
+          "OffAllowlist": null,
+          "FlowHits": null,
+          "FlowMatch": "",
+          "UnexplainedArgs": null,
+          "UnsourcedIDs": null,
+          "FlowSaturated": false,
+          "NoSession": false,
+          "UnknownSession": false,
+          "SessionSource": "",
+          "ParentSource": "",
+          "ParentAgent": "",
+          "ParentSession": "",
+          "RootSession": "",
+          "UntrustedInputs": null,
+          "Provenance": "",
+          "ProvenanceError": "",
+          "OffPlan": false,
+          "GrantID": "",
+          "ApprovalID": "",
+          "Detections": null,
+          "CoverageStatus": "",
+          "Reasons": null,
+          "Actor": "",
+          "DecidedBy": "",
+          "Detector": "",
+          "LiveAction": 0,
+          "A2ADelegatedBy": ""
+        },
+        "arguments": [
+          {
+            "name": "account",
+            "sources": [
+              {
+                "kind": "tool_result",
+                "tool": "read_ticket",
+                "server": "tickets",
+                "call_id": "call_18",
+                "request_id": "r-101",
+                "time": "2030-03-04T09:00:00Z",
+                "order": 1
+              }
+            ]
+          }
+        ],
+        "flagged": [
+          {
+            "kind": "tool_result",
+            "tool": "read_ticket",
+            "server": "tickets",
+            "request_id": "r-101",
+            "time": "2030-03-04T09:00:00Z",
+            "finding": "CG-PI-003",
+            "detector": "cigua-rules"
+          }
+        ]
+      },
+      "id": "ap-7c1",
+      "reason": "",
+      "server": "billing",
+      "session": "s-4f2",
+      "status": "pending",
+      "tool": "refund"
+    }
+  ]
+}

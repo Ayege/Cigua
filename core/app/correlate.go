@@ -177,6 +177,9 @@ func (c *correlator) chain(m *members, e domain.DecisionEvent) {
 				r = "The approval of the held call"
 			case domain.EdgeArgumentFrom:
 				r = "Content a held argument matched"
+				if edge.To.Kind == domain.EntityFinding {
+					r = "Finding on content a held argument matched"
+				}
 			case domain.EdgeMarkedBy:
 				r = "Finding that marked the session"
 			case domain.EdgeSameRequest:

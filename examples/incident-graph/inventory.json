@@ -1,0 +1,39 @@
+[
+  {
+    "ID": "agent-c074e37c358f",
+    "Kind": "agent",
+    "Name": "support-agent",
+    "Location": "agents/deployment/support-agent",
+    "Digest": "",
+    "Source": "kubernetes",
+    "Properties": {
+      "exposure": "internal",
+      "namespace": "agents",
+      "serviceaccount": "support-agent",
+      "spiffe_id": "spiffe://example.org/ns/agents/sa/support-agent"
+    },
+    "Discovered": "2030-03-03T09:00:00Z"
+  },
+  {
+    "ID": "mcp_server-9c04ad043618",
+    "Kind": "mcp_server",
+    "Name": "tickets",
+    "Location": "agents/deployment/tickets",
+    "Digest": "",
+    "Source": "kubernetes",
+    "Properties": {
+      "namespace": "agents"
+    },
+    "Discovered": "2030-03-03T09:00:00Z"
+  },
+  {
+    "ID": "skill-c0d465e3c972",
+    "Kind": "skill",
+    "Name": "pdf-tools",
+    "Location": "skills/pdf-tools",
+    "Digest": "",
+    "Source": "filesystem",
+    "Properties": null,
+    "Discovered": "2030-03-03T09:00:00Z"
+  }
+]

@@ -23,5 +23,5 @@ var helpGroups = []cli.Group{
 		"compliance cards", "compliance frameworks", "compliance report", "compliance verify",
 		"audit append", "audit checkpoint", "audit verify"}},
 	{Title: "Operations", Names: []string{
-		"alerts", "decisions", "findings", "suppressions add", "suppressions list", "suppressions remove", "ui"}},
+		"alerts", "correlate", "decisions", "findings", "suppressions add", "suppressions list", "suppressions remove", "ui"}},
 }

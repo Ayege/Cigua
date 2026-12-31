@@ -626,7 +626,7 @@ func (g *Graph) holdSources(a domain.Approval, origin domain.EntityID, fx findin
 		if kind == domain.EdgeMarkedBy {
 			note = "The session was marked by " + SourceNote(s) + "."
 		}
-		ev := domain.EdgeEvidence{Key: "argument", Value: what, Record: a.ID, Time: s.Time, Note: note}
+		ev := domain.EdgeEvidence{Key: "argument", Value: strings.TrimPrefix(what, "Argument "), Record: a.ID, Time: s.Time, Note: note}
 		if kind == domain.EdgeMarkedBy {
 			ev.Key, ev.Value = "detection", string(s.Finding)
 		}

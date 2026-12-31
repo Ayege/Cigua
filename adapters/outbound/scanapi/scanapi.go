@@ -76,6 +76,7 @@ type approvalJSON struct {
 	Agent     string         `json:"agent"`
 	Server    string         `json:"server"`
 	Tool      string         `json:"tool"`
+	Session   string         `json:"session"`
 	Arguments map[string]any `json:"arguments"`
 	Reason    string         `json:"reason"`
 	Approver  string         `json:"approver"`
@@ -88,8 +89,24 @@ type approvalJSON struct {
 }
 
 func (a approvalJSON) domain() domain.Approval {
-	return domain.Approval{ID: a.ID, Status: domain.ApprovalStatus(a.Status), Agent: a.Agent, Server: a.Server, Tool: a.Tool,
+	return domain.Approval{ID: a.ID, Status: domain.ApprovalStatus(a.Status), Agent: a.Agent, Server: a.Server, Tool: a.Tool, Session: a.Session,
 		Arguments: a.Arguments, Reason: a.Reason, Approver: a.Approver, DecidedBy: a.DecidedBy, Created: a.Created, Decided: a.Decided, ExpiresAt: a.ExpiresAt, Held: a.Held}
+}
+
+// DecodeApprovals reads the reply of GET /v1/approvals, as `cigua approvals
+// list` prints it: {"approvals": [...]}.
+func DecodeApprovals(b []byte) ([]domain.Approval, error) {
+	var out struct {
+		Approvals []approvalJSON `json:"approvals"`
+	}
+	if err := json.Unmarshal(b, &out); err != nil {
+		return nil, fmt.Errorf("approvals: %w", err)
+	}
+	as := make([]domain.Approval, 0, len(out.Approvals))
+	for _, a := range out.Approvals {
+		as = append(as, a.domain())
+	}
+	return as, nil
 }
 
 // Approvals lists approvals with the given status ("" for all).
