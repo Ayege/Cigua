@@ -1,4 +1,4 @@
-<!-- translated from docs/index.md at 11b3c582d2268330fb83caf43f755ac1b763a32a -->
+<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
 ---
 hide:
   - navigation
@@ -83,14 +83,14 @@ osv-scanner、Trivy、Grype を併用してください
 
 ## ご自身のプロジェクトをスキャンする
 
-Go 1.21 以降、`git`、`make` が必要です。モデルファイルのスキャンには、
-`python3` としての Python 3.10 以降も必要です。
-
 ```sh
-git clone https://github.com/Ayege/Cigua && cd Cigua
-make build
-./bin/cigua scan /path/to/your/project
+brew install Ayege/tap/cigua     # macOS or Linux
+cd /path/to/your/project
+cigua scan .
 ```
+
+Homebrew がない場合は、[インストールのページ](install.ja.md)に署名済み
+インストーラー、Docker、`go install`、ソースからのビルドの方法があります。
 
 検出結果には、ルール、ファイル、行が示されます。
 
@@ -100,9 +100,11 @@ critical  CG-SC-001  model.pkl     pickle imports os.system: arbitrary code exec
 ```
 
 終了コードは、ゲートに合格すると `0`、失敗すると `1`、Cigua が実行できなかった
-場合は `2` です。検出結果がない場合は、
-`./bin/cigua scan examples/vulnerable-agent-repo` を実行して、問題がある場合の
-様子を確認してください。
+場合は `2` です。
+
+検出結果がない場合は、リポジトリをクローンして
+[`examples/vulnerable-agent-repo`](https://github.com/Ayege/Cigua/tree/main/examples/vulnerable-agent-repo)
+をスキャンし、問題がある場合の様子を確認してください。
 
 次は [20 分のチュートリアル](guides/01-getting-started.ja.md)、その後
 [CI で pull request をゲートする](guides/02-scan-in-ci.ja.md)に進んでください。

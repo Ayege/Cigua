@@ -1,4 +1,4 @@
-<!-- translated from docs/index.md at 11b3c582d2268330fb83caf43f755ac1b763a32a -->
+<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
 ---
 hide:
   - navigation
@@ -84,14 +84,14 @@ Text von Skills an die Anthropic API
 
 ## Das eigene Projekt scannen
 
-Sie benötigen Go 1.21 oder neuer, `git` und `make`. Das Scannen von
-Modelldateien benötigt außerdem Python 3.10 oder neuer als `python3`.
-
 ```sh
-git clone https://github.com/Ayege/Cigua && cd Cigua
-make build
-./bin/cigua scan /path/to/your/project
+brew install Ayege/tap/cigua     # macOS or Linux
+cd /path/to/your/project
+cigua scan .
 ```
+
+Kein Homebrew? Die [Installationsseite](install.de.md) bietet das signierte
+Installationsskript, Docker, `go install` und einen Build aus dem Quellcode.
 
 Ein Befund nennt seine Regel, die Datei und die Zeile:
 
@@ -101,9 +101,11 @@ critical  CG-SC-001  model.pkl     pickle imports os.system: arbitrary code exec
 ```
 
 Der Exit-Code ist `0`, wenn das Gate bestanden wird, `1`, wenn es fehlschlägt,
-und `2`, wenn Cigua nicht laufen konnte. Keine Befunde? Führen Sie
-`./bin/cigua scan examples/vulnerable-agent-repo` aus, um zu sehen, wie ein
-schlechter Tag aussieht.
+und `2`, wenn Cigua nicht laufen konnte.
+
+Keine Befunde? Klonen Sie das Repository und scannen Sie
+[`examples/vulnerable-agent-repo`](https://github.com/Ayege/Cigua/tree/main/examples/vulnerable-agent-repo),
+um zu sehen, wie ein schlechter Tag aussieht.
 
 Weiter: [das 20-Minuten-Tutorial](guides/01-getting-started.de.md), dann
 [Pull Requests in CI absichern](guides/02-scan-in-ci.de.md).

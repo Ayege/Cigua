@@ -1,4 +1,4 @@
-<!-- translated from docs/index.md at 11b3c582d2268330fb83caf43f755ac1b763a32a -->
+<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
 ---
 hide:
   - navigation
@@ -85,14 +85,14 @@ De forma predeterminada el análisis es sin conexión. La opción
 
 ## Analice su propio proyecto
 
-Necesita Go 1.21 o posterior, `git` y `make`. Analizar archivos de modelo
-requiere además Python 3.10 o posterior como `python3`.
-
 ```sh
-git clone https://github.com/Ayege/Cigua && cd Cigua
-make build
-./bin/cigua scan /path/to/your/project
+brew install Ayege/tap/cigua     # macOS or Linux
+cd /path/to/your/project
+cigua scan .
 ```
+
+¿No tiene Homebrew? La [página de instalación](install.es.md) ofrece el instalador
+firmado, Docker, `go install` y la compilación desde el código fuente.
 
 Un hallazgo nombra su regla, el archivo y la línea:
 
@@ -102,8 +102,11 @@ critical  CG-SC-001  model.pkl     pickle imports os.system: arbitrary code exec
 ```
 
 El código de salida es `0` cuando el control pasa, `1` cuando falla y `2` cuando
-Cigua no pudo ejecutarse. ¿Sin hallazgos? Ejecute
-`./bin/cigua scan examples/vulnerable-agent-repo` para ver cómo es un mal día.
+Cigua no pudo ejecutarse.
+
+¿Sin hallazgos? Clone el repositorio y analice
+[`examples/vulnerable-agent-repo`](https://github.com/Ayege/Cigua/tree/main/examples/vulnerable-agent-repo)
+para ver cómo es un mal día.
 
 Siguiente: [el tutorial de 20 minutos](guides/01-getting-started.es.md) y después
 [controlar los pull requests en CI](guides/02-scan-in-ci.es.md).

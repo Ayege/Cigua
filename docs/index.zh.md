@@ -1,4 +1,4 @@
-<!-- translated from docs/index.md at 11b3c582d2268330fb83caf43f755ac1b763a32a -->
+<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
 ---
 hide:
   - navigation
@@ -83,14 +83,14 @@ osv-scanner、Trivy 或 Grype 与它并行使用
 
 ## 扫描您自己的项目
 
-您需要 Go 1.21 或更高版本、`git` 和 `make`。扫描模型文件还
-需要 Python 3.10 或更高版本（命令名为 `python3`）。
-
 ```sh
-git clone https://github.com/Ayege/Cigua && cd Cigua
-make build
-./bin/cigua scan /path/to/your/project
+brew install Ayege/tap/cigua     # macOS or Linux
+cd /path/to/your/project
+cigua scan .
 ```
+
+没有 Homebrew？[安装页面](install.zh.md)提供签名安装脚本、Docker、
+`go install` 以及从源码构建的方法。
 
 发现项会指明其规则、文件和行号：
 
@@ -100,9 +100,11 @@ critical  CG-SC-001  model.pkl     pickle imports os.system: arbitrary code exec
 ```
 
 门禁通过时退出码为 `0`，失败时为 `1`，Cigua 无法运行时为
-`2`。没有发现项？运行
-`./bin/cigua scan examples/vulnerable-agent-repo`，看看糟糕的
-一天是什么样子。
+`2`。
+
+没有发现项？克隆仓库并扫描
+[`examples/vulnerable-agent-repo`](https://github.com/Ayege/Cigua/tree/main/examples/vulnerable-agent-repo)，
+看看糟糕的一天是什么样子。
 
 下一步：[20 分钟教程](guides/01-getting-started.zh.md)，然后
 [在 CI 中为 pull request 设置门禁](guides/02-scan-in-ci.zh.md)。
