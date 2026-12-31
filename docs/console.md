@@ -440,8 +440,8 @@ sign-in.
   tied to an inventoried workload only by a derived SPIFFE id, so an
   incident's assets read "possibly related" unless a finding names the
   asset's id. Posture results join an asset by `properties.asset_id`; a
-  PolicyReport written before that property existed joins by name on the
-  asset's page only.
+  PolicyReport written before that property existed joins by name in
+  Inventory and is not in the graph.
 - Findings, decisions and timelines need the findings store (ADR-0028).
   Without it, use Prometheus (aggregates) and the SIEM (OCSF findings).
 - Alerts and mutes (suppressions) need a store-mode worker with alert rules

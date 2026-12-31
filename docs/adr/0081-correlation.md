@@ -1021,8 +1021,8 @@ Where the code differs from A3:
   said; the tool class comes from the held call's decision record.
 - **The posture join needs the asset id on the result.** PolicyReport results
   now carry `properties.asset_id` when the finding names one, and the console
-  joins on it. A result without it falls back to the name match on the asset
-  page only, and is not in the graph.
+  joins on it. A result without it falls back to the name match in
+  Inventory, and is not in the graph.
 - **The drawing's columns are distances,** not kinds: the entity, what relates
   to it, one step further. The view holds at most 200 entities, most severe
   first, and counts the rest; a relation inside one column is a curve beside
