@@ -1,4 +1,4 @@
-<!-- translated from docs/install.md at 39684ab1a24bb9f8c63bcedc9dd6fb6b7c5e1e6b -->
+<!-- translated from docs/install.md at 2ac7a5589929ab29325e5b9537e600012eec862b -->
 # Cigua のインストール
 
 Cigua は Go のバイナリ群です。ほとんどの場合、必要なのはコマンドラインツールの
@@ -6,7 +6,7 @@ Cigua は Go のバイナリ群です。ほとんどの場合、必要なのは�
 コンソールの起動を行います。
 
 > **Note:** Cigua は 1.0 未満で、v0.1.0 が最初のリリースです。署名済みの
-> インストーラーかコンテナイメージ([リリース](#the-v010-release))で
+> インストーラーかコンテナイメージ([リリース](#the-v011-release))で
 > インストールするか、[ソースから](#from-source)ビルドするか、
 > [`go install`](#with-go-install) または Homebrew
 > (`brew install Ayege/tap/cigua`)を使ってください。
@@ -49,7 +49,7 @@ CLI だけが必要で、クローンしたくない場合は次のとおりで�
 go install github.com/ayege/cigua/cmd/cigua@main
 ```
 
-Go はバイナリを `$(go env GOPATH)/bin` に置きます。リリース版には `@v0.1.0` を、
+Go はバイナリを `$(go env GOPATH)/bin` に置きます。リリース版には `@v0.1.1` を、
 最新のコミットには `@main` を使います。`v0.1.0` からこの方法でビルドした
 `cigua` は、`cigua version` で `0.0.0-dev` と表示します。以降のタグは自身の
 バージョンを表示します。このバイナリは両方のリファレンススキャナーを自身で
@@ -60,16 +60,16 @@ Go はバイナリを `$(go env GOPATH)/bin` に置きます。リリース版�
 > 使います。`go install` の場合は、代わりにご自身のプロジェクトを Cigua に
 > 指定してください。
 
-## v0.1.0 リリース
+## v0.1.1 リリース
 
 いずれの方法でも、両方のリファレンススキャナーを備えた同じ `cigua` が
 入ります。
 
 | インストール方法 | コマンド | 備考 |
 |---|---|---|
-| インストーラー(Linux、macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` の後に `CIGUA_VERSION=0.1.0 sh install-cigua.sh` | `curl` と `cosign` が必要。ダウンロードしたものが署名済みチェックサムと一致しなければ何もインストールしない。`cigua` は `./.cigua/bin` に置く |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Python はイメージに含まれる。ユーザー 65532 として動作するため、Linux では、マウントしたフォルダーに `cigua.sarif` を書き込む `cigua ci` に `--user "$(id -u):$(id -g)"` を追加する |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | [上記](#with-go-install)のとおり |
+| インストーラー(Linux、macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.1/actions/install-cigua.sh` の後に `CIGUA_VERSION=0.1.1 sh install-cigua.sh` | `curl` と `cosign` が必要。ダウンロードしたものが署名済みチェックサムと一致しなければ何もインストールしない。`cigua` は `./.cigua/bin` に置く |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` | Python はイメージに含まれる。ユーザー 65532 として動作するため、Linux では、マウントしたフォルダーに `cigua.sarif` を書き込む `cigua ci` に `--user "$(id -u):$(id -g)"` を追加する |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` | [上記](#with-go-install)のとおり |
 | Homebrew | `brew install Ayege/tap/cigua` | macOS または Linux の Homebrew。`python@3.13` も一緒にインストールする。v0.1.0 の formula はリリースファイルから手作業で書いたもの。以降のリリースは、アップロードを有効にして初めて tap を自身で更新する([ガイド 18](guides/18-cut-a-release.md)) |
 
 ## Kubernetes 上で

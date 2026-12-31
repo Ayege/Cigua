@@ -4,8 +4,8 @@ Cigua is a set of Go binaries. Most people need only `cigua`, the command-line
 tool. It scans repositories, gates CI, runs a local guard and opens the
 console.
 
-> **Note:** Cigua is pre-1.0, and v0.1.0 is its first release. Install it with
-> the signed installer or the container image ([the release](#the-v010-release)),
+> **Note:** Cigua is pre-1.0, and v0.1.1 is its current release. Install it with
+> the signed installer or the container image ([the release](#the-v011-release)),
 > build [from source](#from-source), or use [`go install`](#with-go-install)
 > or Homebrew (`brew install Ayege/tap/cigua`).
 
@@ -47,7 +47,7 @@ If you only need the CLI and don't want a clone:
 go install github.com/ayege/cigua/cmd/cigua@main
 ```
 
-Go puts the binary in `$(go env GOPATH)/bin`. Use `@v0.1.0` for the
+Go puts the binary in `$(go env GOPATH)/bin`. Use `@v0.1.1` for the
 release and `@main` for the newest commit. A `cigua` built this way from
 `v0.1.0` prints `0.0.0-dev` for `cigua version`; a later tag prints its own. The binary runs both reference scanners
 itself ([ADR-0078](adr/0078-install-without-an-archive.md)); model files
@@ -56,16 +56,16 @@ still need `python3`.
 > **Note:** the scan examples and the guides use files from the repository
 > (`examples/`). With `go install`, point Cigua at your own project instead.
 
-## The v0.1.0 release
+## The v0.1.1 release
 
 Each gives the same `cigua`
 with both reference scanners.
 
 | Install | Command | Notes |
 |---|---|---|
-| Installer (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` then `CIGUA_VERSION=0.1.0 sh install-cigua.sh` | Needs `curl` and `cosign`. Installs nothing unless the download matches the signed checksums. Puts `cigua` in `./.cigua/bin` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Python is in the image. It runs as user 65532: on Linux, add `--user "$(id -u):$(id -g)"` for `cigua ci`, which writes `cigua.sarif` into the mounted folder |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | As [above](#with-go-install) |
+| Installer (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.1/actions/install-cigua.sh` then `CIGUA_VERSION=0.1.1 sh install-cigua.sh` | Needs `curl` and `cosign`. Installs nothing unless the download matches the signed checksums. Puts `cigua` in `./.cigua/bin` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` | Python is in the image. It runs as user 65532: on Linux, add `--user "$(id -u):$(id -g)"` for `cigua ci`, which writes `cigua.sarif` into the mounted folder |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` | As [above](#with-go-install) |
 | Homebrew | `brew install Ayege/tap/cigua` | Homebrew on macOS or Linux; it installs `python@3.13` with it. The formula for v0.1.0 was written by hand from the release files; a later release updates the tap itself only once its upload is turned on ([guide 18](guides/18-cut-a-release.md)) |
 
 ## On Kubernetes

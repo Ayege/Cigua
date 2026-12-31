@@ -3,7 +3,7 @@ hide:
   - navigation
   - toc
 ---
-<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
+<!-- translated from docs/index.md at 77ab5cfbbfa73ed3bb7916eb3256841255cffea7 -->
 
 <div class="cg-hero" markdown>
 
@@ -30,7 +30,7 @@ sie installiert oder bereitgestellt werden.
 
 !!! note "Pre-1.0: v0.1.0 ist das erste Release"
 
-    v0.1.0 ist veröffentlicht ([Installation](install.de.md)). Es umfasst den
+    v0.1.1 ist veröffentlicht ([Installation](install.de.md)). Es umfasst den
     Scanner und das CI-Gate. Alles andere hier ist eine
     [Preview](#beyond-the-scanner-preview). Das Projekt hat einen Maintainer
     und noch kein externes Sicherheitsaudit; die [Roadmap](roadmap.md) sagt,

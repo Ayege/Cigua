@@ -1,13 +1,13 @@
 // Jenkins shared-library step: Cigua shift-left scan (maturity plan 11.4).
-//   @Library('cigua@v0.1.0') _      // library pointing at this repo, libraryPath: actions/jenkins
-//   ciguaScan(version: '0.1.0', profile: '.cigua/profile.yaml')
+//   @Library('cigua@v0.1.1') _      // library pointing at this repo, libraryPath: actions/jenkins
+//   ciguaScan(version: '0.1.1', profile: '.cigua/profile.yaml')
 // Load the library at the tag of the release you run: installerSha256 pins
 // that release's install-cigua.sh, which is checked before it runs. The
 // installer then checks the release against its checksum and cosign signature
 // (the agent needs curl and cosign, and Python 3.10 or later for the pickle scanner).
 def call(Map args = [:]) {
     def version = args.version ?: error('ciguaScan: version is required')
-    def installerSha256 = args.installerSha256 ?: '80377ed94c5350d71b00e87e2a0dbcf539938cf66eb3a711330884e50629511f'
+    def installerSha256 = args.installerSha256 ?: '44809ca4c55b86ba70223bc6e8576900c7c23d2910ff1d476c1cab2a3107413d'
     def path = args.path ?: '.'
     withEnv(["CIGUA_VERSION=${version}", "CIGUA_INSTALLER_SHA256=${installerSha256}"]) {
         sh '''

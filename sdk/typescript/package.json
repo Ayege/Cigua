@@ -1,6 +1,6 @@
 {
   "name": "@cigua/scan-api",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Client of the Cigua Scan API, generated from its OpenAPI description. Zero runtime dependencies.",
   "license": "Apache-2.0",
   "type": "module",

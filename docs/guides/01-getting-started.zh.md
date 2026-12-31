@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/01-getting-started.md at 1a093ba99c4c2150948618cb531620942a6e5ad3 -->
+<!-- translated from docs/guides/01-getting-started.md at ea50e4ec06b3ae1a7edda36f83c8a5c992336acf -->
 # Cigua 入门
 
 在本教程中，您将安装 Cigua、检查它能否运行、扫描两个小型
@@ -10,7 +10,7 @@ Cigua，并将其加入 CI。其中一个示例仓库问题百出（一个恶意
 一切都在您的机器上运行。您不需要 Docker、Kubernetes 或 LLM
 API 密钥。本指南中的扫描不进行任何网络调用。
 
-> **状态：**属于 v0.1，即扫描器和 CI 门禁，以 v0.1.0 发布。
+> **状态：**属于 v0.1，即扫描器和 CI 门禁，以 v0.1.1 发布。
 >
 > **时间：**20 分钟
 >
@@ -25,7 +25,7 @@ API 密钥。本指南中的扫描不进行任何网络调用。
 
 ## 1. 安装 Cigua
 
-本指南扫描克隆中的示例仓库，因此从该克隆构建 Cigua。v0.1.0
+本指南扫描克隆中的示例仓库，因此从该克隆构建 Cigua。v0.1.1
 发布版本无需克隆即可安装（见下面的列表）。在仓库根目录执行：
 
 ```sh
@@ -47,7 +47,7 @@ cigua 0.0.0-dev (commit 0123456789abcdef0123456789abcdef01234567)
 Go 版本较旧，Go 工具链会获取固定的 Go 版本。
 
 <details markdown="1">
-<summary>安装 v0.1.0 发布版本</summary>
+<summary>安装 v0.1.1 发布版本</summary>
 
 每种方式都提供带有两个参考扫描器的同一个 `cigua`。如果您用
 其中某种方式安装，请在本指南写 `./bin/cigua` 之处使用
@@ -55,9 +55,9 @@ Go 版本较旧，Go 工具链会获取固定的 Go 版本。
 
 | 安装方式 | 命令 | 需要 |
 |---|---|---|
-| 安装脚本（Linux、macOS） | 从发布标签下载后执行 `CIGUA_VERSION=0.1.0 sh install-cigua.sh` | `curl`、`cosign` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go 1.21 或更高版本（它会获取 `go.mod` 固定的 Go 1.27 工具链）、Python 3.10 或更高版本 |
+| 安装脚本（Linux、macOS） | 从发布标签下载后执行 `CIGUA_VERSION=0.1.1 sh install-cigua.sh` | `curl`、`cosign` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` | Docker |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` | Go 1.21 或更高版本（它会获取 `go.mod` 固定的 Go 1.27 工具链）、Python 3.10 或更高版本 |
 | Homebrew | `brew install Ayege/tap/cigua` | Homebrew |
 
 [README](../../README.zh.md#start-here-scan-a-repository) 中有确切的

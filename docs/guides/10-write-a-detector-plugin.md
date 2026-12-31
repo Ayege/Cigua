@@ -81,7 +81,7 @@ Using CPython 3.12.13
 Creating virtual environment at: .venv
 Resolved 13 packages in 16ms
 Installed 9 packages in 11ms
- + cigua-sdk==0.1.0 (from file:///.../sdk/python)
+ + cigua-sdk==0.1.1 (from file:///.../sdk/python)
  + grpcio==1.86.0
  ...
  + protobuf==7.36.2

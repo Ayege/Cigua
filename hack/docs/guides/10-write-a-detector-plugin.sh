@@ -22,7 +22,7 @@ grep -q "path = \"$ROOT/sdk/python\"" "$P/pyproject.toml" || fail "pyproject doe
 mkdir -p "$P/config"
 set +e; OUT="$(cd "$P" && uv sync --extra dev 2>&1)"; rc=$?; set -e
 if [ $rc -ne 0 ]; then echo "SKIP $GUIDE: uv sync failed (offline?): $(tail -1 <<<"$OUT")"; pass; exit 0; fi
-contains "cigua-sdk==0.1.0 (from file://"
+contains "cigua-sdk==0.1.1 (from file://"
 contains "+ pytest=="
 
 step "2. write the detector"

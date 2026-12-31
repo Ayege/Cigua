@@ -9,7 +9,7 @@ clean.
 Everything runs on your machine. You don't need Docker, Kubernetes or an
 LLM API key. The scans in this guide make no network call.
 
-> **Status:** part of v0.1, the scanner and the CI gate, released as v0.1.0.
+> **Status:** part of v0.1, the scanner and the CI gate, released as v0.1.1.
 >
 > **Time:** 20 minutes
 >
@@ -25,7 +25,7 @@ LLM API key. The scans in this guide make no network call.
 ## 1. Install Cigua
 
 This guide scans the example repositories of a clone, so it builds Cigua from
-that clone. The v0.1.0 release installs without one (the list below). From the repository root:
+that clone. The v0.1.1 release installs without one (the list below). From the repository root:
 
 ```sh
 make build
@@ -46,16 +46,16 @@ cigua 0.0.0-dev (commit 0123456789abcdef0123456789abcdef01234567)
 toolchain fetches the pinned Go version if yours is older.
 
 <details markdown="1">
-<summary>Install the v0.1.0 release</summary>
+<summary>Install the v0.1.1 release</summary>
 
 Each gives the same `cigua` with both reference scanners. If you install
 one of these ways, use `cigua` where this guide says `./bin/cigua`.
 
 | Install | Command | Needs |
 |---|---|---|
-| Installer (Linux, macOS) | `CIGUA_VERSION=0.1.0 sh install-cigua.sh`, after downloading it from the release tag | `curl`, `cosign` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go 1.21 or later (it fetches the Go 1.27 toolchain `go.mod` pins), Python 3.10 or later |
+| Installer (Linux, macOS) | `CIGUA_VERSION=0.1.1 sh install-cigua.sh`, after downloading it from the release tag | `curl`, `cosign` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` | Docker |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` | Go 1.21 or later (it fetches the Go 1.27 toolchain `go.mod` pins), Python 3.10 or later |
 | Homebrew | `brew install Ayege/tap/cigua` | Homebrew |
 
 The [README](../../README.md#start-here-scan-a-repository) has the exact

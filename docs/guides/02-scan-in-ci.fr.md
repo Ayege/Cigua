@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/02-scan-in-ci.md at b09f1c64f6bcd36530bd952918b411e9fa581701 -->
+<!-- translated from docs/guides/02-scan-in-ci.md at 88823d60ac8cb7855cd0e1318c610f25aaea8a1a -->
 # Analyser un dépôt et contrôler la CI
 
 Ce guide vous montre comment arrêter une configuration IA risquée avant sa
@@ -11,7 +11,7 @@ Le même fichier de profil fonctionne sur votre ordinateur portable, en CI et
 dans le cluster : un changement qui réussit en local réussit donc en CI pour les
 mêmes raisons.
 
-> **État :** fait partie de la v0.1, le scanner et le contrôle CI, publiée sous la forme v0.1.0.
+> **État :** fait partie de la v0.1, le scanner et le contrôle CI, publiée sous la forme v0.1.1.
 >
 > **Durée :** 20 minutes
 >

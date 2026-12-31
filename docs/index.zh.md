@@ -3,7 +3,7 @@ hide:
   - navigation
   - toc
 ---
-<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
+<!-- translated from docs/index.md at 77ab5cfbbfa73ed3bb7916eb3256841255cffea7 -->
 
 <div class="cg-hero" markdown>
 
@@ -30,7 +30,7 @@ CI 门禁，在智能体技能、MCP 配置和模型文件被安装或部署之�
 
 !!! note "Pre-1.0：v0.1.0 是首个发布版本"
 
-    v0.1.0 已发布（[安装](install.zh.md)）。它包含
+    v0.1.1 已发布（[安装](install.zh.md)）。它包含
     扫描器和 CI 门禁。此处的其他内容均为
     [预览功能](#beyond-the-scanner-preview)。本项目只有一名维护者，
     尚未进行外部安全审计；[路线图](roadmap.md)说明已完成的内容，

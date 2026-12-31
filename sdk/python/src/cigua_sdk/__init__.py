@@ -27,7 +27,7 @@ _EXPORTS = {
 }
 
 __all__ = sorted(_EXPORTS)
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 if TYPE_CHECKING:
     from .detector import CallerGone, Detection, Detector, Request, Result, Span, Uninspected, check_caller, serve, time_left

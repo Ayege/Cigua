@@ -1,6 +1,6 @@
 [project]
 name = "cigua-sdk"
-version = "0.1.0"
+version = "0.1.1"
 description = "Plugin SDK for Cigua detectors, scanners and target adapters"
 readme = "README.md"
 license = "Apache-2.0"

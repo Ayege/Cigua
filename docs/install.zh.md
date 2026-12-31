@@ -1,4 +1,4 @@
-<!-- translated from docs/install.md at 39684ab1a24bb9f8c63bcedc9dd6fb6b7c5e1e6b -->
+<!-- translated from docs/install.md at 2ac7a5589929ab29325e5b9537e600012eec862b -->
 # 安装 Cigua
 
 Cigua 是一组 Go 二进制程序。大多数人只需要命令行工具
@@ -6,7 +6,7 @@ Cigua 是一组 Go 二进制程序。大多数人只需要命令行工具
 控制台。
 
 > **注意：**Cigua 处于 pre-1.0 阶段，v0.1.0 是它的首个发布版本。
-> 请使用签名安装脚本或容器镜像安装（[发布版本](#the-v010-release)），
+> 请使用签名安装脚本或容器镜像安装（[发布版本](#the-v011-release)），
 > [从源码](#from-source)构建，或使用 [`go install`](#with-go-install)
 > 或 Homebrew（`brew install Ayege/tap/cigua`）。
 
@@ -49,7 +49,7 @@ go install github.com/ayege/cigua/cmd/cigua@main
 ```
 
 Go 会把二进制放在 `$(go env GOPATH)/bin`。发布版本使用
-`@v0.1.0`，最新提交使用 `@main`。以这种方式从 `v0.1.0`
+`@v0.1.1`，最新提交使用 `@main`。以这种方式从 `v0.1.0`
 构建的 `cigua`，执行 `cigua version` 时打印 `0.0.0-dev`；之后的
 标签会打印各自的版本号。该二进制自身即可运行两个参考扫描器
 （[ADR-0078](adr/0078-install-without-an-archive.md)）；模型文件
@@ -59,16 +59,16 @@ Go 会把二进制放在 `$(go env GOPATH)/bin`。发布版本使用
 > （`examples/`）。使用 `go install` 时，请改为让 Cigua 指向您
 > 自己的项目。
 
-## v0.1.0 发布版本
+## v0.1.1 发布版本
 
 每种方式都提供带有两个参考扫描器的
 同一个 `cigua`。
 
 | 安装方式 | 命令 | 备注 |
 |---|---|---|
-| 安装脚本（Linux、macOS） | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh`，然后 `CIGUA_VERSION=0.1.0 sh install-cigua.sh` | 需要 `curl` 和 `cosign`。除非下载内容与签名的校验和一致，否则不安装任何东西。把 `cigua` 放在 `./.cigua/bin` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | 镜像中已包含 Python。它以用户 65532 运行：在 Linux 上，对会向挂载文件夹写入 `cigua.sarif` 的 `cigua ci`，请添加 `--user "$(id -u):$(id -g)"` |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | 同[上文](#with-go-install) |
+| 安装脚本（Linux、macOS） | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.1/actions/install-cigua.sh`，然后 `CIGUA_VERSION=0.1.1 sh install-cigua.sh` | 需要 `curl` 和 `cosign`。除非下载内容与签名的校验和一致，否则不安装任何东西。把 `cigua` 放在 `./.cigua/bin` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` | 镜像中已包含 Python。它以用户 65532 运行：在 Linux 上，对会向挂载文件夹写入 `cigua.sarif` 的 `cigua ci`，请添加 `--user "$(id -u):$(id -g)"` |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` | 同[上文](#with-go-install) |
 | Homebrew | `brew install Ayege/tap/cigua` | macOS 或 Linux 上的 Homebrew；它会一并安装 `python@3.13`。v0.1.0 的 formula 是根据发布文件手工编写的；之后的发布版本只有在开启其上传功能后才会自行更新 tap（[指南 18](guides/18-cut-a-release.md)） |
 
 ## 在 Kubernetes 上

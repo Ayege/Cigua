@@ -179,9 +179,9 @@ referencia.
 | Instalación | Comando |
 |---|---|
 | Homebrew (macOS, Linux) | `brew install Ayege/tap/cigua` |
-| Instalador (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` y después `CIGUA_VERSION=0.1.0 sh install-cigua.sh` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` |
+| Instalador (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.1/actions/install-cigua.sh` y después `CIGUA_VERSION=0.1.1 sh install-cigua.sh` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` |
 | Desde el código fuente | `git clone https://github.com/Ayege/Cigua && cd Cigua && make build` |
 
 Analizar archivos de modelo requiere Python 3.10 o posterior como `python3`,
@@ -203,7 +203,7 @@ Homebrew y la imagen de Docker traen la suya.
 - **Docker.** Python está en la imagen. La imagen se ejecuta como usuario 65532,
   así que en Linux `cigua ci`, que escribe `cigua.sarif` en la carpeta montada,
   necesita su usuario:
-  `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 ci .`
+  `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 ci .`
 - **`go install`.** Necesita Go 1.21 o posterior.
 - **Desde el código fuente.** Necesita `git`, `make` y Go 1.21 o posterior
   (descarga la toolchain de Go 1.27 que fija `go.mod`). El comando es entonces

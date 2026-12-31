@@ -1,4 +1,4 @@
-<!-- translated from docs/faq.md at 31dfebd9aec377848401a9ab89e5c8cbf8e77f2b -->
+<!-- translated from docs/faq.md at 04c74b4ee848f200157f0fabcca3aba3de7ab8e9 -->
 # Foire aux questions
 
 Des réponses courtes aux premières questions que l'on pose, avec des liens vers
@@ -17,7 +17,7 @@ qui en sort ; cette partie est une préversion.
 ### Qu'y a-t-il dans la v0.1, et qu'est-ce qui est en préversion ?
 
 La v0.1 comprend le scanner et le contrôle CI : la commande `cigua` et la
-GitHub Action. Elle est publiée sous la forme v0.1.0
+GitHub Action. Elle est publiée sous la forme v0.1.1
 ([installation](install.fr.md)). Le guard d'exécution, la sécurité des agents, le
 red teaming, la posture et la console fonctionnent et sont testés, mais
 constituent une préversion qui s'exécute à partir d'une compilation depuis les

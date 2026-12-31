@@ -1,4 +1,4 @@
-<!-- translated from docs/faq.md at 31dfebd9aec377848401a9ab89e5c8cbf8e77f2b -->
+<!-- translated from docs/faq.md at 04c74b4ee848f200157f0fabcca3aba3de7ab8e9 -->
 # Häufig gestellte Fragen
 
 Kurze Antworten auf das, was zuerst gefragt wird, mit Links zu den Details.
@@ -16,7 +16,7 @@ herausgeht; dieser Teil ist eine Preview.
 ### Was ist in v0.1, und was ist eine Preview?
 
 v0.1 ist der Scanner und das CI-Gate: der Befehl `cigua` und die GitHub Action.
-Es ist als v0.1.0 veröffentlicht
+Es ist als v0.1.1 veröffentlicht
 ([Installation](install.de.md)). Der Laufzeit-Guard, die Agentensicherheit, das
 Red Teaming, die Sicherheitslage und die Konsole funktionieren und sind
 getestet, sind aber eine Preview, die aus einem Build aus dem Quellcode läuft.

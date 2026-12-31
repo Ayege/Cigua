@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/01-getting-started.md at 1a093ba99c4c2150948618cb531620942a6e5ad3 -->
+<!-- translated from docs/guides/01-getting-started.md at ea50e4ec06b3ae1a7edda36f83c8a5c992336acf -->
 # Cigua をはじめる
 
 このチュートリアルでは、Cigua をインストールし、実行できることを確認し、小さな
@@ -10,7 +10,7 @@ API キー)。もう一方はクリーンです。
 すべてお使いのマシンで実行します。Docker、Kubernetes、LLM の API キーは不要
 です。このガイドのスキャンはネットワーク呼び出しを行いません。
 
-> **ステータス:** v0.1(v0.1.0 としてリリースされたスキャナーと CIゲート)の一部です。
+> **ステータス:** v0.1(v0.1.1 としてリリースされたスキャナーと CIゲート)の一部です。
 >
 > **所要時間:** 20 分
 >
@@ -26,7 +26,7 @@ API キー)。もう一方はクリーンです。
 ## 1. Cigua をインストールする
 
 このガイドはクローン内のサンプルリポジトリをスキャンするため、そのクローンから
-Cigua をビルドします。v0.1.0 リリースはクローンなしでインストールできます(下の
+Cigua をビルドします。v0.1.1 リリースはクローンなしでインストールできます(下の
 一覧)。リポジトリのルートで実行します。
 
 ```sh
@@ -48,7 +48,7 @@ cigua 0.0.0-dev (commit 0123456789abcdef0123456789abcdef01234567)
 Go が古い場合は、Go ツールチェーンが固定された Go バージョンを取得します。
 
 <details markdown="1">
-<summary>v0.1.0 リリースをインストールする</summary>
+<summary>v0.1.1 リリースをインストールする</summary>
 
 いずれの方法でも、両方のリファレンススキャナーを備えた同じ `cigua` が入ります。
 これらの方法でインストールした場合は、このガイドで `./bin/cigua` となっている
@@ -56,9 +56,9 @@ Go が古い場合は、Go ツールチェーンが固定された Go バージ�
 
 | インストール方法 | コマンド | 必要なもの |
 |---|---|---|
-| インストーラー(Linux、macOS) | リリースタグからダウンロードした後、`CIGUA_VERSION=0.1.0 sh install-cigua.sh` | `curl`、`cosign` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go 1.21 以降(`go.mod` が固定している Go 1.27 ツールチェーンを取得します)、Python 3.10 以降 |
+| インストーラー(Linux、macOS) | リリースタグからダウンロードした後、`CIGUA_VERSION=0.1.1 sh install-cigua.sh` | `curl`、`cosign` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` | Docker |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` | Go 1.21 以降(`go.mod` が固定している Go 1.27 ツールチェーンを取得します)、Python 3.10 以降 |
 | Homebrew | `brew install Ayege/tap/cigua` | Homebrew |
 
 正確なインストーラーのコマンドは

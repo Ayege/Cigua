@@ -106,7 +106,12 @@ spec:
   allow: [{server: "*", tool: "lookup_*"}]
 YAML
 log "CLI: cigua posture --cluster"
-bin/cigua posture --cluster --policyreport "$WORK/pr.yaml" > "$WORK/posture.txt" || true
+# AgentPolicies count only in the policy namespaces (ADR-0047, default
+# cigua-system). This suite keeps its policy beside its workloads, so it
+# names that namespace, and checks that without it the policy covers nobody.
+bin/cigua posture --cluster > "$WORK/posture-default.txt" || true
+check "an AgentPolicy outside the policy namespaces covers no agent" "grep CG-POS-010 '$WORK/posture-default.txt' | grep -q support"
+bin/cigua posture --cluster --policy-namespaces "$NS" --policyreport "$WORK/pr.yaml" > "$WORK/posture.txt" || true
 grep -E "^(critical|high|medium|low)" "$WORK/posture.txt" | grep -E "$NS|vllm|planner|github-mcp" | head -12
 for id in CG-POS-001 CG-POS-003 CG-POS-004 CG-POS-006 CG-POS-009 CG-POS-010; do
   check "CLI finds $id" "grep -q $id '$WORK/posture.txt'"
@@ -114,7 +119,7 @@ done
 check "support-agent (has AgentPolicy) is not flagged CG-POS-010" "! grep CG-POS-010 '$WORK/posture.txt' | grep -q support"
 
 log "operator inventory loop -> AIAssets + PolicyReport"
-bin/cigua-operator --metrics-bind-address=0 --health-probe-bind-address=0 --inventory-interval=15s >"$WORK/op.log" 2>&1 &
+bin/cigua-operator --metrics-bind-address=0 --health-probe-bind-address=0 --inventory-interval=15s --policy-namespaces="$NS" >"$WORK/op.log" 2>&1 &
 OP_PID=$!
 for _ in $(seq 40); do k -n "$NS" get policyreport cigua-ai-posture >/dev/null 2>&1 && break; sleep 3; done
 k -n "$NS" get aiassets.cigua.dev -o custom-columns=KIND:.spec.kind,NAME:.spec.name,SOURCE:.spec.source --no-headers | sort

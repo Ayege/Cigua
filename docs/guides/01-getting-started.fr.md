@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/01-getting-started.md at 1a093ba99c4c2150948618cb531620942a6e5ad3 -->
+<!-- translated from docs/guides/01-getting-started.md at ea50e4ec06b3ae1a7edda36f83c8a5c992336acf -->
 # Prise en main de Cigua
 
 Dans ce tutoriel, vous installez Cigua, vérifiez qu'il peut s'exécuter, analysez
@@ -11,7 +11,7 @@ Tout s'exécute sur votre machine. Vous n'avez besoin ni de Docker, ni de
 Kubernetes, ni d'une clé d'API de LLM. Les analyses de ce guide n'effectuent
 aucun appel réseau.
 
-> **État :** fait partie de la v0.1, le scanner et le contrôle CI, publiée sous la forme v0.1.0.
+> **État :** fait partie de la v0.1, le scanner et le contrôle CI, publiée sous la forme v0.1.1.
 >
 > **Durée :** 20 minutes
 >
@@ -27,7 +27,7 @@ aucun appel réseau.
 ## 1. Installer Cigua
 
 Ce guide analyse les dépôts d'exemple d'un clone ; il compile donc Cigua à
-partir de ce clone. La version v0.1.0 s'installe sans clone (liste ci-dessous).
+partir de ce clone. La version v0.1.1 s'installe sans clone (liste ci-dessous).
 Depuis la racine du dépôt :
 
 ```sh
@@ -50,7 +50,7 @@ cigua 0.0.0-dev (commit 0123456789abcdef0123456789abcdef01234567)
 d'outils Go récupère la version de Go figée si la vôtre est plus ancienne.
 
 <details markdown="1">
-<summary>Installer la version v0.1.0</summary>
+<summary>Installer la version v0.1.1</summary>
 
 Chaque méthode fournit le même `cigua` avec les deux scanners de référence. Si
 vous installez de l'une de ces façons, utilisez `cigua` là où ce guide écrit
@@ -58,9 +58,9 @@ vous installez de l'une de ces façons, utilisez `cigua` là où ce guide écrit
 
 | Installation | Commande | Prérequis |
 |---|---|---|
-| Installateur (Linux, macOS) | `CIGUA_VERSION=0.1.0 sh install-cigua.sh`, après l'avoir téléchargé depuis le tag de la version | `curl`, `cosign` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Docker |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Go 1.21 ou ultérieur (il récupère la chaîne d'outils Go 1.27 figée par `go.mod`), Python 3.10 ou ultérieur |
+| Installateur (Linux, macOS) | `CIGUA_VERSION=0.1.1 sh install-cigua.sh`, après l'avoir téléchargé depuis le tag de la version | `curl`, `cosign` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` | Docker |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` | Go 1.21 ou ultérieur (il récupère la chaîne d'outils Go 1.27 figée par `go.mod`), Python 3.10 ou ultérieur |
 | Homebrew | `brew install Ayege/tap/cigua` | Homebrew |
 
 Le [README](../../README.fr.md#start-here-scan-a-repository) donne les commandes

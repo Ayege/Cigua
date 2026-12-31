@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/02-scan-in-ci.md at b09f1c64f6bcd36530bd952918b411e9fa581701 -->
+<!-- translated from docs/guides/02-scan-in-ci.md at 88823d60ac8cb7855cd0e1318c610f25aaea8a1a -->
 # Analizar un repositorio y controlar la CI
 
 Esta guía le muestra cómo detener una configuración de IA arriesgada antes de que
@@ -10,7 +10,7 @@ pre-commit y en GitHub Actions.
 El mismo archivo de perfil funciona en su portátil, en CI y en el clúster, así
 que un cambio que pasa en local pasa en CI por las mismas razones.
 
-> **Estado:** parte de la v0.1, el escáner y el control de CI, publicada como v0.1.0.
+> **Estado:** parte de la v0.1, el escáner y el control de CI, publicada como v0.1.1.
 >
 > **Tiempo:** 20 minutos
 >

@@ -170,9 +170,9 @@ Cigua 还可以把技能与一个已知恶意技能的签名订阅源做比对�
 | 安装方式 | 命令 |
 |---|---|
 | Homebrew（macOS、Linux） | `brew install Ayege/tap/cigua` |
-| 安装脚本（Linux、macOS） | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh`，然后 `CIGUA_VERSION=0.1.0 sh install-cigua.sh` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` |
+| 安装脚本（Linux、macOS） | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.1/actions/install-cigua.sh`，然后 `CIGUA_VERSION=0.1.1 sh install-cigua.sh` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` |
 | 从源码构建 | `git clone https://github.com/Ayege/Cigua && cd Cigua && make build` |
 
 扫描模型文件需要 Python 3.10 或更高版本（命令名为 `python3`），
@@ -194,7 +194,7 @@ Homebrew 和 Docker 镜像自带所需版本。
 - **Docker。**镜像中已包含 Python。镜像以用户 65532 运行，因此在
   Linux 上，会向挂载文件夹写入 `cigua.sarif` 的 `cigua ci` 需要
   使用您的用户身份：
-  `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 ci .`
+  `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 ci .`
 - **`go install`。**需要 Go 1.21 或更高版本。
 - **从源码构建。**需要 `git`、`make` 和 Go 1.21 或更高版本（它会
   获取 `go.mod` 固定的 Go 1.27 工具链）。之后命令为

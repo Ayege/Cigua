@@ -3,7 +3,7 @@ hide:
   - navigation
   - toc
 ---
-<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
+<!-- translated from docs/index.md at 77ab5cfbbfa73ed3bb7916eb3256841255cffea7 -->
 
 <div class="cg-hero" markdown>
 
@@ -31,7 +31,7 @@ desplieguen.
 
 !!! note "Pre-1.0: v0.1.0 es la primera versión publicada"
 
-    v0.1.0 está publicada ([instalación](install.es.md)). Es el escáner y el
+    v0.1.1 está publicada ([instalación](install.es.md)). Es el escáner y el
     control de CI. Todo lo demás aquí es una
     [versión preliminar](#beyond-the-scanner-preview). El proyecto tiene un solo
     mantenedor y todavía ninguna auditoría de seguridad externa; la

@@ -3,7 +3,7 @@ hide:
   - navigation
   - toc
 ---
-<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
+<!-- translated from docs/index.md at 77ab5cfbbfa73ed3bb7916eb3256841255cffea7 -->
 
 <div class="cg-hero" markdown>
 
@@ -30,7 +30,7 @@ Cigua は、AI エージェント向けのオープンソースのサプライ�
 
 !!! note "Pre-1.0：v0.1.0 は最初のリリースです"
 
-    v0.1.0 はリリース済みです([インストール](install.ja.md))。内容はスキャナーと
+    v0.1.1 はリリース済みです([インストール](install.ja.md))。内容はスキャナーと
     CIゲートです。ここにあるその他のものはすべて
     [プレビュー](#beyond-the-scanner-preview)です。プロジェクトのメンテナーは
     1 人で、外部のセキュリティ監査はまだ受けていません。完了していることは

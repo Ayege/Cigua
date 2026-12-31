@@ -1,4 +1,4 @@
-<!-- translated from docs/faq.md at 31dfebd9aec377848401a9ab89e5c8cbf8e77f2b -->
+<!-- translated from docs/faq.md at 04c74b4ee848f200157f0fabcca3aba3de7ab8e9 -->
 # 常见问题
 
 对大家最先提出的问题给出简短回答，并附详情链接。
@@ -15,7 +15,7 @@ MCP 服务器、Agent Skills），并让引入它们的 pull request 失败。
 ### v0.1 包含什么，哪些是预览功能？
 
 v0.1 是扫描器和 CI 门禁：即 `cigua` 命令和 GitHub Action。它以
-v0.1.0 发布（[安装](install.zh.md)）。运行时防护、智能体安全、
+v0.1.1 发布（[安装](install.zh.md)）。运行时防护、智能体安全、
 红队测试、安全态势和控制台可以工作并经过测试，但属于需从
 源码构建运行的预览功能。
 

@@ -27,9 +27,9 @@ are installed or deployed.
 
 <p class="cg-caption">Real output: <code>cigua ci</code> on <a href="https://github.com/Ayege/Cigua/tree/main/examples/vulnerable-agent-repo">examples/vulnerable-agent-repo</a>.</p>
 
-!!! note "Pre-1.0: v0.1.0 is the first release"
+!!! note "Pre-1.0: v0.1.1 is the current release"
 
-    v0.1.0 is released ([install](install.md)). It is
+    v0.1.1 is released ([install](install.md)). It is
     the scanner and the CI gate. Everything else here is a
     [preview](#beyond-the-scanner-preview). The project has one maintainer
     and no external security audit yet; the [roadmap](roadmap.md) says what

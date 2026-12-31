@@ -3,7 +3,7 @@ hide:
   - navigation
   - toc
 ---
-<!-- translated from docs/index.md at f6c96bbac73da9d1f665e1eb9831e4a4bfa87124 -->
+<!-- translated from docs/index.md at 77ab5cfbbfa73ed3bb7916eb3256841255cffea7 -->
 
 <div class="cg-hero" markdown>
 
@@ -30,7 +30,7 @@ MCP et les fichiers de modèle avant leur installation ou leur déploiement.
 
 !!! note "Pré-1.0 : v0.1.0 est la première version publiée"
 
-    La v0.1.0 est publiée ([installation](install.fr.md)). Il s'agit du scanner et
+    La v0.1.1 est publiée ([installation](install.fr.md)). Il s'agit du scanner et
     du contrôle CI. Tout le reste ici est une
     [préversion](#beyond-the-scanner-preview). Le projet a un seul mainteneur
     et pas encore d'audit de sécurité externe ; la

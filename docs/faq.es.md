@@ -1,4 +1,4 @@
-<!-- translated from docs/faq.md at 31dfebd9aec377848401a9ab89e5c8cbf8e77f2b -->
+<!-- translated from docs/faq.md at 04c74b4ee848f200157f0fabcca3aba3de7ab8e9 -->
 # Preguntas frecuentes
 
 Respuestas breves a lo que se pregunta primero, con enlaces a los detalles.
@@ -16,7 +16,7 @@ parte es una versión preliminar.
 ### ¿Qué incluye la v0.1 y qué es versión preliminar?
 
 La v0.1 es el escáner y el control de CI: el comando `cigua` y la GitHub Action.
-Está publicada como v0.1.0 ([instalación](install.es.md)). El guard en tiempo de
+Está publicada como v0.1.1 ([instalación](install.es.md)). El guard en tiempo de
 ejecución, la seguridad de agentes, el red teaming, la postura y la consola
 funcionan y están probados, pero son una versión preliminar que se ejecuta desde
 una compilación del código fuente.

@@ -174,9 +174,9 @@ RKNN、および zstd で圧縮された pickle。スキャンはこうした各
 | インストール方法 | コマンド |
 |---|---|
 | Homebrew(macOS、Linux) | `brew install Ayege/tap/cigua` |
-| インストーラー(Linux、macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` の後に `CIGUA_VERSION=0.1.0 sh install-cigua.sh` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` |
+| インストーラー(Linux、macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.1/actions/install-cigua.sh` の後に `CIGUA_VERSION=0.1.1 sh install-cigua.sh` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` |
 | ソースから | `git clone https://github.com/Ayege/Cigua && cd Cigua && make build` |
 
 モデルファイルのスキャンには、`python3` としての Python 3.10 以降が必要です。
@@ -198,7 +198,7 @@ pickle スキャナーが Python スクリプトであるためです。標準�
 - **Docker。** Python はイメージに含まれます。イメージはユーザー 65532 として
   動作するため、Linux では、マウントしたフォルダーに `cigua.sarif` を書き込む
   `cigua ci` には自分のユーザーを指定する必要があります:
-  `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 ci .`
+  `docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 ci .`
 - **`go install`。** Go 1.21 以降が必要です。
 - **ソースから。** `git`、`make`、Go 1.21 以降が必要です(`go.mod` が固定
   している Go 1.27 ツールチェーンを取得します)。この場合のコマンドは

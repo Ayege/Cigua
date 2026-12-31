@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/02-scan-in-ci.md at b09f1c64f6bcd36530bd952918b411e9fa581701 -->
+<!-- translated from docs/guides/02-scan-in-ci.md at 88823d60ac8cb7855cd0e1318c610f25aaea8a1a -->
 # Ein Repository scannen und CI absichern
 
 Diese Anleitung zeigt, wie Sie riskante KI-Konfiguration stoppen, bevor sie
@@ -11,7 +11,7 @@ Dieselbe Profildatei funktioniert auf Ihrem Laptop, in CI und im Cluster, sodass
 eine Änderung, die lokal besteht, aus denselben Gründen in CI besteht.
 
 > **Status:** Teil von v0.1, dem Scanner und dem CI-Gate, veröffentlicht als
-> v0.1.0.
+> v0.1.1.
 >
 > **Dauer:** 20 Minuten
 >

@@ -1,4 +1,4 @@
-<!-- translated from docs/install.md at 39684ab1a24bb9f8c63bcedc9dd6fb6b7c5e1e6b -->
+<!-- translated from docs/install.md at 2ac7a5589929ab29325e5b9537e600012eec862b -->
 # Installer Cigua
 
 Cigua est un ensemble de binaires Go. La plupart des gens n'ont besoin que de
@@ -7,7 +7,7 @@ exécute un guard local et ouvre la console.
 
 > **Note :** Cigua est en pré-1.0, et v0.1.0 est sa première version publiée.
 > Installez-la avec l'installateur signé ou l'image de conteneur
-> ([la version publiée](#the-v010-release)), compilez
+> ([la version publiée](#the-v011-release)), compilez
 > [depuis les sources](#from-source), ou utilisez
 > [`go install`](#with-go-install) ou Homebrew
 > (`brew install Ayege/tap/cigua`).
@@ -52,7 +52,7 @@ Si vous n'avez besoin que de la CLI et ne voulez pas cloner le dépôt :
 go install github.com/ayege/cigua/cmd/cigua@main
 ```
 
-Go place le binaire dans `$(go env GOPATH)/bin`. Utilisez `@v0.1.0` pour la
+Go place le binaire dans `$(go env GOPATH)/bin`. Utilisez `@v0.1.1` pour la
 version publiée et `@main` pour le commit le plus récent. Un `cigua` construit
 ainsi à partir de `v0.1.0` affiche `0.0.0-dev` pour `cigua version` ; un tag
 ultérieur affiche le sien. Le binaire exécute lui-même les deux scanners de
@@ -63,16 +63,16 @@ modèle nécessitent toujours `python3`.
 > dépôt (`examples/`). Avec `go install`, pointez plutôt Cigua vers votre propre
 > projet.
 
-## La version v0.1.0
+## La version v0.1.1
 
 Chaque méthode fournit le même `cigua`
 avec les deux scanners de référence.
 
 | Installation | Commande | Remarques |
 |---|---|---|
-| Installateur (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.0/actions/install-cigua.sh` puis `CIGUA_VERSION=0.1.0 sh install-cigua.sh` | Nécessite `curl` et `cosign`. N'installe rien tant que le téléchargement ne correspond pas aux sommes de contrôle signées. Place `cigua` dans `./.cigua/bin` |
-| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.0 scan .` | Python est inclus dans l'image. Elle s'exécute sous l'utilisateur 65532 : sous Linux, ajoutez `--user "$(id -u):$(id -g)"` pour `cigua ci`, qui écrit `cigua.sarif` dans le dossier monté |
-| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.0` | Comme [ci-dessus](#with-go-install) |
+| Installateur (Linux, macOS) | `curl -fsSLO https://raw.githubusercontent.com/Ayege/Cigua/v0.1.1/actions/install-cigua.sh` puis `CIGUA_VERSION=0.1.1 sh install-cigua.sh` | Nécessite `curl` et `cosign`. N'installe rien tant que le téléchargement ne correspond pas aux sommes de contrôle signées. Place `cigua` dans `./.cigua/bin` |
+| Docker | `docker run --rm -v "$PWD:/work" ghcr.io/ayege/cigua-cli:0.1.1 scan .` | Python est inclus dans l'image. Elle s'exécute sous l'utilisateur 65532 : sous Linux, ajoutez `--user "$(id -u):$(id -g)"` pour `cigua ci`, qui écrit `cigua.sarif` dans le dossier monté |
+| `go install` | `go install github.com/ayege/cigua/cmd/cigua@v0.1.1` | Comme [ci-dessus](#with-go-install) |
 | Homebrew | `brew install Ayege/tap/cigua` | Homebrew sur macOS ou Linux ; il installe `python@3.13` en même temps. La formule de la v0.1.0 a été écrite à la main à partir des fichiers publiés ; une version ultérieure ne mettra à jour le tap elle-même qu'une fois son envoi activé ([guide 18](guides/18-cut-a-release.md)) |
 
 ## Sur Kubernetes

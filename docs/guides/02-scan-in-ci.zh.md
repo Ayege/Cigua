@@ -1,4 +1,4 @@
-<!-- translated from docs/guides/02-scan-in-ci.md at b09f1c64f6bcd36530bd952918b411e9fa581701 -->
+<!-- translated from docs/guides/02-scan-in-ci.md at 88823d60ac8cb7855cd0e1318c610f25aaea8a1a -->
 # 扫描仓库并设置 CI 门禁
 
 本指南向您展示如何在有风险的 AI 配置合并之前拦下它。您用
@@ -9,7 +9,7 @@
 同一个配置档文件适用于您的笔记本电脑、CI 和集群，因此本地
 通过的变更在 CI 中会因相同的理由通过。
 
-> **状态：**属于 v0.1，即扫描器和 CI 门禁，以 v0.1.0 发布。
+> **状态：**属于 v0.1，即扫描器和 CI 门禁，以 v0.1.1 发布。
 >
 > **时间：**20 分钟
 >
