@@ -781,6 +781,8 @@ type AssetDetail struct {
 	Posture   []ReportResult
 	Policies  []*v1alpha1.AgentPolicy // for agents: the policies that govern it
 	Annotated map[string]string       // properties including advisory matches
+	// Graph is what the entity graph knows of the asset (ADR-0081).
+	Graph AssetGraph
 }
 
 // Heading is the page title: the asset's name.
@@ -801,8 +803,11 @@ func BuildAssetDetail(snap Snapshot, in Intel, ns, name string, now time.Time) (
 			r := registerRow(a, *a.Spec.Register, now)
 			d.Register = &r
 		}
+		// A result that names its asset's id belongs to that asset only;
+		// one that does not is matched by name, as before it could.
+		id := assetOf(a).ID
 		for _, f := range snap.Findings {
-			if strings.Contains(f.Resource, name) {
+			if f.AssetID == id || f.AssetID == "" && strings.Contains(f.Resource, name) {
 				d.Posture = append(d.Posture, f)
 			}
 		}
@@ -825,5 +830,6 @@ func (s *Server) assetPage(r *http.Request, snap *Snapshot, _ user) any {
 	if !ok {
 		return notFound{"No AIAsset is named " + q.Get("name") + "."}
 	}
+	d.Graph = s.correlate(r.Context(), snap, graphRanges[0]).assetGraph(d.Asset)
 	return d
 }

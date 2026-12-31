@@ -70,11 +70,17 @@ func Render(fs []domain.Finding, now time.Time) []map[string]any {
 	counts := map[string]int{}
 	for _, f := range fs {
 		ref, ns := resourceRef(f.Resource.Location)
+		props := map[string]any{"remediation": f.Remediation, "location": f.Resource.Location, "asset_kind": f.Resource.Kind}
+		// The asset's id lets a reader tie the result to its AIAsset
+		// without matching names (ADR-0081).
+		if id := f.Attributes["asset_id"]; id != "" {
+			props["asset_id"] = id
+		}
 		r := map[string]any{
 			"source": source(f), "policy": string(f.DetectionID), "rule": f.Title, "category": "AI posture",
 			"severity": severity(f.Severity), "result": "fail", "scored": true, "message": f.Message,
 			"timestamp":  map[string]any{"seconds": now.Unix(), "nanos": int64(0)},
-			"properties": map[string]any{"remediation": f.Remediation, "location": f.Resource.Location, "asset_kind": f.Resource.Kind},
+			"properties": props,
 		}
 		if ref != nil {
 			r["resources"] = []any{ref}

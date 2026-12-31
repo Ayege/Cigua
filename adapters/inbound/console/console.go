@@ -96,6 +96,7 @@ var pageTitles = map[string]string{
 	"tool-calls": "Tool calls", pageRoutes: "Routes", "route": "Route", pageSupply: "Supply chain", pageIntel: "Threat intel",
 	pagePlugins: "Plugins", pageBenchmarks: "Benchmarks", "library": "Attack library", pageAsset: "AI asset",
 	"finding": "Finding", "decision": labelDecision, pageConfirm: "Approve this call?",
+	pageIncidents: "Incidents", pageIncident: "Incident", pageGraph: "Graph",
 }
 
 // pageConfirm is the confirm step before approving a call of a privileged or
@@ -115,10 +116,11 @@ func pageHref(name string) string {
 
 // navParent highlights the list page of a detail page in the nav.
 var navParent = map[string]string{"agent": pageAgents, "campaign": pageRedteam, "detector": pageDetectors, "route": pageRoutes,
-	"library": pageRedteam, pageAsset: pageInventory, "finding": collFindings, "decision": pageActivity, pageConfirm: pageApprovals}
+	"library": pageRedteam, pageAsset: pageInventory, "finding": collFindings, "decision": pageActivity, pageConfirm: pageApprovals,
+	pageIncident: pageIncidents, pageGraph: pageIncidents}
 
 // routes are the GET pages that may be token-exchange redirect targets.
-var routes = []string{"/", "/approvals", "/alerts", "/findings", "/activity", "/tool-calls", "/quarantines", "/agents", "/routes",
+var routes = []string{"/", "/approvals", "/alerts", "/findings", "/incidents", "/activity", "/tool-calls", "/quarantines", "/agents", "/routes",
 	"/inventory", "/supply-chain", "/intel", "/redteam", "/detectors", "/plugins", "/benchmarks", "/compliance", "/audit", "/sources"}
 
 func (s *Server) now() time.Time {
@@ -218,7 +220,16 @@ func New(s *Server) (*Server, error) {
 			}
 			return (n*100 + total/2) / total
 		},
-		"list":         func(v ...any) []any { return v },
+		"list": func(v ...any) []any { return v },
+		// dict hands a partial named values: key, value, key, value.
+		"dict": func(kv ...any) map[string]any {
+			m := make(map[string]any, len(kv)/2)
+			for i := 0; i+1 < len(kv); i += 2 {
+				k, _ := kv[i].(string)
+				m[k] = kv[i+1]
+			}
+			return m
+		},
 		"joinAnd":      joinAnd,
 		"fieldLabel":   fieldLabel,
 		"words":        kindLabel,
@@ -330,6 +341,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /findings/{uid}", s.page("finding", 0, s.recordPage(collFindings)))
 	mux.HandleFunc("GET /decisions/{uid}", s.page("decision", 0, s.recordPage(collDecisions)))
 	mux.HandleFunc("GET /tool-calls", s.page("tool-calls", 0, s.toolCallsPage))
+	mux.HandleFunc("GET /incidents", s.page(pageIncidents, NeedInventory, s.incidentsPage))
+	mux.HandleFunc("GET /incidents/export", s.authed(s.incidentsExport))
+	mux.HandleFunc("GET /incidents/{id}", s.page(pageIncident, NeedInventory, s.incidentPage))
+	mux.HandleFunc("GET /graph", s.page(pageGraph, NeedInventory, s.graphPage))
 	mux.HandleFunc("GET /routes", s.page(pageRoutes, NeedConfig|NeedScorecards, s.routesPage))
 	mux.HandleFunc("GET /routes/{name}", s.page("route", NeedConfig|NeedScorecards, s.routePage))
 	mux.HandleFunc("GET /supply-chain", s.page(pageSupply, NeedConfig|NeedInventory, s.supplyPage))

@@ -30,6 +30,15 @@ type fakeData struct {
 	decided   []string
 	searches  []Search
 	noStore   bool
+	records   Records
+	recErr    error
+}
+
+func (f *fakeData) Records(context.Context, string) (Records, error) {
+	if f.noStore {
+		return Records{}, ErrNotConfigured
+	}
+	return f.records, f.recErr
 }
 
 func (f *fakeData) Snapshot(_ context.Context, n Need) Snapshot {
@@ -211,6 +220,7 @@ var pages = map[string][]string{
 	"/alerts?open=rule:quiet-rule":       {"Open the records it counts", "3 or more in 1h", "view=high-severity-24h"},
 	"/sources":                           {"Findings store", "connected", "not connected", "--prometheus URL", "http://store", `href="/detectors">Coverage</a>`},
 	"/findings":                          {"CG-PI-001", "Download", "high-severity-24h", "severity%3Ahigh"},
+	"/incidents":                         {"No incident in the last 24h", "cigua correlate"},
 	"/activity":                          {"Changes by people", "2 events", "Newest first, times in UTC", "Decision"},
 	"/activity?agent=spiffe:%2F%2Fx%2Fa": {"<bdi>Called </bdi><b><bdi>send</bdi></b><bdi> on mail</bdi>", "tainted:to", "CG-PI-001", ">Today<", "Stop this agent"},
 	"/quarantines":                       {"spiffe://x/a", "billing/refund", "cigua agent release"},

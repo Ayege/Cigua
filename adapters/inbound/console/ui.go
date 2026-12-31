@@ -167,7 +167,7 @@ var navLayout = []struct {
 	collapsible bool
 }{
 	{"", []string{pageOverview}, false},
-	{"Respond", []string{pageApprovals, collFindings, "alerts", pageActivity, "tool-calls", pageQuarantines}, false},
+	{"Respond", []string{pageApprovals, pageIncidents, collFindings, "alerts", pageActivity, "tool-calls", pageQuarantines}, false},
 	{"Protect", []string{pageAgents, pageInventory, pageSupply, pageIntel}, false},
 	{"Test", []string{pageRedteam, pageDetectors}, false},
 	{"Govern", []string{pageCompliance, pageAudit}, false},

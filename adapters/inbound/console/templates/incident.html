@@ -1,0 +1,35 @@
+{{define "lead"}}{{$b := .Body}}<p class="lead">{{template "sev" $b.SeverityWord}} <span class="muted">severity</span> · {{template "agent" $b.Agent}} · session <code>{{$b.Session}}</code>{{if not $b.SessionVerified}} <span class="pill warnc">named by the client</span>{{end}} · <time datetime="{{iso $b.First}}">{{stamp $b.First}}</time> to <time datetime="{{iso $b.Last}}">{{stamp $b.Last}}</time></p>{{end}}
+{{define "content"}}{{$b := .Body}}
+{{range $b.Warnings}}<div class="notice warn" role="status"><strong>Built without one source.</strong> {{.}}</div>{{end}}
+{{if $b.Pending}}<div class="notice warn" role="status"><strong>A held call waits for a decision.</strong> <a href="/approvals">Open Approvals</a></div>{{end}}
+{{if not $b.SessionVerified}}<div class="notice" role="note">The client chose this session id, so only what recorded evidence reaches from the held or blocked call is grouped here. Other records with the same session id are listed as related and count for nothing.</div>{{end}}
+<div class="grid2">
+<div class="card"><h2>Priority: {{template "sev" $b.PriorityWord}} <span class="muted small">{{$b.Incident.Priority.Points}} points, formula {{$b.Incident.Priority.Version}}</span></h2>
+<table class="kv"><caption class="sr">Why this priority</caption><tbody>
+{{range $b.Incident.Priority.Factors}}<tr><th scope="row">+{{.Points}} {{.Name}}</th><td class="small">{{.Reason}}</td></tr>{{end}}
+{{range $b.Incident.Priority.NotEvaluated}}<tr><th scope="row"><span class="muted">Not counted: {{.Name}}</span></th><td class="small muted">{{.Reason}}</td></tr>{{end}}
+</tbody></table>
+<p class="small muted foot">Every factor adds; none lowers. The priority is never below the severity of the worst record.{{with $b.SeverityReason}} {{.}}{{end}}</p></div>
+<div class="card"><h2>Assets</h2>
+{{if $b.Assets}}<ul class="plain">{{range $b.Assets}}<li>{{if .Touched}}<span class="pill">touched</span>{{else}}<span class="pill warnc">possibly related</span>{{end}}
+{{if .Href}}<a href="{{.Href}}">{{.Name}}</a>{{else}}{{.Name}}{{end}} <span class="muted small">{{.Kind}}</span> · <a class="small" href="{{.Graph}}">what is around it</a>
+<div class="small muted">{{.Why}}</div></li>{{end}}</ul>
+{{else}}<p class="empty">No inventoried asset is tied to these records.</p>{{end}}
+<p class="small muted foot">An asset is touched only when a record names it by its id or digest. A link by a name or a derived identity is a suggestion.</p></div>
+</div>
+<div class="card"><h2>Records <span class="count">{{len $b.Members}}</span></h2>
+<div class="tw" {{template "tw" "Records of the incident"}}><table><caption class="sr">Records the incident groups, oldest first</caption>
+<thead><tr><th scope="col">Time</th><th scope="col">Kind</th><th scope="col">Record</th><th scope="col">Why it belongs</th><th scope="col">Severity</th></tr></thead><tbody>
+{{range $b.Members}}<tr><td class="small nowrap">{{if not .Time.IsZero}}{{template "ago" .Time}}{{end}}</td><td>{{.Kind}}</td>
+<td>{{if .Record}}<a href="{{.Record}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{with .Detection}} <code class="small">{{.}}</code>{{end}} · <a class="small" href="{{.Href}}">what is around it</a></td>
+<td class="small">{{.Role}}</td><td>{{with .Severity}}{{template "sev" .}}{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{if $b.MembersOmitted}}<p class="small muted">{{$b.MembersOmitted}} less severe records are counted and not listed.</p>{{end}}
+<p class="export"><span>Download</span> <a href="{{$b.Export}}">this incident as an OCSF Incident Finding (class 2005)</a> · <a href="{{$b.Activity}}">The session in Activity</a></p></div>
+{{if $b.Related}}<details class="card"><summary><h2>Related by the session id only <span class="count">{{len $b.Related}}</span></h2></summary>
+<ul class="plain">{{range $b.Related}}<li>{{.Kind}}: {{if .Record}}<a href="{{.Record}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{with .Detection}} <code class="small">{{.}}</code>{{end}}</li>{{end}}</ul></details>{{end}}
+{{if $b.Graph.Nodes}}<div class="card"><h2>How the records are tied</h2>
+<p class="small"><a href="#relations">Skip the drawing and go to the list</a> · <a href="{{$b.GraphHref}}">Open the wider graph</a></p>
+{{template "graph-draw" $b.Graph}}</div>
+{{template "graph-list" (dict "Nodes" $b.Graph.Nodes "Edges" $b.Graph.Edges "Omitted" $b.Graph.Omitted "Query" $.Query)}}{{end}}
+{{end}}

@@ -1,0 +1,11 @@
+{{define "lead"}}<p class="lead">What is this tied to, and how do we know? Each relation says whether Cigua recorded it or only suggests it. Select an entity to see what is around it.</p>{{end}}
+{{define "content"}}{{$b := .Body}}
+{{template "graph-notes" $b}}
+<div class="fbar g-bar">{{template "ranges" $b.Ranges}}
+<div class="seg" role="group" aria-label="View"><a href="{{$b.DrawHref}}"{{if not $b.ListOnly}} aria-current="true"{{end}}>Drawing and list</a><a href="{{$b.ListHref}}"{{if $b.ListOnly}} aria-current="true"{{end}}>List only</a></div>
+{{with $b.Center.Record}}<a class="btn btn-sm" href="{{.}}">Open the record</a>{{end}}</div>
+{{if not $b.ListOnly}}<div class="card"><h2>Around this entity</h2>
+<p class="small"><a href="#entities">Skip the drawing and go to the list</a></p>
+{{template "graph-draw" $b}}</div>{{end}}
+{{template "graph-list" (dict "Nodes" $b.Nodes "Edges" $b.Edges "Omitted" $b.Omitted "Query" $.Query)}}
+{{end}}

@@ -711,3 +711,21 @@ table.fit th:last-child,table.fit td:last-child{padding-right:0}
 /* the setup strip names the next source; what it shows is added where the line has room */
 .setup-strip .more-text{display:none}
 @media (min-width:1500px),(max-width:900px){.setup-strip .more-text{display:inline}}
+
+/* ---------- finding graph (ADR-0081) ---------- */
+.g-bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 16px}
+.gwrap{max-height:70vh;overflow:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2)}
+svg.graph{display:block;font-family:var(--font)}
+.g-col{font-size:13px;font-weight:600;fill:var(--text-2)}
+.g-edge{fill:none;stroke:var(--line-strong);stroke-width:1.5}
+.g-edge.weak{stroke-dasharray:5 4}
+.g-node rect{fill:var(--surface);stroke:var(--line-strong);stroke-width:1}
+.g-node.center rect{stroke:var(--accent);stroke-width:3}
+.g-node:hover rect{fill:var(--hover)}
+.g-node:focus{outline:none}
+.g-node:focus-visible rect{stroke:var(--focus);stroke-width:3;fill:var(--accent-soft)}
+.g-kind{font-size:12px;fill:var(--text-2)}
+.g-name{font-size:14px;font-weight:600;fill:var(--text)}
+.g-key{margin:8px 0 0}
+.g-line{display:inline-block;width:28px;border-top:2px solid var(--line-strong);vertical-align:middle;margin:0 4px 0 8px}
+.g-line.weak{border-top-style:dashed}

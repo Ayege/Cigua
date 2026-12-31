@@ -1,0 +1,20 @@
+{{define "lead"}}<p class="lead">Which records belong to one attack, and which should a person look at first? An incident groups a session's untrusted content, the call flow control held or blocked after it, the approval and the findings. It is computed from the stored records each time this page is read.</p>{{end}}
+{{define "content"}}{{$b := .Body}}
+{{if $b.NoStore}}{{template "setup" (list "Connect the findings store" "Incidents are grouped from the decision log and the findings." "cigua ui --store-api URL" "With --scan-api, approvals add where a held call's arguments came from.")}}
+{{else}}{{template "graph-notes" $b}}
+<div class="fbar g-bar">{{template "ranges" $b.Ranges}}</div>
+<div class="card"><h2>Incidents <span class="count">{{len $b.Rows}}</span></h2>
+{{if $b.Rows}}<div class="tw" {{template "tw" "Incidents"}}><table><caption class="sr">Incidents, highest priority first</caption>
+<thead><tr><th scope="col">Priority</th><th scope="col">Incident</th><th scope="col">Severity</th><th scope="col">Agent</th><th scope="col">Session</th><th scope="col">Records</th><th scope="col">Last seen</th></tr></thead><tbody>
+{{range $b.Rows}}<tr><td>{{template "sev" .Priority}} <span class="small muted">{{.Incident.Priority.Points}} points</span></td>
+<td><a href="{{.Href}}">{{.Title}}</a>{{if .Pending}} <span class="st pending">waits for a decision</span>{{end}}</td>
+<td>{{template "sev" .Severity}}</td><td>{{template "agent" .Agent}}</td>
+<td>{{.Session}}{{if not .SessionVerified}} <span class="pill warnc">named by the client</span>{{end}}</td>
+<td>{{len .Members}}{{if .MembersOmitted}} <span class="muted small">and {{.MembersOmitted}} more</span>{{end}}</td>
+<td class="small nowrap">{{template "ago" .Last}}</td></tr>{{end}}
+</tbody></table></div>
+<p class="export"><span>Download</span> <a href="{{$b.Export}}">OCSF Incident Findings (class 2005)</a></p>
+{{template "export" (list $.Query "incidents" "the list")}}
+{{else}}<p class="empty">No incident in the last {{$b.Since}}: flow control held or blocked no call after untrusted content.</p>{{end}}
+<p class="muted small foot">Status is always New: nothing sets a status or a verdict yet, and incidents are not stored. The same grouping from exported files: <code class="cmd">cigua correlate --findings FILE --decisions FILE --approvals FILE --inventory FILE</code></p></div>{{end}}
+{{end}}

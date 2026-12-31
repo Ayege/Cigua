@@ -60,6 +60,10 @@ type Data interface {
 	Trust(ctx context.Context) ([]domain.TrustDecision, error)
 	// Intel returns the cached threat-intel advisories (cigua intel sync).
 	Intel(ctx context.Context) (Intel, error)
+	// Records returns the stored findings, decisions and approvals of the
+	// time range since (1h, 24h, 7d) that the entity graph is built from
+	// (ADR-0081). ErrNotConfigured without a findings store.
+	Records(ctx context.Context, since string) (Records, error)
 }
 
 // Intel is the threat-intel cache.
@@ -144,6 +148,9 @@ type Snapshot struct {
 // ReportResult is one PolicyReport result.
 type ReportResult struct {
 	Namespace, Policy, Rule, Result, Severity, Message, Resource, Remediation string
+	// AssetID is the id of the asset the result is about, when the report
+	// names it; "" for a report written before it did.
+	AssetID string
 }
 
 // Metrics are guard aggregates over Window.

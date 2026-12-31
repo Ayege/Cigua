@@ -1,0 +1,31 @@
+{{/* The drawing of a graph view: every entity is a link, in the order of the list that follows it. */}}
+{{define "graph-draw"}}<div class="tw gwrap" {{template "tw" "Drawing of the graph"}}>
+<svg class="graph" viewBox="0 0 {{.Width}} {{.Height}}" width="{{.Width}}" height="{{.Height}}" role="group" aria-label="Drawing: {{len .Nodes}} {{plural (len .Nodes) "entity" "entities"}} and {{len .Edges}} {{plural (len .Edges) "relation" "relations"}}. The lists after it hold the same.">
+{{range .Columns}}<text class="g-col" x="{{.X}}" y="18">{{.Label}}</text>{{end}}
+<g aria-hidden="true">{{range .Edges}}<path class="g-edge{{if .Weak}} weak{{end}}" d="{{.Path}}"/>{{end}}</g>
+{{range .Nodes}}<a href="{{.Href}}" class="g-node{{if .Center}} center{{end}}" aria-label="{{.Kind}}: {{.Label}}{{with .Status}}, {{.}}{{end}}{{with .Severity}}, severity {{.}}{{end}}{{if .Center}} (this entity){{end}}">
+<rect x="{{.X}}" y="{{.Y}}" width="250" height="52" rx="8"/>
+<text class="g-kind" x="{{.TextX}}" y="{{.KindY}}">{{.Kind}}{{with .Detail}} · {{.}}{{end}}</text>
+<text class="g-name" x="{{.TextX}}" y="{{.NameY}}">{{.Short}}</text></a>
+{{end}}</svg></div>
+<p class="small muted g-key"><span class="g-line" aria-hidden="true"></span> recorded: joined on a key Cigua computed or a verified party set <span class="g-line weak" aria-hidden="true"></span> suggested: joined on a name or a convention, and counted for nothing</p>{{end}}
+
+{{define "graph-list"}}<div class="card" id="entities"><h2>Entities <span class="count">{{len .Nodes}}</span></h2>
+<div class="tw" {{template "tw" "Entities"}}><table><caption class="sr">Entities of this view, nearest first</caption>
+<thead><tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">State</th><th scope="col">Severity</th><th scope="col">Record</th></tr></thead><tbody>
+{{range .Nodes}}<tr><td>{{.Kind}}</td><td>{{if .Center}}<strong>{{.Label}}</strong> <span class="muted small">this entity</span>{{else}}<a href="{{.Href}}">{{.Label}}</a>{{end}}{{range .Notes}}<div class="small muted">{{.}}</div>{{end}}</td>
+<td>{{with .Status}}{{.}}{{else}}<span class="muted">–</span>{{end}}</td><td>{{with .Severity}}{{template "sev" .}}{{else}}<span class="muted">–</span>{{end}}</td>
+<td>{{with .Record}}<a href="{{.}}">Open<span class="sr"> the record</span></a>{{else}}<span class="muted">–</span>{{end}}</td></tr>{{end}}
+</tbody></table></div>
+{{if .Omitted}}<p class="small muted foot">{{.Omitted}} less severe {{plural .Omitted "entity is" "entities are"}} not shown. Open a related entity to see what is around it.</p>{{end}}
+{{template "export" (list $.Query "entities" "entities")}}</div>
+<div class="card" id="relations"><h2>Relations <span class="count">{{len .Edges}}</span></h2>
+{{if .Edges}}<div class="tw" {{template "tw" "Relations"}}><table><caption class="sr">Relations between the entities, each with what it rests on</caption>
+<thead><tr><th scope="col">From</th><th scope="col">Relation</th><th scope="col">To</th><th scope="col">How it is known</th><th scope="col">Evidence</th></tr></thead><tbody>
+{{range .Edges}}<tr><td><a href="{{.FromHref}}">{{.From}}</a></td><td>{{.Words}}</td><td><a href="{{.ToHref}}">{{.To}}</a></td>
+<td><span class="pill{{if .Weak}} warnc{{end}}">{{.How}}</span></td><td class="small">{{.Because}}</td></tr>{{end}}
+</tbody></table></div>{{template "export" (list $.Query "relations" "relations")}}
+{{else}}<p class="empty">Nothing in the records of this time range relates to this entity.</p>{{end}}</div>{{end}}
+
+{{define "graph-notes"}}{{range .Warnings}}<div class="notice warn" role="status"><strong>Built without one source.</strong> {{.}}</div>{{end}}
+{{range .Incomplete}}<div class="notice warn" role="status"><strong>Incomplete.</strong> {{.}}</div>{{end}}{{end}}

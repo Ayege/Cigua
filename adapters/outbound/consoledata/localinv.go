@@ -7,6 +7,7 @@ import (
 
 	"github.com/ayege/cigua/adapters/inbound/console"
 	"github.com/ayege/cigua/api/v1alpha1"
+	"github.com/ayege/cigua/core/app"
 	"github.com/ayege/cigua/core/domain"
 )
 
@@ -42,7 +43,7 @@ func toInventory(assets []domain.Asset, findings []domain.Finding) inventoryData
 			res = f.Resource.Kind + "/" + res
 		}
 		d.findings = append(d.findings, console.ReportResult{Policy: string(f.DetectionID), Rule: f.Title, Result: "fail",
-			Severity: strings.ToLower(f.Severity.String()), Message: f.Message, Resource: res, Remediation: f.Remediation})
+			Severity: strings.ToLower(f.Severity.String()), Message: f.Message, Resource: res, Remediation: f.Remediation, AssetID: f.Attributes[app.AttrAssetID]})
 	}
 	return d
 }

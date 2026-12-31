@@ -393,6 +393,7 @@ func reportResults(u unstructured.Unstructured) []console.ReportResult {
 			Result: str("result"), Severity: str("severity"), Message: str("message")}
 		if props, ok := m["properties"].(map[string]any); ok {
 			rr.Remediation, _ = props["remediation"].(string)
+			rr.AssetID, _ = props["asset_id"].(string)
 		}
 		if res, ok := m["resources"].([]any); ok && len(res) > 0 {
 			if rm, ok := res[0].(map[string]any); ok {
