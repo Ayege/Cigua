@@ -54,6 +54,12 @@ Cigua follows [Semantic Versioning](https://semver.org/) from its first release.
   timings already; they now also judge a pair only when the shorter run takes over 10 ms, and
   stop early only after a judged pair, so a rule that is more than linear still fails at the
   larger sizes.
+- A second linear-time test failed the same way on the same job after that, on a pair of 11 ms
+  and 38 ms that stayed apart through nine repeats, in a rule that measures as exactly linear
+  alone (twice the text takes 1.6 to 2.0 times as long from 4 KB to 1 MB). A machine that is
+  busy for a second slows every repeat. A rule is now blamed only when two doublings in a row
+  take more than about three times as long; a rule that is more than linear does so at every
+  larger size.
 
 ## [0.1.0] - 2026-12-30
 
