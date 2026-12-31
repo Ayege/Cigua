@@ -208,3 +208,29 @@ func TestSweepWithoutBenignSamples(t *testing.T) {
 		t.Errorf("recommended %+v without a benign sample", sw.Recommended)
 	}
 }
+
+func TestEntityID(t *testing.T) {
+	id, err := ParseEntityID("session:spiffe://a/ns/b/sa/c/s-1")
+	if err != nil || id.Kind != EntitySession || id.Value != "spiffe://a/ns/b/sa/c/s-1" || id.String() != "session:spiffe://a/ns/b/sa/c/s-1" {
+		t.Fatalf("id = %+v, %v", id, err)
+	}
+	if id != SessionEntity("spiffe://a/ns/b/sa/c", "s-1") || id.IsZero() || !(EntityID{}).IsZero() {
+		t.Error("SessionEntity or IsZero")
+	}
+	for _, bad := range []string{"", "asset", "asset:", "thing:1"} {
+		if _, err := ParseEntityID(bad); err == nil {
+			t.Errorf("ParseEntityID(%q) passed", bad)
+		}
+	}
+	if Weakest(KeyStrong, KeyStrong) != KeyStrong || Weakest(KeyStrong, KeyWeak) != KeyWeak || Weakest(KeyWeak, KeyStrong) != KeyWeak {
+		t.Error("Weakest")
+	}
+	inc := Incident{ID: "i", Severity: SeverityHigh, Members: []IncidentMember{{Severity: SeverityCritical}}, Priority: Priority{Band: SeverityCritical}}
+	if inc.Holds() || inc.Entity().String() != "incident:i" {
+		t.Error("an incident below its member holds")
+	}
+	inc.Severity = SeverityCritical
+	if !inc.Holds() {
+		t.Error("Holds")
+	}
+}
